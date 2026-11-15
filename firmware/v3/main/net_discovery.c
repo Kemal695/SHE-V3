@@ -30,14 +30,16 @@
 
 static const char *TAG = "she_disc";
 
-/* Kept well below CONFIG_LWIP_MAX_SOCKETS (16) with room for the MQTT/TLS
+/* Kept well below CONFIG_LWIP_MAX_SOCKETS (12) with room for the MQTT/TLS
  * sockets and the local HTTP server that are already open when this runs.
  *
- * At 6 concurrent probes with a limit of 10, a real run reported
- * "248 probes skipped: no socket" — the scan could not even reach the hosts it
- * was meant to test, so discovery always failed no matter how correct the
- * health check was. */
-#define PROBE_CONCURRENCY    4
+ * History worth keeping: at 6 concurrent probes with a limit of 10, a real run
+ * reported "248 probes skipped: no socket" — the scan never reached the hosts it
+ * was meant to test. Raising the limit to 16 fixed the scan but let it hold
+ * enough buffers to starve the TLS client that must reconnect afterwards
+ * (heap=24 at publish time, device never coming back). 12/3 is the middle ground;
+ * the real fix for the starvation is the scan cooldown in she_mqtt.c. */
+#define PROBE_CONCURRENCY    3
 /* 400 ms, not 120. A host that is present still has to be resolved by ARP
  * before its SYN can be answered, and on Wi-Fi that is routinely 100-300 ms
  * for an address the device has never talked to. At 120 ms the scan walked the

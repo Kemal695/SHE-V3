@@ -19,6 +19,7 @@
 #include "freertos/task.h"
 #include "esp_log.h"
 #include "esp_event.h"
+#include "esp_timer.h"       /* esp_timer_get_time() — scan cooldown */
 #include "esp_heap_caps.h"   /* heap diagnostics for TLS handshake failures */
 #include "nvs_flash.h"
 #include "cJSON.h"
@@ -994,6 +995,25 @@ bool mqtt_client_is_connected(void) {
 
 static void mqtt_recover_broker(void)
 {
+    /* Cooldown between scans.
+     *
+     * A scan is expensive: it opens sockets and holds buffers precisely while the
+     * TLS client is trying to reconnect. If a scan finds nothing new (the broker
+     * address did not change), repeating it every heartbeat creates a livelock —
+     * the scan consumes the heap the handshake needs, the handshake fails, the
+     * next heartbeat scans again. Observed on the bench as heap=24 at the moment
+     * of a publish, with the device never reconnecting while the broker was
+     * healthy the whole time.
+     *
+     * Five minutes is long enough for the reconnect backoff to work on its own,
+     * short enough that a genuine address change is still picked up promptly. */
+    static int64_t last_scan_ms = 0;
+    const int64_t now_ms = esp_timer_get_time() / 1000;
+    if (last_scan_ms != 0 && (now_ms - last_scan_ms) < (5 * 60 * 1000)) {
+        return;
+    }
+    last_scan_ms = now_ms;
+
     char before[128];
     snprintf(before, sizeof(before), "%s", g_mqtt_broker);
 
