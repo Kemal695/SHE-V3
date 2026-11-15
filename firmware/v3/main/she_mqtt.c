@@ -1014,6 +1014,29 @@ static void mqtt_recover_broker(void)
 /* ---- Publish helpers ---- */
 esp_err_t mqtt_publish(const char *topic, const char *payload, int qos, bool retained) {
     if (!mqtt_client) return ESP_FAIL;
+
+    /* A NULL payload means cJSON_PrintUnformatted() could not allocate, which is
+     * normal on a 24-device node when the heap is tight — right after a connect,
+     * which is when the config/status payloads are built.
+     *
+     * This used to go straight into strlen(payload):
+     *
+     *   Guru Meditation Error: Core 1 panic'ed (LoadProhibited)
+     *   mqtt_publish at she_mqtt.c:1017  <- mqtt_publish_config
+     *
+     * The panic rebooted the board seconds after every connect, so it reconnected,
+     * rebuilt the payload, ran out of memory again and rebooted — a loop that
+     * looks exactly like "the device keeps dropping off the network".
+     *
+     * Guarding here protects every caller, including the two schedule/params
+     * publishers that share this path. */
+    if (topic == NULL || payload == NULL) {
+        ESP_LOGW(TAG, "Publish skipped: %s (heap=%u)",
+                 (payload == NULL) ? "payload allocation failed" : "no topic",
+                 (unsigned)esp_get_free_heap_size());
+        return ESP_FAIL;
+    }
+
     int msg_id = esp_mqtt_client_publish(mqtt_client, topic, payload, strlen(payload), qos, retained ? 1 : 0);
     if (msg_id < 0) {
         ESP_LOGW(TAG, "Publish failed: topic=%s", topic);
@@ -1026,6 +1049,17 @@ esp_err_t mqtt_publish_config(she_node_t *node) {
     char *topic = mqtt_build_topic("config");
     cJSON *config = profile_to_config_json(node);
     char *payload = cJSON_PrintUnformatted(config);
+
+    /* Check before the log line as well: strlen(NULL) and %s with NULL both
+     * crash, and this is the first payload published after every connect. */
+    if (payload == NULL || topic == NULL) {
+        ESP_LOGE(TAG, "config publish skipped: allocation failed (heap=%u)",
+                 (unsigned)esp_get_free_heap_size());
+        free(topic);
+        free(payload);
+        cJSON_Delete(config);
+        return ESP_FAIL;
+    }
 
     esp_err_t err = mqtt_publish(topic, payload, 1, true);   /* QoS 1, retained */
     ESP_LOGI(TAG, "Published config to %s (%d bytes)", topic, (int)strlen(payload));
@@ -1126,6 +1160,15 @@ esp_err_t mqtt_publish_schedules(void) {
 
     char *payload = cJSON_PrintUnformatted(root);
     char *topic = mqtt_build_topic("schedules");
+    /* %s with NULL is not portable and crashes on this libc. */
+    if (payload == NULL || topic == NULL) {
+        ESP_LOGW(TAG, "schedules publish skipped: allocation failed (heap=%u)",
+                 (unsigned)esp_get_free_heap_size());
+        free(topic);
+        free(payload);
+        cJSON_Delete(root);
+        return ESP_FAIL;
+    }
     esp_err_t err = mqtt_publish(topic, payload, 1, false);
     ESP_LOGI(TAG, "Published schedules: %s", payload);
 

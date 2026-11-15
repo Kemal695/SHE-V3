@@ -121,3 +121,7 @@ CONFIG_SHE_FIRMWARE_VERSION="3.0.0"
 CONFIG_SHE_SECURE_VERSION=1
 
 CONFIG_NVS_SEC_HMAC_EFUSE_KEY_ID=1
+
+# Discovery probes a /24 while the MQTT client and the local HTTP server hold
+# sockets. At 10 the probe skipped 248 of 254 hosts for want of a socket.
+CONFIG_LWIP_MAX_SOCKETS=16
