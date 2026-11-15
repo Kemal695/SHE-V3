@@ -1067,26 +1067,45 @@ esp_err_t mqtt_publish(const char *topic, const char *payload, int qos, bool ret
 
 esp_err_t mqtt_publish_config(she_node_t *node) {
     char *topic = mqtt_build_topic("config");
-    cJSON *config = profile_to_config_json(node);
-    char *payload = cJSON_PrintUnformatted(config);
+    if (topic == NULL) return ESP_FAIL;
 
-    /* Check before the log line as well: strlen(NULL) and %s with NULL both
-     * crash, and this is the first payload published after every connect. */
-    if (payload == NULL || topic == NULL) {
-        ESP_LOGE(TAG, "config publish skipped: allocation failed (heap=%u)",
+    cJSON *config = profile_to_config_json(node);
+    if (config == NULL) {
+        ESP_LOGE(TAG, "config tree could not be built (heap=%u)",
                  (unsigned)esp_get_free_heap_size());
         free(topic);
-        free(payload);
-        cJSON_Delete(config);
         return ESP_FAIL;
     }
 
+    /* Print into a STATIC buffer, not a heap string.
+     *
+     * On a 24-device node this payload is ~7.6 KB. Printing to the heap held the
+     * tree AND the string at once, and the board reported 24 bytes free at
+     * exactly this moment — which is why the publish kept failing on a perfectly
+     * healthy connection. A static buffer costs BSS, not heap, so the peak is the
+     * tree alone.
+     *
+     * cJSON_PrintPreallocated returns 0 when the buffer is too small, so an
+     * oversized profile degrades to a logged skip rather than a silent truncation
+     * that would ship invalid JSON to the broker. */
+    static char payload[10240];
+    if (!cJSON_PrintPreallocated(config, payload, (int)sizeof(payload), 0)) {
+        ESP_LOGE(TAG, "config does not fit in %u bytes — not published (heap=%u)",
+                 (unsigned)sizeof(payload), (unsigned)esp_get_free_heap_size());
+        cJSON_Delete(config);
+        free(topic);
+        return ESP_FAIL;
+    }
+
+    /* Free the tree BEFORE the publish. The MQTT/TLS write needs the heap far
+     * more than a tree we have already serialised out of. */
+    cJSON_Delete(config);
+
     esp_err_t err = mqtt_publish(topic, payload, 1, true);   /* QoS 1, retained */
-    ESP_LOGI(TAG, "Published config to %s (%d bytes)", topic, (int)strlen(payload));
+    ESP_LOGI(TAG, "Published config to %s (%d bytes, heap=%u)", topic,
+             (int)strlen(payload), (unsigned)esp_get_free_heap_size());
 
     free(topic);
-    free(payload);
-    cJSON_Delete(config);
     return err;
 }
 
@@ -1230,12 +1249,22 @@ esp_err_t mqtt_publish_params_local(she_node_t *node) {
         }
         cJSON_AddItemToObject(root, d->name, device_obj);
     }
-    char *payload = cJSON_PrintUnformatted(root);
+    /* Same treatment as the config payload: this is published every 60 s on a
+     * 24-device node, so it must not hold both the tree and a heap-printed string
+     * at once. Static buffer + tree freed before the publish. */
+    static char payload[8192];
+    if (topic == NULL || !cJSON_PrintPreallocated(root, payload, (int)sizeof(payload), 0)) {
+        ESP_LOGW(TAG, "params/local not published: %s (heap=%u)",
+                 (topic == NULL) ? "no topic" : "payload does not fit",
+                 (unsigned)esp_get_free_heap_size());
+        free(topic);
+        cJSON_Delete(root);
+        return ESP_FAIL;
+    }
+    cJSON_Delete(root);
 
     esp_err_t err = mqtt_publish(topic, payload, 0, false);   /* QoS 0, not retained */
     free(topic);
-    free(payload);
-    cJSON_Delete(root);
     return err;
 }
 
