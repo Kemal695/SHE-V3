@@ -9,6 +9,7 @@
 #include "relay_driver.h"     /* relay_set() / relay_save_state() for the offline control path */
 #include "nvs_keys.h"
 #include "esp_log.h"
+#include "esp_system.h"       /* esp_get_free_heap_size() for the OOM log */
 #include "esp_http_server.h"
 #include "esp_https_server.h"
 
@@ -119,8 +120,32 @@ static esp_err_t handler_info(httpd_req_t *req) {
     cJSON_AddItemToObject(root, "devices", devices);
 
     char *resp = cJSON_PrintUnformatted(root);
+    /* cJSON returns NULL when it cannot allocate. On a 24-channel board this
+     * payload is large, and the phone's local-mode discovery sweeps the /24
+     * calling /she/info — so an allocation failure here is not hypothetical.
+     *
+     * It used to go straight into strlen(resp), which dereferences NULL:
+     *
+     *   Guru Meditation Error: Core 1 panic'ed (LoadProhibited)
+     *   handler_info at local_ctrl.c:123
+     *
+     * That panic rebooted the board. It is the real cause of the "device goes
+     * silent for no reason" episodes — not power, not brownout.
+     *
+     * HTTPD_RESP_USE_STRLEN also removes the strlen() call entirely. */
+    if (resp == NULL) {
+        /* Count BEFORE deleting the tree — reading it afterwards would be a
+         * use-after-free in the error path of an out-of-memory handler. */
+        const int n_devices = cJSON_GetArraySize(devices);
+        cJSON_Delete(root);
+        ESP_LOGE(TAG, "/she/info: could not serialise %d devices (heap=%u) — "
+                      "answering 500 instead of crashing",
+                 n_devices, (unsigned)esp_get_free_heap_size());
+        httpd_resp_send_500(req);
+        return ESP_FAIL;
+    }
     httpd_resp_set_type(req, "application/json");
-    httpd_resp_send(req, resp, strlen(resp));
+    httpd_resp_send(req, resp, HTTPD_RESP_USE_STRLEN);
     free(resp);
     cJSON_Delete(root);
     return ESP_OK;
