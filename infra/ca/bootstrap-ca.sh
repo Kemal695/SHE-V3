@@ -31,7 +31,15 @@ DNS_NAME="step-ca.internal.she.et"
 # OpenSSL does NOT catch this unless you pass -verify_hostname, which is why a
 # PC-side test can pass while every real device fails.
 # Keep in sync with the device's `mqtt_broker` value in she_nvs/fctry.
-MQTT_BROKER_HOSTS="${MQTT_BROKER_HOSTS:-192.168.1.7 192.168.1.10 192.168.1.24}"
+# Every LAN address the broker has ever been reached on. The list only grows,
+# because a device that was provisioned while the server sat on an old address
+# still has that address in NVS and will validate the cert against it.
+#
+# This is a workaround for DHCP churn, not a design: prefer a DHCP reservation,
+# or a hostname that resolves to the server. When the address changes again,
+# run scripts/reissue-server-cert.py — it re-signs ONLY the server cert (the CA
+# and the device certs are untouched, so nothing needs re-provisioning).
+MQTT_BROKER_HOSTS="${MQTT_BROKER_HOSTS:-192.168.1.7 192.168.1.10 192.168.1.24 192.168.1.15 192.168.1.17 192.168.1.18 192.168.1.21 192.168.1.110}"
 
 # Expand the host list into --san flags. Covering several addresses means a DHCP
 # lease change between them does NOT invalidate the certificate — important because
