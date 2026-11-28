@@ -39,7 +39,16 @@ static const char *TAG = "she_button";
  *     the same (the app is not running then, but a slip while the app IS running
  *     is enough).
  * Set it back to 0 before shipping. */
-#define SHE_BUTTON_ALLOW_ON_STRAP_BUILDS 1
+/* GPIO0/strap builds: BOOT is NOT a service button in production. With
+ * this at 1, a >=5 s BOOT hold on the RUNNING board factory-resets it
+ * (NVS erased, provisioning cleared) — acceptable only on a bench that
+ * has no other button wired. Real service buttons sit on non-strap GPIOs
+ * and are unaffected by this switch.
+ *
+ * Kit P12 (SHE-V3.1): flipped 1 -> 0. A source flip does NOT disarm boards
+ * already flashed — each stays armed until it runs a P12 image, so until
+ * then: BOOT taps only, never a >=5 s hold while the firmware is running. */
+#define SHE_BUTTON_ALLOW_ON_STRAP_BUILDS 0
 
 #if defined(CONFIG_SHE_DEVKIT_ESP32) || defined(CONFIG_SHE_R24)
 #  if !SHE_BUTTON_ALLOW_ON_STRAP_BUILDS
