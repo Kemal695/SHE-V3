@@ -63,6 +63,14 @@ extern "C" {
                                                         * schedules (see schedule_store.h). Persisted so a
                                                         * power cut does not lose them. V3-FIRMWARE §2.2. */
 
+/* Device-local scenes + rules (see local_scenes.h / local_rules.h) and the
+ * coarse-clock snapshot (time_keeper.h). Same persistence rules as schedules:
+ * blobs/i64 in the default partition, wiped by factory reset, rebuilt from
+ * the cloud + app on re-provisioning. */
+#define SHE_NVS_KEY_SCENES         "scenes"          /* blob: she_scene_t[SHE_SCENE_MAX] */
+#define SHE_NVS_KEY_RULES          "rules"           /* blob: she_rule_t[SHE_RULES_MAX] */
+#define SHE_NVS_KEY_TIME_EPOCH     "time_epoch"      /* int64: last known wall time */
+
 /* ---- NVS encryption keys partition (nvs.keys) ---- */
 #define SHE_NVS_KEYS_PARTITION      "nvs.keys"
 

@@ -69,6 +69,13 @@ esp_err_t mqtt_publish_status(bool online);
 /** Diagnostic: publish the device-local schedule list so device-side schedule
  *  state is observable without a USB cable. See she_mqtt.c for the payload. */
 esp_err_t mqtt_publish_schedules(void);
+/** Device-local scenes / rules — same reporting contract as schedules
+ *  (published after every mutation and on every reconnect). */
+esp_err_t mqtt_publish_scenes(void);
+esp_err_t mqtt_publish_rules(void);
+/** P2-6 local status: clock source/drift, NVS capacity, store counts, uptime.
+ *  Published on reconnect, every 10th status heartbeat, and on SNTP sync. */
+esp_err_t mqtt_publish_local_status(void);
 
 /**
  * Publish params/local to she/.../{mac}/params/local (QoS 0, every 5s).

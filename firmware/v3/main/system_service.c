@@ -6,6 +6,7 @@
 
 #include "system_service.h"
 #include "nvs_keys.h"
+#include "time_keeper.h"      /* local-first kit: SNTP wins -> persist the wall clock */
 #include "esp_log.h"
 #include "esp_system.h"
 #include "esp_sntp.h"
@@ -44,6 +45,10 @@ static bool s_sntp_started = false;
 
 static void time_sync_cb(struct timeval *tv) {
     ESP_LOGI(TAG, "Time synchronised via SNTP");
+    /* Local-first kit: SNTP is authoritative — snapshot it so the next offline
+     * reboot restores a sane clock instead of 1970, and true the RTC if one is
+     * fitted (ds3231.c). */
+    time_keeper_mark_synced();
 }
 
 void system_service_time_sync_start(void) {

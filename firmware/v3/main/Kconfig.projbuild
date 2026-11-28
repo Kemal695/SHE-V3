@@ -152,4 +152,44 @@ menu "SHE V3 Configuration"
             files). Run `idf.py reconfigure` after changing this, or the option
             is silently ignored.
 
+config SHE_SCHED_ALLOW_COARSE
+    bool "Let schedules fire on the NVS-restored coarse clock"
+    default n
+    help
+        After an offline reboot the board restores a COARSE clock from NVS
+        (time_keeper). It is stale by the unpowered interval, so by default
+        schedules stay paused until SNTP gives a real time — firing "06:00
+        geyser ON" three hours late is a hazard, not a feature. Enable ONLY
+        if you accept late/early fires after power cuts to keep schedules
+        alive through long internet outages. A DS3231 RTC (kit pass 6, P10)
+        makes this option unnecessary: its restore is EXACT.
+
+menu "SHE DS3231 RTC (exact clock across outages)"
+
+    config SHE_DS3231_ENABLE
+        bool "DS3231 fitted on I2C bus 1 (address 0x68)"
+        default n
+        help
+            Battery-backed RTC. When fitted and its oscillator never stopped,
+            the boot clock restore becomes EXACT (the coin cell ticked
+            through the outage) and schedules fire through any outage with
+            the DEFAULT coarse-clock policy. SNTP corrections are written
+            back to the chip automatically. Leave off / absent on boards
+            without the chip — the build is identical either way.
+
+    config SHE_DS3231_I2C_PORT
+        int "I2C port the DS3231 sits on"
+        default 1
+        help
+            Bus 1 is the input-expander bus. The driver only issues device
+            transactions; it never installs or removes the port's driver.
+
+    config SHE_DS3231_I2C_ADDR
+        hex "DS3231 I2C address"
+        default 0x68
+        help
+            0x68 with both address pins grounded (the usual breakout).
+
+endmenu
+
 endmenu

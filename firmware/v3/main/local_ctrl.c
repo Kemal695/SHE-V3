@@ -5,6 +5,7 @@
  * ==========================================================================*/
 
 #include "local_ctrl.h"
+#include "local_ext.h"        /* local-first kit: /she/schedule*, /she/scene*, /she/rules, /she/clock */
 #include "she_mqtt.h"
 #include "relay_driver.h"     /* relay_set() / relay_save_state() for the offline control path */
 #include "nvs_keys.h"
@@ -443,6 +444,21 @@ static void start_mdns(she_node_t *node) {
         return;
     }
 
+    /* Kit P11: carry the node id in the TXT record so a resolver can enumerate
+     * every board on the LAN WITHOUT probing each one's /she/info. The hostname
+     * above is already per-board (derived from node_id), which is what stops two
+     * boards collapsing into one mDNS instance. */
+    mdns_txt_item_t txt[] = {
+        { "node_id", (char *)(node->node_id ? node->node_id : "") },
+        { "sku",     (char *)(node->sku ? node->sku : "") },
+    };
+    err = mdns_service_txt_set(SHE_MDNS_SERVICE_TYPE, SHE_MDNS_PROTO, txt,
+                               sizeof(txt) / sizeof(txt[0]));
+    if (err != ESP_OK) {
+        /* Not fatal: discovery still works via the service type + /she/info. */
+        ESP_LOGW(TAG, "mdns_service_txt_set failed: %s", esp_err_to_name(err));
+    }
+
     ESP_LOGI(TAG, "mDNS: %s.%s.%s.local. -> :%d",
              hostname, SHE_MDNS_SERVICE_TYPE, SHE_MDNS_PROTO, SHE_MDNS_PORT);
 #else
@@ -489,7 +505,19 @@ static esp_err_t register_uris(httpd_handle_t server) {
     httpd_uri_t uri_config = {
         .uri = "/she/config", .method = HTTP_POST, .handler = handler_config,
     };
-    return httpd_register_uri_handler(server, &uri_config);
+    esp_err_t cfg_err = httpd_register_uri_handler(server, &uri_config);
+    if (cfg_err != ESP_OK) return cfg_err;
+
+    /* Kit: schedules / scenes / rules / clock over the same PoP-protected
+     * server. The mobile app already calls /she/schedule* — see
+     * LocalControlService.listSchedules(). */
+    esp_err_t ext_err = local_ext_register(server);
+    if (ext_err != ESP_OK) {
+        ESP_LOGW(TAG, "Local ext API registration failed: %s",
+                 esp_err_to_name(ext_err));
+        /* NOT fatal: /she/info and /she/ctrl still work. */
+    }
+    return ESP_OK;
 }
 
 /* ---- Start HTTPS server (F1 fix: real TLS via esp_https_server) ----

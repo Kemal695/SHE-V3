@@ -37,6 +37,11 @@
 #include "energy_monitor.h"
 #include "button_task.h"
 #include "schedule_store.h"
+/* Local-first kit (SHE-V3.1): LAN store API, on-device automation, clock. */
+#include "local_ext.h"
+#include "local_rules.h"
+#include "local_scenes.h"
+#include "time_keeper.h"
 #include "system_service.h"
 
 #ifdef CONFIG_SHE_R16
@@ -284,6 +289,15 @@ void app_main(void) {
     ESP_ERROR_CHECK(nvs_flash_init_partition("fctry"));
     ESP_LOGI(TAG, "Step 1: NVS initialized (default + fctry)");
 
+    /* Step 1b: restore the coarse clock from NVS. Before this, every
+     * timestamp after an offline reboot reads 1970 — including the TLS
+     * layer's view of cert validity and the schedule floor. SNTP will
+     * replace it (time_keeper_mark_synced from system_service) when the
+     * internet returns; until then time_keeper_is_coarse() is true. */
+    time_keeper_boot_restore();
+    ESP_LOGI(TAG, "Step 1b: clock %s",
+             time_keeper_is_coarse() ? "COARSE (NVS restore)" : "real");
+
     /* 2. Wi-Fi subsystem init (does NOT connect yet) */
     ESP_ERROR_CHECK(app_wifi_init());
     ESP_LOGI(TAG, "Step 2: Wi-Fi subsystem initialized");
@@ -369,6 +383,12 @@ void app_main(void) {
     }
 #endif
 
+    /* Step 4d (kit P10): the I2C bus is now up — if the Step-1b RTC probe
+     * ran too early and a valid DS3231 answers now, the clock becomes EXACT
+     * (no-op when the chip is absent or the clock is already real). */
+    if (time_keeper_rtc_recheck()) {
+        ESP_LOGI(TAG, "Step 4d: clock EXACT (DS3231)");
+    }
 /* No boot-time relay sweep: relay_selftest() energises every channel in turn,
      * so it must never run on a normal power cycle. It remains available on demand
      * via the RELAY_TEST command. */
@@ -408,6 +428,18 @@ void app_main(void) {
                       "scheduling disabled (cloud schedules unaffected)");
     } else {
         ESP_LOGI(TAG, "Step 4b: Device-local schedules loaded from NVS");
+
+    /* Step 4c: device-local scenes + rules. Both are NVS-backed stores that
+     * must exist before the LAN API (Step 9) and the MQTT commands can touch
+     * them. Failures are non-fatal for the same reason schedules are: an
+     * unreadable store degrades to "empty", not to a dead board. */
+    if (local_scenes_init() != ESP_OK) {
+        ESP_LOGW(TAG, "Step 4c: scene store unavailable — continuing empty");
+    }
+    if (local_rules_init() != ESP_OK) {
+        ESP_LOGW(TAG, "Step 4c: rule store unavailable — continuing empty");
+    }
+    ESP_LOGI(TAG, "Step 4c: device-local scenes + rules loaded from NVS");
     }
 
     /* 5. Node init — build the RainMaker hierarchy.
@@ -433,6 +465,12 @@ void app_main(void) {
     update_node_identity(node, mac, profile_sku, node_id);
     ESP_LOGI(TAG, "Step 5: Node profile built — node_id=%s mac=%s sku=%s (%d devices)",
              node->node_id, node->mac, node->sku, node->device_count);
+
+    /* Step 5a: the scene/rule stores validate channels against the live
+     * relay count — only knowable now that the profile exists. */
+    local_scenes_set_relay_count((uint8_t)relay_count);
+    local_rules_set_relay_count((uint8_t)relay_count);
+    local_ext_set_node(node);
 
 #if defined(CONFIG_SHE_R24)
     /* Start the AC-feedback poll task now that the profile exists. It reads the
@@ -698,6 +736,14 @@ void app_main(void) {
      * repeating/weekday ones) even when the cloud is unreachable. */
     if (schedule_task_start() != ESP_OK) {
         ESP_LOGW(TAG, "Schedule watcher NOT started — device-local schedules inert");
+    }
+
+    /* Local-first kit: on-device automation + clock snapshotting. */
+    if (local_rules_task_start() != ESP_OK) {
+        ESP_LOGW(TAG, "Device-local rule engine not started");
+    }
+    if (time_keeper_task_start() != ESP_OK) {
+        ESP_LOGW(TAG, "Time keeper not started — clock snapshots paused");
     }
 
     /* 13. Main loop: publish heartbeat + telemetry every 60s */

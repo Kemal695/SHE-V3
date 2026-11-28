@@ -5,6 +5,7 @@
 // =============================================================================
 
 #include "schedule_store.h"
+#include "time_keeper.h"     /* local-first kit: refuse the coarse clock by default */
 
 #include <string.h>
 #include <time.h>
@@ -135,6 +136,13 @@ int schedule_tick(void) {
         /* Clock not set yet — scheduling against 1970 is meaningless. */
         return 0;
     }
+#if !defined(CONFIG_SHE_SCHED_ALLOW_COARSE)
+    /* Coarse clock = restored from NVS, stale by the unpowered interval.
+     * Default: wait for a real SNTP sync (see Kconfig). */
+    if (time_keeper_is_coarse()) {
+        return 0;
+    }
+#endif
 
     struct tm t;
     localtime_r(&now, &t);          /* local = EAT (TZ set by system_service) */

@@ -24,6 +24,13 @@ idf_component_register(
         "schedule_store.c"
         "button_task.c"
         "net_discovery.c"
+        # Local-first kit (SHE-V3.1): LAN store API, on-device automation,
+        # coarse clock + optional battery-backed RTC.
+        "local_ext.c"
+        "local_scenes.c"
+        "local_rules.c"
+        "time_keeper.c"
+        "ds3231.c"
         # Vendored Ed25519 verifier (see third_party/README.md for why and for checksums)
         "third_party/tweetnacl.c"
         "third_party/tweetnacl_port.c"

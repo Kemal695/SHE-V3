@@ -11,6 +11,11 @@
 #include "input_monitor.h"   /* absolute light set over a 2-way wall switch (SHE-R24) */
 #include "sensors.h"         /* environmental readings folded into the telemetry payload */
 #include "schedule_store.h"  /* device-local schedules (schedule_add/clear via cmd topic) */
+#include "local_rules.h"
+#include "local_scenes.h"
+#include "time_keeper.h"     /* clock-health snapshot (P2-6 local status) */
+#include "nvs.h"             /* nvs_get_stats() — the board's "disk" gauge */
+#include "esp_timer.h"       /* uptime for the status payload */
 #include "app_wifi.h"        /* app_wifi_disconnect_count() for the telemetry topic */
 #include "ota_handler.h"     /* ota_handler_start() for the ota/url direction */
 #include "system_service.h"  /* system_service_execute() for the command direction */
@@ -575,6 +580,132 @@ static void handle_command(const char *data, size_t len) {
                  reason_str ? reason_str : "none");
         schedule_clear_all();
         mqtt_publish_schedules();
+    } else if (strcmp(cmd->valuestring, "scene_add") == 0) {
+        /* Device-local scene — one-tap group that runs with NO cloud.
+         *   {"cmd":"scene_add","name":"Movie",
+         *    "actions":[{"relay":0,"on":false},{"relay":16,"on":false},
+         *               {"relay":8,"on":true}]}
+         */
+        const cJSON *j_name = cJSON_GetObjectItem(root, "name");
+        const cJSON *j_actions = cJSON_GetObjectItem(root, "actions");
+        if (!cJSON_IsString(j_name) || !cJSON_IsArray(j_actions)) {
+            ESP_LOGE(TAG, "command: scene_add needs string 'name' + array 'actions'");
+        } else {
+            she_scene_t sc;
+            memset(&sc, 0, sizeof(sc));
+            snprintf(sc.name, sizeof(sc.name), "%s", j_name->valuestring);
+            int n = cJSON_GetArraySize(j_actions);
+            if (n > 0 && n <= SHE_SCENE_MAX_ACTIONS) {
+                sc.action_count = (uint8_t)n;
+                for (int i = 0; i < n; i++) {
+                    const cJSON *a = cJSON_GetArrayItem(j_actions, i);
+                    const cJSON *j_r = cJSON_GetObjectItem(a, "relay");
+                    const cJSON *j_o = cJSON_GetObjectItem(a, "on");
+                    if (cJSON_IsNumber(j_r)) {
+                        sc.actions[i].relay = (uint8_t)j_r->valuedouble;
+                        sc.actions[i].on = (cJSON_IsBool(j_o) && cJSON_IsTrue(j_o)) ? 1 : 0;
+                    }
+                }
+                int idx = -1;
+                esp_err_t e = local_scene_add(&sc, &idx);
+                ESP_LOGI(TAG, "command: scene_add '%s' -> %s (slot %d)",
+                         sc.name, esp_err_to_name(e), idx);
+                mqtt_publish_scenes();
+            } else {
+                ESP_LOGE(TAG, "command: scene_add bad action count %d", n);
+            }
+        }
+    } else if (strcmp(cmd->valuestring, "scene_apply") == 0) {
+        /*   {"cmd":"scene_apply","index":2}  — fires LOCALLY, cloud optional */
+        const cJSON *j_idx = cJSON_GetObjectItem(root, "index");
+        if (!cJSON_IsNumber(j_idx)) {
+            ESP_LOGE(TAG, "command: scene_apply needs numeric 'index'");
+        } else {
+            const int idx = (int)j_idx->valuedouble;
+            const int driven = local_scene_apply(idx);
+            ESP_LOGI(TAG, "command: scene_apply(%d) -> %d channel(s)", idx, driven);
+            if (g_node) mqtt_publish_params_local(g_node);
+        }
+    } else if (strcmp(cmd->valuestring, "scene_remove") == 0) {
+        const cJSON *j_idx = cJSON_GetObjectItem(root, "index");
+        if (cJSON_IsNumber(j_idx)) {
+            esp_err_t e = local_scene_remove((int)j_idx->valuedouble);
+            ESP_LOGI(TAG, "command: scene_remove -> %s", esp_err_to_name(e));
+            mqtt_publish_scenes();
+        }
+    } else if (strcmp(cmd->valuestring, "scene_list") == 0) {
+        mqtt_publish_scenes();
+    } else if (strcmp(cmd->valuestring, "rule_add") == 0) {
+        /* Device-local automation — see local_rules.h for the shape:
+         *   {"cmd":"rule_add","name":"Yard light",
+         *    "trigger":{"type":"input","input_channel":3,"input_level":true},
+         *    "action":{"type":"relay","relay":16,"on":true}}
+         */
+        const cJSON *j_name = cJSON_GetObjectItem(root, "name");
+        const cJSON *j_trig = cJSON_GetObjectItem(root, "trigger");
+        const cJSON *j_act  = cJSON_GetObjectItem(root, "action");
+        if (!cJSON_IsString(j_name) || !cJSON_IsObject(j_trig) || !cJSON_IsObject(j_act)) {
+            ESP_LOGE(TAG, "command: rule_add needs name + trigger + action");
+        } else {
+            she_rule_t r;
+            memset(&r, 0, sizeof(r));
+            snprintf(r.name, sizeof(r.name), "%s", j_name->valuestring);
+
+            const cJSON *tt = cJSON_GetObjectItem(j_trig, "type");
+            const char *tts = cJSON_IsString(tt) ? tt->valuestring : "";
+            if (strcmp(tts, "input") == 0) {
+                r.trig.type = SHE_RULE_TRIG_INPUT;
+                const cJSON *j_ch  = cJSON_GetObjectItem(j_trig, "input_channel");
+                const cJSON *j_lvl = cJSON_GetObjectItem(j_trig, "input_level");
+                if (cJSON_IsNumber(j_ch)) {
+                    r.trig.input_ch = (uint8_t)j_ch->valuedouble;
+                    r.trig.input_level = (cJSON_IsBool(j_lvl) && cJSON_IsTrue(j_lvl)) ? 1 : 0;
+                }
+            } else if (strcmp(tts, "sensor") == 0) {
+                r.trig.type = SHE_RULE_TRIG_SENSOR;
+                const cJSON *j_k  = cJSON_GetObjectItem(j_trig, "sensor_kind");
+                const cJSON *j_th = cJSON_GetObjectItem(j_trig, "threshold");
+                const cJSON *j_cm = cJSON_GetObjectItem(j_trig, "comparator");
+                const cJSON *j_hy = cJSON_GetObjectItem(j_trig, "hysteresis");
+                if (cJSON_IsNumber(j_k))  r.trig.sensor_kind = (uint8_t)j_k->valuedouble;
+                if (cJSON_IsNumber(j_th)) r.trig.threshold = (float)j_th->valuedouble;
+                if (cJSON_IsString(j_cm)) r.trig.comparator =
+                    strcmp(j_cm->valuestring, "below") == 0 ? SHE_RULE_CMP_BELOW
+                                                            : SHE_RULE_CMP_ABOVE;
+                if (cJSON_IsNumber(j_hy)) r.trig.hysteresis = (float)j_hy->valuedouble;
+            }
+
+            const cJSON *at = cJSON_GetObjectItem(j_act, "type");
+            const char *ats = cJSON_IsString(at) ? at->valuestring : "";
+            if (strcmp(ats, "relay") == 0) {
+                r.act.type = SHE_RULE_ACT_RELAY;
+                const cJSON *j_r  = cJSON_GetObjectItem(j_act, "relay");
+                const cJSON *j_o  = cJSON_GetObjectItem(j_act, "on");
+                if (cJSON_IsNumber(j_r)) {
+                    r.act.relay = (uint8_t)j_r->valuedouble;
+                    r.act.on = (cJSON_IsBool(j_o) && cJSON_IsTrue(j_o)) ? 1 : 0;
+                }
+            } else if (strcmp(ats, "scene") == 0) {
+                r.act.type = SHE_RULE_ACT_SCENE;
+                const cJSON *j_si = cJSON_GetObjectItem(j_act, "scene_index");
+                if (cJSON_IsNumber(j_si)) r.act.scene_index = (uint8_t)j_si->valuedouble;
+            }
+
+            int idx = -1;
+            esp_err_t e = local_rule_add(&r, &idx);
+            ESP_LOGI(TAG, "command: rule_add '%s' -> %s (slot %d)",
+                     r.name, esp_err_to_name(e), idx);
+            mqtt_publish_rules();
+        }
+    } else if (strcmp(cmd->valuestring, "rule_remove") == 0) {
+        const cJSON *j_idx = cJSON_GetObjectItem(root, "index");
+        if (cJSON_IsNumber(j_idx)) {
+            esp_err_t e = local_rule_remove((int)j_idx->valuedouble);
+            ESP_LOGI(TAG, "command: rule_remove -> %s", esp_err_to_name(e));
+            mqtt_publish_rules();
+        }
+    } else if (strcmp(cmd->valuestring, "rule_list") == 0) {
+        mqtt_publish_rules();
     } else {
         ESP_LOGW(TAG, "command: unknown cmd '%s' — ignored", cmd->valuestring);
     }
@@ -695,6 +826,24 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base,
         ESP_LOGI(TAG, "MQTT connected — publishing status=online + config");
         mqtt_publish_status(true);
         if (g_node) mqtt_publish_config(g_node);
+        mqtt_publish_status(true);
+        if (g_node) mqtt_publish_config(g_node);
+
+        /* FULL-STATE SYNC ON RECONNECT (local-first kit).
+         *
+         * Before this, a reconnect brought status+config only: params stayed
+         * stale for up to 60 s (the main-loop publish) and the device-local
+         * stores (schedules/scenes/rules) were never re-sent at all — so
+         * anything changed over the LAN while offline (the whole point of
+         * local control) reached the cloud only by accident. Publishing the
+         * complete state here makes reconnection a single convergent event. */
+        if (g_node) {
+            mqtt_publish_params_local(g_node);
+        }
+        mqtt_publish_schedules();
+        mqtt_publish_scenes();
+        mqtt_publish_rules();
+        mqtt_publish_local_status();   /* kit P9 — clock/NVS self-assessment (P2-6) */
 
         /* Subscribe to she/.../{mac}/params/remote (commands) */
         char *params_remote_topic = mqtt_build_topic("params/remote");
@@ -1134,6 +1283,7 @@ esp_err_t mqtt_publish_status(bool online) {
 static void status_heartbeat_task(void *arg)
 {
     (void)arg;
+    int beat = 0;
     while (1) {
         vTaskDelay(pdMS_TO_TICKS(STATUS_HEARTBEAT_S * 1000));
 
@@ -1148,6 +1298,12 @@ static void status_heartbeat_task(void *arg)
         }
         if (mqtt_publish_status(true) != ESP_OK) {
             ESP_LOGW(TAG, "status heartbeat publish failed");
+        }
+        /* LOCAL STATUS (kit P9): every 10th beat = 10 min. Not a heartbeat —
+         * the backend ages the report by its own received time; this is the
+         * board self-assessment cadence. Cheap: ~180 B, no flash writes. */
+        if (++beat % 10 == 0) {
+            mqtt_publish_local_status();
         }
     }
 }
@@ -1217,6 +1373,152 @@ esp_err_t mqtt_publish_schedules(void) {
     return err;
 }
 
+/* ---- Device-local scenes / rules report (cloud mirror, R5 sync) -----------
+ *
+ * Same contract as mqtt_publish_schedules(): publish what the device ACTUALLY
+ * holds, after every mutation and on every reconnect, so the backend can
+ * mirror it in device_local_store and the app can render it anywhere. */
+
+esp_err_t mqtt_publish_scenes(void) {
+    size_t count = 0;
+    const she_scene_t *list = local_scenes_list(&count);
+
+    cJSON *root = cJSON_CreateObject();
+    cJSON *arr = cJSON_AddArrayToObject(root, "scenes");
+    for (size_t i = 0; i < count; i++) {
+        const she_scene_t *s = &list[i];
+        if (!s->enabled) continue;
+        cJSON *e = cJSON_CreateObject();
+        cJSON_AddNumberToObject(e, "index", (double)i);
+        cJSON_AddStringToObject(e, "name", s->name);
+        cJSON *acts = cJSON_AddArrayToObject(e, "actions");
+        for (int j = 0; j < s->action_count; j++) {
+            cJSON *a = cJSON_CreateObject();
+            cJSON_AddNumberToObject(a, "relay", s->actions[j].relay);
+            cJSON_AddBoolToObject(a, "on", s->actions[j].on != 0);
+            cJSON_AddItemToArray(acts, a);
+        }
+        cJSON_AddItemToArray(arr, e);
+    }
+    char *payload = cJSON_PrintUnformatted(root);
+    char *topic = mqtt_build_topic("scenes");
+    esp_err_t err = mqtt_publish(topic, payload, 1, false);
+    ESP_LOGI(TAG, "Published scenes: %s", payload);
+    free(topic);
+    free(payload);
+    cJSON_Delete(root);
+    return err;
+}
+
+esp_err_t mqtt_publish_rules(void) {
+    size_t count = 0;
+    const she_rule_t *list = local_rules_list(&count);
+
+    cJSON *root = cJSON_CreateObject();
+    cJSON *arr = cJSON_AddArrayToObject(root, "rules");
+    for (size_t i = 0; i < count; i++) {
+        const she_rule_t *r = &list[i];
+        if (!r->enabled) continue;
+        cJSON *e = cJSON_CreateObject();
+        cJSON_AddNumberToObject(e, "index", (double)i);
+        cJSON_AddStringToObject(e, "name", r->name);
+        cJSON *trig = cJSON_AddObjectToObject(e, "trigger");
+        if (r->trig.type == SHE_RULE_TRIG_INPUT) {
+            cJSON_AddStringToObject(trig, "type", "input");
+            cJSON_AddNumberToObject(trig, "input_channel", r->trig.input_ch);
+            cJSON_AddBoolToObject(trig, "input_level", r->trig.input_level != 0);
+        } else {
+            cJSON_AddStringToObject(trig, "type", "sensor");
+            cJSON_AddNumberToObject(trig, "sensor_kind", r->trig.sensor_kind);
+            cJSON_AddStringToObject(trig, "comparator",
+                r->trig.comparator == SHE_RULE_CMP_ABOVE ? "above" : "below");
+            cJSON_AddNumberToObject(trig, "threshold", r->trig.threshold);
+            cJSON_AddNumberToObject(trig, "hysteresis", r->trig.hysteresis);
+        }
+        cJSON *act = cJSON_AddObjectToObject(e, "action");
+        if (r->act.type == SHE_RULE_ACT_RELAY) {
+            cJSON_AddStringToObject(act, "type", "relay");
+            cJSON_AddNumberToObject(act, "relay", r->act.relay);
+            cJSON_AddBoolToObject(act, "on", r->act.on != 0);
+        } else {
+            cJSON_AddStringToObject(act, "type", "scene");
+            cJSON_AddNumberToObject(act, "scene_index", r->act.scene_index);
+        }
+        cJSON_AddItemToArray(arr, e);
+    }
+    char *payload = cJSON_PrintUnformatted(root);
+    char *topic = mqtt_build_topic("rules");
+    esp_err_t err = mqtt_publish(topic, payload, 1, false);
+    ESP_LOGI(TAG, "Published rules: %s", payload);
+    free(topic);
+    free(payload);
+    cJSON_Delete(root);
+    return err;
+}
+/* ---- Local status report (P2-6: clock health / NVS / store counts) --------
+ *
+ * A compact self-assessment of everything ONLY the board knows about its own
+ * offline health. The backend joins it with cert age (device_certs) and
+ * mirror/backup age (device_local_store) at GET /api/v3/nodes/{id}/local-status
+ * — the operator's "local status" page. Published on every reconnect (P5b),
+ * every 10th status heartbeat (P9e), and once when SNTP corrects a coarse
+ * restore (P9f), because the drift measurement is a one-shot event. */
+esp_err_t mqtt_publish_local_status(void) {
+    time_keeper_status_t tk;
+    time_keeper_get_status(&tk);
+
+    cJSON *root = cJSON_CreateObject();
+
+    cJSON *clock = cJSON_AddObjectToObject(root, "clock");
+    const char *src = tk.synced               ? "sntp"
+                    : tk.rtc_source           ? "rtc"
+                    : (tk.restore_epoch_s > 0 ? "restored" : "none");
+    cJSON_AddStringToObject(clock, "source", src);
+    /* PASS 6: distinguishes an RTC-less SKU from a dead coin cell. */
+    if (tk.rtc_present) {
+        cJSON_AddBoolToObject(clock, "rtc_present", true);
+    }
+    if (tk.synced) {
+        const int64_t age = (int64_t)time(NULL) - tk.synced_at_s;
+        cJSON_AddNumberToObject(clock, "sync_age_s", (double)(age > 0 ? age : 0));
+    }
+    if (tk.restore_drift_s >= 0) {
+        cJSON_AddNumberToObject(clock, "restore_drift_s", (double)tk.restore_drift_s);
+    }
+
+    size_t n_sched = 0, n_scene = 0, n_rule = 0;
+    (void)schedule_list(&n_sched);        /* count-only: no copy, no NVS read */
+    (void)local_scenes_list(&n_scene);
+    (void)local_rules_list(&n_rule);
+    cJSON *stores = cJSON_AddObjectToObject(root, "stores");
+    cJSON *s1 = cJSON_AddObjectToObject(stores, "schedules");
+    cJSON_AddNumberToObject(s1, "count", (double)n_sched);
+    cJSON *s2 = cJSON_AddObjectToObject(stores, "scenes");
+    cJSON_AddNumberToObject(s2, "count", (double)n_scene);
+    cJSON *s3 = cJSON_AddObjectToObject(stores, "rules");
+    cJSON_AddNumberToObject(s3, "count", (double)n_rule);
+
+    nvs_stats_t nvs = { 0 };
+    if (nvs_get_stats(NULL, &nvs) == ESP_OK) {
+        cJSON *j_nvs = cJSON_AddObjectToObject(root, "nvs");
+        cJSON_AddNumberToObject(j_nvs, "free_entries", (double)nvs.free_entries);
+        cJSON_AddNumberToObject(j_nvs, "total_entries", (double)nvs.total_entries);
+    }
+
+    cJSON_AddNumberToObject(root, "uptime_s",
+                            (double)(esp_timer_get_time() / 1000000));
+    cJSON_AddNumberToObject(root, "free_heap_bytes", (double)esp_get_free_heap_size());
+    cJSON_AddNumberToObject(root, "ts", (double)(long)time(NULL));
+
+    char *payload = cJSON_PrintUnformatted(root);
+    char *topic = mqtt_build_topic("local-status");
+    esp_err_t err = mqtt_publish(topic, payload, 1, false);
+    ESP_LOGI(TAG, "Published local status: %s", payload);
+    free(topic);
+    free(payload);
+    cJSON_Delete(root);
+    return err;
+}
 esp_err_t mqtt_publish_params_local(she_node_t *node) {
     char *topic = mqtt_build_topic("params/local");
 
