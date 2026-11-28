@@ -887,7 +887,7 @@ class LocalControlService {
   /// per responder — SLOW, so it is only ever called behind an explicit
   /// user action ("Add board", M18b), never at launch or on a poll tick.
   Future<List<String>> sweepHosts() async {
-    final me = _localIp();
+    final me = await _localIp();
     if (me == null) return const [];
     final prefix = me.substring(0, me.lastIndexOf('.'));
     final found = <String>[];
@@ -908,9 +908,13 @@ class LocalControlService {
   /// The phone's own IPv4 (subnet detection for the sweep). If your sweep
   /// (lines 110-307) already has a subnet helper, use THAT one instead —
   /// this body mirrors the standard NetworkInterface approach.
-  String? _localIp() {
+  /// The phone's own IPv4 (subnet detection for the sweep).
+  ///
+  /// NOTE: `NetworkInterface` has NO synchronous variant in dart:io — only the
+  /// async `list()`. The kit's `listSync()` does not exist and fails to compile.
+  Future<String?> _localIp() async {
     try {
-      for (final ifc in NetworkInterface.listSync()) {
+      for (final ifc in await NetworkInterface.list()) {
         for (final addr in ifc.addresses) {
           if (addr.type == InternetAddressType.IPv4 && !addr.isLoopback) {
             return addr.address;

@@ -154,7 +154,7 @@ class _LocalScenesScreenState extends ConsumerState<LocalScenesScreen> {
                       : _scenes.isEmpty
                           ? ListView(
                               physics: const AlwaysScrollableScrollPhysics(),
-                              children: const [
+                              children: [
                                 SHEEmptyState(
                                   icon: Icons.movie_filter_rounded,
                                   tone: V3Colors.dim,

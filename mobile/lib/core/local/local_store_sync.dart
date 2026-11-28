@@ -40,7 +40,7 @@ final localStoreSyncProvider = Provider<LocalStoreSync>((ref) {
   final sync = LocalStoreSync(ref);
   // Fire on every online EDGE (not while already online): one reconcile per
   // outage, the same contract CommandQueue uses for flushing pending commands.
-  ref.listen(connectivityProvider, (prev, next) {
+  ref.listen(connectivityStatusProvider, (prev, next) {
     if (prev != ConnectivityStatus.online &&
         next == ConnectivityStatus.online) {
       unawaited(sync.reconcile());

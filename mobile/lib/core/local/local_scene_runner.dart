@@ -157,7 +157,7 @@ class LocalSceneRunner {
   /// Convenience: should a scene activation even TRY local? True when the
   /// cloud is unreachable and a board recently answered.
   bool get shouldTryLocal =>
-      _ref.read(connectivityProvider) != ConnectivityStatus.online &&
+      _ref.read(connectivityStatusProvider) != ConnectivityStatus.online &&
       (_svc.reachableRecently || _anyBoardRecentlyReachable);
 }
 

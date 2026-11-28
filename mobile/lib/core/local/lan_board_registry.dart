@@ -185,7 +185,7 @@ class LanBoardRegistry extends Notifier<Map<String, LanBoard>> {
     if (board == null) return _default;
     if (_default.currentHost == board.host) return _default; // M15: getter
     return _svcByNodeId[nodeId] ??=
-        LocalControlService.forBoard(host: board.host, pop: board.pop); // M15
+        LocalControlService.forBoard(ref, host: board.host, pop: board.pop); // M15
   }
 
   /// The board owning a firmware device name — the scene runner's fallback
@@ -259,7 +259,7 @@ class LanBoardRegistry extends Notifier<Map<String, LanBoard>> {
   }
 
   Future<String?> _registerHost(String host, {String? pop}) async {
-    final svc = LocalControlService.forBoard(host: host, pop: pop); // M15
+    final svc = LocalControlService.forBoard(ref, host: host, pop: pop); // M15
     final nodeId = await svc.bindTo(host, pop: pop); // M15: probe + /she/info
 
     // A KNOWN board at a NEW address (DHCP renew) updates in place:

@@ -185,7 +185,7 @@ class _LocalSchedulesScreenState extends ConsumerState<LocalSchedulesScreen> {
                       : _schedules.isEmpty
                           ? ListView(
                               physics: const AlwaysScrollableScrollPhysics(),
-                              children: const [
+                              children: [
                                 SHEEmptyState(
                                   icon: Icons.schedule,
                                   tone: V3Colors.dim,
