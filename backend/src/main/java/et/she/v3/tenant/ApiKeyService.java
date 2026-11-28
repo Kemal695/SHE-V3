@@ -54,6 +54,17 @@ public class ApiKeyService {
                     "API key creation requires TENANT_ADMIN+ role", 403);
         }
 
+        return createApiKeyForTenant(user.tenantId(), req, user.userId());
+    }
+
+    /**
+     * Per-tenant variant for the SUPER_ADMIN console (local-first kit B5).
+     * RBAC is the CALLER's responsibility — TenantScopedAdminController gates
+     * this to SUPER_ADMIN before delegating.
+     */
+    public CreateApiKeyResponse createApiKeyForTenant(UUID tenantId,
+                                                      CreateApiKeyRequest req,
+                                                      UUID actorUserId) {
         // Generate secret key: she_live_ + 32 random alphanumeric chars
         StringBuilder secret = new StringBuilder(KEY_PREFIX);
         for (int i = 0; i < 32; i++) {
@@ -66,16 +77,16 @@ public class ApiKeyService {
         String keyPrefix = fullKey.substring(0, 16);   // "she_live_8a3b1c2e"
 
         ApiKey apiKey = new ApiKey();
-        apiKey.setTenantId(user.tenantId());
+        apiKey.setTenantId(tenantId);
         apiKey.setName(req.name());
         apiKey.setKeyHash(keyHash);
         apiKey.setKeyPrefix(keyPrefix);
         apiKey.setScopes(req.scopes() != null ? req.scopes() : List.of("devices:read"));
         apiKey.setExpiresAt(req.expires_at() != null ? Instant.parse(req.expires_at()) : null);
-        apiKey.setCreatedByUserId(user.userId());
+        apiKey.setCreatedByUserId(actorUserId);
         apiKey = apiKeyRepository.save(apiKey);
 
-        log.info("API key created: name={} prefix={} tenant={}", req.name(), keyPrefix, user.tenantId());
+        log.info("API key created: name={} prefix={} tenant={}", req.name(), keyPrefix, tenantId);
 
         return new CreateApiKeyResponse(
                 apiKey.getId(),
@@ -84,6 +95,23 @@ public class ApiKeyService {
                 apiKey.getScopes(),
                 apiKey.getExpiresAt()
         );
+    }
+
+    /** Per-tenant list for the SUPER_ADMIN console (local-first kit B5). */
+    public List<ApiKey> listApiKeysForTenant(UUID tenantId) {
+        return apiKeyRepository.findAllByTenantId(tenantId);
+    }
+
+    /** Per-tenant revoke for the SUPER_ADMIN console (local-first kit B5). */
+    public void revokeApiKeyForTenant(UUID tenantId, UUID keyId) {
+        ApiKey key = apiKeyRepository.findById(keyId)
+                .orElseThrow(() -> new SheException("API_KEY_NOT_FOUND", "API key not found", 404));
+        if (!key.getTenantId().equals(tenantId)) {
+            throw new SheException("RBAC_FORBIDDEN", "Cannot revoke key from another tenant", 403);
+        }
+        key.setRevokedAt(Instant.now());
+        apiKeyRepository.save(key);
+        log.info("API key revoked: id={} tenant={}", keyId, tenantId);
     }
 
     public List<ApiKey> listApiKeys() {
