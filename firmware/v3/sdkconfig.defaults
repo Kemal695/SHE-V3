@@ -125,3 +125,16 @@ CONFIG_NVS_SEC_HMAC_EFUSE_KEY_ID=1
 # Discovery probes a /24 while the MQTT client and the local HTTP server hold
 # sockets. At 10 the probe skipped 248 of 254 hosts for want of a socket.
 CONFIG_LWIP_MAX_SOCKETS=12
+
+# The TLS handshake could not allocate on a fragmented heap:
+#   MQTT error: type=1 heap_free=32612 largest_block=22528
+#   transport: esp_tls_last_esp_err=0x8017 tls_stack_err=0x7f00
+# 0x7f00 is MBEDTLS_ERR_SSL_ALLOC_FAILED. mbedtls wanted a 16 KB contiguous
+# input buffer on top of the handshake context; the largest free block was
+# 22 KB, so the device sat in a reconnect loop, dropping every 10 s (drops=91)
+# while the app showed the last cached reading.
+#
+# The device subscribes to only three small topics — params/remote, ota/url,
+# command — so a 4 KB input buffer is generous. Output stays 4096, which already
+# splits the 7.6 KB config payload across records correctly.
+CONFIG_MBEDTLS_SSL_IN_CONTENT_LEN=4096
