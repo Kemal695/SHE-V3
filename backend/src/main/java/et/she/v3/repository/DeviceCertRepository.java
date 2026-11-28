@@ -50,4 +50,11 @@ public interface DeviceCertRepository extends JpaRepository<DeviceCert, UUID> {
      * Check if a cert with the given serial already exists (idempotency for factory).
      */
     boolean existsByCertSerial(String certSerial);
+
+    /**
+     * Latest cert row for a fingerprint regardless of status/expiry — the
+     * P2-6 local-status page must surface EXPIRED and REVOKED certs, not
+     * hide them. Derived query, no JPQL needed.
+     */
+    Optional<DeviceCert> findFirstByFingerprintOrderByIssuedAtDesc(String fingerprint);
 }

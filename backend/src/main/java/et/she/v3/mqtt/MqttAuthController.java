@@ -265,7 +265,17 @@ public class MqttAuthController {
         return switch (direction) {
             // Device PUBLISH directions
             case "config", "params/local", "telemetry", "status", "energy",
-                 "ota/status", "ota/progress" -> isPublish;
+                 "ota/status", "ota/progress",
+                 // Device-local store reports (local-first kit): the device
+                 // publishes these after every mutation and on reconnect.
+                 // All three were missing — this endpoint denies unknown
+                 // directions by default, so wiring the HTTP ACL path
+                 // (V3-SECURITY-MODEL §4.3) without these cases would
+                 // silently drop every store report.
+                 "schedules", "scenes", "rules",
+                 // P2-6 local status (kit P9/B7): the board's periodic
+                 // self-assessment (clock source/drift, NVS, store counts).
+                 "local-status" -> isPublish;
             // Device SUBSCRIBE directions
             case "command", "params/remote", "ota/url" -> !isPublish;
             // Unknown direction — deny

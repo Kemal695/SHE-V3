@@ -85,15 +85,23 @@ public class MqttSubscriberService implements MqttCallbackExtended {
      */
     private static final List<String> DEVICE_PUBLISH_DIRECTIONS = List.of(
             "telemetry", "status", "params/local", "energy", "ota/status", "ota/progress",
-            // Device-local schedule state. Diagnostic only: the device reports what it
-            // actually STORED after schedule_add/clear, plus the state on every change.
-            // Without this the only way to see device-side schedule state was a USB
-            // cable, which made several hours of debugging guesswork.
-            "schedules");
+            // Device-local store reports (local-first kit). The device is the source
+            // of truth for its offline schedules/scenes/rules; these directions are
+            // how the cloud mirror in device_local_store stays current — published
+            // after every mutation (LAN or MQTT) and once on every reconnect.
+            "schedules", "scenes", "rules",
+            // P2-6 local status (kit P9/B7): board self-assessment — clock
+            // source/drift, NVS capacity, store counts — upserted into
+            // node_local_status by handleLocalStatus().
+            "local-status");
 
     private final SheProperties props;
     private final ObjectMapper objectMapper;
     private final NodeRepository nodeRepository;
+    /** Local-first kit B3/B7 — cloud mirror of the board's own offline stores. */
+    private final et.she.v3.repository.DeviceLocalStoreRepository deviceLocalStoreRepository;
+    /** Local-first kit B7 — P2-6 board self-assessment (clock/NVS/store counts). */
+    private final et.she.v3.repository.NodeLocalStatusRepository nodeLocalStatusRepository;
     private final NodeDeviceRepository nodeDeviceRepository;
     private final NodeParamRepository nodeParamRepository;
     private final EnergyService energyService;
@@ -142,6 +150,8 @@ public class MqttSubscriberService implements MqttCallbackExtended {
     public MqttSubscriberService(SheProperties props,
                                  ObjectMapper objectMapper,
                                  NodeRepository nodeRepository,
+                                 et.she.v3.repository.DeviceLocalStoreRepository deviceLocalStoreRepository,
+                                 et.she.v3.repository.NodeLocalStatusRepository nodeLocalStatusRepository,
                                  NodeDeviceRepository nodeDeviceRepository,
                                  NodeParamRepository nodeParamRepository,
                                  EnergyService energyService,
@@ -156,6 +166,8 @@ public class MqttSubscriberService implements MqttCallbackExtended {
         this.props = props;
         this.objectMapper = objectMapper;
         this.nodeRepository = nodeRepository;
+        this.deviceLocalStoreRepository = deviceLocalStoreRepository;
+        this.nodeLocalStatusRepository = nodeLocalStatusRepository;
         this.nodeDeviceRepository = nodeDeviceRepository;
         this.nodeParamRepository = nodeParamRepository;
         this.energyService = energyService;
@@ -390,11 +402,14 @@ public class MqttSubscriberService implements MqttCallbackExtended {
                     case "params/local"     -> handleParamsLocal(mac, payload);
                     case "telemetry"        -> handleTelemetry(mac, payload);
                     case "status"           -> handleStatus(mac, payload);
-                    // Diagnostic: log the device's own view of its schedules verbatim.
-                    // Nothing is persisted — this exists so device-side schedule state is
-                    // observable without a USB cable.
-                    case "schedules"        -> log.info(
-                            "Device schedule report mac={} payload={}", mac, payload);
+                    // Device-local store reports → device_local_store mirror.
+                    // R5 (cloud sync on reconnect): anything created/changed on the
+                    // LAN while offline converges here the moment the link returns.
+                    case "schedules"        -> handleLocalStore(mac, "schedules", payload);
+                    case "scenes"           -> handleLocalStore(mac, "scenes", payload);
+                    case "rules"            -> handleLocalStore(mac, "rules", payload);
+                    // P2-6 local status: board self-assessment → node_local_status.
+                    case "local-status"      -> handleLocalStatus(mac, payload);
                     case "energy"           -> handleEnergy(mac, payload);
                     case "ota/status"       -> handleOtaStatus(mac, payload);
                     case "ota/progress"     -> handleOtaProgress(mac, payload);
@@ -615,6 +630,83 @@ public class MqttSubscriberService implements MqttCallbackExtended {
      * params/local — device reports current param values (every 5s).
      * Update node_params.last_value + push WebSocket node.state.
      */
+    /**
+     * schedules / scenes / rules — the device's own report of its OFFLINE
+     * stores. Upsert one device_local_store row per (node, kind).
+     *
+     * The device is authoritative: payload is stored verbatim (it already
+     * matches what the app renders), reported_at is ingest time (the device
+     * clock may be coarse after an offline reboot, so its timestamps cannot
+     * be trusted for ordering — see time_keeper.h in the firmware kit).
+     */
+    private void handleLocalStore(String mac, String kind, String payload) {
+        try {
+            var nodeOpt = nodeRepository.findByNormalizedMac(mac);
+            if (nodeOpt.isEmpty()) {
+                log.warn("{} report from unknown MAC {}", kind, mac);
+                return;
+            }
+            var node = nodeOpt.get();
+
+            JsonNode root = objectMapper.readTree(payload);
+            var row = deviceLocalStoreRepository
+                    .findByNodeIdAndKind(node.getId(), kind)
+                    .orElseGet(() -> {
+                        var fresh = new et.she.v3.entity.DeviceLocalStore();
+                        fresh.setTenantId(node.getTenantId());
+                        fresh.setNodeId(node.getId());
+                        fresh.setKind(kind);
+                        return fresh;
+                    });
+            row.setPayload(root);
+            row.setReportedAt(Instant.now());
+            deviceLocalStoreRepository.save(row);
+            log.info("Local store mirrored: node={} kind={} entries={}",
+                    node.getNodeId(), kind,
+                    Math.max(root.path("count").asInt(0), root.path("scenes").size()
+                            + root.path("rules").size() + root.path("entries").size()));
+        } catch (Exception e) {
+            // Never break the ingestion loop over one bad report.
+            log.error("Failed to mirror local store mac={} kind={}: {}",
+                    mac, kind, e.getMessage());
+        }
+    }
+
+    /**
+     * local-status — the board's periodic self-assessment (clock source and
+     * the one-shot measured restore drift, NVS capacity, store counts,
+     * uptime). Upserts the single node_local_status row that
+     * GET /api/v3/nodes/{id}/local-status serves next to cert age
+     * (device_certs) and mirror/backup age (device_local_store).
+     */
+    private void handleLocalStatus(String mac, String payload) {
+        try {
+            var nodeOpt = nodeRepository.findByNormalizedMac(mac);
+            if (nodeOpt.isEmpty()) {
+                log.warn("local-status report from unknown MAC {}", mac);
+                return;
+            }
+            var node = nodeOpt.get();
+
+            JsonNode root = objectMapper.readTree(payload);
+            var row = nodeLocalStatusRepository.findByNodeId(node.getId())
+                    .orElseGet(() -> {
+                        var fresh = new et.she.v3.entity.NodeLocalStatus();
+                        fresh.setTenantId(node.getTenantId());
+                        fresh.setNodeId(node.getId());
+                        return fresh;
+                    });
+            row.setPayload(root);
+            row.setReportedAt(Instant.now());
+            nodeLocalStatusRepository.save(row);
+            log.info("Local status mirrored: node={} clock={}", node.getNodeId(),
+                    root.path("clock").path("source").asText("?"));
+        } catch (Exception e) {
+            // Never break the ingestion loop over one bad report.
+            log.error("Failed to mirror local status mac={}: {}", mac, e.getMessage());
+        }
+    }
+
     private void handleParamsLocal(String mac, String payload) throws Exception {
         JsonNode root = objectMapper.readTree(payload);
         var nodeOpt = nodeRepository.findByNormalizedMac(mac);
