@@ -367,6 +367,31 @@ class _LocalModeScreenState extends ConsumerState<LocalModeScreen> {
   // ---- build ----------------------------------------------------------------
 
   @override
+  /// Local-first kit: the board's own offline schedules and scenes, reachable
+  /// from Local Mode without a cloud round-trip.
+  Widget _kitEntries(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.schedule_rounded, size: 18),
+                label: const Text('Schedules'),
+                onPressed: () => context.push('/local/schedules'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.bolt_rounded, size: 18),
+                label: const Text('Scenes'),
+                onPressed: () => context.push('/local/scenes'),
+              ),
+            ),
+          ],
+        ),
+      );
+
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: V3Colors.background,
@@ -392,6 +417,8 @@ class _LocalModeScreenState extends ConsumerState<LocalModeScreen> {
         child: ListView(
           padding: const EdgeInsets.all(V3Spacing.md),
           children: [
+            _kitEntries(context),
+            const SizedBox(height: V3Spacing.md),
             _statusCard(),
             const SizedBox(height: V3Spacing.md),
             if (_showSetup) ...[

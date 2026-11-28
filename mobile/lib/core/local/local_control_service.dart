@@ -108,6 +108,9 @@ class LocalControlService {
   /// Discover the board's LAN address, cached briefly. Returns null when no board
   /// answers — not on the same Wi-Fi, or mDNS disabled in the firmware build.
   Future<String?> discoverHost({bool force = false}) async {
+    // PASS 6 (kit M15): a bound instance serves exactly one board — it never
+    // runs mDNS or the subnet sweep, so a multi-board home cannot cross-wire.
+    if (_boundHost != null) return _boundHost;
     if (!isConfigured) return null;
 
     final manual = SettingsStore.localHost.trim();
@@ -285,7 +288,7 @@ class LocalControlService {
       baseUrl: 'https://$host:$_defaultPort',
       connectTimeout: const Duration(seconds: 2),
       receiveTimeout: const Duration(seconds: 3),
-      headers: {'X-SHE-PoP': SettingsStore.localPop},
+      headers: {'X-SHE-PoP': _boundPop ?? SettingsStore.localPop},
       validateStatus: (_) => true,
     ));
     dio.httpClientAdapter = IOHttpClientAdapter(
@@ -325,7 +328,7 @@ class LocalControlService {
       connectTimeout: const Duration(seconds: 4),
       receiveTimeout: const Duration(seconds: 6),
       sendTimeout: const Duration(seconds: 6),
-      headers: {'X-SHE-PoP': SettingsStore.localPop},
+      headers: {'X-SHE-PoP': _boundPop ?? SettingsStore.localPop},
     ));
     // The board serves a per-device SELF-SIGNED cert, so validation is disabled
     // for this LAN-only client. The real gate is the PoP header, which the device
@@ -652,5 +655,269 @@ class LocalControlService {
     } catch (_) {
       return false;
     }
+  }
+
+  // ---- Device-local scenes (firmware kit: local_scenes.c + local_ext.c) ----
+
+  /// GET /she/scene → the board's scenes, each with its slot `index`.
+  Future<List<Map<String, dynamic>>?> listScenes() async {
+    if (!isConfigured) return null;
+    final host = await discoverHost();
+    if (host == null) return null;
+    try {
+      final res = await _client(host).get<dynamic>('/she/scene');
+      final data = res.data;
+      if (data is! Map) return null;
+      final list = data['scenes'];
+      if (list is! List) return null;
+      return [
+        for (final s in list)
+          if (s is Map) s.cast<String, dynamic>(),
+      ];
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// POST /she/scene. [actions] = [{relay: int, on: bool}, …].
+  /// Returns the slot index, or null on failure.
+  Future<int?> addScene({
+    required String name,
+    required List<Map<String, dynamic>> actions,
+  }) async {
+    lastError = null;
+    if (!isConfigured) {
+      lastError = 'no PoP set';
+      return null;
+    }
+    final host = await discoverHost();
+    if (host == null) {
+      lastError = 'board not found';
+      return null;
+    }
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        final res = await _client(host).post<dynamic>('/she/scene', data: {
+          'name': name,
+          'actions': actions,
+        });
+        final data = res.data;
+        if (data is Map && data['accepted'] == true) {
+          final idx = data['index'];
+          return idx is num ? idx.toInt() : -1;
+        }
+        lastError = 'board rejected the scene (${res.statusCode})';
+        return null;
+      } catch (e) {
+        lastError = '$host: $e';
+        _resetClient();
+        if (attempt == 0) {
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+        }
+      }
+    }
+    return null;
+  }
+
+  /// POST /she/scene/apply — fires the scene ON THE BOARD (no cloud involved).
+  /// Returns the number of channels driven, or null on failure.
+  Future<int?> applyScene(int index) async {
+    lastError = null;
+    if (!isConfigured) {
+      lastError = 'no PoP set';
+      return null;
+    }
+    final host = await discoverHost();
+    if (host == null) {
+      lastError = 'board not found';
+      return null;
+    }
+    try {
+      final res = await _client(host)
+          .post<dynamic>('/she/scene/apply', data: {'index': index});
+      final data = res.data;
+      if (data is Map && data['applied'] == true) {
+        final driven = data['driven'];
+        return driven is num ? driven.toInt() : 0;
+      }
+      lastError = 'board rejected it (${res.statusCode})';
+      return null;
+    } catch (e) {
+      lastError = '$host: $e';
+      _resetClient();
+      return null;
+    }
+  }
+
+  /// POST /she/scene/remove — frees the slot at [index].
+  Future<bool> removeScene(int index) async {
+    if (!isConfigured) return false;
+    final host = await discoverHost();
+    if (host == null) return false;
+    try {
+      final res = await _client(host)
+          .post<dynamic>('/she/scene/remove', data: {'index': index});
+      final data = res.data;
+      return data is Map && data['removed'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // ---- Device-local rules (firmware kit: local_rules.c + local_ext.c) ------
+
+  /// GET /she/rules → the board's local automation rules.
+  Future<List<Map<String, dynamic>>?> listRules() async {
+    if (!isConfigured) return null;
+    final host = await discoverHost();
+    if (host == null) return null;
+    try {
+      final res = await _client(host).get<dynamic>('/she/rules');
+      final data = res.data;
+      if (data is! Map) return null;
+      final list = data['rules'];
+      if (list is! List) return null;
+      return [
+        for (final r in list)
+          if (r is Map) r.cast<String, dynamic>(),
+      ];
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // ---- Board clock (firmware kit: time_keeper.c) ---------------------------
+
+  /// GET /she/clock → {coarse, epoch, iso}. `coarse == true` means the board
+  /// lost power and restored a stale time — schedules stay paused until SNTP.
+  Future<Map<String, dynamic>?> readClock() async {
+    if (!isConfigured) return null;
+    final host = await discoverHost();
+    if (host == null) return null;
+    try {
+      final res = await _client(host).get<dynamic>('/she/clock');
+      final data = res.data;
+      return data is Map ? data.cast<String, dynamic>() : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// PASS 5 (M13): one cheap liveness pass against the SAVED address only —
+  /// no mDNS, no subnet sweep — followed by one `/she/info` read when it
+  /// answers. Called once at app start so `reachableRecently` is true before
+  /// the FIRST toggle of the session, which is what makes that toggle take
+  /// the LAN-first branch in `CommandQueue.sendOrQueue`.
+  ///
+  /// Deliberately returns immediately (false) when no address is saved: a
+  /// phone away from home must not pay for discovery on every launch, and the
+  /// Devices tab's own 20 s poll remains the path that finds the board.
+  Future<bool> warmFromSavedHost() async {
+    if (!isConfigured) return false;
+    final host = SettingsStore.localHost.trim();
+    if (host.isEmpty) return false;
+    if (!await _tcpProbe(host)) return false;
+    _host = host;
+    _hostAt = DateTime.now(); // fresh cache → readInfo skips discovery
+    final info = await readInfo(); // marks the board reachable-recently
+    return info != null;
+  }
+
+
+  // ---- PASS 6 (multi-board): instance bindings + enumeration ---------------
+
+  /// Host this instance is hard-bound to (null = the shared default behavior:
+  /// discovery + SettingsStore.localHost, exactly as before). Set by
+  /// [LocalControlService.forBoard]; non-final so [bindTo] can re-point a
+  /// board that moved (DHCP renew).
+  String? _boundHost;
+  String? _boundPop;
+
+  /// True when this instance serves one specific board.
+  bool get isBound => _boundHost != null;
+
+  /// The currently cached host: the bound one, else the discovered/saved one.
+  /// Exposed so the board registry can REUSE the default instance when it is
+  /// already pointed at the right board (a single-board home keeps its warm
+  /// pass-5 state instead of a cold per-board instance).
+  String? get currentHost => _boundHost ?? _host;
+
+  /// SKU from the last successful /she/info (best-effort, for the registry).
+  String? lastSku;
+
+  /// A dedicated instance for ONE board. Redirect to whatever constructor
+  /// this class already has (the default, dependency-free one
+  /// `localControlServiceProvider` uses; thread your dependencies the same
+  /// way if it takes any).
+  LocalControlService.forBoard(this.ref, {String? host, String? pop})
+      : _boundHost = host,
+        _boundPop = (pop != null && pop.isNotEmpty) ? pop : null;
+
+  /// Bind to [host]: probe it, adopt it as this instance's host, read
+  /// /she/info (marks the board reachable-recently and returns its node_id).
+  /// Returns the node_id, or null when nothing answered / the PoP was wrong.
+  Future<String?> bindTo(String host, {String? pop}) async {
+    lastError = null;
+    if (!await _tcpProbe(host)) return null;
+    _boundHost ??= host;             // re-pointable only while unbound
+    _host = host;
+    _hostAt = DateTime.now();        // fresh cache → readInfo skips discovery
+    if (pop != null && pop.isNotEmpty) _boundPop = pop;
+    final info = await readInfo();
+    lastSku = info?['sku']?.toString();
+    return info?['node_id']?.toString();
+  }
+
+  /// Cheap liveness re-probe + reachability mark — the registry's launch
+  /// warm-up calls this per saved board (no mDNS, no sweep: M13 economics,
+  /// per board).
+  Future<bool> reprobe() async {
+    final host = currentHost;
+    if (host == null || host.isEmpty) return false;
+    if (!await _tcpProbe(host)) return false;
+    _host = host;
+    _hostAt = DateTime.now();
+    return await readInfo() != null;
+  }
+
+  /// PASS 6: enumerate EVERY board on the /24 — the multi-board discovery
+  /// primitive. The existing sweep inside discoverHost() (lines 110-307)
+  /// stops at the FIRST host that answers; this variant collects them all.
+  /// Cost: ~254 TCP probes (fast rejects, batches of 16) + one /she/info
+  /// per responder — SLOW, so it is only ever called behind an explicit
+  /// user action ("Add board", M18b), never at launch or on a poll tick.
+  Future<List<String>> sweepHosts() async {
+    final me = _localIp();
+    if (me == null) return const [];
+    final prefix = me.substring(0, me.lastIndexOf('.'));
+    final found = <String>[];
+    for (var base = 1; base <= 254; base += 16) {
+      final batch = <String>[
+        for (var i = 0; i < 16 && base + i <= 254; i++) '$prefix.${base + i}',
+      ];
+      final results = await Future.wait([
+        for (final h in batch) _tcpProbe(h).then((ok) => ok ? h : null),
+      ]);
+      for (final r in results) {
+        if (r != null) found.add(r);
+      }
+    }
+    return found;
+  }
+
+  /// The phone's own IPv4 (subnet detection for the sweep). If your sweep
+  /// (lines 110-307) already has a subnet helper, use THAT one instead —
+  /// this body mirrors the standard NetworkInterface approach.
+  String? _localIp() {
+    try {
+      for (final ifc in NetworkInterface.listSync()) {
+        for (final addr in ifc.addresses) {
+          if (addr.type == InternetAddressType.IPv4 && !addr.isLoopback) {
+            return addr.address;
+          }
+        }
+      }
+    } catch (_) {}
+    return null;
   }
 }

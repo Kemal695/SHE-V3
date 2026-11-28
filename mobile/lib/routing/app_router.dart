@@ -48,6 +48,8 @@ import '../features/scenes/scenes_screen.dart';
 import '../features/settings/profile_screen.dart';
 import '../features/local_admin/local_admin_screen.dart';
 import '../features/local/local_mode_screen.dart';
+import '../features/local/local_schedules_screen.dart';
+import '../features/local/local_scenes_screen.dart';
 import '../features/auth/mfa_enroll_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/voice/voice_screen.dart';
@@ -90,7 +92,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       // reachable for a signed-in user (local-first), so it is deliberately not
       // part of `isAuthRoute` — that set is also what a logged-in user gets
       // redirected away from.
-      final isLocalMode = loc == '/local';
+      final isLocalMode =
+          loc == '/local' || loc.startsWith('/local/');
       final isPublic = isAuthRoute || isLocalMode;
 
       if (!isLoggedIn && !isPublic) return '/login';
@@ -117,6 +120,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/local',
         builder: (context, state) => const LocalModeScreen(),
+      ),
+      GoRoute(
+        path: '/local/schedules',
+        builder: (context, state) => const LocalSchedulesScreen(),
+      ),
+      GoRoute(
+        path: '/local/scenes',
+        builder: (context, state) => const LocalScenesScreen(),
       ),
 
       // ---- Auth (no back to dashboard from these) ----

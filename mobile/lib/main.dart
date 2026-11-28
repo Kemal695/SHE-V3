@@ -14,6 +14,7 @@ import 'core/offline/offline_automations.dart';
 import 'core/storage/secure_storage.dart';
 import 'features/robi/data/custom_voice_store.dart';
 import 'core/storage/settings_store.dart';
+import 'core/local/local_store_sync.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -55,6 +56,11 @@ Future<void> main() async {
   // router's refreshListenable) fires and the guard moves the user on its own.
   await restoreSession(container)
       .timeout(const Duration(seconds: 3), onTimeout: () => false);
+
+  // LOCAL-FIRST (kit M5): instantiate the reconnect reconciler so the R5 sync
+  // exists from launch. The provider's own ref.listen does the work; this line
+  // only creates it — reading it has no side effects of its own.
+  container.read(localStoreSyncProvider);
 
   runApp(
     UncontrolledProviderScope(
