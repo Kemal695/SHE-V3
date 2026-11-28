@@ -501,9 +501,21 @@ cJSON* profile_to_config_json(const she_node_t *node) {
     /* Timestamp */
     time_t now;
     time(&now);
-    struct tm *tm_info = gmtime(&now);
+    /* gmtime() is NOT reentrant: newlib mallocs a _reent struct on first use and
+     * ASSERTS if that malloc fails ("REENT malloc succeeded"). On the first
+     * local-first boot it did exactly that 29 s in — inside this function,
+     * reached from mqtt_publish_config on CONNECT, while the LAN HTTPS server
+     * was mid-handshake and the heap was momentarily exhausted — and the board
+     * rebooted. gmtime_r writes into a caller-provided struct and never
+     * allocates, which is why every other timestamp path already uses it. */
+    struct tm tm_buf;
     char ts_buf[32];
-    strftime(ts_buf, sizeof(ts_buf), "%Y-%m-%dT%H:%M:%SZ", tm_info);
+    if (gmtime_r(&now, &tm_buf) != NULL) {
+        strftime(ts_buf, sizeof(ts_buf), "%Y-%m-%dT%H:%M:%SZ", &tm_buf);
+    } else {
+        /* Never hand the cloud a garbage or absent timestamp. */
+        snprintf(ts_buf, sizeof(ts_buf), "1970-01-01T00:00:00Z");
+    }
     cJSON_AddStringToObject(root, "published_at", ts_buf);
 
     return root;
