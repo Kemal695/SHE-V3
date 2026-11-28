@@ -532,6 +532,25 @@ static esp_err_t start_https_server(void) {
         httpd_ssl_config_t conf = HTTPD_SSL_CONFIG_DEFAULT();
         conf.httpd.server_port = SHE_MDNS_PORT;
         conf.httpd.ctrl_port = 32768;
+
+        /* Memory discipline for a 24-device board (measured 2026-11-29).
+         *
+         * The app polls this server every 20 s. With keep-alive off (the IDF
+         * default) EVERY poll is a fresh TLS handshake — ~180 an hour — and the
+         * repeated mbedtls alloc/free fragments the heap until a handshake can
+         * no longer get a contiguous block. The symptom is not an error: TCP
+         * still accepts (port 443 open) and then nothing is sent, so curl says
+         * "failed to receive handshake" and the app reports the board
+         * unreachable while it is still online over MQTT. Observed: 45 KB free
+         * after a reboot, 14 KB after ~50 minutes.
+         *
+         * keep_alive reuses the session across polls; lru_purge lets the server
+         * reclaim a stale socket instead of refusing the phone; the socket count
+         * is bounded because exactly one phone talks to this server. */
+        conf.httpd.keep_alive_enable = true;
+        conf.httpd.lru_purge_enable = true;
+        conf.httpd.max_open_sockets = 4;   /* one phone + spare; default is 7 */
+
         conf.servercert = (const uint8_t *)cert_pem;
         conf.servercert_len = strlen(cert_pem) + 1;
         conf.prvtkey_pem = (const uint8_t *)key_pem;
