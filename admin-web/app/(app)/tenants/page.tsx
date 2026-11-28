@@ -1,9 +1,21 @@
 'use client';
 
+// =============================================================================
+// SHE V3 Admin — Tenants (local-first kit — FULL REPLACEMENT)
+// =============================================================================
+// Two fixes over the repo page:
+//   1. The search box was a dead input (no state, no filter) — now filters
+//      client-side by name/subdomain, same pattern as the Users page.
+//   2. The page header promised "create, suspend, terminate" but the only
+//      action that existed was create. Suspend / Activate / Terminate now ride
+//      the backend's own PUT /api/admin/tenants/{id}/status (tenantsApi
+//      .updateStatus — already in lib/api/tenants.ts, previously unused).
+// =============================================================================
+
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, Search, Building2 } from 'lucide-react';
+import { Plus, Search, Building2, Ban, CheckCircle, XCircle } from 'lucide-react';
 import { tenantsApi } from '@/lib/api/tenants';
 import type { Tenant } from '@/lib/types';
 import { Card, Badge, Button, Input, Modal, PageHeader, Skeleton, EmptyState, ErrorState } from '@/lib/components/ui';
@@ -18,19 +30,50 @@ const planBadgeVariant = (plan: string) => {
 
 const statusBadgeVariant = (status: string) => {
   if (status === 'ACTIVE') return 'success' as const;
+  if (status === 'TRIAL') return 'primary' as const;
   if (status === 'SUSPENDED') return 'warning' as const;
   if (status === 'TERMINATED') return 'error' as const;
   return 'neutral' as const;
 };
 
+function errMessage(e: unknown, fallback: string): string {
+  return e instanceof Error && e.message ? e.message : fallback;
+}
+
 export default function TenantsPage() {
   const router = useRouter();
   const [showCreate, setShowCreate] = useState(false);
-  const { data, isLoading, isError, refetch } = useQuery({
+  const [search, setSearch] = useState('');
+  const [statusTarget, setStatusTarget] = useState<Tenant | null>(null);
+  const [statusAction, setStatusAction] = useState<'SUSPENDED' | 'ACTIVE' | 'TERMINATED'>('SUSPENDED');
+  const [actionError, setActionError] = useState('');
+
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['tenants'],
     queryFn: () => tenantsApi.list(),
   });
-  const tenants = data?.data || [];
+
+  const tenants = (data?.data || []).filter((t: Tenant) =>
+    !search ||
+    t.name.toLowerCase().includes(search.toLowerCase()) ||
+    t.subdomain.toLowerCase().includes(search.toLowerCase())
+  );
+
+  const statusMutation = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: string }) => tenantsApi.updateStatus(id, status),
+    onSuccess: () => { setStatusTarget(null); setActionError(''); },
+    onError: (e) => setActionError(errMessage(e, 'Failed to update tenant status')),
+  });
+
+  const confirmStatus = () => {
+    if (!statusTarget) return;
+    if (statusAction === 'TERMINATED') {
+      if (!window.confirm(
+        `Terminate ${statusTarget.name}?\n\nTermination is the end state — the tenant stops serving. ` +
+        `Use SUSPEND first if this is a payment dispute.`)) return;
+    }
+    statusMutation.mutate({ id: statusTarget.id, status: statusAction });
+  };
 
   return (
     <>
@@ -40,15 +83,29 @@ export default function TenantsPage() {
 
       <div className="relative mb-4">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-secondary" />
-        <Input placeholder="Search by name or subdomain..." className="pl-10" />
+        <Input
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+          placeholder="Search by name or subdomain..."
+          className="pl-10"
+        />
       </div>
+
+      {actionError && (
+        <div className="mb-4 p-3 rounded-lg bg-error/10 border border-error/30 text-sm text-error">{actionError}</div>
+      )}
 
       {isLoading ? (
         <Card><div className="p-5 space-y-3">{[1, 2, 3].map(i => <Skeleton key={i} className="h-12" />)}</div></Card>
       ) : isError ? (
-        <Card><ErrorState message="Failed to load tenants" onRetry={() => refetch()} /></Card>
+        <Card><ErrorState message={errMessage(error, 'Failed to load tenants')} onRetry={() => refetch()} /></Card>
       ) : tenants.length === 0 ? (
-        <Card><EmptyState icon={Building2} title="No tenants yet" description="Create your first B2B tenant to get started" action={<Button onClick={() => setShowCreate(true)}><Plus className="w-4 h-4" /> Create Tenant</Button>} /></Card>
+        <Card><EmptyState
+          icon={Building2}
+          title={search ? 'No tenants match your search' : 'No tenants yet'}
+          description={search ? 'Try a different name or subdomain' : 'Create your first B2B tenant to get started'}
+          action={search ? undefined : <Button onClick={() => setShowCreate(true)}><Plus className="w-4 h-4" /> Create Tenant</Button>}
+        /></Card>
       ) : (
         <Card className="overflow-hidden">
           <table className="w-full">
@@ -58,13 +115,14 @@ export default function TenantsPage() {
                 <th className="text-left p-4 font-medium">Subdomain</th>
                 <th className="text-left p-4 font-medium">Plan</th>
                 <th className="text-left p-4 font-medium">Status</th>
-                <th className="text-right p-4 font-medium">Created</th>
+                <th className="text-left p-4 font-medium">Created</th>
+                <th className="text-right p-4 font-medium">Actions</th>
               </tr>
             </thead>
             <tbody>
               {tenants.map((t: Tenant) => (
-                <tr key={t.id} className="border-b border-white/5 last:border-0 hover:bg-white/5 transition-colors cursor-pointer" onClick={() => router.push(`/tenants/${t.id}`)}>
-                  <td className="p-4">
+                <tr key={t.id} className="border-b border-white/5 last:border-0 hover:bg-white/5 transition-colors">
+                  <td className="p-4 cursor-pointer" onClick={() => router.push(`/tenants/${t.id}`)}>
                     <div className="flex items-center gap-3">
                       <div className="w-8 h-8 rounded-lg bg-primary/20 flex items-center justify-center">
                         <Building2 className="w-4 h-4 text-primary" />
@@ -75,7 +133,29 @@ export default function TenantsPage() {
                   <td className="p-4 text-sm text-text-secondary">{t.subdomain}</td>
                   <td className="p-4"><Badge variant={planBadgeVariant(t.plan)}>{t.plan}</Badge></td>
                   <td className="p-4"><Badge variant={statusBadgeVariant(t.status)}>{t.status}</Badge></td>
-                  <td className="p-4 text-right text-sm text-text-secondary">{new Date(t.created_at).toLocaleDateString()}</td>
+                  <td className="p-4 text-sm text-text-secondary">{new Date(t.created_at).toLocaleDateString()}</td>
+                  <td className="p-4">
+                    <div className="flex justify-end gap-1">
+                      {t.status !== 'TERMINATED' && t.status !== 'SUSPENDED' && (
+                        <button className="p-1.5 rounded-lg hover:bg-white/10" title="Suspend tenant"
+                          onClick={() => { setActionError(''); setStatusTarget(t); setStatusAction('SUSPENDED'); }}>
+                          <Ban className="w-4 h-4 text-warning" />
+                        </button>
+                      )}
+                      {t.status === 'SUSPENDED' && (
+                        <button className="p-1.5 rounded-lg hover:bg-white/10" title="Reactivate tenant"
+                          onClick={() => { setActionError(''); setStatusTarget(t); setStatusAction('ACTIVE'); }}>
+                          <CheckCircle className="w-4 h-4 text-success" />
+                        </button>
+                      )}
+                      {t.status !== 'TERMINATED' && (
+                        <button className="p-1.5 rounded-lg hover:bg-white/10" title="Terminate tenant"
+                          onClick={() => { setActionError(''); setStatusTarget(t); setStatusAction('TERMINATED'); }}>
+                          <XCircle className="w-4 h-4 text-error" />
+                        </button>
+                      )}
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -84,6 +164,42 @@ export default function TenantsPage() {
       )}
 
       {showCreate && <CreateTenantModal onClose={() => setShowCreate(false)} />}
+
+      {statusTarget && (
+        <Modal
+          open
+          onClose={() => setStatusTarget(null)}
+          title={`${statusAction === 'ACTIVE' ? 'Reactivate' : statusAction === 'SUSPENDED' ? 'Suspend' : 'Terminate'} — ${statusTarget.name}`}
+        >
+          <div className="space-y-4">
+            <p className="text-sm text-text-secondary">
+              {statusAction === 'SUSPENDED' && 'A suspended tenant stops serving but keeps all data. Reversible at any time.'}
+              {statusAction === 'ACTIVE' && 'Restores full service for the tenant and its users.'}
+              {statusAction === 'TERMINATED' && 'End state — the tenant stops serving. Prefer SUSPEND for payment disputes.'}
+            </p>
+            <div className="flex items-center gap-2 text-sm">
+              <span className="text-text-secondary">Current status:</span>
+              <Badge variant={statusBadgeVariant(statusTarget.status)}>{statusTarget.status}</Badge>
+              <span className="text-text-secondary">→</span>
+              <Badge variant={statusBadgeVariant(statusAction)}>{statusAction}</Badge>
+            </div>
+            {statusMutation.isError && (
+              <p className="text-sm text-error">{errMessage(statusMutation.error, 'Failed to update status')}</p>
+            )}
+            <div className="flex gap-3 pt-2">
+              <Button variant="secondary" className="flex-1" onClick={() => setStatusTarget(null)}>Cancel</Button>
+              <Button
+                className="flex-1"
+                variant={statusAction === 'TERMINATED' ? 'danger' : 'primary'}
+                loading={statusMutation.isPending}
+                onClick={confirmStatus}
+              >
+                {statusAction === 'ACTIVE' ? 'Reactivate' : statusAction === 'SUSPENDED' ? 'Suspend' : 'Terminate'}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </>
   );
 }
@@ -105,7 +221,7 @@ function CreateTenantModal({ onClose }: { onClose: () => void }) {
       queryClient.invalidateQueries({ queryKey: ['tenants'] });
       onClose();
     },
-    onError: (err: any) => setError(err.message || 'Failed to create tenant'),
+    onError: (err) => setError(errMessage(err, 'Failed to create tenant')),
   });
 
   const handleSubmit = (e: React.FormEvent) => {

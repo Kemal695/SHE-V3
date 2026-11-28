@@ -1,15 +1,30 @@
 'use client';
 
+// =============================================================================
+// Audit Log page (local-first kit — REPLACES the repo page)
+// =============================================================================
+// Identical to the repo page except the export. The repo did:
+//     window.open(`${API_BASE}/api/admin/audit-log/export`, '_blank')
+// A navigation request cannot carry the `Authorization: Bearer` header this
+// backend requires (it is stateless — no cookies), so the "Export CSV" button
+// opened a 401 JSON error page. The export now fetches the file with the
+// client's bearer token (one refresh-retry via the shared mutex) and saves it
+// as a download. Filtering, search, hash-chain note and states are unchanged.
+// =============================================================================
+
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Download, Search, ScrollText } from 'lucide-react';
 import { auditApi } from '@/lib/api';
+import { downloadWithAuth } from '@/lib/api/download';
 import type { AuditLogEntry } from '@/lib/types';
 import { Card, Badge, Button, Input, PageHeader, Skeleton, EmptyState, ErrorState } from '@/lib/components/ui';
 
 export default function AuditLogPage() {
   const [search, setSearch] = useState('');
   const [actionFilter, setActionFilter] = useState('');
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['audit-log', actionFilter],
     queryFn: () => auditApi.list({ size: 50, action: actionFilter || undefined }),
@@ -18,15 +33,29 @@ export default function AuditLogPage() {
     !search || e.action.includes(search) || (e.actor_type || '').includes(search)
   );
 
-  const handleExport = () => {
-    window.open(`${process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080'}/api/admin/audit-log/export`, '_blank');
+  const handleExport = async () => {
+    setExporting(true);
+    setExportError('');
+    try {
+      await downloadWithAuth(
+        '/api/admin/audit-log/export',
+        `audit-log-${new Date().toISOString().slice(0, 10)}.csv`
+      );
+    } catch (e) {
+      setExportError(e instanceof Error && e.message ? e.message : 'Export failed');
+    } finally {
+      setExporting(false);
+    }
   };
 
   return (
     <>
       <PageHeader title="Audit Log" description="Tamper-evident, hash-chained — 2 year retention" actions={
-        <Button variant="secondary" onClick={handleExport}><Download className="w-4 h-4" /> Export CSV</Button>
+        <Button variant="secondary" onClick={handleExport} loading={exporting}><Download className="w-4 h-4" /> Export CSV</Button>
       } />
+      {exportError && (
+        <div className="mb-4 p-3 rounded-lg bg-error/10 border border-error/30 text-sm text-error">{exportError}</div>
+      )}
       <div className="flex gap-3 mb-4">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-secondary" />
@@ -42,7 +71,7 @@ export default function AuditLogPage() {
         </select>
       </div>
       {isLoading ? (
-        <Card><div className="p-5 space-y-3">{[1,2,3,4,5].map(i => <Skeleton key={i} className="h-12" />)}</div></Card>
+        <Card><div className="p-5 space-y-3">{[1, 2, 3, 4, 5].map(i => <Skeleton key={i} className="h-12" />)}</div></Card>
       ) : isError ? (
         <Card><ErrorState message="Failed to load audit log" onRetry={() => refetch()} /></Card>
       ) : entries.length === 0 ? (

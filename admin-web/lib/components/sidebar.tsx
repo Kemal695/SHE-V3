@@ -2,11 +2,13 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, Building2, Users, ScrollText, CreditCard, Flag, Settings, Home } from 'lucide-react';
+import { LayoutDashboard, Building2, Users, ScrollText, CreditCard, Flag, Settings, Home, CircuitBoard, Package } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const navItems = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { href: '/devices', label: 'Devices', icon: CircuitBoard },
+  { href: '/ota', label: 'OTA', icon: Package },
   { href: '/tenants', label: 'Tenants', icon: Building2 },
   { href: '/users', label: 'Users', icon: Users },
   { href: '/audit-log', label: 'Audit Log', icon: ScrollText },

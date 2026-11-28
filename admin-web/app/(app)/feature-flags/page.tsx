@@ -1,17 +1,35 @@
 'use client';
 
+// =============================================================================
+// Feature Flags page (local-first kit — REPLACES the repo page)
+// =============================================================================
+// The repo page could flip `enabled` but rendered rollout_percent as static
+// text, although the backend PUT accepts it:
+//     PUT /api/admin/feature-flags/{flagKey}  {enabled?, rollout_percent?}
+// AdminFeatureFlagController:58. So a gradual rollout could only be changed
+// by hand in the database. This replacement keeps the optimistic enable
+// toggle exactly as-is (including its BUG-08 undefined-cache guard) and adds
+// an inline rollout editor: the percentage becomes editable per row, a Save
+// button appears only when the value differs from the server, and a failed
+// save surfaces the backend's error instead of silently reverting.
+// =============================================================================
+
+import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Flag } from 'lucide-react';
+import { Flag, Save } from 'lucide-react';
 import { featureFlagsApi } from '@/lib/api';
 import type { FeatureFlag } from '@/lib/types';
-import { Card, Toggle, PageHeader, Skeleton, EmptyState } from '@/lib/components/ui';
+import { Card, Button, Toggle, PageHeader, Skeleton, EmptyState } from '@/lib/components/ui';
 
 export default function FeatureFlagsPage() {
+  const queryClient = useQueryClient();
+  // rollout edits in flight: flag_key -> typed value. Cleared per-flag on save.
+  const [edits, setEdits] = useState<Record<string, number>>({});
+
   const { data, isLoading } = useQuery({
     queryKey: ['feature-flags'],
     queryFn: () => featureFlagsApi.list(),
   });
-  const queryClient = useQueryClient();
   const flags: FeatureFlag[] = data?.data || [];
 
   const mutation = useMutation({
@@ -34,11 +52,32 @@ export default function FeatureFlagsPage() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['feature-flags'] }),
   });
 
+  const rolloutMutation = useMutation({
+    mutationFn: ({ key, percent }: { key: string; percent: number }) =>
+      featureFlagsApi.update(key, { rollout_percent: percent }),
+    onSuccess: (_data, vars) => {
+      setEdits(prev => {
+        const next = { ...prev };
+        delete next[vars.key];
+        return next;
+      });
+      queryClient.invalidateQueries({ queryKey: ['feature-flags'] });
+    },
+    // No optimistic update on purpose: the server is the authority on the
+    // stored percentage, and a reverted number input is confusing to retype.
+  });
+
+  const setEdit = (key: string, value: string) => {
+    const n = Math.max(0, Math.min(100, Math.round(Number(value))));
+    if (Number.isNaN(n)) return;
+    setEdits(prev => ({ ...prev, [key]: n }));
+  };
+
   return (
     <>
       <PageHeader title="Feature Flags" description="Toggle features per tenant — changes take effect immediately" />
       {isLoading ? (
-        <Card><div className="p-5 space-y-3">{[1,2,3,4,5].map(i => <Skeleton key={i} className="h-16" />)}</div></Card>
+        <Card><div className="p-5 space-y-3">{[1, 2, 3, 4, 5].map(i => <Skeleton key={i} className="h-16" />)}</div></Card>
       ) : flags.length === 0 ? (
         <Card><EmptyState icon={Flag} title="No feature flags configured" description="Feature flag toggles will appear here" /></Card>
       ) : (
@@ -51,26 +90,63 @@ export default function FeatureFlagsPage() {
               <th className="text-right p-4 font-medium">State</th>
             </tr></thead>
             <tbody>
-              {flags.map((f) => (
-                <tr key={f.id} className="border-b border-white/5 last:border-0 hover:bg-white/5">
-                  <td className="p-4">
-                    <div className="flex items-center gap-2">
-                      <Flag className={`w-4 h-4 ${f.enabled ? 'text-primary' : 'text-text-secondary'}`} />
-                      <code className={`text-sm ${f.enabled ? 'text-primary' : 'text-text-secondary'}`}>{f.flag_key}</code>
-                    </div>
-                  </td>
-                  <td className="p-4 text-sm text-text-secondary">{f.rollout_percent}%</td>
-                  <td className="p-4 text-sm text-text-secondary">{new Date(f.updated_at).toLocaleDateString()}</td>
-                  <td className="p-4 text-right">
-                    <Toggle checked={f.enabled} onChange={(v) => mutation.mutate({ key: f.flag_key, enabled: v })} />
-                  </td>
-                </tr>
-              ))}
+              {flags.map((f) => {
+                const edit = edits[f.flag_key];
+                const dirty = edit !== undefined && edit !== f.rollout_percent;
+                const savingThis = rolloutMutation.isPending && rolloutMutation.variables?.key === f.flag_key;
+                const failedThis = rolloutMutation.isError && rolloutMutation.variables?.key === f.flag_key;
+                return (
+                  <tr key={f.id} className="border-b border-white/5 last:border-0 hover:bg-white/5">
+                    <td className="p-4">
+                      <div className="flex items-center gap-2">
+                        <Flag className={`w-4 h-4 ${f.enabled ? 'text-primary' : 'text-text-secondary'}`} />
+                        <code className={`text-sm ${f.enabled ? 'text-primary' : 'text-text-secondary'}`}>{f.flag_key}</code>
+                      </div>
+                      {failedThis && (
+                        <p className="text-xs text-error mt-1">
+                          {rolloutMutation.error instanceof Error ? rolloutMutation.error.message : 'Failed to save rollout'}
+                        </p>
+                      )}
+                    </td>
+                    <td className="p-4">
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          value={edit !== undefined ? edit : f.rollout_percent}
+                          onChange={e => setEdit(f.flag_key, e.target.value)}
+                          aria-label={`Rollout percent for ${f.flag_key}`}
+                          className="w-20 bg-background border border-white/10 rounded-lg px-2.5 py-1.5 text-sm focus:outline-none focus:border-primary"
+                        />
+                        <span className="text-sm text-text-secondary">%</span>
+                        {dirty && (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            loading={savingThis}
+                            onClick={() => rolloutMutation.mutate({ key: f.flag_key, percent: edit! })}
+                          >
+                            <Save className="w-3.5 h-3.5" /> Save
+                          </Button>
+                        )}
+                      </div>
+                    </td>
+                    <td className="p-4 text-sm text-text-secondary">{new Date(f.updated_at).toLocaleDateString()}</td>
+                    <td className="p-4 text-right">
+                      <Toggle checked={f.enabled} onChange={(v) => mutation.mutate({ key: f.flag_key, enabled: v })} />
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </Card>
       )}
-      <p className="text-xs text-text-secondary mt-3">Changes are applied immediately via optimistic UI update. If the server rejects, the toggle reverts.</p>
+      <p className="text-xs text-text-secondary mt-3">
+        Enable/disable is applied immediately via optimistic UI update (reverts if the server rejects).
+        Rollout percentage is saved explicitly — 100% means every tenant, 0% means none.
+      </p>
     </>
   );
 }

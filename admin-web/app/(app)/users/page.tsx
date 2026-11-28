@@ -1,11 +1,33 @@
 'use client';
 
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Search, UserCircle, Shield, Ban, Trash2, CheckCircle, KeyRound } from 'lucide-react';
-import { usersApi } from '@/lib/api';
-import type { User } from '@/lib/types';
-import { Card, Badge, Button, Input, PageHeader, Skeleton, EmptyState, ErrorState, Modal, Select } from '@/lib/components/ui';
+// =============================================================================
+// SHE V3 Admin — Users (local-first kit — FULL REPLACEMENT)
+// =============================================================================
+// The repo page was already solid (search, roles, MFA reset, disable, delete).
+// This replacement keeps all of it and adds the one missing support tool:
+//
+//   IMPERSONATION (V3-ADMIN-PLATFORM §4.4)
+//   POST   /api/admin/impersonate/{userId}  → 15-min JWT for the target user
+//   DELETE /api/admin/impersonate           → audit-log the session end
+//
+// Design decision: the impersonation token is shown for copy-paste into API
+// tooling (curl/Postman) — it does NOT swap the admin session in this console.
+// Ending impersonation requires the ORIGINAL admin JWT, and every action under
+// the token is audit-logged with both admin + target IDs, so keeping the admin
+// session intact is both safer and reversible.
+// =============================================================================
+
 import { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import {
+  Search, UserCircle, Shield, Ban, Trash2, CheckCircle, KeyRound, VenetianMask, Copy,
+} from 'lucide-react';
+import { usersApi } from '@/lib/api';
+import { impersonationApi, type ImpersonationSession } from '@/lib/api/admin-ops';
+import type { User } from '@/lib/types';
+import {
+  Card, Badge, Button, Input, PageHeader, Skeleton, EmptyState, ErrorState, Modal, Select,
+} from '@/lib/components/ui';
 
 const PLATFORM_ROLES = ['USER', 'PLATFORM_ADMIN', 'SUPER_ADMIN'];
 const TENANT_ROLES = ['', 'TENANT_ADMIN', 'TENANT_INSTALLER', 'TENANT_VIEWER'];
@@ -20,9 +42,10 @@ export default function UsersPage() {
   const [platformRole, setPlatformRole] = useState('USER');
   const [tenantRole, setTenantRole] = useState('');
   const [actionError, setActionError] = useState('');
+  const [impersonationTarget, setImpersonationTarget] = useState<User | null>(null);
   const queryClient = useQueryClient();
 
-  const { data, isLoading, isError, refetch } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['users'],
     // API max page size is 100. The search box filters client-side, so anything
     // beyond the loaded page is unreachable — load the maximum up front.
@@ -114,7 +137,7 @@ export default function UsersPage() {
       {isLoading ? (
         <Card><div className="p-5 space-y-3">{[1,2,3,4].map(i => <Skeleton key={i} className="h-12" />)}</div></Card>
       ) : isError ? (
-        <Card><ErrorState message="Failed to load users" onRetry={() => refetch()} /></Card>
+        <Card><ErrorState message={errMessage(error, 'Failed to load users')} onRetry={() => refetch()} /></Card>
       ) : users.length === 0 ? (
         <Card><EmptyState icon={UserCircle} title="No users found" description={search ? "Try a different search" : "Users will appear here once they register"} /></Card>
       ) : (
@@ -151,6 +174,7 @@ export default function UsersPage() {
                   <td className="p-4"><Badge variant={disabled ? 'warning' : 'success'}>{disabled ? 'Disabled' : 'Active'}</Badge></td>
                   <td className="p-4 text-sm text-text-secondary">{u.last_login_at ? new Date(u.last_login_at).toLocaleDateString() : 'Never'}</td>
                   <td className="p-4"><div className="flex justify-end gap-1">
+                    <button className="p-1.5 rounded-lg hover:bg-white/10" title="Impersonate (support — 15 min, audit-logged)" disabled={busy} onClick={() => { setActionError(''); setImpersonationTarget(u); }}><VenetianMask className="w-4 h-4 text-primary" /></button>
                     <button className="p-1.5 rounded-lg hover:bg-white/10" title="Change Role" disabled={busy} onClick={() => openRoleModal(u)}><Shield className="w-4 h-4 text-text-secondary" /></button>
                     <button className="p-1.5 rounded-lg hover:bg-white/10" title="Reset MFA" disabled={busy} onClick={() => confirmResetMfa(u)}><KeyRound className="w-4 h-4 text-text-secondary" /></button>
                     <button className="p-1.5 rounded-lg hover:bg-white/10" title={disabled ? 'Enable account' : 'Disable account'} disabled={busy} onClick={() => toggleStatus(u)}>
@@ -199,6 +223,100 @@ export default function UsersPage() {
           </div>
         </Modal>
       )}
+
+      {impersonationTarget && (
+        <ImpersonationModal user={impersonationTarget} onClose={() => setImpersonationTarget(null)} />
+      )}
     </>
+  );
+}
+
+function ImpersonationModal({ user, onClose }: { user: User; onClose: () => void }) {
+  const [session, setSession] = useState<ImpersonationSession | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [ending, setEnding] = useState(false);
+  const [ended, setEnded] = useState(false);
+  const [error, setError] = useState('');
+
+  const start = useMutation({
+    mutationFn: () => impersonationApi.start(user.id),
+    onSuccess: (res) => setSession(res.data),
+    onError: (e) => setError(errMessage(e, 'Failed to start impersonation')),
+  });
+
+  const copyToken = async () => {
+    if (!session) return;
+    try {
+      await navigator.clipboard.writeText(session.access_token);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {}
+  };
+
+  const endSession = async () => {
+    setEnding(true);
+    try {
+      await impersonationApi.end();
+      setEnded(true);
+    } catch {
+      // The audit event is best-effort; the token expires on its own in 15 min.
+      setEnded(true);
+    } finally {
+      setEnding(false);
+    }
+  };
+
+  return (
+    <Modal open onClose={onClose} title={session ? 'Impersonation active' : `Impersonate ${user.email}`} size="lg">
+      {!session ? (
+        <div className="space-y-4">
+          <p className="text-sm text-text-secondary">
+            Issues a 15-minute JWT for <span className="text-text-primary font-medium">{user.email}</span> so you can
+            reproduce their API view (their <code className="text-xs">/auth/me</code>, their nodes) with curl or Postman.
+          </p>
+          <ul className="text-xs text-text-secondary space-y-1 list-disc list-inside">
+            <li>Every action under the token is audit-logged with your ID and theirs.</li>
+            <li>Chaining is refused — end this session before starting another.</li>
+            <li>SUPER_ADMIN can impersonate across tenants; TENANT_ADMIN only within their own.</li>
+          </ul>
+          {error && <p className="text-sm text-error">{error}</p>}
+          <div className="flex gap-3">
+            <Button variant="secondary" className="flex-1" onClick={onClose}>Cancel</Button>
+            <Button className="flex-1" loading={start.isPending} onClick={() => start.mutate()}>
+              <VenetianMask className="w-4 h-4" /> Start 15-min session
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <div className="flex items-center gap-2">
+            <Badge variant="success">Active</Badge>
+            <span className="text-sm">as {session.impersonated_email}</span>
+            <span className="text-xs text-text-secondary">· expires {new Date(session.expires_at).toLocaleTimeString()}</span>
+          </div>
+          <p className="text-sm text-warning">
+            Copy the token now. It is NOT stored by this console, and it must not replace your admin session
+            (ending impersonation requires your own JWT).
+          </p>
+          <div className="flex gap-2">
+            <Input value={session.access_token} readOnly className="font-mono text-xs" />
+            <Button variant="secondary" size="sm" onClick={copyToken}>
+              {copied ? 'Copied!' : <><Copy className="w-4 h-4" /> Copy</>}
+            </Button>
+          </div>
+          <p className="text-xs text-text-secondary font-mono break-all">
+            curl -H &quot;Authorization: Bearer &lt;token&gt;&quot; {process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080'}/api/v3/auth/me
+          </p>
+          {ended ? (
+            <p className="text-sm text-success">Session marked ended in the audit log. The token still self-expires at its TTL.</p>
+          ) : (
+            <div className="flex gap-3">
+              <Button variant="secondary" className="flex-1" onClick={onClose}>Close</Button>
+              <Button variant="danger" className="flex-1" loading={ending} onClick={endSession}>End impersonation</Button>
+            </div>
+          )}
+        </div>
+      )}
+    </Modal>
   );
 }
