@@ -73,6 +73,84 @@ public class PlanPublishService {
     }
 
     /**
+     * The tiers a customer can actually choose — customer-facing shape.
+     *
+     * <p>Only published versions, because an unpublished plan cannot be sold. The
+     * {@code highlights} are DERIVED from the entitlements rather than written by
+     * hand, so the app's plan cards cannot drift from what the tier actually
+     * grants (the old payment screen hardcoded "150 ETB" and "5 devices").
+     */
+    @Transactional(readOnly = true)
+    public java.util.List<java.util.Map<String, Object>> sellablePlans() {
+        return jdbc.query("""
+                SELECT p.id, p.tier, p.name, p.custom_pricing, p.legacy_plan,
+                       v.version, v.price_etb, v.price_etb_annual, v.entitlements
+                  FROM plans p
+                  JOIN plan_versions v ON v.plan_id = p.id
+                 WHERE v.published_at IS NOT NULL
+                   AND p.status = 'ACTIVE'
+                   -- one row per plan: the newest published version. plan_free has
+                   -- both v1 and v2 published (append-only), and listing both made
+                   -- "Free" appear twice with different automation counts.
+                   AND v.version = (SELECT max(v2.version) FROM plan_versions v2
+                                     WHERE v2.plan_id = p.id AND v2.published_at IS NOT NULL)
+                   -- only tiers that can actually be bought: a plan with no
+                   -- legacy_plan cannot be resolved by checkout.
+                   AND p.legacy_plan IS NOT NULL
+                 ORDER BY v.price_etb NULLS LAST, p.id
+                """, (rs, i) -> {
+            com.fasterxml.jackson.databind.JsonNode ent;
+            try {
+                ent = new com.fasterxml.jackson.databind.ObjectMapper()
+                        .readTree(rs.getString("entitlements"));
+            } catch (Exception e) {
+                ent = null;
+            }
+
+            java.util.List<String> highlights = new java.util.ArrayList<>();
+            addHighlight(highlights, ent, "devices.total", "devices");
+            addHighlight(highlights, ent, "automations.max_rules", "automations");
+            addHighlight(highlights, ent, "scenes.max_scenes", "scenes");
+            addHighlight(highlights, ent, "members.max_members", "members");
+            if (ent != null && ent.path("voice.custom_commands").asBoolean(false)) {
+                highlights.add("Custom voice commands");
+            }
+            if (ent != null && ent.path("voice.secret_commands").asBoolean(false)) {
+                highlights.add("Secret voice commands");
+            }
+            if (ent != null && ent.path("analytics.advanced").asBoolean(false)) {
+                highlights.add("Advanced analytics");
+            }
+            if (ent != null && ent.path("support.priority").asBoolean(false)) {
+                highlights.add("Priority support");
+            }
+
+            java.util.Map<String, Object> row = new LinkedHashMap<>();
+            row.put("planId", rs.getString("id"));
+            row.put("code", rs.getString("legacy_plan"));
+            row.put("name", rs.getString("name"));
+            row.put("tier", rs.getString("tier"));
+            row.put("version", rs.getInt("version"));
+            row.put("monthly", rs.getBigDecimal("price_etb"));
+            row.put("annual", rs.getBigDecimal("price_etb_annual"));
+            row.put("customPricing", rs.getBoolean("custom_pricing"));
+            row.put("highlights", highlights);
+            return row;
+        });
+    }
+
+    /** "-1" renders as "Unlimited"; a missing key simply contributes nothing. */
+    private static void addHighlight(java.util.List<String> out,
+                                     com.fasterxml.jackson.databind.JsonNode ent,
+                                     String key, String label) {
+        if (ent == null || !ent.has(key)) {
+            return;
+        }
+        int v = ent.path(key).asInt();
+        out.add(v == -1 ? "Unlimited " + label : v + " " + label);
+    }
+
+    /**
      * Publish a version. {@code version} defaults to the highest one; {@code priceEtb}
      * is optional only for plans with custom pricing.
      */

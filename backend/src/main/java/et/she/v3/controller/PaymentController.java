@@ -25,12 +25,15 @@ import java.util.UUID;
 public class PaymentController {
 
     private final PaymentService paymentService;
+    private final et.she.v3.entitlement.PlanPublishService planPublishService;
     private final et.she.v3.payment.SubscriptionService subscriptionService;
 
     public PaymentController(PaymentService paymentService,
-                             et.she.v3.payment.SubscriptionService subscriptionService) {
+                             et.she.v3.payment.SubscriptionService subscriptionService,
+                             et.she.v3.entitlement.PlanPublishService planPublishService) {
         this.paymentService = paymentService;
         this.subscriptionService = subscriptionService;
+        this.planPublishService = planPublishService;
     }
 
     // ─── POST /api/v3/payments/initiate ────────────────────────────────────────
@@ -47,6 +50,19 @@ public class PaymentController {
                         req.idempotency_key() != null ? req.idempotency_key().toString() : null,
                         req.billing_cycle()));
         return ResponseEntity.ok(Map.of("data", resp));
+    }
+
+    /**
+     * GET /api/v3/plans — the tiers a customer can choose, with real prices and
+     * highlights derived from each plan's entitlements.
+     *
+     * The app used to have no such list: one "Upgrade" button hardcoded to
+     * B2C_PREMIUM at "150 ETB", which is not what checkout charges. Anything the
+     * client renders about a plan should come from here.
+     */
+    @GetMapping("/plans")
+    public ResponseEntity<Map<String, Object>> plans() {
+        return ResponseEntity.ok(Map.of("data", planPublishService.sellablePlans()));
     }
 
     /**
