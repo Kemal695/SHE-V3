@@ -26,6 +26,9 @@ import java.util.UUID;
 @Transactional
 public class SubscriptionService {
 
+    private static final org.slf4j.Logger log =
+            org.slf4j.LoggerFactory.getLogger(SubscriptionService.class);
+
     private final SubscriptionRepository subscriptionRepository;
     private final TenantContextInterceptor tenantContextInterceptor;
 
@@ -63,6 +66,56 @@ public class SubscriptionService {
                 s.getExpiresAt(),
                 isPremium && !isExpired
         );
+    }
+
+    /**
+     * POST /api/v3/subscriptions/cancel — stop the subscription at the end of the
+     * paid period.
+     *
+     * <p>Cancelling is not a downgrade: the customer paid through
+     * {@code period_end} and keeps the paid tier until then. The state machine
+     * already handles the rest — CANCELED with a future period_end resolves to the
+     * plan, and the 02:15 sweep flips it to EXPIRED once that date passes.
+     *
+     * <p>So the one thing this method MUST get right is that {@code period_end} is
+     * actually set. Without it the engine reads CANCELED with a null period and
+     * drops the customer to Free the moment they cancel — taking away time they
+     * already paid for.
+     */
+    public CurrentSubscriptionResponse cancel(String reason) {
+        AuthenticatedUser user = currentUser();
+        if (user.tenantId() == null) {
+            throw new SheException("VALIDATION_FAILED", "No subscription to cancel", 400);
+        }
+
+        Optional<Subscription> sub = (user.userId() == null
+                ? Optional.<Subscription>empty()
+                : subscriptionRepository.findByCustomerUserIdAndStatus(user.userId(), "ACTIVE"))
+                .or(() -> subscriptionRepository.findByTenantIdAndStatus(user.tenantId(), "ACTIVE"));
+
+        Subscription s = sub.orElseThrow(() -> new SheException("NOT_FOUND",
+                "There is no active subscription to cancel", 404));
+
+        Instant periodEnd = s.getPeriodEnd() != null ? s.getPeriodEnd() : s.getExpiresAt();
+        if (periodEnd == null) {
+            // A subscription with no paid period (a Free row, or a legacy row with
+            // no expiry) has nothing to run out. Cancelling it would be a no-op that
+            // looks like it did something.
+            throw new SheException("CONFLICT_STATE",
+                    "This subscription has no paid period to cancel; nothing to do", 409);
+        }
+
+        s.setPeriodEnd(periodEnd);
+        if (s.getExpiresAt() == null) {
+            s.setExpiresAt(periodEnd);
+        }
+        s.setStatus("CANCELED");
+        subscriptionRepository.save(s);
+        log.info("Subscription cancelled: customer={} plan={} until={}",
+                user.userId(), s.getPlan(), periodEnd);
+
+        return new CurrentSubscriptionResponse(s.getId(), s.getPlan(), "CANCELED",
+                s.getStartedAt(), periodEnd, false);
     }
 
     /**

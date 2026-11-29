@@ -331,6 +331,17 @@ public class EntitlementService {
         return rows.isEmpty() ? null : rows.get(0);
     }
 
+    /**
+     * Entitlements of the plan version the subscription is pinned to.
+     *
+     * <p><b>The pinned version may not exist on the new plan.</b> {@code plan_version}
+     * is a per-plan number, so a subscription pinned at 2 that moves to a plan with
+     * only version 1 used to resolve to nothing and fall silently to Free — found
+     * on 2026-11-29 when a B2C_FREE customer (migrated to Free v2 by V47) upgraded
+     * to Premium and stayed on 5 devices. The ORDER BY prefers the pinned version
+     * and falls back to the newest published one, which is the behaviour a customer
+     * who just paid expects.
+     */
     private Map<String, EntitlementValue> loadPlanEntitlements(String legacyPlan, int version) {
         if (legacyPlan == null) {
             return null;
@@ -340,8 +351,9 @@ public class EntitlementService {
                   FROM plans p
                   JOIN plan_versions v ON v.plan_id = p.id
                  WHERE p.legacy_plan = ?
-                   AND v.version = ?
                    AND v.published_at IS NOT NULL
+                 ORDER BY (v.version = ?) DESC, v.version DESC
+                 LIMIT 1
                 """, String.class, legacyPlan, version);
         return rows.isEmpty() ? null : parseMap(rows.get(0));
     }

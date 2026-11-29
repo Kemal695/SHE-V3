@@ -90,4 +90,19 @@ public class PaymentController {
         var resp = subscriptionService.getCurrentSubscription();
         return ResponseEntity.ok(Map.of("data", resp));
     }
+
+    public record CancelRequest(String reason) {}
+
+    /**
+     * POST /api/v3/subscriptions/cancel — stop at the end of the paid period.
+     *
+     * <p>Not a downgrade: the customer keeps what they paid for until period_end,
+     * then the sweep flips the row to EXPIRED and the engine falls to Free.
+     */
+    @PostMapping("/subscriptions/cancel")
+    public ResponseEntity<Map<String, Object>> cancelSubscription(
+            @RequestBody(required = false) CancelRequest req) {
+        var resp = subscriptionService.cancel(req == null ? null : req.reason());
+        return ResponseEntity.ok(Map.of("data", resp));
+    }
 }

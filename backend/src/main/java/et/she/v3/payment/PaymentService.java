@@ -386,12 +386,31 @@ public class PaymentService {
         }
         paymentRepository.save(payment);
 
-        boolean moved = lifecycle.markPastDue(payment.getUserId());
-        log.info("Charge failed: payment={} subscriptionMoved={}", txRef, moved);
+        java.time.Instant graceUntil = lifecycle.markPastDue(payment.getUserId());
+        log.info("Charge failed: payment={} graceUntil={}", txRef, graceUntil);
 
-        return new WebhookResponse(moved ? "processed" : "processed_no_subscription",
-                moved ? "Payment failed; subscription moved to PAST_DUE"
-                      : "Payment failed; no active subscription to update");
+        // Dunning message. The transition is only half the job: the customer has to
+        // be told their card failed and how long they have, or the first they hear
+        // of it is their automations stopping.
+        if (graceUntil != null) {
+            try {
+                notificationService.record(payment.getTenantId(), payment.getUserId(),
+                        "subscription", "BILLING", "Payment failed",
+                        "We couldn't charge your card for "
+                                + (payment.getPlan() == null ? "your plan" : payment.getPlan())
+                                + ". Your features stay on until "
+                                + graceUntil.atZone(java.time.ZoneOffset.UTC)
+                                        .toLocalDate()
+                                + " — update your payment method before then.",
+                        null, null);
+            } catch (Exception e) {
+                log.debug("dunning notification failed: {}", e.getMessage());
+            }
+        }
+
+        return new WebhookResponse(graceUntil != null ? "processed" : "processed_no_subscription",
+                graceUntil != null ? "Payment failed; subscription moved to PAST_DUE"
+                                   : "Payment failed; no active subscription to update");
     }
 
     /**

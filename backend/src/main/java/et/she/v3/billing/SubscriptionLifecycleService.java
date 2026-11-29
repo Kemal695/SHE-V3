@@ -111,12 +111,14 @@ public class SubscriptionLifecycleService {
      * fails; the customer keeps their paid entitlements until {@code grace_until},
      * which is the whole point of a grace period.
      *
-     * @return true when a subscription was moved, false when there was none
+     * @return the grace deadline when a subscription was moved, null when there
+     *         was nothing to move — the caller needs the date for the dunning
+     *         message, so it should not have to recompute it
      */
     @Transactional
-    public boolean markPastDue(UUID customerUserId) {
+    public java.time.Instant markPastDue(UUID customerUserId) {
         if (customerUserId == null) {
-            return false;
+            return null;
         }
         int n = jdbc.update("""
                 UPDATE subscriptions
@@ -126,11 +128,15 @@ public class SubscriptionLifecycleService {
                  WHERE customer_user_id = ?
                    AND status IN ('ACTIVE', 'TRIALING')
                 """, String.valueOf(graceDays), customerUserId);
-        if (n > 0) {
-            log.info("Subscription -> PAST_DUE for customer {} (grace {} days)",
-                    customerUserId, graceDays);
+        if (n == 0) {
+            return null;
         }
-        return n > 0;
+        java.time.Instant until = jdbc.queryForObject(
+                "SELECT grace_until FROM subscriptions WHERE customer_user_id = ?",
+                java.time.Instant.class, customerUserId);
+        log.info("Subscription -> PAST_DUE for customer {} (grace until {})",
+                customerUserId, until);
+        return until;
     }
 
     /** Operational summary for the console / runbook. */
