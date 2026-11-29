@@ -310,3 +310,7 @@ ent:
       mode: ${ENT_CHECK_AUTOMATIONS_MODE:off}
     scenes:
       mode: ${ENT_CHECK_SCENES_MODE:off}
+    members:
+      mode: ${ENT_CHECK_MEMBERS_MODE:off}
+    homes:
+      mode: ${ENT_CHECK_HOMES_MODE:off}

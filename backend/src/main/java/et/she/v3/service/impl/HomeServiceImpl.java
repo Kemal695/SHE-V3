@@ -31,20 +31,31 @@ public class HomeServiceImpl implements HomeService {
     private final HomeMemberRepository homeMemberRepository;
     private final UserRepository userRepository;
     private final AuditService auditService;
+    private final et.she.v3.entitlement.EntitlementGuard entitlementGuard;
 
     public HomeServiceImpl(HomeRepository homeRepository, RoomRepository roomRepository,
                            HomeMemberRepository homeMemberRepository, UserRepository userRepository,
-                           AuditService auditService) {
+                           AuditService auditService,
+                           et.she.v3.entitlement.EntitlementGuard entitlementGuard) {
         this.homeRepository = homeRepository;
         this.roomRepository = roomRepository;
         this.homeMemberRepository = homeMemberRepository;
         this.userRepository = userRepository;
         this.auditService = auditService;
+        this.entitlementGuard = entitlementGuard;
     }
 
     @Override
+    @Transactional
     public HomeDtos.HomeResponse create(HomeDtos.CreateHomeRequest req) {
         AuthenticatedUser user = currentUser();
+
+        // Enforcement point 7 ("create home"). Off by default. @Transactional is
+        // also a correctness fix here: create() writes the home AND its OWNER
+        // membership row, which previously ran in two separate transactions and
+        // could leave an ownerless home if the second save failed.
+        entitlementGuard.assertWithinQuota(user.userId(), "homes", "homes.max_homes");
+
         Home home = new Home();
         home.setTenantId(user.tenantId());
         home.setOwnerUserId(user.userId());
@@ -188,8 +199,13 @@ public class HomeServiceImpl implements HomeService {
     }
 
     @Override
+    @Transactional
     public HomeDtos.MemberResponse addMember(UUID homeId, HomeDtos.AddMemberRequest req) {
         AuthenticatedUser user = currentUser();
+
+        // Enforcement point 6 ("invite member"). The cap belongs to the home owner,
+        // not to the person doing the inviting.
+        entitlementGuard.assertWithinQuotaForHome(homeId, "members", "members.max_members");
         if (!req.role().matches("^(OWNER|ADMIN|MEMBER|GUEST)$")) {
             throw new SheException("VALIDATION_FAILED", "role must be OWNER|ADMIN|MEMBER|GUEST", 400);
         }
