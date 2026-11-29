@@ -332,12 +332,48 @@ public class PaymentService {
     // VERIFY — GET /api/v3/payments/verify/{txRef}
     // =========================================================================
 
+    /**
+     * Ask Chapa what happened to a payment — and, when it says success, COMPLETE
+     * the payment here.
+     *
+     * <p>Activation used to depend entirely on the inbound webhook. That is fine in
+     * production, where Chapa can reach a public URL, and impossible on a dev
+     * machine: the callback is {@code http://localhost:8080/...}, which Chapa's
+     * servers cannot reach. A test-mode payment would sit PENDING forever and the
+     * subscription would never activate, with nothing visibly wrong.
+     *
+     * <p>So verification finishes the job the webhook would have done. It is safe
+     * to call repeatedly: the same {@code status == PENDING} guard the webhook uses
+     * means a second call cannot double-extend the subscription.
+     */
     public VerifyPaymentResponse verifyPayment(String txRef) {
         ChapaClient.VerifyResponse chapaResp = chapaClient.verify(txRef);
 
         UUID paymentId = UUID.fromString(txRef);
         tenantContextInterceptor.setRlsGucs(UUID.fromString("00000000-0000-0000-0000-000000000000"), true);
         Payment payment = paymentRepository.findById(paymentId).orElse(null);
+
+        if (payment != null
+                && "success".equalsIgnoreCase(chapaResp.status())
+                && "PENDING".equals(payment.getStatus())) {
+
+            // Never activate on an amount we did not expect.
+            BigDecimal reported = chapaResp.amount() == null
+                    ? null : new BigDecimal(chapaResp.amount());
+            if (reported != null && payment.getAmountEtb() != null
+                    && reported.compareTo(payment.getAmountEtb()) != 0) {
+                log.error("verify: amount mismatch for {} — expected {} got {}",
+                        txRef, payment.getAmountEtb(), reported);
+                throw new SheException("PAYMENT_AMOUNT_INVALID",
+                        "Amount mismatch on verification", 400);
+            }
+
+            payment.setStatus("PAID");
+            payment.setPaidAt(Instant.now());
+            paymentRepository.save(payment);
+            activateOrExtendSubscription(payment);
+            log.info("verify completed a pending payment: tx_ref={}", txRef);
+        }
 
         return new VerifyPaymentResponse(
                 chapaResp.status(),

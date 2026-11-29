@@ -27,6 +27,8 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
   bool _isLoading = false;
   String? _errorMessage;
   String? _checkoutUrl;
+  String? _paymentId;   // tx_ref for verification
+  bool _checking = false;
 
   // Shown on the card. Filled from the server, never hardcoded — the old screen
   // said "150 ETB" while checkout charged 900.
@@ -39,6 +41,36 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
     _planName = widget.plan;
     _loadQuote();
     _initiatePayment();
+  }
+
+  /// Ask the backend to verify the payment and, if Chapa says success, activate
+  /// the subscription. Safe to press repeatedly.
+  Future<void> _checkPayment() async {
+    final id = _paymentId;
+    if (id == null) return;
+    setState(() => _checking = true);
+    try {
+      final res = await ref.read(paymentServiceProvider).verifyPayment(id);
+      final status = (res['status'] ?? '').toString().toLowerCase();
+      if (!mounted) return;
+      setState(() => _checking = false);
+      if (status == 'success') {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Payment confirmed — your plan is active')),
+        );
+        context.go('/dashboard');
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Chapa says: $status')),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _checking = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not verify: $e')),
+      );
+    }
   }
 
   /// What checkout WILL charge, fetched before the payment starts.
@@ -70,6 +102,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
       );
       setState(() {
         _checkoutUrl = result['checkout_url'];
+        _paymentId = result['payment_id']?.toString();
         _isLoading = false;
       });
     } catch (e) {
@@ -200,6 +233,17 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
                   onPressed: _openCheckout,
                   icon: const Icon(Icons.payment),
                   label: Text('Pay $planPrice via Telebirr'),
+                ),
+
+              // Chapa's webhook cannot reach a dev machine, so the app must be
+              // able to close the loop itself: ask Chapa what happened, and the
+              // backend activates the subscription when it says success.
+              if (_checkoutUrl != null && _paymentId != null)
+                TextButton(
+                  onPressed: _checking ? null : _checkPayment,
+                  child: Text(_checking
+                      ? 'Checking…'
+                      : "I've paid — check my subscription"),
                 ),
 
               if (_errorMessage != null)
