@@ -50,7 +50,7 @@ public class AdminPlanController {
         return ResponseEntity.ok(Map.of("data", plans.list()));
     }
 
-    public record PublishRequest(Integer version, BigDecimal priceEtb) {}
+    public record PublishRequest(Integer version, BigDecimal priceEtb, BigDecimal priceEtbAnnual) {}
 
     @PostMapping("/{planId}/publish")
     public ResponseEntity<Map<String, Object>> publish(@PathVariable String planId,
@@ -58,7 +58,9 @@ public class AdminPlanController {
         AuthenticatedUser actor = requireSuperAdmin();
         Integer version = req == null ? null : req.version();
         BigDecimal price = req == null ? null : req.priceEtb();
-        return ResponseEntity.ok(Map.of("data", plans.publish(planId, version, price, actor.userId())));
+        BigDecimal annual = req == null ? null : req.priceEtbAnnual();
+        return ResponseEntity.ok(Map.of("data",
+                plans.publish(planId, version, price, annual, actor.userId())));
     }
 
     private AuthenticatedUser requireSuperAdmin() {

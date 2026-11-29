@@ -41,6 +41,7 @@ public class PlanPublishService {
     public record PlanView(String id, String tier, String name, String status,
                            boolean customPricing, String legacyPlan,
                            int version, String changeType, BigDecimal priceEtb,
+                           BigDecimal priceEtbAnnual,
                            boolean published, OffsetDateTime publishedAt,
                            int entitlementCount) {}
 
@@ -48,7 +49,8 @@ public class PlanPublishService {
     public List<PlanView> list() {
         return jdbc.query("""
                 SELECT p.id, p.tier, p.name, p.status, p.custom_pricing, p.legacy_plan,
-                       v.version, v.change_type, v.price_etb, v.published_at,
+                       v.version, v.change_type, v.price_etb, v.price_etb_annual,
+                       v.published_at,
                        (v.published_at IS NOT NULL) AS published,
                        (SELECT count(*) FROM jsonb_object_keys(v.entitlements)) AS ent_count
                   FROM plans p
@@ -64,6 +66,7 @@ public class PlanPublishService {
                         rs.getInt("version"),
                         rs.getString("change_type"),
                         rs.getBigDecimal("price_etb"),
+                        rs.getBigDecimal("price_etb_annual"),
                         rs.getBoolean("published"),
                         rs.getObject("published_at", OffsetDateTime.class),
                         rs.getInt("ent_count")));
@@ -74,7 +77,8 @@ public class PlanPublishService {
      * is optional only for plans with custom pricing.
      */
     @Transactional
-    public Map<String, Object> publish(String planId, Integer version, BigDecimal priceEtb, UUID actor) {
+    public Map<String, Object> publish(String planId, Integer version, BigDecimal priceEtb,
+                                       BigDecimal priceEtbAnnual, UUID actor) {
         Map<String, Object> plan;
         try {
             plan = jdbc.queryForMap(
@@ -116,14 +120,18 @@ public class PlanPublishService {
                             + " (this plan does not use custom pricing)", 422);
         }
 
+        // Annual is optional: a plan may be monthly-only. When omitted it stays
+        // NULL, which the console reads as "annual billing not offered".
         jdbc.update("""
                 UPDATE plan_versions
                    SET price_etb = COALESCE(?, price_etb),
+                       price_etb_annual = COALESCE(?, price_etb_annual),
                        published_at = ?,
                        published_by = ?
                  WHERE plan_id = ? AND version = ?
                 """,
                 effectivePrice,
+                priceEtbAnnual,
                 OffsetDateTime.now(ZoneOffset.UTC),
                 actor,
                 planId, target);
@@ -135,6 +143,7 @@ public class PlanPublishService {
         out.put("planId", planId);
         out.put("version", target);
         out.put("priceEtb", effectivePrice);
+        out.put("priceEtbAnnual", priceEtbAnnual);
         out.put("published", true);
         return out;
     }
