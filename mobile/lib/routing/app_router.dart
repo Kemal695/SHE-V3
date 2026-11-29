@@ -41,6 +41,7 @@ import '../features/ota/ota_update_screen.dart';
 import '../features/gate/gate_control_screen.dart';
 import '../features/queued/queued_commands_screen.dart';
 import '../features/payments/payment_screen.dart';
+import '../features/payments/plan_picker_screen.dart';
 import '../features/automations/automations_screen.dart';
 import '../features/provisioning/provisioning_screen.dart';
 import '../features/scenes/scene_detail_screen.dart';
@@ -313,9 +314,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             MembersScreen(homeId: state.pathParameters['homeId']!),
       ),
       GoRoute(
+        path: '/plans',
+        builder: (context, state) => const PlanPickerScreen(),
+      ),
+      GoRoute(
         path: '/payments/:plan',
-        builder: (context, state) =>
-            PaymentScreen(plan: state.pathParameters['plan']!),
+        builder: (context, state) => PaymentScreen(
+          plan: state.pathParameters['plan']!,
+          cycle: state.uri.queryParameters['cycle'] ?? 'MONTHLY',
+        ),
       ),
       GoRoute(
         path: '/scenes',

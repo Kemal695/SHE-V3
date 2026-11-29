@@ -14,7 +14,10 @@ import 'payment_service.dart';
 class PaymentScreen extends ConsumerStatefulWidget {
   final String plan;
 
-  const PaymentScreen({super.key, required this.plan});
+  /// MONTHLY | ANNUAL — chosen on the plan picker, passed through the route.
+  final String cycle;
+
+  const PaymentScreen({super.key, required this.plan, this.cycle = 'MONTHLY'});
 
   @override
   ConsumerState<PaymentScreen> createState() => _PaymentScreenState();
@@ -25,10 +28,33 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
   String? _errorMessage;
   String? _checkoutUrl;
 
+  // Shown on the card. Filled from the server, never hardcoded — the old screen
+  // said "150 ETB" while checkout charged 900.
+  String _planName = '';
+  String _planPrice = '';
+
   @override
   void initState() {
     super.initState();
+    _planName = widget.plan;
+    _loadQuote();
     _initiatePayment();
+  }
+
+  /// What checkout WILL charge, fetched before the payment starts.
+  Future<void> _loadQuote() async {
+    try {
+      final q = await ref
+          .read(paymentServiceProvider)
+          .quote(widget.plan, billingCycle: widget.cycle);
+      if (!mounted) return;
+      setState(() {
+        _planPrice = '${q['amount']} ${q['currency'] ?? 'ETB'}';
+        if (widget.cycle == 'ANNUAL') _planPrice = '$_planPrice / year';
+      });
+    } catch (_) {
+      // The quote is cosmetic; the payment call below is the authority.
+    }
   }
 
   Future<void> _initiatePayment() async {
@@ -38,7 +64,10 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
     });
 
     try {
-      final result = await ref.read(paymentServiceProvider).initiatePayment(plan: widget.plan);
+      final result = await ref.read(paymentServiceProvider).initiatePayment(
+        plan: widget.plan,
+        billingCycle: widget.cycle,
+      );
       setState(() {
         _checkoutUrl = result['checkout_url'];
         _isLoading = false;
@@ -69,8 +98,8 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final planName = widget.plan == 'B2C_PREMIUM' ? 'Premium' : 'Family';
-    final planPrice = widget.plan == 'B2C_PREMIUM' ? '150 ETB' : '300 ETB';
+    final planName = _planName;
+    final planPrice = _planPrice.isEmpty ? '…' : _planPrice;
 
     return PopScope(
       canPop: true,

@@ -180,7 +180,7 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
               iconColor: V3Colors.warning,
               title: 'Subscription',
               subtitle: 'Plan, billing & Premium',
-              onTap: () => context.push('/payments/B2C_PREMIUM'),
+              onTap: () => context.push('/plans'),
             ),
             const Divider(indent: 16, endIndent: 16),
 

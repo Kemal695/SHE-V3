@@ -68,7 +68,7 @@ class SettingsScreen extends ConsumerWidget {
                 title: const Text('Subscription'),
                 subtitle: const Text('Free plan — upgrade to Premium'),
                 trailing:  Icon(Icons.chevron_right, color: V3Colors.textSecondary),
-                onTap: () => context.push('/payments/B2C_PREMIUM'),
+                onTap: () => context.push('/plans'),
               ),
               const Divider(indent: 16, endIndent: 16),
 
