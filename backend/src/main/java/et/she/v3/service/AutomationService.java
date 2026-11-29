@@ -167,6 +167,7 @@ public class AutomationService {
     public AutomationOut create(UUID homeId, CreateAutomationRequest req) {
         // Enforcement point 3 ("create automation rule"). Off by default.
         entitlementGuard.assertWithinQuotaForHome(homeId, "automations", "automations.max_rules");
+        assertAutomationFeatures(homeId, req.trigger(), req.actions());
         if (req.name() == null || req.name().isBlank()) {
             throw new SheException("VALIDATION_ERROR", "Automation name is required", 422);
         }
@@ -518,6 +519,53 @@ public class AutomationService {
             candidate = next;
         }
         return last;
+    }
+
+    /**
+     * Enforcement point 4 — the per-feature gates on a single rule.
+     *
+     * <p>Only the keys the stored shape can actually prove are enforced:
+     * <ul>
+     *   <li>{@code automations.schedules} — trigger.type = SCHEDULE</li>
+     *   <li>{@code automations.sensor_triggers} — trigger.type = NODE_STATE</li>
+     *   <li>{@code automations.max_actions_per_rule} — actions.size()</li>
+     *   <li>{@code automations.multi_device} — actions touch more than one node</li>
+     * </ul>
+     *
+     * <p>{@code and_or} and {@code advanced_conditions} are deliberately NOT
+     * gated: a rule has exactly one trigger object and no condition list, so
+     * there is nothing to test. Enforcing a key that can never be checked would
+     * be worse than leaving it open — it would look covered and not be.
+     */
+    private void assertAutomationFeatures(UUID homeId,
+                                          Map<String, Object> trigger,
+                                          List<AutomationActionIn> actions) {
+        String type = trigger == null
+                ? "MANUAL"
+                : String.valueOf(trigger.getOrDefault("type", "MANUAL"));
+
+        if ("SCHEDULE".equalsIgnoreCase(type)) {
+            entitlementGuard.assertFeatureForHome(homeId, "automations", "automations.schedules");
+        }
+        if ("NODE_STATE".equalsIgnoreCase(type)) {
+            entitlementGuard.assertFeatureForHome(homeId, "automations", "automations.sensor_triggers");
+        }
+
+        int actionCount = actions == null ? 0 : actions.size();
+        if (actionCount > 0) {
+            entitlementGuard.assertCountAtMost(homeId, "automations",
+                    "automations.max_actions_per_rule", actionCount);
+
+            long distinctNodes = actions.stream()
+                    .map(AutomationActionIn::nodeId)
+                    .filter(java.util.Objects::nonNull)
+                    .distinct()
+                    .count();
+            if (distinctNodes > 1) {
+                entitlementGuard.assertFeatureForHome(homeId, "automations",
+                        "automations.multi_device");
+            }
+        }
     }
 
     /**

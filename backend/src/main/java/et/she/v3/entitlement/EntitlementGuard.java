@@ -40,13 +40,15 @@ public class EntitlementGuard {
     public enum Mode { OFF, SHADOW, ENFORCE }
 
     private final EntitlementService entitlements;
+    private final UsageResolver usage;
     private final JdbcTemplate jdbc;
     private final Environment env;
     private final MeterRegistry metrics;
 
-    public EntitlementGuard(EntitlementService entitlements, JdbcTemplate jdbc,
-                            Environment env, MeterRegistry metrics) {
+    public EntitlementGuard(EntitlementService entitlements, UsageResolver usage,
+                            JdbcTemplate jdbc, Environment env, MeterRegistry metrics) {
         this.entitlements = entitlements;
+        this.usage = usage;
         this.jdbc = jdbc;
         this.env = env;
         this.metrics = metrics;
@@ -75,6 +77,14 @@ public class EntitlementGuard {
      *                      the customer is at or over the limit
      */
     public void assertWithinQuota(UUID customerUserId, String point, String key) {
+        assertWithinQuota(customerUserId, point, key, null);
+    }
+
+    /**
+     * As above, but with a usage figure the caller already knows. Pass
+     * {@code null} to let {@link UsageResolver} count.
+     */
+    public void assertWithinQuota(UUID customerUserId, String point, String key, Integer used) {
         Mode mode = modeFor(point);
         if (mode == Mode.OFF) {
             return;
@@ -87,7 +97,7 @@ public class EntitlementGuard {
             takeCustomerLock(customerUserId);
         }
 
-        EntitlementService.CheckResult r = entitlements.check(customerUserId, key, null);
+        EntitlementService.CheckResult r = entitlements.check(customerUserId, key, used);
         // Denominator of the shadow diff rate (D-24): denials / evaluations.
         metrics.counter("ent.check.evaluations", "point", point, "mode", mode.name()).increment();
 
@@ -119,15 +129,85 @@ public class EntitlementGuard {
      * the hot path while the feature is disabled.
      */
     public void assertWithinQuotaForHome(UUID homeId, String point, String key) {
+        assertWithinQuotaForHome(homeId, point, key, null);
+    }
+
+    /**
+     * Guard a count the caller already knows — e.g. "this rule has 3 actions"
+     * against {@code automations.max_actions_per_rule}. Pass the ACTUAL count;
+     * the translation to the engine's "used &lt; limit" test happens here.
+     */
+    public void assertWithinQuotaForHome(UUID homeId, String point, String key, Integer used) {
         if (modeFor(point) == Mode.OFF) {
             return;
         }
-        UUID owner = jdbc.queryForObject(
-                "SELECT owner_user_id FROM homes WHERE id = ?", UUID.class, homeId);
+        UUID owner = ownerOf(homeId);
         if (owner == null) {
             return;                     // no owner on record: nothing to charge
         }
-        assertWithinQuota(owner, point, key);
+        assertWithinQuota(owner, point, key, used);
+    }
+
+    /**
+     * "At most N of these" — for caps on a value the caller is submitting rather
+     * than a stored counter. {@code actual} is the count in the request; the
+     * engine compares {@code used < limit}, so one is subtracted here instead of
+     * making every call site remember the off-by-one.
+     */
+    public void assertCountAtMost(UUID homeId, String point, String key, int actual) {
+        assertWithinQuotaForHome(homeId, point, key, Math.max(0, actual - 1));
+    }
+
+    /** Boolean tier gate for a home-scoped action, e.g. a SCHEDULE trigger. */
+    public void assertFeatureForHome(UUID homeId, String point, String key) {
+        if (homeId == null || modeFor(point) == Mode.OFF) {
+            return;
+        }
+        UUID owner = ownerOf(homeId);
+        if (owner == null) {
+            return;
+        }
+        assertFeature(owner, point, key);
+    }
+
+    /**
+     * Clamp a requested window to a numeric entitlement, e.g. {@code days=365}
+     * against {@code energy.history_days=7}. Returns {@code requested} unchanged
+     * when the point is off, the key is unlimited, or the home has no owner —
+     * clamping is a silent narrowing, not a denial, so it must never be the
+     * reason a request fails.
+     */
+    public int clampToEntitlement(UUID homeId, String point, String key, int requested) {
+        if (homeId == null || modeFor(point) == Mode.OFF) {
+            return requested;
+        }
+        UUID owner = ownerOf(homeId);
+        if (owner == null) {
+            return requested;
+        }
+        EvaluationResult r = entitlements.evaluate(owner);
+        if (!(r.effective().get(key) instanceof EntitlementValue.Num num) || num.isUnlimited()) {
+            return requested;
+        }
+        return Math.min(requested, num.value());
+    }
+
+    /**
+     * Guard a per-home cap, e.g. {@code devices.per_home}. The usage is counted
+     * WITHIN the home, not across the customer — that is the whole difference
+     * between this and {@link #assertWithinQuotaForHome(UUID, String, String)}.
+     */
+    public void assertHomeScopedQuota(UUID homeId, String point, String key) {
+        if (modeFor(point) == Mode.OFF) {
+            return;
+        }
+        int used = usage.currentUsageInHome(homeId, key);
+        assertWithinQuotaForHome(homeId, point, key, used);
+    }
+
+    private UUID ownerOf(UUID homeId) {
+        return jdbc.queryForObject(
+                "SELECT owner_user_id FROM homes WHERE id = ?", UUID.class, homeId);
     }
 
     /** Boolean gate for feature flags that belong to a tier rather than a quota. */

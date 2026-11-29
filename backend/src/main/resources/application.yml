@@ -306,6 +306,8 @@ ent:
   check:
     devices:
       mode: ${ENT_CHECK_DEVICES_MODE:off}
+    devices_per_home:
+      mode: ${ENT_CHECK_DEVICES_PER_HOME_MODE:off}
     automations:
       mode: ${ENT_CHECK_AUTOMATIONS_MODE:off}
     scenes:
@@ -314,3 +316,5 @@ ent:
       mode: ${ENT_CHECK_MEMBERS_MODE:off}
     homes:
       mode: ${ENT_CHECK_HOMES_MODE:off}
+    energy:
+      mode: ${ENT_CHECK_ENERGY_MODE:off}

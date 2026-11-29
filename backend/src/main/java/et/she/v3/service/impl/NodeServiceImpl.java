@@ -136,6 +136,11 @@ public class NodeServiceImpl implements NodeService {
                             "No home found — create a home before claiming a device", 400));
         }
 
+        // Enforcement point 2 ("device per-home cap"). Separate lever from
+        // devices.total because it counts WITHIN one home, not across the
+        // customer. Runs after home resolution and before any mutation.
+        entitlementGuard.assertHomeScopedQuota(homeId, "devices_per_home", "devices.per_home");
+
         // Look up the node by normalized_mac (should exist from factory registration)
         // RLS: this is a cross-tenant lookup (node is unclaimed) — set platform_admin=on
         tenantContextInterceptor.setRlsGucs(UUID.fromString("00000000-0000-0000-0000-000000000000"), true);

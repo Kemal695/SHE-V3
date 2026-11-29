@@ -24,12 +24,15 @@ public class EnergyController {
     private final EnergyService energyService;
     private final NodeRepository nodeRepository;
     private final NodeService nodeService;
+    private final et.she.v3.entitlement.EntitlementGuard entitlementGuard;
 
     public EnergyController(EnergyService energyService, NodeRepository nodeRepository,
-                            NodeService nodeService) {
+                            NodeService nodeService,
+                            et.she.v3.entitlement.EntitlementGuard entitlementGuard) {
         this.energyService = energyService;
         this.nodeRepository = nodeRepository;
         this.nodeService = nodeService;
+        this.entitlementGuard = entitlementGuard;
     }
 
     /**
@@ -51,6 +54,10 @@ public class EnergyController {
         Node node = nodeRepository.findActiveById(id)
                 .orElseThrow(() -> new SheException("NODE_NOT_FOUND", "Node " + id + " not found", 404));
         nodeService.requireNodeAccess(id, "GUEST");
+
+        // Enforcement point 10 ("energy reports"). Without basic monitoring there
+        // is no energy view at all, so this is a hard gate rather than a clamp.
+        entitlementGuard.assertFeatureForHome(node.getHomeId(), "energy", "energy.basic_monitoring");
 
         Instant fromInstant = from != null ? IsoTime.parse(from) : Instant.now().minusSeconds(86400);
         Instant toInstant = to != null ? IsoTime.parse(to) : Instant.now();
@@ -74,8 +81,14 @@ public class EnergyController {
                 .orElseThrow(() -> new SheException("NODE_NOT_FOUND", "Node " + id + " not found", 404));
         nodeService.requireNodeAccess(id, "GUEST");
 
+        entitlementGuard.assertFeatureForHome(node.getHomeId(), "energy", "energy.basic_monitoring");
+        // energy.history_days narrows the window instead of refusing the call:
+        // asking for 365 days on a 7-day plan returns 7, not an error.
+        int allowedDays = entitlementGuard.clampToEntitlement(
+                node.getHomeId(), "energy", "energy.history_days", days);
+
         return ResponseEntity.ok(Map.of("data",
-                energyService.getDailyEnergy(node.getTenantId(), node.getId(), days)));
+                energyService.getDailyEnergy(node.getTenantId(), node.getId(), allowedDays)));
     }
 
     /**
