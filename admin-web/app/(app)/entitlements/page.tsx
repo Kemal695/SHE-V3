@@ -17,9 +17,9 @@
 // it asks for them.
 // =============================================================================
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ShieldCheck, Plus, X, RefreshCw } from 'lucide-react';
+import { ShieldCheck, Plus, X, RefreshCw, Users as UsersIcon, KeyRound } from 'lucide-react';
 import { usersApi } from '@/lib/api';
 import {
   entitlementsApi,
@@ -45,6 +45,7 @@ import {
   PageHeader,
   Select,
   Skeleton,
+  StatCard,
 } from '@/lib/components/ui';
 
 // ── presentation helpers ──────────────────────────────────────────────────────
@@ -114,6 +115,17 @@ export default function EntitlementsPage() {
   const overrides: OverrideRow[] = overridesQuery.data?.data ?? [];
   const users = usersQuery.data?.data ?? [];
 
+  // Land on a customer instead of an empty panel. The screen exists to answer
+  // "what does this customer have?", and "nothing selected" answers nothing —
+  // which made a working page look unfinished on first load.
+  useEffect(() => {
+    const first = usersQuery.data?.data?.[0];
+    if (!customerId && first) setCustomerId(first.id);
+  }, [usersQuery.data, customerId]);
+
+  const selectedCustomer = users.find((u) => u.id === customerId);
+  const activeOverrides = overrides.filter((o) => o.status === 'ACTIVE').length;
+
   const catalogByKey = useMemo(
     () => new Map(catalog.map((k) => [k.key, k])),
     [catalog],
@@ -152,6 +164,19 @@ export default function EntitlementsPage() {
         }
       />
 
+      {/* ── summary ────────────────────────────────────────────────────────── */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+        <StatCard label="Customers" value={users.length} sub="in this tenant" icon={UsersIcon} />
+        <StatCard
+          label="Active overrides"
+          value={activeOverrides}
+          sub={`${overrides.length} total, incl. history`}
+          icon={ShieldCheck}
+          color="text-warning"
+        />
+        <StatCard label="Catalog keys" value={catalog.length} sub="typed entitlements" icon={KeyRound} />
+      </div>
+
       {/* ── customer inspector ─────────────────────────────────────────────── */}
       <Card className="mb-6">
         <CardHeader>
@@ -163,14 +188,27 @@ export default function EntitlementsPage() {
               onChange={(e) => setCustomerId(e.target.value)}
               className="w-72"
               aria-label="Customer"
+              disabled={usersQuery.isLoading}
             >
-              <option value="">Select a customer…</option>
+              <option value="">
+                {usersQuery.isLoading ? 'Loading customers…' : 'Select a customer…'}
+              </option>
               {users.map((u) => (
                 <option key={u.id} value={u.id}>
                   {u.email}
                 </option>
               ))}
             </Select>
+            {usersQuery.isError && (
+              <span className="text-xs text-error">
+                Could not load customers — {(usersQuery.error as Error)?.message}
+              </span>
+            )}
+            {selectedCustomer && (
+              <span className="text-xs text-text-secondary">
+                showing <code>{selectedCustomer.email}</code>
+              </span>
+            )}
             {customerId && (
               <Button
                 variant="ghost"
@@ -184,9 +222,11 @@ export default function EntitlementsPage() {
         </CardHeader>
         <CardBody>
           {!customerId ? (
-            <p className="text-sm text-text-secondary">
-              Pick a customer to see their effective values and where each one came from.
-            </p>
+            <EmptyState
+              icon={UsersIcon}
+              title="No customer selected"
+              description="Choose a customer above to see every entitlement they hold and which layer granted it."
+            />
           ) : snapshotQuery.isLoading ? (
             <div className="space-y-2">{[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-9" />)}</div>
           ) : snapshotQuery.isError ? (
