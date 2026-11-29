@@ -46,6 +46,7 @@ public class NodeServiceImpl implements NodeService {
     private final SheProperties props;
     private final AuditService auditService;
     private final et.she.v3.websocket.WsEventBus wsEventBus;
+    private final et.she.v3.entitlement.EntitlementGuard entitlementGuard;
 
     public NodeServiceImpl(NodeRepository nodeRepository,
                            NodeDeviceRepository nodeDeviceRepository,
@@ -60,7 +61,8 @@ public class NodeServiceImpl implements NodeService {
                            JwtService jwtService,
                            SheProperties props,
                            AuditService auditService,
-                           et.she.v3.websocket.WsEventBus wsEventBus) {
+                           et.she.v3.websocket.WsEventBus wsEventBus,
+                           et.she.v3.entitlement.EntitlementGuard entitlementGuard) {
         this.nodeRepository = nodeRepository;
         this.nodeDeviceRepository = nodeDeviceRepository;
         this.nodeParamRepository = nodeParamRepository;
@@ -75,15 +77,29 @@ public class NodeServiceImpl implements NodeService {
         this.jwtService = jwtService;
         this.props = props;
         this.auditService = auditService;
+        this.entitlementGuard = entitlementGuard;
     }
 
     // =========================================================================
     // POST /api/v3/nodes/claim
     // =========================================================================
 
+    /**
+     * Enforcement point 1 of the entitlement inventory ("pair / register device").
+     *
+     * <p>{@code @Transactional} is required here, not decorative: in {@code enforce}
+     * mode the guard takes a transaction-scoped advisory lock on the customer, and
+     * that lock only protects the count-then-insert window if both happen in the
+     * same transaction (defect D-03).
+     */
     @Override
+    @Transactional
     public NodeDtos.ClaimResponse claim(NodeDtos.ClaimRequest req) {
         AuthenticatedUser user = currentUser();
+
+        // Entitlement gate. OFF by default (ent.check.devices.mode), so behaviour
+        // is unchanged until the mode is explicitly raised to shadow or enforce.
+        entitlementGuard.assertWithinQuota(user.userId(), "devices", "devices.total");
 
         // Normalize MAC: strip colons, lowercase
         String normalizedMac = req.mac().toLowerCase().replaceAll("[:\\-]", "");

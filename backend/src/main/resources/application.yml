@@ -291,3 +291,18 @@ springdoc:
   swagger-ui:
     path: /swagger-ui.html
     enabled: ${SPRINGDOC_ENABLED:true}
+
+# =============================================================================
+# Entitlements — per-enforcement-point rollout (D-07 in the design review)
+# =============================================================================
+# Each enforcement point can be switched independently:
+#   off      legacy behaviour, the engine is not consulted
+#   shadow   the engine runs and disagreements are logged, nothing is blocked
+#   enforce  a denial returns 403 ENTITLEMENT_LOCKED
+#
+# This is the documented "rollback in seconds without a deploy" lever: set the
+# variable and restart, or override the property per environment.
+ent:
+  check:
+    devices:
+      mode: ${ENT_CHECK_DEVICES_MODE:off}
