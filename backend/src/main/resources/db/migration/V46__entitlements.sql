@@ -16,13 +16,15 @@
 --    package does `CREATE TABLE subscriptions`, which would fail. We ALTER it:
 --    add plan_version / period_end / grace_until / customer_user_id, and widen
 --    the status CHECK to the state machine (PAST_DUE, PAUSED).
--- 2. The package seeds five invented tiers (Free/Basic/Standard/Premium/
---    Business). This repo's tiers are a CHECK on tenants.plan with SIX values,
---    spelled with UNDERSCORES since V33__tenants_plan_underscores.sql:
+-- 2. Plans are not a table here — they are a CHECK on tenants.plan with six
+--    values, spelled with UNDERSCORES since V33__tenants_plan_underscores.sql:
 --    B2C_FREE, B2C_PREMIUM, B2C_FAMILY, B2B_100, B2B_1000, B2B_UNLIMITED.
---    `plans.tier` therefore uses those six — a second, disagreeing tier
---    vocabulary would be worse than no table at all. (V1 used hyphens; V33
---    renamed them because every Java caller already used underscores.)
+--    The package's five commercial tiers (FREE/BASIC/STANDARD/PREMIUM/BUSINESS)
+--    are seeded as documented, and `plans.legacy_plan` maps each row back to the
+--    tenants.plan value it replaces. That keeps one tier vocabulary (the
+--    package's) while staying resolvable from the existing tenant column — the
+--    three B2B values become three BUSINESS plans that differ only in
+--    devices.total.
 -- 3. Identity: the package uses `customer_id TEXT`. Here the customer is a
 --    USER — specifically the home owner (`homes.owner_user_id`), which is the
 --    same thing as "node owner" (nodes belong to homes). So every customer
@@ -34,10 +36,21 @@
 --    (not tenant data) and are deliberately NOT row-level-secured; they are
 --    read-only for she_app.
 --
--- NOTE: no plan rows are seeded here on purpose. The six tiers must be mapped
--- to the package's five-plan entitlement matrix by product before a version is
--- published — see 04-entitlement-catalog.md §Seed matrix. Until a plan_version
--- has published_at set, the engine falls back to the Free baseline.
+-- SEEDING (08-seed-data.json of the package)
+-- ---------------------------------------------------------------------------
+-- The five documented tiers are seeded as plan version 1, verbatim from
+-- 08-seed-data.json, plus three BUSINESS variants for the existing B2B tiers
+-- (they differ only in devices.total: 100 / 1000 / unlimited).
+--
+-- Publication follows the package's own rule: a version may only be published
+-- when price_etb is set, unless the plan uses custom pricing.
+--   FREE      price 0    -> PUBLISHED
+--   BUSINESS  custom     -> PUBLISHED (price legitimately NULL)
+--   BASIC / STANDARD / PREMIUM
+--             price NULL -> left as DRAFT, because 09-implementation-guide.md
+--             PR 1.1 says those prices are [CONFIRM by product] and must be set
+--             before publish. An unpublished version is never enforced; the
+--             engine falls back to the Free baseline for those customers.
 -- =============================================================================
 
 BEGIN;
@@ -60,14 +73,14 @@ COMMENT ON TABLE entitlement_catalog IS
 -- ────────────────────────────── L1: plans ───────────────────────────────────
 
 CREATE TABLE plans (
-    id             VARCHAR(40)  PRIMARY KEY,      -- 'plan_b2c_free', ...
-    tier           VARCHAR(20)  NOT NULL CHECK (tier IN (
-                       'B2C_FREE', 'B2C_PREMIUM', 'B2C_FAMILY',
-                       'B2B_100', 'B2B_1000', 'B2B_UNLIMITED')),
+    id             VARCHAR(40)  PRIMARY KEY,      -- 'plan_free', 'plan_basic', ...
+    tier           VARCHAR(12)  NOT NULL CHECK (tier IN
+                       ('FREE','BASIC','STANDARD','PREMIUM','BUSINESS')),
     name           VARCHAR(100) NOT NULL,
     status         VARCHAR(12)  NOT NULL DEFAULT 'DRAFT'
                        CHECK (status IN ('DRAFT','ACTIVE','DEPRECATED')),
     custom_pricing BOOLEAN      NOT NULL DEFAULT FALSE,
+    legacy_plan    VARCHAR(20)  UNIQUE,           -- tenants.plan value this replaces
     row_version    INT          NOT NULL DEFAULT 1,   -- optimistic locking (D-18)
     created_at     TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at     TIMESTAMPTZ  NOT NULL DEFAULT now()
@@ -75,6 +88,9 @@ CREATE TABLE plans (
 
 COMMENT ON TABLE plans IS
     'Plan catalogue. Deprecated plans keep serving existing subscribers (D-19).';
+COMMENT ON COLUMN plans.legacy_plan IS
+    'The tenants.plan value this plan supersedes (B2C_FREE, B2B_1000, ...). '
+    'Lets an existing tenant resolve to a plan without touching tenants.plan.';
 
 -- Append-only versions. A published ADDITIVE version auto-bumps subscribers;
 -- a BREAKING version grandfathers them (D-05).
@@ -362,5 +378,155 @@ INSERT INTO entitlement_catalog (key, value_type, category, description) VALUES
 ('tenants.manage',                'BOOLEAN', 'tenants',     'Sub-tenant administration'),
 ('branding.custom',               'BOOLEAN', 'branding',    'Custom branding')
 ON CONFLICT (key) DO NOTHING;
+
+-- ───────────────────── plan seed (08-seed-data.json v1) ─────────────────────
+-- Entitlement maps are verbatim from the package's seed file. `legacy_plan` is
+-- the tenants.plan value each plan supersedes; it is UNIQUE so a tenant value
+-- can never resolve to two plans. B2C_FAMILY -> plan_standard is PROVISIONAL
+-- (the package has no family tier) and needs product confirmation.
+
+INSERT INTO plans (id, tier, name, status, custom_pricing, legacy_plan) VALUES
+    ('plan_free',               'FREE',     'Free',                     'ACTIVE', FALSE, 'B2C_FREE'),
+    ('plan_basic',              'BASIC',    'Basic',                    'ACTIVE', FALSE, NULL),
+    ('plan_standard',           'STANDARD', 'Standard',                 'ACTIVE', FALSE, 'B2C_FAMILY'),
+    ('plan_premium',            'PREMIUM',  'Premium',                  'ACTIVE', FALSE, 'B2C_PREMIUM'),
+    ('plan_business',           'BUSINESS', 'Business',                 'ACTIVE', TRUE,  NULL),
+    ('plan_business_100',       'BUSINESS', 'Business 100 devices',     'ACTIVE', TRUE,  'B2B_100'),
+    ('plan_business_1000',      'BUSINESS', 'Business 1000 devices',    'ACTIVE', TRUE,  'B2B_1000'),
+    ('plan_business_unlimited', 'BUSINESS', 'Business unlimited devices','ACTIVE', TRUE, 'B2B_UNLIMITED');
+
+-- FREE — price 0, publishable now.
+INSERT INTO plan_versions (plan_id, version, change_type, changelog, entitlements, price_etb, published_at)
+VALUES ('plan_free', 1, 'ADDITIVE',
+        'Initial seed from legacy hardcoded limits (Phase 0 catalog freeze).',
+        '{"devices.total":5,"devices.per_home":5,"automations.max_rules":2,
+          "automations.and_or":false,"automations.schedules":false,
+          "automations.max_actions_per_rule":1,"voice.manual_control":true,
+          "voice.amharic_engine":true,"voice.english_engine":true,
+          "voice.max_custom_commands":0,"scenes.max_scenes":2,
+          "members.max_members":2,"homes.max_homes":1,"energy.history_days":0}'::jsonb,
+        0, now());
+
+-- BASIC — price [CONFIRM by product] -> left DRAFT, never enforced.
+INSERT INTO plan_versions (plan_id, version, change_type, changelog, entitlements, price_etb, published_at)
+VALUES ('plan_basic', 1, 'ADDITIVE',
+        'Initial seed from legacy hardcoded limits (Phase 0 catalog freeze). DRAFT: priceEtb must be set before publishing.',
+        '{"devices.total":15,"devices.per_home":15,"automations.max_rules":5,
+          "automations.and_or":true,"automations.schedules":true,
+          "automations.max_actions_per_rule":2,"voice.manual_control":true,
+          "voice.wake_word":true,"voice.amharic_engine":true,
+          "voice.english_engine":true,"voice.max_custom_commands":0,
+          "scenes.max_scenes":5,"members.max_members":4,"homes.max_homes":1,
+          "energy.basic_monitoring":true,"energy.history_days":7}'::jsonb,
+        NULL, NULL);
+
+-- STANDARD — price [CONFIRM by product] -> DRAFT.
+INSERT INTO plan_versions (plan_id, version, change_type, changelog, entitlements, price_etb, published_at)
+VALUES ('plan_standard', 1, 'ADDITIVE',
+        'Initial seed from legacy hardcoded limits (Phase 0 catalog freeze). DRAFT: priceEtb must be set before publishing.',
+        '{"devices.total":40,"devices.per_home":40,"devices.type.light":25,
+          "devices.type.switch":25,"devices.type.socket":10,"devices.type.sensor":15,
+          "devices.type.lock":3,"devices.type.gate":1,"devices.type.camera":2,
+          "devices.type.energy_meter":3,"devices.type.hvac":3,"devices.type.other":10,
+          "automations.max_rules":20,"automations.advanced_conditions":true,
+          "automations.and_or":true,"automations.schedules":true,
+          "automations.sensor_triggers":true,"automations.multi_device":true,
+          "automations.max_actions_per_rule":4,"voice.manual_control":true,
+          "voice.wake_word":true,"voice.background_listening":true,
+          "voice.lockscreen":true,"voice.amharic_engine":true,
+          "voice.english_engine":true,"voice.custom_commands":true,
+          "voice.max_custom_commands":10,"voice.advanced_interpretation":true,
+          "voice.automations":true,"scenes.max_scenes":-1,"scenes.advanced":true,
+          "scenes.scheduling":true,"members.max_members":8,"members.guests":true,
+          "homes.max_homes":2,"energy.basic_monitoring":true,
+          "energy.history_days":30,"energy.etb_cost":true}'::jsonb,
+        NULL, NULL);
+
+-- PREMIUM — price [CONFIRM by product] -> DRAFT.
+INSERT INTO plan_versions (plan_id, version, change_type, changelog, entitlements, price_etb, published_at)
+VALUES ('plan_premium', 1, 'ADDITIVE',
+        'Initial seed from legacy hardcoded limits (Phase 0 catalog freeze). DRAFT: priceEtb must be set before publishing.',
+        '{"devices.total":100,"devices.per_home":100,"devices.type.light":60,
+          "devices.type.switch":60,"devices.type.socket":30,"devices.type.sensor":40,
+          "devices.type.lock":10,"devices.type.gate":2,"devices.type.camera":6,
+          "devices.type.energy_meter":10,"devices.type.hvac":10,"devices.type.other":30,
+          "automations.max_rules":-1,"automations.advanced_conditions":true,
+          "automations.and_or":true,"automations.schedules":true,
+          "automations.sensor_triggers":true,"automations.multi_device":true,
+          "automations.max_actions_per_rule":8,"voice.manual_control":true,
+          "voice.wake_word":true,"voice.background_listening":true,
+          "voice.lockscreen":true,"voice.amharic_engine":true,
+          "voice.english_engine":true,"voice.custom_commands":true,
+          "voice.max_custom_commands":50,"voice.secret_commands":true,
+          "voice.advanced_interpretation":true,"voice.automations":true,
+          "scenes.max_scenes":-1,"scenes.advanced":true,"scenes.scheduling":true,
+          "members.max_members":15,"members.guests":true,"members.temporary":true,
+          "homes.max_homes":3,"energy.basic_monitoring":true,
+          "energy.history_days":365,"energy.etb_cost":true,
+          "energy.anomaly_detection":true,"energy.predictions":true,
+          "energy.exports":true,"analytics.advanced":true,
+          "support.priority":true}'::jsonb,
+        NULL, NULL);
+
+-- BUSINESS — custom pricing, so a NULL price is legal: publishable now.
+INSERT INTO plan_versions (plan_id, version, change_type, changelog, entitlements, price_etb, published_at)
+VALUES ('plan_business', 1, 'ADDITIVE',
+        'Initial seed — provisioning defaults; the plan is copied per tenant and customized at provisioning (Phase 4).',
+        '{"devices.total":-1,"devices.per_home":-1,"automations.max_rules":-1,
+          "automations.advanced_conditions":true,"automations.and_or":true,
+          "automations.schedules":true,"automations.sensor_triggers":true,
+          "automations.multi_device":true,"automations.max_actions_per_rule":16,
+          "voice.manual_control":true,"voice.wake_word":true,
+          "voice.background_listening":true,"voice.lockscreen":true,
+          "voice.amharic_engine":true,"voice.english_engine":true,
+          "voice.custom_commands":true,"voice.max_custom_commands":-1,
+          "voice.secret_commands":true,"voice.advanced_interpretation":true,
+          "voice.automations":true,"scenes.max_scenes":-1,"scenes.advanced":true,
+          "scenes.scheduling":true,"members.max_members":-1,"members.guests":true,
+          "members.temporary":true,"homes.max_homes":-1,
+          "energy.basic_monitoring":true,"energy.history_days":-1,
+          "energy.etb_cost":true,"energy.anomaly_detection":true,
+          "energy.predictions":true,"energy.exports":true,
+          "analytics.advanced":true,"support.priority":true,
+          "tenants.manage":true,"branding.custom":true}'::jsonb,
+        NULL, now());
+
+-- B2B variants — same package, only the device caps differ. Derived rather than
+-- retyped, so the three can never drift from plan_business.
+INSERT INTO plan_versions (plan_id, version, change_type, changelog, entitlements, price_etb, published_at)
+SELECT 'plan_business_100', 1, 'ADDITIVE',
+       'B2B_100: Business package capped at 100 devices.',
+       jsonb_set(jsonb_set(entitlements, '{devices.total}', '100'), '{devices.per_home}', '100'),
+       NULL, now()
+  FROM plan_versions WHERE plan_id = 'plan_business' AND version = 1;
+
+INSERT INTO plan_versions (plan_id, version, change_type, changelog, entitlements, price_etb, published_at)
+SELECT 'plan_business_1000', 1, 'ADDITIVE',
+       'B2B_1000: Business package capped at 1000 devices.',
+       jsonb_set(jsonb_set(entitlements, '{devices.total}', '1000'), '{devices.per_home}', '1000'),
+       NULL, now()
+  FROM plan_versions WHERE plan_id = 'plan_business' AND version = 1;
+
+INSERT INTO plan_versions (plan_id, version, change_type, changelog, entitlements, price_etb, published_at)
+SELECT 'plan_business_unlimited', 1, 'ADDITIVE',
+       'B2B_UNLIMITED: Business package with no device cap.',
+       entitlements, NULL, now()
+  FROM plan_versions WHERE plan_id = 'plan_business' AND version = 1;
+
+-- ────────────────── subscription backfill (PR 1.18 of the guide) ─────────────
+-- One row per existing customer, derived from what they already have: a home
+-- owner is the customer, and the tenant's plan column is what they were sold.
+-- Idempotent by construction (NOT EXISTS on the partial unique key), so this
+-- block is safe to re-run by hand if the batch is ever interrupted.
+
+INSERT INTO subscriptions (tenant_id, customer_user_id, plan, plan_version, status, started_at)
+SELECT DISTINCT ON (h.owner_user_id)
+       h.tenant_id, h.owner_user_id, t.plan, 1, 'ACTIVE', now()
+  FROM homes h
+  JOIN tenants t ON t.id = h.tenant_id
+ WHERE h.deleted_at IS NULL
+   AND h.owner_user_id IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.customer_user_id = h.owner_user_id)
+ ORDER BY h.owner_user_id, h.created_at;
 
 COMMIT;

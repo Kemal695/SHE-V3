@@ -9,11 +9,15 @@ import java.util.UUID;
  * Counts current usage from the existing domain tables — there is no separate
  * metering store in Phase 1 (design review defect D-02).
  *
- * <p><b>Who is the customer?</b> A user — specifically the home owner. Nodes and
- * devices hang off homes, and {@code homes.owner_user_id} is the only durable
- * link from a device to a paying person. So every count below resolves through:
+ * <p><b>Who is the customer?</b> A user — specifically the home owner. Devices are
+ * attached to a node, a node belongs to a home, and {@code homes.owner_user_id}
+ * is the only durable link from a device to a paying person:
  *
- * <pre>users.id  ←  homes.owner_user_id  ←  devices.home_id / automations / scenes</pre>
+ * <pre>users.id  ←  homes.owner_user_id  ←  nodes.home_id  ←  node_devices.node_id</pre>
+ *
+ * <p>Note that the live device table is {@code node_devices}, not {@code devices}
+ * — the V7 table was renamed to {@code devices_legacy} when the node hierarchy
+ * landed (V27). Counting {@code devices} fails with "relation does not exist".
  *
  * <p>Home members (ADMIN/MEMBER/GUEST) consume the <em>owner's</em> quota; they do
  * not have a quota of their own. That is why {@code members.max_members} counts
@@ -39,12 +43,13 @@ public class UsageResolver {
      */
     public int currentUsage(UUID customerUserId, String key) {
         return switch (key) {
-            case "devices.total" -> countDevices(customerUserId, null);
-            case "devices.per_home" -> countDevices(customerUserId, null); // caller uses home-scoped variant
+            case "devices.total" -> countDevices(customerUserId);
             case "homes.max_homes" -> countHomes(customerUserId);
             case "automations.max_rules" -> countAutomations(customerUserId);
             case "scenes.max_scenes" -> countScenes(customerUserId);
             case "members.max_members" -> countMembers(customerUserId);
+            // devices.per_home is deliberately absent: it is a per-home cap and
+            // cannot be answered without a home. Use currentUsageInHome().
             default -> throw new IllegalArgumentException(
                     "No usage resolver for entitlement key: " + key);
         };
@@ -56,20 +61,26 @@ public class UsageResolver {
             throw new IllegalArgumentException(
                     "No home-scoped usage resolver for entitlement key: " + key);
         }
-        Integer n = jdbc.queryForObject(
-                "SELECT count(*) FROM devices WHERE home_id = ?", Integer.class, homeId);
+        Integer n = jdbc.queryForObject("""
+                SELECT count(*)
+                  FROM node_devices d
+                  JOIN nodes n ON n.id = d.node_id
+                 WHERE n.home_id = ? AND n.deleted_at IS NULL
+                """, Integer.class, homeId);
         return n == null ? 0 : n;
     }
 
     // ── queries ───────────────────────────────────────────────────────────────
 
-    private int countDevices(UUID customerUserId, UUID homeId) {
+    private int countDevices(UUID customerUserId) {
         Integer n = jdbc.queryForObject("""
                 SELECT count(*)
-                  FROM devices d
-                  JOIN homes h ON h.id = d.home_id
+                  FROM node_devices d
+                  JOIN nodes n ON n.id = d.node_id
+                  JOIN homes h ON h.id = n.home_id
                  WHERE h.owner_user_id = ?
                    AND h.deleted_at IS NULL
+                   AND n.deleted_at IS NULL
                 """, Integer.class, customerUserId);
         return n == null ? 0 : n;
     }
@@ -87,7 +98,9 @@ public class UsageResolver {
                 SELECT count(*)
                   FROM automations a
                   JOIN homes h ON h.id = a.home_id
-                 WHERE h.owner_user_id = ? AND h.deleted_at IS NULL
+                 WHERE h.owner_user_id = ?
+                   AND h.deleted_at IS NULL
+                   AND a.deleted_at IS NULL
                 """, Integer.class, customerUserId);
         return n == null ? 0 : n;
     }
@@ -97,7 +110,9 @@ public class UsageResolver {
                 SELECT count(*)
                   FROM scenes s
                   JOIN homes h ON h.id = s.home_id
-                 WHERE h.owner_user_id = ? AND h.deleted_at IS NULL
+                 WHERE h.owner_user_id = ?
+                   AND h.deleted_at IS NULL
+                   AND s.deleted_at IS NULL
                 """, Integer.class, customerUserId);
         return n == null ? 0 : n;
     }

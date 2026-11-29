@@ -1,0 +1,388 @@
+package et.she.v3.entitlement;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import et.she.v3.security.TenantContextInterceptor;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Loads the four layers from the database, hands them to the pure
+ * {@link EntitlementEngine}, and answers the two questions the rest of the
+ * platform asks:
+ *
+ * <ul>
+ *   <li>"may this customer do X?" — {@link #check}</li>
+ *   <li>"what can this customer do?" — {@link #evaluate} / {@link #me}</li>
+ * </ul>
+ *
+ * <p>Every method is {@code @Transactional(readOnly = true)} for a reason that is
+ * not decorative: the entitlement tables are row-level secured, and
+ * {@link TenantContextInterceptor#setRlsGucs} issues {@code SET LOCAL}, which
+ * Postgres discards outside a transaction. Without the boundary the reads return
+ * zero rows and every customer would silently look like Free.
+ */
+@Service
+public class EntitlementService {
+
+    /** Fallback plan id — the baseline for absent/expired/past-grace subscriptions. */
+    private static final String FREE_PLAN_ID = "plan_free";
+
+    private final JdbcTemplate jdbc;
+    private final UsageResolver usage;
+    private final TenantContextInterceptor tenantContext;
+    private final ObjectMapper json;
+
+    public EntitlementService(JdbcTemplate jdbc,
+                              UsageResolver usage,
+                              TenantContextInterceptor tenantContext,
+                              ObjectMapper json) {
+        this.jdbc = jdbc;
+        this.usage = usage;
+        this.tenantContext = tenantContext;
+        this.json = json;
+    }
+
+    // ───────────────────────────────────────────────────────────────────────────
+    // Evaluate
+    // ───────────────────────────────────────────────────────────────────────────
+
+    @Transactional(readOnly = true)
+    public EvaluationResult evaluate(UUID customerUserId) {
+        UUID tenantId = tenantOf(customerUserId);
+        tenantContext.setRlsGucs(tenantId, false);
+
+        Instant now = Instant.now();
+        SubscriptionRow subRow = loadSubscription(customerUserId);
+
+        // Plan baseline. With no subscription row the tenant's own plan column is
+        // the best evidence of what was bought; the engine still decides whether
+        // it applies (status matrix), so this is input, not a decision.
+        String planKey = subRow != null && subRow.plan != null ? subRow.plan : tenantPlan(tenantId);
+        int version = subRow != null ? subRow.planVersion : 1;
+
+        Map<String, EntitlementValue> planEntitlements = loadPlanEntitlements(planKey, version);
+        Map<String, EntitlementValue> freeEntitlements = loadFreeEntitlements();
+
+        SubscriptionSnapshot sub = subRow == null ? null : new SubscriptionSnapshot(
+                customerUserId, tenantId, planKey, version,
+                parseStatus(subRow.status), toInstant(subRow.periodEnd), toInstant(subRow.graceUntil));
+
+        List<EntitlementOverride> overrides = loadOverrides(customerUserId, tenantId);
+        List<EntitlementOverride> customerOverrides = overrides.stream()
+                .filter(o -> o.scopeType() == EntitlementOverride.ScopeType.CUSTOMER).toList();
+        List<EntitlementOverride> tenantOverrides = overrides.stream()
+                .filter(o -> o.scopeType() == EntitlementOverride.ScopeType.TENANT).toList();
+
+        EvaluationInput input = new EvaluationInput(now, customerUserId, sub,
+                planEntitlements, freeEntitlements, customerOverrides, tenantOverrides,
+                loadEnrollments(customerUserId));
+
+        return EntitlementEngine.evaluate(input);
+    }
+
+    // ───────────────────────────────────────────────────────────────────────────
+    // Check (the call every enforcement point makes)
+    // ───────────────────────────────────────────────────────────────────────────
+
+    public record CheckResult(boolean allowed,
+                              String key,
+                              EntitlementValue value,
+                              Integer limit,
+                              Integer used,
+                              String lockedReason,
+                              Map<String, String> upsellHint) {}
+
+    /**
+     * Numeric quota check. {@code used} defaults to the live count from
+     * {@link UsageResolver}; pass it explicitly when the caller already has it
+     * (and has taken a lock — see the race-safety note in the design review).
+     */
+    @Transactional(readOnly = true)
+    public CheckResult check(UUID customerUserId, String key, Integer usedOverride) {
+        EntitlementCatalog.require(key);
+        EvaluationResult result = evaluate(customerUserId);
+
+        EntitlementValue value = result.effective().get(key);
+
+        if (value instanceof EntitlementValue.Flag flag) {
+            boolean allowed = flag.value();
+            return new CheckResult(allowed, key, value, null, null,
+                    allowed ? null : lockedReason(result, key), allowed ? null : upsellHint(key));
+        }
+
+        if (!(value instanceof EntitlementValue.Num)) {
+            // Unknown key in the effective map: deny, fail closed.
+            return new CheckResult(false, key, null, null, null, "PLAN", upsellHint(key));
+        }
+
+        int used;
+        if (usedOverride != null) {
+            used = usedOverride;
+        } else {
+            try {
+                used = usage.currentUsage(customerUserId, key);
+            } catch (IllegalArgumentException noCounter) {
+                // Fail loudly instead of guessing: a quota key with no customer-wide
+                // counter must be checked by the caller, which knows the number
+                // (e.g. "this rule has 3 actions" for max_actions_per_rule).
+                throw new IllegalArgumentException(
+                        "currentUsage is required for entitlement key: " + key);
+            }
+        }
+        EntitlementEngine.LimitCheck check = EntitlementEngine.withinLimit(result, key, used);
+
+        return new CheckResult(check.allowed(), key, value, check.limit(), used,
+                check.allowed() ? null : lockedReason(result, key),
+                check.allowed() ? null : upsellHint(key));
+    }
+
+    private String lockedReason(EvaluationResult result, String key) {
+        KeyLineage lineage = result.lineage().get(key);
+        if (lineage != null && lineage.source() == LineageSource.OVERRIDE) {
+            return "OVERRIDE";            // a human restricted it on purpose
+        }
+        EntitlementValue v = result.effective().get(key);
+        if (v instanceof EntitlementValue.Flag flag) {
+            return flag.value() ? null : "PLAN";   // the tier does not include it
+        }
+        if (v instanceof EntitlementValue.Num num && num.value() == 0) {
+            return "PLAN";                // included, but with an empty quota
+        }
+        return "LIMIT_REACHED";
+    }
+
+    private Map<String, String> upsellHint(String key) {
+        return Map.of("feature", key, "plan", "PREMIUM");
+    }
+
+    // ───────────────────────────────────────────────────────────────────────────
+    // Customer-facing view
+    // ───────────────────────────────────────────────────────────────────────────
+
+    public record MeEntry(String key, EntitlementValue value, Integer used,
+                          String unit, String lockedReason, Map<String, String> upsellHint) {}
+
+    /**
+     * Every key the customer's plan actually defines, with live usage where a
+     * counter exists. Keys absent from the plan are omitted rather than reported
+     * as 0 — "not included" and "included, quota zero" are different answers.
+     */
+    @Transactional(readOnly = true)
+    public List<MeEntry> me(UUID customerUserId) {
+        EvaluationResult result = evaluate(customerUserId);
+        List<MeEntry> out = new ArrayList<>();
+
+        for (Map.Entry<String, EntitlementValue> e : result.effective().entrySet()) {
+            String key = e.getKey();
+            EntitlementValue v = e.getValue();
+
+            if (v instanceof EntitlementValue.Num num) {
+                Integer used;
+                try {
+                    used = usage.currentUsage(customerUserId, key);
+                } catch (IllegalArgumentException noCounter) {
+                    // A per-object cap (max_actions_per_rule, devices.per_home) or a
+                    // retention window (history_days) has no customer-wide counter.
+                    // Reporting used=0 would be a lie; reporting "locked" would be
+                    // worse, so the quota is published without a usage figure.
+                    out.add(new MeEntry(key, v, null, "count", null, null));
+                    continue;
+                }
+                boolean allowed = num.isUnlimited() || used < num.value();
+                out.add(new MeEntry(key, v, used, "count",
+                        allowed ? null : lockedReason(result, key),
+                        allowed ? null : upsellHint(key)));
+            } else {
+                boolean allowed = EntitlementEngine.isAllowed(result, key);
+                out.add(new MeEntry(key, v, null, "boolean",
+                        allowed ? null : lockedReason(result, key),
+                        allowed ? null : upsellHint(key)));
+            }
+        }
+        return out;
+    }
+
+    // ───────────────────────────────────────────────────────────────────────────
+    // Loading
+    // ───────────────────────────────────────────────────────────────────────────
+
+    private record SubscriptionRow(String plan, int planVersion, String status,
+                                   OffsetDateTime periodEnd, OffsetDateTime graceUntil) {}
+
+    private UUID tenantOf(UUID customerUserId) {
+        UUID tenantId = jdbc.queryForObject(
+                "SELECT tenant_id FROM users WHERE id = ?", UUID.class, customerUserId);
+        if (tenantId == null) {
+            throw new IllegalArgumentException("No tenant for user " + customerUserId);
+        }
+        return tenantId;
+    }
+
+    private String tenantPlan(UUID tenantId) {
+        List<String> rows = jdbc.queryForList(
+                "SELECT plan FROM tenants WHERE id = ?", String.class, tenantId);
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    private SubscriptionRow loadSubscription(UUID customerUserId) {
+        List<SubscriptionRow> rows = jdbc.query("""
+                SELECT plan, plan_version, status, period_end, grace_until
+                  FROM subscriptions
+                 WHERE customer_user_id = ?
+                 ORDER BY updated_at DESC
+                 LIMIT 1
+                """, (rs, i) -> new SubscriptionRow(
+                        rs.getString("plan"),
+                        rs.getInt("plan_version"),
+                        rs.getString("status"),
+                        rs.getObject("period_end", OffsetDateTime.class),
+                        rs.getObject("grace_until", OffsetDateTime.class)),
+                customerUserId);
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    private Map<String, EntitlementValue> loadPlanEntitlements(String legacyPlan, int version) {
+        if (legacyPlan == null) {
+            return null;
+        }
+        List<String> rows = jdbc.queryForList("""
+                SELECT v.entitlements::text
+                  FROM plans p
+                  JOIN plan_versions v ON v.plan_id = p.id
+                 WHERE p.legacy_plan = ?
+                   AND v.version = ?
+                   AND v.published_at IS NOT NULL
+                """, String.class, legacyPlan, version);
+        return rows.isEmpty() ? null : parseMap(rows.get(0));
+    }
+
+    private Map<String, EntitlementValue> loadFreeEntitlements() {
+        List<String> rows = jdbc.queryForList("""
+                SELECT v.entitlements::text
+                  FROM plan_versions v
+                 WHERE v.plan_id = ? AND v.published_at IS NOT NULL
+                 ORDER BY v.version DESC
+                 LIMIT 1
+                """, String.class, FREE_PLAN_ID);
+        return rows.isEmpty() ? Map.of() : parseMap(rows.get(0));
+    }
+
+    private List<EntitlementOverride> loadOverrides(UUID customerUserId, UUID tenantId) {
+        return jdbc.query("""
+                SELECT id, scope_type, scope_id, entitlement_key, operation, value::text,
+                       priority, starts_at, expires_at, status, reason, created_by,
+                       approved_by, superseded_by
+                  FROM entitlement_overrides
+                 WHERE status = 'ACTIVE'
+                   AND ((scope_type = 'CUSTOMER' AND scope_id = ?)
+                     OR (scope_type = 'TENANT'   AND scope_id = ?))
+                """, (rs, i) -> EntitlementOverride.builder()
+                        .id(rs.getObject("id", UUID.class))
+                        .scope(EntitlementOverride.ScopeType.valueOf(rs.getString("scope_type")),
+                                rs.getObject("scope_id", UUID.class))
+                        .key(rs.getString("entitlement_key"))
+                        .operation(OverrideOperation.valueOf(rs.getString("operation")))
+                        .value(parseValue(rs.getString("value")))
+                        .priority(rs.getInt("priority"))
+                        .startsAt(toInstant(rs.getObject("starts_at", OffsetDateTime.class)))
+                        .expiresAt(toInstant(rs.getObject("expires_at", OffsetDateTime.class)))
+                        .status(OverrideStatus.valueOf(rs.getString("status")))
+                        .reason(rs.getString("reason"))
+                        .createdBy(rs.getObject("created_by", UUID.class))
+                        .approvedBy(rs.getObject("approved_by", UUID.class))
+                        .supersededBy(rs.getObject("superseded_by", UUID.class))
+                        .build(),
+                customerUserId, tenantId);
+    }
+
+    private List<CampaignEnrollment> loadEnrollments(UUID customerUserId) {
+        return jdbc.query("""
+                SELECT id, campaign_id, customer_user_id, granted_at, expires_at,
+                       package_snapshot::text, status
+                  FROM campaign_enrollments
+                 WHERE customer_user_id = ?
+                   AND status = 'ACTIVE'
+                """, (rs, i) -> new CampaignEnrollment(
+                        rs.getObject("id", UUID.class),
+                        rs.getObject("campaign_id", UUID.class),
+                        rs.getObject("customer_user_id", UUID.class),
+                        toInstant(rs.getObject("granted_at", OffsetDateTime.class)),
+                        toInstant(rs.getObject("expires_at", OffsetDateTime.class)),
+                        parseMap(rs.getString("package_snapshot")),
+                        CampaignEnrollment.Status.valueOf(rs.getString("status"))),
+                customerUserId);
+    }
+
+    // ───────────────────────────────────────────────────────────────────────────
+    // Parsing
+    // ───────────────────────────────────────────────────────────────────────────
+
+    private Map<String, EntitlementValue> parseMap(String jsonText) {
+        if (jsonText == null || jsonText.isBlank()) {
+            return Map.of();
+        }
+        try {
+            JsonNode root = json.readTree(jsonText);
+            Map<String, EntitlementValue> out = new LinkedHashMap<>();
+            root.fields().forEachRemaining(e -> {
+                EntitlementValue v = toValue(e.getValue());
+                if (v != null) {
+                    out.put(e.getKey(), v);
+                }
+            });
+            return out;
+        } catch (Exception e) {
+            throw new IllegalStateException("Malformed entitlement JSON: " + e.getMessage(), e);
+        }
+    }
+
+    private EntitlementValue parseValue(String jsonText) {
+        if (jsonText == null || jsonText.isBlank() || "null".equals(jsonText)) {
+            return null;
+        }
+        try {
+            return toValue(json.readTree(jsonText));
+        } catch (Exception e) {
+            throw new IllegalStateException("Malformed override value: " + e.getMessage(), e);
+        }
+    }
+
+    private EntitlementValue toValue(JsonNode node) {
+        if (node == null || node.isNull()) {
+            return null;
+        }
+        if (node.isBoolean()) {
+            return EntitlementValue.flag(node.booleanValue());
+        }
+        if (node.isNumber()) {
+            return EntitlementValue.num(node.intValue());
+        }
+        return null;
+    }
+
+    /** The database accepts both CANCELED (state machine) and CANCELLED (legacy V15). */
+    private SubscriptionStatus parseStatus(String raw) {
+        if (raw == null) {
+            return SubscriptionStatus.ACTIVE;
+        }
+        return switch (raw) {
+            case "CANCELLED" -> SubscriptionStatus.CANCELED;
+            case "SUSPENDED" -> SubscriptionStatus.PAUSED;
+            default -> SubscriptionStatus.valueOf(raw);
+        };
+    }
+
+    private Instant toInstant(OffsetDateTime odt) {
+        return odt == null ? null : odt.toInstant();
+    }
+}
