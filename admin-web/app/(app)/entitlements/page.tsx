@@ -25,10 +25,12 @@ import {
   entitlementsApi,
   needsApproval,
   NUMERIC_OPERATIONS,
+  quotaBlocksFeature,
   VALUELESS_OPERATIONS,
   type CatalogKey,
   type CreateOverrideBody,
   type LineageSource,
+  type EntitlementScalar,
   type OverrideOperation,
   type OverrideRow,
 } from '@/lib/api/entitlements';
@@ -372,6 +374,7 @@ export default function EntitlementsPage() {
         <CreateOverrideModal
           catalog={catalog}
           defaultScopeId={customerId}
+          effective={snapshotQuery.data?.effective ?? {}}
           onClose={() => setShowCreate(false)}
           onCreated={() => {
             setShowCreate(false);
@@ -389,11 +392,14 @@ export default function EntitlementsPage() {
 function CreateOverrideModal({
   catalog,
   defaultScopeId,
+  effective,
   onClose,
   onCreated,
 }: {
   catalog: CatalogKey[];
   defaultScopeId: string;
+  /** Current evaluated values for the selected customer, for the quota warning. */
+  effective: Record<string, EntitlementScalar>;
   onClose: () => void;
   onCreated: () => void;
 }) {
@@ -424,6 +430,13 @@ function CreateOverrideModal({
     }
     return null;
   }, [selectedKey, takesValue, numericOnly, operation]);
+
+  // A gate without its allowance: the override succeeds, the feature does not
+  // work. Warn before it is created rather than after the customer complains.
+  const granting =
+    operation === 'ENABLE' ||
+    ((operation === 'TEMPORARY_GRANT' || operation === 'REPLACE') && value === 'true');
+  const quotaGap = granting ? quotaBlocksFeature(entitlementKey, effective) : null;
 
   const canSubmit =
     scopeId.trim().length > 0 &&
@@ -586,6 +599,19 @@ function CreateOverrideModal({
               className="mt-1 w-full"
             />
           </label>
+        )}
+
+        {quotaGap && (
+          <div className="rounded-lg border border-warning/40 bg-warning/10 p-3">
+            <p className="text-xs text-warning">
+              <strong>Half a feature.</strong> <code>{entitlementKey}</code> is the
+              switch; the allowance is <code>{quotaGap.quotaKey}</code>, currently{' '}
+              <strong>{quotaGap.quotaValue}</strong>. Nothing reads that allowance
+              yet, so it works today — it will be refused as soon as that
+              enforcement point is switched on. Grant the allowance too if you want
+              it to survive that.
+            </p>
+          </div>
         )}
 
         {typeError && <p className="text-xs text-error">{typeError}</p>}

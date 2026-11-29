@@ -128,6 +128,38 @@ export const VALUELESS_OPERATIONS: OverrideOperation[] = ['ENABLE', 'DISABLE', '
 export const NUMERIC_OPERATIONS: OverrideOperation[] = ['INCREASE', 'DECREASE', 'SET_UNLIMITED'];
 
 /**
+ * Features that are USELESS without a quota beside them.
+ *
+ * `voice.custom_commands` is a gate, but `voice.max_custom_commands` is the
+ * allowance. Granting the gate while the allowance stays 0 produces a feature
+ * that is "enabled" and cannot be used — the console would report success and
+ * the customer would see nothing. Found by an operator doing exactly that on
+ * 2026-11-29: the override read `yes / Override` next to `max_custom_commands 0`.
+ *
+ * Keep this list to pairs the product actually couples; a wrong entry here would
+ * nag about combinations that are fine.
+ */
+export const PAIRED_QUOTA: Record<string, string> = {
+  'voice.custom_commands': 'voice.max_custom_commands',
+};
+
+/**
+ * True when granting `key` would leave a dependent quota at zero, i.e. the
+ * feature would be switched on and still unusable.
+ */
+export function quotaBlocksFeature(
+  key: string,
+  effective: Record<string, EntitlementScalar>,
+): { quotaKey: string; quotaValue: number } | null {
+  const quotaKey = PAIRED_QUOTA[key];
+  if (!quotaKey) return null;
+  const raw = effective[quotaKey];
+  if (typeof raw !== 'number') return null;      // not evaluated / not in plan
+  if (raw === -1 || raw > 0) return null;        // unlimited or has allowance
+  return { quotaKey, quotaValue: raw };
+}
+
+/**
  * Operations the backend treats as high-impact (D-22): it will refuse without a
  * second approver, so the form warns before submitting rather than after.
  */
