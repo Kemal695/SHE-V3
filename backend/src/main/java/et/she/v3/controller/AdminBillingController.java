@@ -37,15 +37,41 @@ public class AdminBillingController {
     private final SubscriptionRepository subscriptionRepository;
     private final TenantContextInterceptor tenantContextInterceptor;
     private final et.she.v3.billing.SubscriptionLifecycleService lifecycle;
+    private final et.she.v3.billing.ManualActivationService manualActivation;
 
     public AdminBillingController(PaymentRepository paymentRepository,
                                     SubscriptionRepository subscriptionRepository,
                                     TenantContextInterceptor tenantContextInterceptor,
-                                    et.she.v3.billing.SubscriptionLifecycleService lifecycle) {
+                                    et.she.v3.billing.SubscriptionLifecycleService lifecycle,
+                                    et.she.v3.billing.ManualActivationService manualActivation) {
         this.paymentRepository = paymentRepository;
         this.subscriptionRepository = subscriptionRepository;
         this.tenantContextInterceptor = tenantContextInterceptor;
         this.lifecycle = lifecycle;
+        this.manualActivation = manualActivation;
+    }
+
+    /**
+     * POST /api/admin/billing/subscriptions/activate
+     *
+     * Grants a paid period WITHOUT a gateway — the customer paid by bank or
+     * Telebirr, support verified it, and an admin records it here. This is the
+     * interim rail while Chapa needs a business licence, and it stays afterwards
+     * for transfers and corrections.
+     *
+     * Body: { customerId, plan, cycle, months?, reference?, reason }
+     */
+    @PostMapping("/subscriptions/activate")
+    public ResponseEntity<Map<String, Object>> activateManually(
+            @RequestBody et.she.v3.billing.ManualActivationService.ActivateRequest req,
+            @RequestParam java.util.UUID customerId) {
+        AuthenticatedUser admin = currentUser();
+        if (!admin.isBypassCapable() && !"TENANT_ADMIN".equals(admin.tenantRole())) {
+            throw new et.she.v3.errors.SheException("RBAC_INSUFFICIENT_ROLE",
+                    "Only an admin may activate a subscription manually", 403);
+        }
+        return ResponseEntity.ok(Map.of("data",
+                manualActivation.activate(customerId, admin.userId(), req)));
     }
 
     /**

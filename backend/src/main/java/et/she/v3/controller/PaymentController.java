@@ -26,6 +26,9 @@ public class PaymentController {
 
     private final PaymentService paymentService;
     private final et.she.v3.entitlement.PlanPublishService planPublishService;
+
+    @org.springframework.beans.factory.annotation.Value("${she.payment.chapa.secret-key:}")
+    private String chapaSecretKey;
     private final et.she.v3.payment.SubscriptionService subscriptionService;
 
     public PaymentController(PaymentService paymentService,
@@ -50,6 +53,34 @@ public class PaymentController {
                         req.idempotency_key() != null ? req.idempotency_key().toString() : null,
                         req.billing_cycle()));
         return ResponseEntity.ok(Map.of("data", resp));
+    }
+
+    /**
+     * GET /api/v3/payments/config — how a customer can actually pay right now.
+     *
+     * Chapa needs a business licence and a configured secret key; without them the
+     * checkout call fails and the app can only say "payment service not
+     * available". This tells the client which rail to offer BEFORE it opens a
+     * payment screen: an online checkout, or the manual transfer instructions.
+     */
+    @GetMapping("/payments/config")
+    public ResponseEntity<Map<String, Object>> paymentConfig() {
+        boolean gateway = chapaSecretKey != null && !chapaSecretKey.isBlank();
+
+        // Map.of() rejects null values, and both branches legitimately omit a
+        // field. A LinkedHashMap keeps the payload honest instead of forcing a
+        // sentinel value the client would have to special-case.
+        java.util.Map<String, Object> data = new java.util.LinkedHashMap<>();
+        data.put("onlineGateway", gateway);
+        data.put("gatewayName", gateway ? "chapa" : "none");
+        data.put("methods", gateway
+                ? java.util.List.of("CHAPA", "MANUAL")
+                : java.util.List.of("MANUAL"));
+        data.put("manualInstructions", gateway
+                ? "Card and mobile money via Chapa."
+                : "Pay by bank transfer or Telebirr, then send the receipt to support. "
+                  + "Your plan is activated once it is verified.");
+        return ResponseEntity.ok(Map.of("data", data));
     }
 
     /**
