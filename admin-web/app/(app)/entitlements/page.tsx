@@ -307,7 +307,12 @@ export default function EntitlementsPage() {
             <EmptyState
               icon={ShieldCheck}
               title="No overrides"
-              description="Grant an exception with “New override”. Every grant is audited."
+              description="Nobody has an exception right now — every customer is on their plan. Grants appear here with the reason and the admin who made them."
+              action={
+                <Button onClick={() => setShowCreate(true)}>
+                  <Plus className="w-4 h-4" /> Grant the first override
+                </Button>
+              }
             />
           </CardBody>
         ) : (
