@@ -1,6 +1,7 @@
 package et.she.v3.entitlement;
 
 import et.she.v3.errors.SheException;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.env.Environment;
@@ -41,11 +42,14 @@ public class EntitlementGuard {
     private final EntitlementService entitlements;
     private final JdbcTemplate jdbc;
     private final Environment env;
+    private final MeterRegistry metrics;
 
-    public EntitlementGuard(EntitlementService entitlements, JdbcTemplate jdbc, Environment env) {
+    public EntitlementGuard(EntitlementService entitlements, JdbcTemplate jdbc,
+                            Environment env, MeterRegistry metrics) {
         this.entitlements = entitlements;
         this.jdbc = jdbc;
         this.env = env;
+        this.metrics = metrics;
     }
 
     /** Reads {@code ent.check.<point>.mode}; anything unrecognised is treated as off. */
@@ -84,17 +88,21 @@ public class EntitlementGuard {
         }
 
         EntitlementService.CheckResult r = entitlements.check(customerUserId, key, null);
+        // Denominator of the shadow diff rate (D-24): denials / evaluations.
+        metrics.counter("ent.check.evaluations", "point", point, "mode", mode.name()).increment();
 
         if (r.allowed()) {
             return;
         }
 
         if (mode == Mode.SHADOW) {
+            metrics.counter("ent.shadow.denials", "point", point, "key", key).increment();
             log.warn("ENT-SHADOW point={} key={} would DENY (used={} limit={} reason={}) — allowing",
                     point, key, r.used(), r.limit(), r.lockedReason());
             return;
         }
 
+        metrics.counter("ent.enforce.denials", "point", point, "key", key).increment();
         log.info("ENT-ENFORCE point={} key={} DENIED (used={} limit={} reason={})",
                 point, key, r.used(), r.limit(), r.lockedReason());
         throw new SheException("ENTITLEMENT_LOCKED",
@@ -110,15 +118,18 @@ public class EntitlementGuard {
         }
 
         EntitlementService.CheckResult r = entitlements.check(customerUserId, key, 0);
+        metrics.counter("ent.check.evaluations", "point", point, "mode", mode.name()).increment();
         if (r.allowed()) {
             return;
         }
 
         if (mode == Mode.SHADOW) {
+            metrics.counter("ent.shadow.denials", "point", point, "key", key).increment();
             log.warn("ENT-SHADOW point={} key={} would DENY (reason={}) — allowing",
                     point, key, r.lockedReason());
             return;
         }
+        metrics.counter("ent.enforce.denials", "point", point, "key", key).increment();
         throw new SheException("ENTITLEMENT_LOCKED",
                 "Your plan does not include this feature", 403, lockedDetails(r));
     }
