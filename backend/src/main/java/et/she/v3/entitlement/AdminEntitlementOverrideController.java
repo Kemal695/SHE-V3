@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -38,22 +39,34 @@ import java.util.UUID;
 public class AdminEntitlementOverrideController {
 
     private final EntitlementOverrideService overrides;
+    private final IdempotencyService idempotency;
 
-    public AdminEntitlementOverrideController(EntitlementOverrideService overrides) {
+    public AdminEntitlementOverrideController(EntitlementOverrideService overrides,
+                                              IdempotencyService idempotency) {
         this.overrides = overrides;
+        this.idempotency = idempotency;
     }
 
+    /**
+     * @param idempotencyKey optional {@code Idempotency-Key} header (D-12). When
+     *                       present, a retry with the same value replays the first
+     *                       response instead of creating a second override.
+     */
     @PostMapping
     public ResponseEntity<Map<String, Object>> create(
-            @RequestBody EntitlementOverrideService.CreateRequest req) {
+            @RequestBody EntitlementOverrideService.CreateRequest req,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
 
         AuthenticatedUser actor = currentUser();
         requireTenantAdmin(actor);
 
-        EntitlementOverrideService.OverrideView created =
-                overrides.create(actor.tenantId(), actor.userId(), req);
+        Map<String, Object> body = idempotency.run(actor.tenantId(), idempotencyKey, () -> {
+            EntitlementOverrideService.OverrideView created =
+                    overrides.create(actor.tenantId(), actor.userId(), req);
+            return Map.of("data", EntitlementOverrideService.toMap(created));
+        });
 
-        return ResponseEntity.ok(Map.of("data", EntitlementOverrideService.toMap(created)));
+        return ResponseEntity.ok(body);
     }
 
     @GetMapping
@@ -69,12 +82,18 @@ public class AdminEntitlementOverrideController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Map<String, Object>> cancel(@PathVariable UUID id) {
+    public ResponseEntity<Map<String, Object>> cancel(
+            @PathVariable UUID id,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
         AuthenticatedUser actor = currentUser();
         requireTenantAdmin(actor);
 
-        EntitlementOverrideService.OverrideView cancelled = overrides.cancel(id, actor.userId());
-        return ResponseEntity.ok(Map.of("data", EntitlementOverrideService.toMap(cancelled)));
+        Map<String, Object> body = idempotency.run(actor.tenantId(), idempotencyKey, () -> {
+            EntitlementOverrideService.OverrideView cancelled =
+                    overrides.cancel(id, actor.userId());
+            return Map.of("data", EntitlementOverrideService.toMap(cancelled));
+        });
+        return ResponseEntity.ok(body);
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────
