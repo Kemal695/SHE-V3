@@ -346,7 +346,16 @@ public class PaymentService {
      * Activate or extend a subscription by 30 days.
      */
     private void activateOrExtendSubscription(Payment payment) {
-        var existing = subscriptionRepository.findByTenantIdAndStatus(payment.getTenantId(), "ACTIVE");
+        // The payer's own row first. A tenant can hold several customers, so
+        // "the tenant's ACTIVE subscription" is ambiguous — extending it could
+        // renew somebody who did not pay. The tenant lookup stays as a fallback
+        // for pre-V46 rows that have no customer.
+        var existing = (payment.getUserId() == null
+                        ? java.util.Optional.<Subscription>empty()
+                        : subscriptionRepository.findByCustomerUserIdAndStatus(
+                                payment.getUserId(), "ACTIVE"))
+                .or(() -> subscriptionRepository.findByTenantIdAndStatus(
+                        payment.getTenantId(), "ACTIVE"));
 
         Subscription sub;
         if (existing.isPresent()) {
@@ -358,6 +367,12 @@ public class PaymentService {
                 currentExpiry = Instant.now();
             }
             sub.setExpiresAt(currentExpiry.plus(30, ChronoUnit.DAYS));
+            sub.setPeriodEnd(sub.getExpiresAt());   // keep the engine's column in step
+            // A legacy tenant-level row that predates V46: attribute it to the
+            // payer now that we know who paid.
+            if (sub.getCustomerUserId() == null && payment.getUserId() != null) {
+                sub.setCustomerUserId(payment.getUserId());
+            }
             sub.setPaymentId(payment.getId());
             log.info("Subscription extended: tenant={} new_expiry={}", payment.getTenantId(), sub.getExpiresAt());
         } else {
@@ -368,6 +383,11 @@ public class PaymentService {
             sub.setStatus("ACTIVE");
             sub.setStartedAt(Instant.now());
             sub.setExpiresAt(Instant.now().plus(30, ChronoUnit.DAYS));
+            sub.setPeriodEnd(sub.getExpiresAt());
+            // The entitlement engine keys on the customer; a payment knows the
+            // payer, so record it. Without this a paid subscription is invisible
+            // to evaluation and the customer stays on Free (found 2026-11-29).
+            sub.setCustomerUserId(payment.getUserId());
             sub.setPaymentId(payment.getId());
             log.info("Subscription activated: tenant={} plan={} expires={}",
                     payment.getTenantId(), payment.getPlan(), sub.getExpiresAt());

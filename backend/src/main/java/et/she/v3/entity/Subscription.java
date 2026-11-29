@@ -21,6 +21,15 @@ public class Subscription {
     @Column(name = "tenant_id", nullable = false)
     private UUID tenantId;
 
+    /**
+     * The customer this subscription belongs to (V46). NULL means the row is
+     * tenant-level — which is what a B2C payment produces, because
+     * PaymentService only knows the tenant. The entitlement engine falls back to
+     * the tenant row when a customer has none of their own.
+     */
+    @Column(name = "customer_user_id")
+    private UUID customerUserId;
+
     @Column(name = "plan", nullable = false, length = 20)
     private String plan;
 
@@ -32,6 +41,14 @@ public class Subscription {
 
     @Column(name = "expires_at")
     private Instant expiresAt;
+
+    /**
+     * The state machine's period end (V46). Payments historically set only
+     * {@code expires_at}; both are kept in step now so the engine does not have
+     * to guess, and the reader still COALESCEs them for older rows.
+     */
+    @Column(name = "period_end")
+    private Instant periodEnd;
 
     @Column(name = "cancelled_at")
     private Instant cancelledAt;
@@ -50,6 +67,10 @@ public class Subscription {
     public void setId(UUID id) { this.id = id; }
     public UUID getTenantId() { return tenantId; }
     public void setTenantId(UUID tenantId) { this.tenantId = tenantId; }
+    public UUID getCustomerUserId() { return customerUserId; }
+    public void setCustomerUserId(UUID customerUserId) { this.customerUserId = customerUserId; }
+    public Instant getPeriodEnd() { return periodEnd; }
+    public void setPeriodEnd(Instant periodEnd) { this.periodEnd = periodEnd; }
     public String getPlan() { return plan; }
     public void setPlan(String plan) { this.plan = plan; }
     public String getStatus() { return status; }

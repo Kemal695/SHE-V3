@@ -62,7 +62,7 @@ public class EntitlementService {
         tenantContext.setRlsGucs(tenantId, false);
 
         Instant now = Instant.now();
-        SubscriptionRow subRow = loadSubscription(customerUserId);
+        SubscriptionRow subRow = loadSubscription(customerUserId, tenantId);
 
         // Plan baseline. With no subscription row the tenant's own plan column is
         // the best evidence of what was bought; the engine still decides whether
@@ -291,12 +291,35 @@ public class EntitlementService {
         return rows.isEmpty() ? null : rows.get(0);
     }
 
-    private SubscriptionRow loadSubscription(UUID customerUserId) {
+    /**
+     * The subscription that governs this customer.
+     *
+     * <p><b>Two mismatches with the payment code had to be bridged here</b>, and
+     * both were silently fatal — a customer who paid stayed on Free:
+     *
+     * <ol>
+     *   <li>{@code PaymentService.activateOrExtendSubscription} writes
+     *       {@code tenant_id} and never {@code customer_user_id}. A query keyed
+     *       only on the customer therefore never sees a payment at all. So the
+     *       lookup is: the customer's own row if there is one, otherwise the
+     *       tenant-level row ({@code customer_user_id IS NULL}), which is what a
+     *       B2C payment produces and what a B2B tenancy is.</li>
+     *   <li>Payments set {@code expires_at}; the state machine reads
+     *       {@code period_end}. {@code COALESCE} lets one column stand in for the
+     *       other instead of rewriting payment history.</li>
+     * </ol>
+     *
+     * <p>The customer-scoped row wins when both exist, because a per-customer
+     * subscription is the more specific fact.
+     */
+    private SubscriptionRow loadSubscription(UUID customerUserId, UUID tenantId) {
         List<SubscriptionRow> rows = jdbc.query("""
-                SELECT plan, plan_version, status, period_end, grace_until
+                SELECT plan, plan_version, status,
+                       COALESCE(period_end, expires_at) AS period_end, grace_until
                   FROM subscriptions
                  WHERE customer_user_id = ?
-                 ORDER BY updated_at DESC
+                    OR (customer_user_id IS NULL AND tenant_id = ?)
+                 ORDER BY (customer_user_id IS NOT NULL) DESC, updated_at DESC
                  LIMIT 1
                 """, (rs, i) -> new SubscriptionRow(
                         rs.getString("plan"),
@@ -304,7 +327,7 @@ public class EntitlementService {
                         rs.getString("status"),
                         rs.getObject("period_end", OffsetDateTime.class),
                         rs.getObject("grace_until", OffsetDateTime.class)),
-                customerUserId);
+                customerUserId, tenantId);
         return rows.isEmpty() ? null : rows.get(0);
     }
 

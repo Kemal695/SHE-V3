@@ -11,6 +11,15 @@ import java.util.UUID;
 
 public interface SubscriptionRepository extends JpaRepository<Subscription, UUID> {
 
+    /**
+     * The payer's own subscription. Preferred over the tenant lookup: one tenant
+     * can hold several customers (a household, or test accounts), and extending
+     * "whichever ACTIVE row the tenant has" would renew the wrong person.
+     */
+    @Query("SELECT s FROM Subscription s WHERE s.customerUserId = :customerUserId AND s.status = :status")
+    Optional<Subscription> findByCustomerUserIdAndStatus(@Param("customerUserId") UUID customerUserId,
+                                                         @Param("status") String status);
+
     @Query("SELECT s FROM Subscription s WHERE s.tenantId = :tenantId AND s.status = :status")
     Optional<Subscription> findByTenantIdAndStatus(@Param("tenantId") UUID tenantId, @Param("status") String status);
 
