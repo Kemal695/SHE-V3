@@ -17,13 +17,13 @@ name: CI/CD
 
 on:
   push:
-    branches: [main]
+    branches: [master]
     paths:
       - 'backend/**'
       - 'infra/**'
       - '.github/workflows/ci.yml'
   pull_request:
-    branches: [main]
+    branches: [master]
     paths:
       - 'backend/**'
       - 'infra/**'
@@ -191,11 +191,17 @@ jobs:
         #   docker compose up -d backend-1 --no-deps → wait for health →
         #   then app-2 (sequentially — never simultaneously)
         uses: appleboy/ssh-action@v1.2.0
+        # Step-level env holds the secret; `envs:` below is what actually
+        # forwards it into the remote shell. Without `envs:` the remote
+        # $GHCR_PAT would be empty and the docker login would fail.
+        env:
+          GHCR_PAT: ${{ secrets.GHCR_PAT }}
         with:
           host: ${{ secrets.STAGING_APP_1_HOST }}
           username: ${{ secrets.STAGING_SSH_USER }}
           key: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
           port: 22
+          envs: GHCR_PAT
           script: |
             set -e
             cd /opt/she-v3
@@ -235,8 +241,6 @@ jobs:
 
             echo "ERROR: backend-2 did not become healthy"
             exit 1
-          env:
-            GHCR_PAT: ${{ secrets.GHCR_PAT }}
 
       - name: Verify staging health endpoint
         # Phase 0 exit criterion: /actuator/health returns UP
