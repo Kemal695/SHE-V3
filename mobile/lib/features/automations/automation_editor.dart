@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/v3_design_tokens.dart';
+import '../../core/entitlements/entitlement_service.dart';
 import 'automation_service.dart';
 import '../scenes/scene_service.dart'
     show homeDevicesProvider, SceneDeviceOption;
@@ -204,6 +205,9 @@ class _AutomationEditorDialogState
   }
 
   Future<void> _save() async {
+    // Re-entrancy guard. The entitlement check below awaits before _saving is
+    // set, so without this a fast double-tap could run the whole save twice.
+    if (_saving) return;
     final name = _nameCtrl.text.trim();
     if (name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -224,6 +228,31 @@ class _AutomationEditorDialogState
         ),
       );
       return;
+    }
+
+    // Entitlement pre-check. The backend enforces automations.schedules and
+    // automations.sensor_triggers at its own enforcement point, so this is not
+    // the gate — it is the difference between "saved" and a 403 after a spinner.
+    // Advisory only: if the list cannot be loaded, the request goes out and the
+    // server decides.
+    final ents = await readEntitlementsOrNull(ref);
+    if (ents != null) {
+      if (_trigger == AutomationTriggerType.schedule &&
+          !ents.allows('automations.schedules')) {
+        if (mounted) {
+          await showEntitlementLock(context, ents['automations.schedules'],
+              featureLabel: 'scheduled automations');
+        }
+        return;
+      }
+      if (_trigger == AutomationTriggerType.nodeState &&
+          !ents.allows('automations.sensor_triggers')) {
+        if (mounted) {
+          await showEntitlementLock(context, ents['automations.sensor_triggers'],
+              featureLabel: 'sensor-triggered automations');
+        }
+        return;
+      }
     }
 
     final Map<String, Object> trigger = switch (_trigger) {

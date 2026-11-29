@@ -1,0 +1,219 @@
+// =============================================================================
+// SHE V3 — Entitlements (client side of the entitlement system)
+// =============================================================================
+// The backend has answered "what may this customer do?" since V46:
+//
+//   GET /api/v3/me/entitlements
+//     -> [{ key, value, used, unit, lockedReason, upsellHint }, ...]
+//
+// Nothing in the app consumed it, so a feature the customer had not paid for
+// simply failed — usually as a generic error after a round-trip. This turns that
+// into a sentence: "your plan doesn't include scheduled automations", with the
+// upgrade the backend suggests.
+//
+// IMPORTANT — this is ADVISORY, not the gate.
+// The backend enforces every key at its own enforcement point. This layer only
+// exists to answer BEFORE the request goes out. That is why `allows()` returns
+// true for a key it does not know: if the list failed to load, the right thing
+// is to let the request proceed and let the server refuse it properly, not to
+// silently disable a feature the customer may well have paid for.
+// =============================================================================
+
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../constants/api_constants.dart';
+import '../network/dio_client.dart';
+
+/// One entitlement key, as the server sees it right now.
+class Entitlement {
+  const Entitlement({
+    required this.key,
+    this.value,
+    this.used,
+    this.unit,
+    this.lockedReason,
+    this.upsellHint,
+  });
+
+  final String key;
+
+  /// num or bool. Numeric values use -1 for "unlimited".
+  final Object? value;
+
+  /// Current usage, when the key has a counter (devices, scenes, members...).
+  final int? used;
+
+  /// 'count' or 'boolean'.
+  final String? unit;
+
+  /// null when allowed; 'PLAN' | 'LIMIT_REACHED' | 'OVERRIDE' when locked.
+  final String? lockedReason;
+
+  /// e.g. {'plan': 'PREMIUM', 'feature': 'more_devices'}.
+  final Map<String, dynamic>? upsellHint;
+
+  bool get isAllowed => lockedReason == null;
+
+  /// -1 means unlimited; null means the key is boolean or absent.
+  int? get limit {
+    final v = value;
+    if (v is num) return v.toInt();
+    return null;
+  }
+
+  bool get isUnlimited => limit == -1;
+
+  factory Entitlement.fromJson(Map<String, dynamic> j) {
+    return Entitlement(
+      key: (j['key'] ?? '') as String,
+      value: j['value'],
+      used: j['used'] is num ? (j['used'] as num).toInt() : null,
+      unit: j['unit'] as String?,
+      lockedReason: j['lockedReason'] as String?,
+      upsellHint: j['upsellHint'] is Map
+          ? Map<String, dynamic>.from(j['upsellHint'] as Map)
+          : null,
+    );
+  }
+}
+
+/// The customer's whole entitlement set, keyed for lookup.
+class Entitlements {
+  const Entitlements(this.byKey);
+
+  final Map<String, Entitlement> byKey;
+
+  Entitlement? operator [](String key) => byKey[key];
+
+  bool get isEmpty => byKey.isEmpty;
+
+  /// Advisory check. Unknown keys are treated as allowed — see the file header:
+  /// the backend is the authority, this only saves a doomed round-trip.
+  bool allows(String key) {
+    final e = byKey[key];
+    if (e == null) return true;
+    return e.isAllowed;
+  }
+
+  /// Convenience for numeric quotas: true when `used` still fits under `limit`.
+  bool hasRoom(String key) {
+    final e = byKey[key];
+    if (e == null) return true;
+    if (!e.isAllowed) return false;
+    if (e.isUnlimited) return true;
+    final limit = e.limit;
+    final used = e.used;
+    if (limit == null || used == null) return true;
+    return used < limit;
+  }
+}
+
+// ---- Provider ----------------------------------------------------------------
+
+/// Fetched once per session and cached by Riverpod; call
+/// `ref.invalidate(entitlementsProvider)` after anything that could change a
+/// plan (a purchase, an admin grant).
+final entitlementsProvider = FutureProvider<Entitlements>((ref) async {
+  final dio = ref.watch(dioProvider);
+  final res = await dio.get<dynamic>('${ApiConstants.apiPrefix}/me/entitlements');
+
+  final body = res.data;
+  final list = (body is Map && body['data'] is List) ? body['data'] as List : const [];
+
+  final map = <String, Entitlement>{};
+  for (final raw in list) {
+    if (raw is Map) {
+      final e = Entitlement.fromJson(Map<String, dynamic>.from(raw));
+      if (e.key.isNotEmpty) map[e.key] = e;
+    }
+  }
+  return Entitlements(map);
+});
+
+/// Read the entitlements without letting a network failure block the caller.
+/// Returns null when the list could not be loaded at all.
+Future<Entitlements?> readEntitlementsOrNull(WidgetRef ref) async {
+  try {
+    return await ref.read(entitlementsProvider.future);
+  } catch (_) {
+    return null;
+  }
+}
+
+// ---- Upsell sheet ------------------------------------------------------------
+
+/// Explain a lock instead of failing. Shows what is missing and, when the backend
+/// supplied an `upsellHint`, which plan would unlock it.
+Future<void> showEntitlementLock(
+  BuildContext context,
+  Entitlement? entitlement, {
+  String? featureLabel,
+}) async {
+  final theme = Theme.of(context);
+  final name = featureLabel ?? entitlement?.key ?? 'This feature';
+
+  final limit = entitlement?.limit;
+  final used = entitlement?.used;
+
+  final reason = switch (entitlement?.lockedReason) {
+    'PLAN' => "Your current plan doesn't include $name.",
+    'LIMIT_REACHED' => (limit != null && limit >= 0 && used != null)
+        ? "You've reached your plan's limit for $name ($used of $limit)."
+        : "You've reached your plan's limit for $name.",
+    'OVERRIDE' => '$name is currently restricted on your account. '
+        'Contact support if that looks wrong.',
+    _ => "$name isn't available right now.",
+  };
+
+  final upgrade = entitlement?.upsellHint?['plan'];
+
+  await showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: theme.colorScheme.surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
+    builder: (ctx) => Padding(
+      padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.lock_outline, color: theme.colorScheme.primary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Not included in your plan',
+                  style: theme.textTheme.titleMedium,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(reason, style: theme.textTheme.bodyMedium),
+          if (upgrade != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Available on the $upgrade plan.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.primary,
+              ),
+            ),
+          ],
+          const SizedBox(height: 20),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Got it'),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
