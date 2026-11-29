@@ -25,6 +25,7 @@ import java.math.BigDecimal;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -63,6 +64,7 @@ public class PaymentService {
     private final PaymentRepository paymentRepository;
     private final SubscriptionRepository subscriptionRepository;
     private final et.she.v3.billing.SubscriptionLifecycleService lifecycle;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final UserRepository userRepository;
     private final StringRedisTemplate redis;
     private final TenantContextInterceptor tenantContextInterceptor;
@@ -79,19 +81,11 @@ public class PaymentService {
     private String returnUrl;
 
     // Plan prices in ETB (V3-PAYMENTS §4)
-    private static final Map<String, BigDecimal> PLAN_PRICES_ETB = Map.of(
-            "B2C_FREE", BigDecimal.ZERO,
-            "B2C_PREMIUM", new BigDecimal("150.00"),
-            "B2C_FAMILY", new BigDecimal("300.00"),
-            "B2B_100", new BigDecimal("5500.00"),       // ~$100 at 55 ETB/$
-            "B2B_1000", new BigDecimal("44000.00"),     // ~$800
-            "B2B_UNLIMITED", new BigDecimal("110000.00") // ~$2000
-    );
-
     public PaymentService(ChapaClient chapaClient,
                           PaymentRepository paymentRepository,
                           SubscriptionRepository subscriptionRepository,
                           et.she.v3.billing.SubscriptionLifecycleService lifecycle,
+                          org.springframework.jdbc.core.JdbcTemplate jdbc,
                           UserRepository userRepository,
                           StringRedisTemplate redis,
                           TenantContextInterceptor tenantContextInterceptor,
@@ -101,6 +95,7 @@ public class PaymentService {
         this.paymentRepository = paymentRepository;
         this.subscriptionRepository = subscriptionRepository;
         this.lifecycle = lifecycle;
+        this.jdbc = jdbc;
         this.userRepository = userRepository;
         this.redis = redis;
         this.tenantContextInterceptor = tenantContextInterceptor;
@@ -117,15 +112,19 @@ public class PaymentService {
         User userEntity = userRepository.findActiveById(user.userId())
                 .orElseThrow(() -> new SheException("USER_NOT_FOUND", "User not found", 404));
 
-        // Server-side amount validation (V3-PAYMENTS §11 — never trust client amount)
-        BigDecimal expectedAmount = PLAN_PRICES_ETB.get(req.plan());
-        if (expectedAmount == null) {
+        // Server-side amount resolution (V3-PAYMENTS §11 — never trust client amount).
+        // The price comes from the PUBLISHED PLAN, not a constant. The constant map
+        // that used to live here said B2C_PREMIUM was 150 ETB while the published
+        // plan says 900 — every checkout would have undercharged by 750/month and
+        // no test would have noticed, because both numbers are "the price".
+        String cycle = (req.billing_cycle() == null || req.billing_cycle().isBlank())
+                ? "MONTHLY"
+                : req.billing_cycle().trim().toUpperCase();
+        if (!"MONTHLY".equals(cycle) && !"ANNUAL".equals(cycle)) {
             throw new SheException("PAYMENT_PLAN_INVALID",
-                    "Unknown plan: " + req.plan() + ". Valid: B2C_PREMIUM, B2C_FAMILY, B2B_*", 400);
+                    "billing_cycle must be MONTHLY or ANNUAL", 400);
         }
-        if (expectedAmount.compareTo(BigDecimal.ZERO) == 0) {
-            throw new SheException("PAYMENT_PLAN_INVALID", "Cannot initiate payment for FREE plan", 400);
-        }
+        BigDecimal expectedAmount = resolvePlanPrice(req.plan(), cycle);
 
         // Generate idempotency key (UUID v4)
         UUID idempotencyKey = req.idempotency_key() != null ?
@@ -155,6 +154,7 @@ public class PaymentService {
         payment.setIdempotencyKey(idempotencyKey);
         payment.setAmountEtb(expectedAmount);   // server-validated, not client-supplied
         payment.setPlan(req.plan());
+        payment.setBillingCycle(cycle);
         payment.setStatus("PENDING");
         payment = paymentRepository.save(payment);
 
@@ -169,7 +169,8 @@ public class PaymentService {
                 payment.getId().toString(),      // tx_ref = payment.id
                 callbackUrl,
                 returnUrl,
-                Map.of("title", "SHE " + req.plan(), "description", "Monthly subscription")
+                Map.of("title", "SHE " + req.plan(),
+                        "description", "ANNUAL".equals(cycle) ? "Annual subscription" : "Monthly subscription")
         );
 
         ChapaClient.InitResponse chapaResp;
@@ -347,6 +348,60 @@ public class PaymentService {
         );
     }
 
+    /** What a plan costs right now — no payment started, nothing charged. */
+    public record Quote(String plan, String billingCycle, String amount, String currency) {}
+
+    public Quote quote(String plan, String billingCycle) {
+        String cycle = (billingCycle == null || billingCycle.isBlank())
+                ? "MONTHLY" : billingCycle.trim().toUpperCase();
+        if (!"MONTHLY".equals(cycle) && !"ANNUAL".equals(cycle)) {
+            throw new SheException("PAYMENT_PLAN_INVALID",
+                    "billing_cycle must be MONTHLY or ANNUAL", 400);
+        }
+        BigDecimal amount = resolvePlanPrice(plan, cycle);
+        return new Quote(plan, cycle, amount.setScale(2).toPlainString(), "ETB");
+    }
+
+    /**
+     * The price of a plan, taken from its newest PUBLISHED version.
+     *
+     * @param legacyPlan the tenants.plan value the caller is buying, e.g. B2C_PREMIUM
+     * @param cycle      MONTHLY uses price_etb, ANNUAL uses price_etb_annual
+     */
+    private BigDecimal resolvePlanPrice(String legacyPlan, String cycle) {
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT v.price_etb, v.price_etb_annual
+                  FROM plans p
+                  JOIN plan_versions v ON v.plan_id = p.id
+                 WHERE p.legacy_plan = ? AND v.published_at IS NOT NULL
+                 ORDER BY v.version DESC
+                 LIMIT 1
+                """, legacyPlan);
+
+        if (rows.isEmpty()) {
+            throw new SheException("PAYMENT_PLAN_INVALID",
+                    "No published plan for " + legacyPlan + " — it cannot be sold yet", 400);
+        }
+
+        Object raw = "ANNUAL".equals(cycle)
+                ? rows.get(0).get("price_etb_annual")
+                : rows.get(0).get("price_etb");
+
+        if (raw == null) {
+            throw new SheException("PAYMENT_PLAN_INVALID",
+                    "ANNUAL".equals(cycle)
+                            ? legacyPlan + " is not sold annually"
+                            : legacyPlan + " has no published price (custom pricing?)", 400);
+        }
+
+        BigDecimal price = (BigDecimal) raw;
+        if (price.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new SheException("PAYMENT_PLAN_INVALID",
+                    "Cannot initiate payment for " + legacyPlan, 400);
+        }
+        return price;
+    }
+
     // =========================================================================
     // Helpers
     // =========================================================================
@@ -416,6 +471,11 @@ public class PaymentService {
     /**
      * Activate or extend a subscription by 30 days.
      */
+    /** 365 for an annual payment, 30 otherwise. */
+    private static long periodDays(Payment payment) {
+        return "ANNUAL".equals(payment.getBillingCycle()) ? 365L : 30L;
+    }
+
     private void activateOrExtendSubscription(Payment payment) {
         // The payer's own row first. A tenant can hold several customers, so
         // "the tenant's ACTIVE subscription" is ambiguous — extending it could
@@ -437,7 +497,7 @@ public class PaymentService {
             if (currentExpiry.isBefore(Instant.now())) {
                 currentExpiry = Instant.now();
             }
-            sub.setExpiresAt(currentExpiry.plus(30, ChronoUnit.DAYS));
+            sub.setExpiresAt(currentExpiry.plus(periodDays(payment), ChronoUnit.DAYS));
             sub.setPeriodEnd(sub.getExpiresAt());   // keep the engine's column in step
             // A legacy tenant-level row that predates V46: attribute it to the
             // payer now that we know who paid.
@@ -453,7 +513,7 @@ public class PaymentService {
             sub.setPlan(payment.getPlan());
             sub.setStatus("ACTIVE");
             sub.setStartedAt(Instant.now());
-            sub.setExpiresAt(Instant.now().plus(30, ChronoUnit.DAYS));
+            sub.setExpiresAt(Instant.now().plus(periodDays(payment), ChronoUnit.DAYS));
             sub.setPeriodEnd(sub.getExpiresAt());
             // The entitlement engine keys on the customer; a payment knows the
             // payer, so record it. Without this a paid subscription is invisible
@@ -498,7 +558,8 @@ public class PaymentService {
 
     public record InitiatePaymentRequest(
             String plan,                // B2C_PREMIUM | B2C_FAMILY | B2B_*
-            String idempotency_key      // optional UUID v4
+            String idempotency_key,     // optional UUID v4
+            String billing_cycle        // MONTHLY (default) | ANNUAL
     ) {}
 
     public record InitiatePaymentResponse(

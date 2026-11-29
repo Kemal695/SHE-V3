@@ -34,6 +34,10 @@ public class Payment {
     @Column(name = "plan", nullable = false, length = 20)
     private String plan;
 
+    /** MONTHLY | ANNUAL — which price was charged, and how long the period is. */
+    @Column(name = "billing_cycle", nullable = false, length = 10)
+    private String billingCycle = "MONTHLY";
+
     @Column(name = "status", nullable = false, length = 20)
     private String status = "PENDING";   // PENDING | PAID | FAILED | REFUNDED
 
@@ -64,6 +68,8 @@ public class Payment {
     public BigDecimal getAmountEtb() { return amountEtb; }
     public void setAmountEtb(BigDecimal amountEtb) { this.amountEtb = amountEtb; }
     public String getPlan() { return plan; }
+    public String getBillingCycle() { return billingCycle; }
+    public void setBillingCycle(String billingCycle) { this.billingCycle = billingCycle; }
     public void setPlan(String plan) { this.plan = plan; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }

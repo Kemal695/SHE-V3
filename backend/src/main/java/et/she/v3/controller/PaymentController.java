@@ -36,15 +36,31 @@ public class PaymentController {
     // ─── POST /api/v3/payments/initiate ────────────────────────────────────────
     public record InitiateRequest(
             @NotBlank String plan,                // B2C_PREMIUM | B2C_FAMILY | B2B_*
-            UUID idempotency_key                  // optional
+            UUID idempotency_key,                 // optional
+            String billing_cycle                  // MONTHLY (default) | ANNUAL
     ) {}
 
     @PostMapping("/payments/initiate")
     public ResponseEntity<Map<String, Object>> initiate(@Valid @RequestBody InitiateRequest req) {
         var resp = paymentService.initiatePayment(
-                new PaymentService.InitiatePaymentRequest(req.plan(), req.idempotency_key() != null ?
-                        req.idempotency_key().toString() : null));
+                new PaymentService.InitiatePaymentRequest(req.plan(),
+                        req.idempotency_key() != null ? req.idempotency_key().toString() : null,
+                        req.billing_cycle()));
         return ResponseEntity.ok(Map.of("data", resp));
+    }
+
+    /**
+     * GET /api/v3/payments/quote?plan=B2C_PREMIUM&billing_cycle=ANNUAL
+     *
+     * The price the checkout WILL charge, straight from the published plan. The app
+     * needs this to show an amount before it sends the customer to Chapa, and it
+     * removes any reason for a client to hardcode a price of its own.
+     */
+    @GetMapping("/payments/quote")
+    public ResponseEntity<Map<String, Object>> quote(
+            @RequestParam String plan,
+            @RequestParam(name = "billing_cycle", required = false) String billingCycle) {
+        return ResponseEntity.ok(Map.of("data", paymentService.quote(plan, billingCycle)));
     }
 
     // ─── POST /api/v3/payments/webhook ─────────────────────────────────────────
