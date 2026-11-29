@@ -73,7 +73,7 @@ public class AdminEntitlementOverrideController {
         AuthenticatedUser actor = currentUser();
         requireTenantAdmin(actor);
 
-        EntitlementOverrideService.OverrideView cancelled = overrides.cancel(id);
+        EntitlementOverrideService.OverrideView cancelled = overrides.cancel(id, actor.userId());
         return ResponseEntity.ok(Map.of("data", EntitlementOverrideService.toMap(cancelled)));
     }
 

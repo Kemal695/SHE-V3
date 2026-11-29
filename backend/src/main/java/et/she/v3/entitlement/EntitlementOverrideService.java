@@ -39,10 +39,16 @@ public class EntitlementOverrideService {
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
+    private final et.she.v3.audit.AuditService audit;
+    private final EntitlementService entitlements;
 
-    public EntitlementOverrideService(JdbcTemplate jdbc, ObjectMapper json) {
+    public EntitlementOverrideService(JdbcTemplate jdbc, ObjectMapper json,
+                                      et.she.v3.audit.AuditService audit,
+                                      EntitlementService entitlements) {
         this.jdbc = jdbc;
         this.json = json;
+        this.audit = audit;
+        this.entitlements = entitlements;
     }
 
     // ───────────────────────────────────────────────────────────────────────────
@@ -111,6 +117,48 @@ public class EntitlementOverrideService {
                     "The approver must be a different person from the creator", 403);
         }
 
+        // Pre-change value, for the audit trail. Relative operations (INCREASE /
+        // DECREASE) are only defensible if the computation is recorded: "before 5,
+        // +10, after 15" can be re-checked later; "+10" alone cannot (PR 2.2).
+        EntitlementValue effectiveRaw = effectiveRaw(scopeType, scopeId, catalogKey.name());
+        Object effectiveBefore = scalar(effectiveRaw);
+
+        // ── materialise relative operations (D-01 + D-16 interaction) ─────────
+        // A relative override must NOT be stored as a delta. Superseding removes
+        // the previous ACTIVE row, so a stored "+5" would silently re-apply to the
+        // plan baseline instead of to the value the old override had established:
+        // observed live as 20 -> +5 -> 10. The delta is therefore resolved against
+        // the current effective value at creation time and stored as an absolute
+        // REPLACE. The audit keeps the original operation and the computation.
+        OverrideOperation storedOp = op;
+        EntitlementValue storedValue = value;
+
+        if (op == OverrideOperation.INCREASE || op == OverrideOperation.DECREASE) {
+            if (scopeType != EntitlementOverride.ScopeType.CUSTOMER || effectiveRaw == null) {
+                throw new SheException("VALIDATION_FAILED",
+                        op + " needs a CUSTOMER scope with a computable current value; "
+                                + "use REPLACE for an absolute value", 422);
+            }
+            int before = ((EntitlementValue.Num) effectiveRaw).value();
+            int delta = ((EntitlementValue.Num) value).value();
+
+            if (before == EntitlementEngine.UNLIMITED) {
+                if (op == OverrideOperation.DECREASE) {
+                    // D-16: never silently subtract from unlimited.
+                    throw new SheException("VALIDATION_FAILED",
+                            "Cannot DECREASE an unlimited key", 422);
+                }
+                storedOp = OverrideOperation.SET_UNLIMITED;
+                storedValue = null;
+            } else {
+                int after = op == OverrideOperation.INCREASE
+                        ? before + delta
+                        : Math.max(0, before - delta);
+                storedOp = OverrideOperation.REPLACE;
+                storedValue = EntitlementValue.num(after);
+            }
+        }
+
         // ── supersede (D-01) ──────────────────────────────────────────────────
         List<UUID> active = jdbc.queryForList("""
                 SELECT id FROM entitlement_overrides
@@ -141,8 +189,8 @@ public class EntitlementOverrideService {
                      priority, starts_at, expires_at, status, reason, approved_by, created_by)
                 VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, 'ACTIVE', ?, ?, ?)
                 """,
-                newId, tenantId, scopeType.name(), scopeId, catalogKey.name(), op.name(),
-                toJson(value), priority,
+                newId, tenantId, scopeType.name(), scopeId, catalogKey.name(), storedOp.name(),
+                toJson(storedValue), priority,
                 OffsetDateTime.ofInstant(startsAt, java.time.ZoneOffset.UTC),
                 expiresAt == null ? null : OffsetDateTime.ofInstant(expiresAt, java.time.ZoneOffset.UTC),
                 reason, req.approvedBy(), actorUserId);
@@ -151,6 +199,37 @@ public class EntitlementOverrideService {
             jdbc.update("UPDATE entitlement_overrides SET superseded_by = ? WHERE id = ?",
                     newId, active.get(0));
         }
+
+        Object effectiveAfter = scalar(effectiveRaw(scopeType, scopeId, catalogKey.name()));
+
+        // PR 2.2 — every mutation leaves a hash-chained audit entry. The record
+        // itself is written by AuditService in its own transaction, so a failure
+        // here is logged rather than rolling back a legitimate grant.
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("scopeType", scopeType.name());
+        details.put("scopeId", scopeId.toString());
+        details.put("entitlementKey", catalogKey.name());
+        details.put("requestedOperation", op.name());
+        details.put("operation", storedOp.name());
+        details.put("value", req.value());
+        details.put("priority", priority);
+        details.put("startsAt", startsAt.toString());
+        details.put("expiresAt", expiresAt == null ? null : expiresAt.toString());
+        details.put("reason", reason);
+        details.put("approvedBy", req.approvedBy() == null ? null : req.approvedBy().toString());
+        details.put("superseded", active.isEmpty() ? null : active.get(0).toString());
+        details.put("effectiveBefore", effectiveBefore);
+        details.put("effectiveAfter", effectiveAfter);
+        if (op == OverrideOperation.INCREASE || op == OverrideOperation.DECREASE) {
+            details.put("computation", Map.of(
+                    "before", effectiveBefore == null ? "n/a" : effectiveBefore,
+                    "delta", req.value(),
+                    "after", effectiveAfter == null ? "n/a" : effectiveAfter));
+        }
+
+        audit.record(tenantId, "USER", actorUserId,
+                "entitlement.override.create", "entitlement_override", newId,
+                details, null, null, null);
 
         return get(newId);
     }
@@ -201,18 +280,77 @@ public class EntitlementOverrideService {
 
     /** Never a hard delete — the history is the audit trail (retention D-28). */
     @Transactional
-    public OverrideView cancel(UUID id) {
+    public OverrideView cancel(UUID id, UUID actorUserId) {
         OverrideView existing = get(id);
         if (!"ACTIVE".equals(existing.status())) {
             throw new SheException("CONFLICT_STATE",
                     "Only an ACTIVE override can be cancelled (current: " + existing.status() + ")", 409);
         }
+
+        Object effectiveBefore = scalar(effectiveRaw(
+                EntitlementOverride.ScopeType.valueOf(existing.scopeType()),
+                existing.scopeId(), existing.entitlementKey()));
+
         jdbc.update("""
                 UPDATE entitlement_overrides
                    SET status = 'CANCELED', updated_at = now()
                  WHERE id = ?
                 """, id);
+
+        Object effectiveAfter = scalar(effectiveRaw(
+                EntitlementOverride.ScopeType.valueOf(existing.scopeType()),
+                existing.scopeId(), existing.entitlementKey()));
+
+        UUID tenantId = jdbc.queryForObject(
+                "SELECT tenant_id FROM entitlement_overrides WHERE id = ?", UUID.class, id);
+
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("scopeType", existing.scopeType());
+        details.put("scopeId", String.valueOf(existing.scopeId()));
+        details.put("entitlementKey", existing.entitlementKey());
+        details.put("operation", existing.operation());
+        details.put("value", existing.value());
+        details.put("reason", existing.reason());
+        details.put("effectiveBefore", effectiveBefore);
+        details.put("effectiveAfter", effectiveAfter);
+
+        audit.record(tenantId, "USER", actorUserId,
+                "entitlement.override.cancel", "entitlement_override", id,
+                details, null, null, null);
+
         return get(id);
+    }
+
+    // ───────────────────────────────────────────────────────────────────────────
+    // Audit helpers
+    // ───────────────────────────────────────────────────────────────────────────
+
+    /**
+     * The key's effective value for this scope, or {@code null} when it cannot be
+     * computed (tenant scope has no single customer; or the engine is unavailable).
+     * Auditing must never fail the mutation it is recording.
+     */
+    private EntitlementValue effectiveRaw(EntitlementOverride.ScopeType scopeType,
+                                          UUID scopeId, String key) {
+        if (scopeType != EntitlementOverride.ScopeType.CUSTOMER) {
+            return null;
+        }
+        try {
+            EvaluationResult r = entitlements.evaluate(scopeId);
+            return r.effective().get(key);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static Object scalar(EntitlementValue v) {
+        if (v == null) {
+            return null;
+        }
+        return switch (v) {
+            case EntitlementValue.Num n -> n.value();
+            case EntitlementValue.Flag f -> f.value();
+        };
     }
 
     // ───────────────────────────────────────────────────────────────────────────
