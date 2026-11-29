@@ -211,7 +211,13 @@ public class AdminBillingController {
         payment.setStatus("PAID");
         payment.setPaidAt(Instant.now());
         if (req.payment_method() != null) {
-            payment.setChapaRef("manual:" + req.payment_method());
+            // payments.chapa_ref is UNIQUE. Using just the method made every
+            // "mark paid" after the first one collide on the same string
+            // ("manual:manual-cash") and return 500 — the invoice could never be
+            // marked paid twice, which is exactly what an admin does every day.
+            // The payment id makes the reference unique and still greppable by
+            // method prefix.
+            payment.setChapaRef("manual:" + req.payment_method() + ":" + payment.getId());
         }
         paymentRepository.save(payment);
 

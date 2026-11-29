@@ -161,7 +161,11 @@ public class ManualActivationService {
                 VALUES (?, ?, ?, ?, ?, ?, ?, 'PAID', ?, now(), now(), now())
                 """,
                 paymentId, tenantId, customerUserId, UUID.randomUUID(), amount, req.plan(), cycle,
-                reference == null ? "MANUAL" : "MANUAL:" + reference);
+                // Unique per row: chapa_ref is UNIQUE, and two customers can
+                // legitimately quote the same bank reference string.
+                reference == null
+                        ? "MANUAL:" + paymentId
+                        : "MANUAL:" + reference + ":" + paymentId);
 
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("customerId", customerUserId.toString());
