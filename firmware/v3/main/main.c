@@ -250,6 +250,11 @@ static void sample_diagnostics(she_node_t *node) {
                 p->last_value = param_int(rssi);
             } else if (strcmp(p->name, "Free_Heap") == 0) {
                 p->last_value = param_int(free_heap);
+            } else if (strcmp(p->name, "Min_Free_Heap") == 0) {
+                p->last_value = param_int((int)esp_get_minimum_free_heap_size());
+            } else if (strcmp(p->name, "Largest_Block") == 0) {
+                p->last_value = param_int(
+                        (int)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
             } else if (strcmp(p->name, "Reset_Reason") == 0) {
                 p->last_value.type  = DATA_STRING;
                 p->last_value.val.s = reset_reason;

@@ -77,7 +77,7 @@ static node_device_t build_ota_service(void) {
 
 /* ---- Build Diagnostics service device (esp.service.diag) ---- */
 static node_device_t build_diagnostics_service(void) {
-    static node_param_t diag_params[4];
+    static node_param_t diag_params[6];
     diag_params[0] = (node_param_t){
         .name = "Uptime", .type = "esp.param.uptime", .data_type = DATA_INT,
         .properties = PROP_READ | PROP_TIME_SERIES,
@@ -90,13 +90,26 @@ static node_device_t build_diagnostics_service(void) {
         .name = "Free_Heap", .type = "esp.param.free_heap", .data_type = DATA_INT,
         .properties = PROP_READ | PROP_TIME_SERIES,
     };
+    /* Largest_Block is the fragmentation metric: a TLS handshake needs one
+     * contiguous block, so it collapses long before Free_Heap does. The board
+     * died at ~3 h on 2026-11-29 with free heap swinging 48k -> 20k -> 48k and
+     * Min_Free_Heap touching 104 bytes; without this value in the cloud the only
+     * witness was a serial cable nobody was watching. */
     diag_params[3] = (node_param_t){
+        .name = "Min_Free_Heap", .type = "esp.param.min_free_heap", .data_type = DATA_INT,
+        .properties = PROP_READ | PROP_TIME_SERIES,
+    };
+    diag_params[4] = (node_param_t){
+        .name = "Largest_Block", .type = "esp.param.largest_block", .data_type = DATA_INT,
+        .properties = PROP_READ | PROP_TIME_SERIES,
+    };
+    diag_params[5] = (node_param_t){
         .name = "Reset_Reason", .type = "esp.param.reset_reason", .data_type = DATA_STRING,
         .properties = PROP_READ,
     };
     return (node_device_t){
         .name = "Diagnostics", .type = "esp.service.diag", .channel = 0,
-        .params = diag_params, .param_count = 4,
+        .params = diag_params, .param_count = 6,
         .attributes = cJSON_CreateObject(),
     };
 }
