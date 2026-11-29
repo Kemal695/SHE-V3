@@ -75,6 +75,7 @@ public class AutomationService {
     private final ObjectMapper objectMapper;
 
     private final JdbcTemplate jdbcTemplate;
+    private final et.she.v3.entitlement.EntitlementGuard entitlementGuard;
 
     /**
      * Used ONLY to persist {@code last_fired_at} in its own transaction — see
@@ -91,7 +92,8 @@ public class AutomationService {
                              SceneService sceneService,
                              ObjectMapper objectMapper,
                              JdbcTemplate jdbcTemplate,
-                             PlatformTransactionManager txManager) {
+                             PlatformTransactionManager txManager,
+                             et.she.v3.entitlement.EntitlementGuard entitlementGuard) {
         this.automationRepository = automationRepository;
         this.ruleRepository = ruleRepository;
         this.nodeDeviceRepository = nodeDeviceRepository;
@@ -101,6 +103,7 @@ public class AutomationService {
         this.markFiredTx = new TransactionTemplate(txManager);
         this.markFiredTx.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
         this.objectMapper = objectMapper;
+        this.entitlementGuard = entitlementGuard;
     }
 
     // ─── DTOs ────────────────────────────────────────────────────────────────
@@ -162,6 +165,8 @@ public class AutomationService {
     // ─── Mutations ───────────────────────────────────────────────────────────
     @Transactional
     public AutomationOut create(UUID homeId, CreateAutomationRequest req) {
+        // Enforcement point 3 ("create automation rule"). Off by default.
+        entitlementGuard.assertWithinQuotaForHome(homeId, "automations", "automations.max_rules");
         if (req.name() == null || req.name().isBlank()) {
             throw new SheException("VALIDATION_ERROR", "Automation name is required", 422);
         }

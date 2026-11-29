@@ -48,17 +48,20 @@ public class SceneService {
     private final NodeDeviceRepository nodeDeviceRepository;
     private final NodeService nodeService;
     private final ObjectMapper objectMapper;
+    private final et.she.v3.entitlement.EntitlementGuard entitlementGuard;
 
     public SceneService(SceneRepository sceneRepository,
                         SceneActionRepository sceneActionRepository,
                         NodeDeviceRepository nodeDeviceRepository,
                         NodeService nodeService,
-                        ObjectMapper objectMapper) {
+                        ObjectMapper objectMapper,
+                        et.she.v3.entitlement.EntitlementGuard entitlementGuard) {
         this.sceneRepository = sceneRepository;
         this.sceneActionRepository = sceneActionRepository;
         this.nodeDeviceRepository = nodeDeviceRepository;
         this.nodeService = nodeService;
         this.objectMapper = objectMapper;
+        this.entitlementGuard = entitlementGuard;
     }
 
     // ─── DTOs ────────────────────────────────────────────────────────────────
@@ -96,6 +99,10 @@ public class SceneService {
     // ─── Mutations ───────────────────────────────────────────────────────────
     @Transactional
     public SceneOut create(UUID homeId, CreateSceneRequest req) {
+        // Enforcement point 5 ("create scene"). Off by default; the quota belongs
+        // to the home owner, and the advisory lock inside the guard protects the
+        // count-then-insert window (D-03).
+        entitlementGuard.assertWithinQuotaForHome(homeId, "scenes", "scenes.max_scenes");
         if (req.name() == null || req.name().isBlank()) {
             throw new SheException("VALIDATION_ERROR", "Scene name is required", 422);
         }

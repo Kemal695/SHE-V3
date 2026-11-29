@@ -110,9 +110,28 @@ public class EntitlementGuard {
                 403, lockedDetails(r));
     }
 
+    /**
+     * Guard a quota for a create scoped to a home. The quota belongs to the home
+     * OWNER, not to whoever pressed the button — a home ADMIN adding the tenth
+     * scene consumes the owner's allowance.
+     *
+     * <p>Returns immediately when the point is off, so no extra query is paid on
+     * the hot path while the feature is disabled.
+     */
+    public void assertWithinQuotaForHome(UUID homeId, String point, String key) {
+        if (modeFor(point) == Mode.OFF) {
+            return;
+        }
+        UUID owner = jdbc.queryForObject(
+                "SELECT owner_user_id FROM homes WHERE id = ?", UUID.class, homeId);
+        if (owner == null) {
+            return;                     // no owner on record: nothing to charge
+        }
+        assertWithinQuota(owner, point, key);
+    }
+
     /** Boolean gate for feature flags that belong to a tier rather than a quota. */
-    public void assertFeature(UUID customerUserId, String point, String key) {
-        Mode mode = modeFor(point);
+    public void assertFeature(UUID customerUserId, String point, String key) {        Mode mode = modeFor(point);
         if (mode == Mode.OFF) {
             return;
         }

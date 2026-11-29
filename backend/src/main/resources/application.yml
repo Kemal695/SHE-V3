@@ -306,3 +306,7 @@ ent:
   check:
     devices:
       mode: ${ENT_CHECK_DEVICES_MODE:off}
+    automations:
+      mode: ${ENT_CHECK_AUTOMATIONS_MODE:off}
+    scenes:
+      mode: ${ENT_CHECK_SCENES_MODE:off}
