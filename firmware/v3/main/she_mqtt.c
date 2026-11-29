@@ -1299,6 +1299,16 @@ static void status_heartbeat_task(void *arg)
         if (mqtt_publish_status(true) != ESP_OK) {
             ESP_LOGW(TAG, "status heartbeat publish failed");
         }
+        /* Heap watch, once a minute. The LAN server's TLS handshakes stopped
+         * completing after ~35-50 min of uptime on 2026-11-29 and the cause was
+         * never identified (see the history comment in local_ctrl.c). This line
+         * makes the decline visible in the serial log even when the cloud
+         * telemetry upload is the thing that broke — which is exactly what
+         * happened: the last stored sample was 2.5 h stale. */
+        ESP_LOGI(TAG, "heap free=%u min=%u largest=%u",
+                 (unsigned)esp_get_free_heap_size(),
+                 (unsigned)esp_get_minimum_free_heap_size(),
+                 (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
         /* LOCAL STATUS (kit P9): every 10th beat = 10 min. Not a heartbeat —
          * the backend ages the report by its own received time; this is the
          * board self-assessment cadence. Cheap: ~180 B, no flash writes. */

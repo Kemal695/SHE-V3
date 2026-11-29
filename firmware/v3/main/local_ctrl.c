@@ -535,19 +535,32 @@ static esp_err_t start_https_server(void) {
 
         /* Memory discipline for a 24-device board (measured 2026-11-29).
          *
-         * The app polls this server every 20 s. With keep-alive off (the IDF
-         * default) EVERY poll is a fresh TLS handshake — ~180 an hour — and the
-         * repeated mbedtls alloc/free fragments the heap until a handshake can
-         * no longer get a contiguous block. The symptom is not an error: TCP
-         * still accepts (port 443 open) and then nothing is sent, so curl says
-         * "failed to receive handshake" and the app reports the board
-         * unreachable while it is still online over MQTT. Observed: 45 KB free
-         * after a reboot, 14 KB after ~50 minutes.
+         * HISTORY — do not re-enable keep-alive without reading this.
          *
-         * keep_alive reuses the session across polls; lru_purge lets the server
-         * reclaim a stale socket instead of refusing the phone; the socket count
-         * is bounded because exactly one phone talks to this server. */
-        conf.httpd.keep_alive_enable = true;
+         * Symptom: after ~50 min of uptime the LAN server stops completing TLS
+         * handshakes. TCP still accepts (port 443 open) and then nothing is sent,
+         * so curl says "failed to receive handshake" and the app reports the
+         * board unreachable while it is perfectly healthy over MQTT. Free heap
+         * measured 45 KB after a reboot and 14 KB when it broke.
+         *
+         * First hypothesis was handshake churn: the app polls every 20 s and
+         * keep-alive is off by default, so every poll is a fresh mbedtls
+         * alloc/free — ~180 an hour. That hypothesis was WRONG. Enabling
+         * keep_alive_enable made the failure *sharper*, not better: the heap sat
+         * flat at 48.6 KB for 34 minutes and then dropped 35 KB in a single
+         * sample and never recovered. A keep-alive session holds its TLS buffers
+         * for the whole life of the connection, so the churn was replaced by one
+         * ~32 KB allocation that is never released.
+         *
+         * So keep-alive stays OFF. What remains here addresses socket
+         * exhaustion only, without pinning buffers:
+         *   lru_purge      reclaim a stale socket instead of refusing the phone
+         *   max_open_sockets bounded, because exactly one phone talks to this
+         *                  server (default 7 wastes ~7 KB of socket structs)
+         *
+         * The 35 KB allocation is still unidentified. she_mqtt.c logs free heap
+         * on every publish cycle so the next occurrence names its own cause. */
+        conf.httpd.keep_alive_enable = false;
         conf.httpd.lru_purge_enable = true;
         conf.httpd.max_open_sockets = 4;   /* one phone + spare; default is 7 */
 
