@@ -1,0 +1,563 @@
+'use client';
+
+// =============================================================================
+// Entitlements — override manager + customer inspector (PR 2.3 / 2.4)
+// =============================================================================
+// Two jobs on one screen, because they answer the same support question:
+//
+//   left/top   WHAT does this customer have right now, and where did each value
+//              come from (plan · free fallback · override · campaign)?
+//   bottom     WHICH exceptions exist, and how do I grant or revoke one?
+//
+// The lineage column is the point. "devices.total = 5" is not an answer; "5, from
+// your Free plan" and "20, from a support grant by X on 29 Nov, reason: …" are.
+//
+// Everything here goes through /api/admin/**, so the tenant scoping is enforced
+// by RLS on the server — this page cannot see another tenant's customers even if
+// it asks for them.
+// =============================================================================
+
+import { useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ShieldCheck, Plus, X, RefreshCw } from 'lucide-react';
+import { usersApi } from '@/lib/api';
+import {
+  entitlementsApi,
+  needsApproval,
+  NUMERIC_OPERATIONS,
+  VALUELESS_OPERATIONS,
+  type CatalogKey,
+  type CreateOverrideBody,
+  type LineageSource,
+  type OverrideOperation,
+  type OverrideRow,
+} from '@/lib/api/entitlements';
+import {
+  Badge,
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  EmptyState,
+  ErrorState,
+  Input,
+  Modal,
+  PageHeader,
+  Select,
+  Skeleton,
+} from '@/lib/components/ui';
+
+// ── presentation helpers ──────────────────────────────────────────────────────
+
+const SOURCE_LABEL: Record<LineageSource, string> = {
+  PLAN: 'Plan',
+  FREE_FALLBACK: 'Free fallback',
+  OVERRIDE: 'Override',
+  CAMPAIGN: 'Campaign',
+};
+
+const SOURCE_VARIANT: Record<LineageSource, 'primary' | 'neutral' | 'warning' | 'success'> = {
+  PLAN: 'primary',
+  FREE_FALLBACK: 'neutral',
+  OVERRIDE: 'warning',
+  CAMPAIGN: 'success',
+};
+
+const STATUS_VARIANT: Record<string, 'success' | 'warning' | 'neutral' | 'error'> = {
+  ACTIVE: 'success',
+  SUPERSEDED: 'neutral',
+  CANCELED: 'error',
+  EXPIRED: 'warning',
+};
+
+function formatValue(v: number | boolean | null | undefined): string {
+  if (v === null || v === undefined) return '—';
+  if (typeof v === 'boolean') return v ? 'yes' : 'no';
+  if (v === -1) return 'unlimited';
+  return String(v);
+}
+
+function shortId(id: string | null | undefined): string {
+  return id ? `${id.slice(0, 8)}…` : '—';
+}
+
+// ── page ──────────────────────────────────────────────────────────────────────
+
+export default function EntitlementsPage() {
+  const queryClient = useQueryClient();
+
+  const [customerId, setCustomerId] = useState<string>('');
+  const [showCreate, setShowCreate] = useState(false);
+
+  const usersQuery = useQuery({
+    queryKey: ['users', 'entitlements-picker'],
+    queryFn: () => usersApi.list(0, 100),
+  });
+
+  const catalogQuery = useQuery({
+    queryKey: ['entitlement-catalog'],
+    queryFn: () => entitlementsApi.catalog(),
+  });
+
+  const overridesQuery = useQuery({
+    queryKey: ['entitlement-overrides'],
+    queryFn: () => entitlementsApi.listOverrides(),
+  });
+
+  const snapshotQuery = useQuery({
+    queryKey: ['entitlements', customerId],
+    queryFn: () => entitlementsApi.customer(customerId),
+    enabled: customerId.length > 0,
+  });
+
+  const catalog: CatalogKey[] = catalogQuery.data?.data ?? [];
+  const overrides: OverrideRow[] = overridesQuery.data?.data ?? [];
+  const users = usersQuery.data?.data ?? [];
+
+  const catalogByKey = useMemo(
+    () => new Map(catalog.map((k) => [k.key, k])),
+    [catalog],
+  );
+
+  const snapshotRows = useMemo(() => {
+    const snap = snapshotQuery.data;
+    if (!snap) return [];
+    return Object.keys(snap.effective)
+      .sort()
+      .map((key) => ({
+        key,
+        value: snap.effective[key],
+        lineage: snap.lineage[key],
+        meta: catalogByKey.get(key),
+      }));
+  }, [snapshotQuery.data, catalogByKey]);
+
+  const cancelMutation = useMutation({
+    mutationFn: (id: string) => entitlementsApi.cancelOverride(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['entitlement-overrides'] });
+      if (customerId) queryClient.invalidateQueries({ queryKey: ['entitlements', customerId] });
+    },
+  });
+
+  return (
+    <>
+      <PageHeader
+        title="Entitlements"
+        description="What each customer is allowed to do, and the exceptions that changed it"
+        actions={
+          <Button onClick={() => setShowCreate(true)}>
+            <Plus className="w-4 h-4" /> New override
+          </Button>
+        }
+      />
+
+      {/* ── customer inspector ─────────────────────────────────────────────── */}
+      <Card className="mb-6">
+        <CardHeader>
+          <div className="flex flex-wrap items-center gap-3">
+            <ShieldCheck className="w-4 h-4 text-primary" />
+            <span className="text-sm font-medium">Customer entitlements</span>
+            <Select
+              value={customerId}
+              onChange={(e) => setCustomerId(e.target.value)}
+              className="w-72"
+              aria-label="Customer"
+            >
+              <option value="">Select a customer…</option>
+              {users.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.email}
+                </option>
+              ))}
+            </Select>
+            {customerId && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => queryClient.invalidateQueries({ queryKey: ['entitlements', customerId] })}
+              >
+                <RefreshCw className="w-3.5 h-3.5" /> Re-evaluate
+              </Button>
+            )}
+          </div>
+        </CardHeader>
+        <CardBody>
+          {!customerId ? (
+            <p className="text-sm text-text-secondary">
+              Pick a customer to see their effective values and where each one came from.
+            </p>
+          ) : snapshotQuery.isLoading ? (
+            <div className="space-y-2">{[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-9" />)}</div>
+          ) : snapshotQuery.isError ? (
+            <ErrorState
+              message={(snapshotQuery.error as Error)?.message ?? 'Could not evaluate this customer'}
+              onRetry={() => snapshotQuery.refetch()}
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-white/5 text-xs uppercase tracking-wider text-text-secondary">
+                    <th className="text-left p-3 font-medium">Key</th>
+                    <th className="text-left p-3 font-medium">Value</th>
+                    <th className="text-left p-3 font-medium">Source</th>
+                    <th className="text-left p-3 font-medium">Why</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {snapshotRows.map((row) => (
+                    <tr key={row.key} className="border-b border-white/5 last:border-0">
+                      <td className="p-3">
+                        <code className="text-xs">{row.key}</code>
+                        {row.meta && (
+                          <p className="text-[11px] text-text-secondary mt-0.5">{row.meta.description}</p>
+                        )}
+                      </td>
+                      <td className="p-3 font-medium">{formatValue(row.value)}</td>
+                      <td className="p-3">
+                        {row.lineage ? (
+                          <Badge variant={SOURCE_VARIANT[row.lineage.source]}>
+                            {SOURCE_LABEL[row.lineage.source]}
+                          </Badge>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                      <td className="p-3 text-xs text-text-secondary">
+                        {row.lineage?.reason
+                          ? row.lineage.reason
+                          : row.lineage?.source === 'OVERRIDE'
+                            ? `override ${shortId(row.lineage.sourceId)}`
+                            : row.lineage?.source === 'CAMPAIGN'
+                              ? `campaign ${shortId(row.lineage.sourceId)}`
+                              : ''}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardBody>
+      </Card>
+
+      {/* ── override manager ───────────────────────────────────────────────── */}
+      <Card className="overflow-hidden">
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-medium">Overrides</span>
+            <span className="text-xs text-text-secondary">
+              {overrides.filter((o) => o.status === 'ACTIVE').length} active · {overrides.length} total
+            </span>
+          </div>
+        </CardHeader>
+
+        {overridesQuery.isLoading ? (
+          <CardBody><Skeleton className="h-24" /></CardBody>
+        ) : overridesQuery.isError ? (
+          <CardBody>
+            <ErrorState
+              message={(overridesQuery.error as Error)?.message ?? 'Could not load overrides'}
+              onRetry={() => overridesQuery.refetch()}
+            />
+          </CardBody>
+        ) : overrides.length === 0 ? (
+          <CardBody>
+            <EmptyState
+              icon={ShieldCheck}
+              title="No overrides"
+              description="Grant an exception with “New override”. Every grant is audited."
+            />
+          </CardBody>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-white/5 text-xs uppercase tracking-wider text-text-secondary">
+                  <th className="text-left p-3 font-medium">Key</th>
+                  <th className="text-left p-3 font-medium">Operation</th>
+                  <th className="text-left p-3 font-medium">Value</th>
+                  <th className="text-left p-3 font-medium">Scope</th>
+                  <th className="text-left p-3 font-medium">Reason</th>
+                  <th className="text-left p-3 font-medium">Expires</th>
+                  <th className="text-left p-3 font-medium">Status</th>
+                  <th className="text-right p-3 font-medium">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {overrides.map((o) => (
+                  <tr key={o.id} className="border-b border-white/5 last:border-0 hover:bg-white/5">
+                    <td className="p-3"><code className="text-xs">{o.entitlementKey}</code></td>
+                    <td className="p-3 text-xs">{o.operation}</td>
+                    <td className="p-3">{formatValue(o.value)}</td>
+                    <td className="p-3 text-xs text-text-secondary">
+                      {o.scopeType} {shortId(o.scopeId)}
+                    </td>
+                    <td className="p-3 text-xs text-text-secondary max-w-[18rem] truncate" title={o.reason}>
+                      {o.reason}
+                    </td>
+                    <td className="p-3 text-xs text-text-secondary">
+                      {o.expiresAt ? new Date(o.expiresAt).toLocaleDateString() : 'never'}
+                    </td>
+                    <td className="p-3">
+                      <Badge variant={STATUS_VARIANT[o.status] ?? 'neutral'}>{o.status}</Badge>
+                    </td>
+                    <td className="p-3 text-right">
+                      {o.status === 'ACTIVE' && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          loading={cancelMutation.isPending && cancelMutation.variables === o.id}
+                          onClick={() => cancelMutation.mutate(o.id)}
+                        >
+                          <X className="w-3.5 h-3.5" /> Cancel
+                        </Button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
+      {showCreate && (
+        <CreateOverrideModal
+          catalog={catalog}
+          defaultScopeId={customerId}
+          onClose={() => setShowCreate(false)}
+          onCreated={() => {
+            setShowCreate(false);
+            queryClient.invalidateQueries({ queryKey: ['entitlement-overrides'] });
+            if (customerId) queryClient.invalidateQueries({ queryKey: ['entitlements', customerId] });
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+// ── create modal ──────────────────────────────────────────────────────────────
+
+function CreateOverrideModal({
+  catalog,
+  defaultScopeId,
+  onClose,
+  onCreated,
+}: {
+  catalog: CatalogKey[];
+  defaultScopeId: string;
+  onClose: () => void;
+  onCreated: () => void;
+}) {
+  const [scopeType, setScopeType] = useState<'CUSTOMER' | 'TENANT'>('CUSTOMER');
+  const [scopeId, setScopeId] = useState(defaultScopeId);
+  const [entitlementKey, setEntitlementKey] = useState(catalog[0]?.key ?? '');
+  const [operation, setOperation] = useState<OverrideOperation>('REPLACE');
+  const [value, setValue] = useState('');
+  const [priority, setPriority] = useState('100');
+  const [expiresAt, setExpiresAt] = useState('');
+  const [reason, setReason] = useState('');
+  const [approvedBy, setApprovedBy] = useState('');
+
+  const selectedKey = catalog.find((k) => k.key === entitlementKey);
+  const takesValue = !VALUELESS_OPERATIONS.includes(operation);
+  const numericOnly = NUMERIC_OPERATIONS.includes(operation);
+  const approvalRequired = needsApproval(operation, scopeType, Number(priority) || 100);
+
+  const mutation = useMutation({
+    mutationFn: (body: CreateOverrideBody) => entitlementsApi.createOverride(body),
+    onSuccess: onCreated,
+  });
+
+  const typeError = useMemo(() => {
+    if (!selectedKey || !takesValue) return null;
+    if (numericOnly && selectedKey.type !== 'NUMBER') {
+      return `${operation} is numeric-only; ${selectedKey.key} is a boolean key.`;
+    }
+    return null;
+  }, [selectedKey, takesValue, numericOnly, operation]);
+
+  const canSubmit =
+    scopeId.trim().length > 0 &&
+    entitlementKey.length > 0 &&
+    reason.trim().length > 0 &&
+    !typeError &&
+    (!takesValue || value.trim().length > 0) &&
+    (operation !== 'TEMPORARY_GRANT' || expiresAt.length > 0) &&
+    (!approvalRequired || approvedBy.trim().length > 0);
+
+  function submit() {
+    const body: CreateOverrideBody = {
+      scopeType,
+      scopeId: scopeId.trim(),
+      entitlementKey,
+      operation,
+      reason: reason.trim(),
+      priority: Number(priority) || 100,
+    };
+    if (takesValue) {
+      body.value = selectedKey?.type === 'BOOLEAN' ? value === 'true' : Number(value);
+    }
+    if (operation === 'TEMPORARY_GRANT') {
+      body.expiresAt = new Date(expiresAt).toISOString();
+    }
+    if (approvalRequired && approvedBy.trim()) {
+      body.approvedBy = approvedBy.trim();
+    }
+    mutation.mutate(body);
+  }
+
+  return (
+    <Modal open onClose={onClose} title="New entitlement override" size="lg">
+      <div className="space-y-4">
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block">
+            <span className="text-xs text-text-secondary">Scope</span>
+            <Select
+              value={scopeType}
+              onChange={(e) => setScopeType(e.target.value as 'CUSTOMER' | 'TENANT')}
+              className="mt-1 w-full"
+            >
+              <option value="CUSTOMER">Customer</option>
+              <option value="TENANT">Tenant (needs approval)</option>
+            </Select>
+          </label>
+          <label className="block">
+            <span className="text-xs text-text-secondary">
+              {scopeType === 'CUSTOMER' ? 'Customer id' : 'Tenant id'}
+            </span>
+            <Input
+              value={scopeId}
+              onChange={(e) => setScopeId(e.target.value)}
+              placeholder="uuid"
+              className="mt-1 w-full"
+            />
+          </label>
+        </div>
+
+        <label className="block">
+          <span className="text-xs text-text-secondary">Entitlement key</span>
+          <Select
+            value={entitlementKey}
+            onChange={(e) => setEntitlementKey(e.target.value)}
+            className="mt-1 w-full"
+          >
+            {catalog.map((k) => (
+              <option key={k.key} value={k.key}>
+                {k.key} · {k.type.toLowerCase()} · {k.category}
+              </option>
+            ))}
+          </Select>
+          {selectedKey && (
+            <span className="text-[11px] text-text-secondary">{selectedKey.description}</span>
+          )}
+        </label>
+
+        <div className="grid grid-cols-3 gap-3">
+          <label className="block">
+            <span className="text-xs text-text-secondary">Operation</span>
+            <Select
+              value={operation}
+              onChange={(e) => setOperation(e.target.value as OverrideOperation)}
+              className="mt-1 w-full"
+            >
+              <option value="REPLACE">REPLACE (absolute)</option>
+              <option value="ENABLE">ENABLE</option>
+              <option value="DISABLE">DISABLE</option>
+              <option value="INCREASE">INCREASE</option>
+              <option value="DECREASE">DECREASE</option>
+              <option value="SET_UNLIMITED">SET_UNLIMITED</option>
+              <option value="TEMPORARY_GRANT">TEMPORARY_GRANT</option>
+            </Select>
+          </label>
+
+          {takesValue && (
+            <label className="block">
+              <span className="text-xs text-text-secondary">
+                Value {selectedKey?.type === 'BOOLEAN' ? '(true/false)' : '(number, -1 = unlimited)'}
+              </span>
+              {selectedKey?.type === 'BOOLEAN' ? (
+                <Select value={value} onChange={(e) => setValue(e.target.value)} className="mt-1 w-full">
+                  <option value="">…</option>
+                  <option value="true">true</option>
+                  <option value="false">false</option>
+                </Select>
+              ) : (
+                <Input
+                  type="number"
+                  value={value}
+                  onChange={(e) => setValue(e.target.value)}
+                  className="mt-1 w-full"
+                />
+              )}
+            </label>
+          )}
+
+          <label className="block">
+            <span className="text-xs text-text-secondary">Priority</span>
+            <Input
+              type="number"
+              value={priority}
+              onChange={(e) => setPriority(e.target.value)}
+              className="mt-1 w-full"
+            />
+          </label>
+        </div>
+
+        {operation === 'TEMPORARY_GRANT' && (
+          <label className="block">
+            <span className="text-xs text-text-secondary">Expires at (required)</span>
+            <Input
+              type="datetime-local"
+              value={expiresAt}
+              onChange={(e) => setExpiresAt(e.target.value)}
+              className="mt-1 w-full"
+            />
+          </label>
+        )}
+
+        <label className="block">
+          <span className="text-xs text-text-secondary">Reason (required, goes into the audit log)</span>
+          <Input
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="e.g. goodwill after the outage on 29 Nov"
+            className="mt-1 w-full"
+          />
+        </label>
+
+        {approvalRequired && (
+          <label className="block">
+            <span className="text-xs text-text-secondary">
+              Second approver id (required for SET_UNLIMITED, priority ≥ 500, or tenant scope)
+            </span>
+            <Input
+              value={approvedBy}
+              onChange={(e) => setApprovedBy(e.target.value)}
+              placeholder="admin user uuid — must differ from you"
+              className="mt-1 w-full"
+            />
+          </label>
+        )}
+
+        {typeError && <p className="text-xs text-error">{typeError}</p>}
+
+        {mutation.isError && (
+          <p className="text-xs text-error">
+            {(mutation.error as Error)?.message ?? 'Could not create the override'}
+          </p>
+        )}
+
+        <div className="flex justify-end gap-2 pt-2">
+          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button onClick={submit} disabled={!canSubmit} loading={mutation.isPending}>
+            Create override
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}

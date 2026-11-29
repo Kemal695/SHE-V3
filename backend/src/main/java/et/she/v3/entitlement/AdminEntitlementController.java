@@ -1,0 +1,106 @@
+package et.she.v3.entitlement;
+
+import et.she.v3.security.AuthenticatedUser;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Read paths for the admin console's entitlement screens (PR 2.4).
+ *
+ * <pre>
+ *   GET /api/admin/entitlement-catalog
+ *   GET /api/admin/customers/{customerId}/entitlements          effective + lineage
+ * </pre>
+ *
+ * <p>The package splits this into a hot-path shape and an {@code /explain} shape.
+ * For an admin screen that always renders both, one endpoint carrying
+ * {@code effective} and {@code lineage} is simpler and avoids two payload
+ * builders drifting apart. The lineage is what makes the screen useful: it says
+ * whether a value came from the plan, the Free fallback, a support override or a
+ * campaign, and for an override it carries the reason and the admin who set it.
+ *
+ * <p>Reading is open to any authenticated member of the tenant (RLS scopes it);
+ * only writes require TENANT_ADMIN. Support agents need to answer "why is this
+ * locked?" without being able to change anything.
+ */
+@RestController
+@RequestMapping("/api/admin")
+public class AdminEntitlementController {
+
+    private final EntitlementService entitlements;
+
+    public AdminEntitlementController(EntitlementService entitlements) {
+        this.entitlements = entitlements;
+    }
+
+    /** The key vocabulary, so the console never hardcodes a list that can drift. */
+    @GetMapping("/entitlement-catalog")
+    public ResponseEntity<Map<String, Object>> catalog() {
+        currentUser();
+        List<Map<String, Object>> keys = EntitlementCatalog.all().stream()
+                .map(k -> {
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    row.put("key", k.name());
+                    row.put("type", k.type().name());
+                    row.put("category", k.category());
+                    row.put("description", k.description());
+                    return row;
+                })
+                .toList();
+        return ResponseEntity.ok(Map.of("data", keys));
+    }
+
+    @GetMapping("/customers/{customerId}/entitlements")
+    public ResponseEntity<Map<String, Object>> customerEntitlements(
+            @PathVariable UUID customerId) {
+        currentUser();
+
+        EvaluationResult result = entitlements.evaluate(customerId);
+
+        Map<String, Object> effective = new LinkedHashMap<>();
+        result.effective().forEach((k, v) -> effective.put(k, scalar(v)));
+
+        Map<String, Object> lineage = new LinkedHashMap<>();
+        result.lineage().forEach((k, l) -> {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("value", scalar(l.value()));
+            row.put("source", l.source().name());
+            row.put("sourceId", l.sourceId());
+            row.put("reason", l.reason());
+            row.put("setBy", l.setBy());
+            lineage.put(k, row);
+        });
+
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("customerId", result.customerUserId());
+        body.put("effective", effective);
+        body.put("lineage", lineage);
+        body.put("evaluatedAt", result.evaluatedAt());
+        body.put("warnings", result.warnings());
+        return ResponseEntity.ok(body);
+    }
+
+    private static Object scalar(EntitlementValue v) {
+        if (v == null) {
+            return null;
+        }
+        return switch (v) {
+            case EntitlementValue.Num n -> n.value();
+            case EntitlementValue.Flag f -> f.value();
+        };
+    }
+
+    private AuthenticatedUser currentUser() {
+        return (AuthenticatedUser) SecurityContextHolder.getContext()
+                .getAuthentication().getPrincipal();
+    }
+}
