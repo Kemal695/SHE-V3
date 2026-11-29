@@ -68,6 +68,16 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Wave 1 (P0-1): the payment return hop. Chapa rejects custom
+                 schemes in return_url, so it points at an https hop that
+                 redirects to she-app://payments/success; this filter is what
+                 makes that redirect land in the app (flutter_web_auth_2). -->
+            <intent-filter android:autoVerify="false">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="she-app"/>
+            </intent-filter>
         </activity>
         <!-- Robi wake word. type=microphone is mandatory on API 34+; exported
              false because nothing outside the app may start it. -->

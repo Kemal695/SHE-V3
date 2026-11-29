@@ -40,28 +40,22 @@ public class BillingService {
     private static final Logger log = LoggerFactory.getLogger(BillingService.class);
     private static final ZoneId ADDIS_ZONE = ZoneId.of("Africa/Addis_Ababa");
 
-    // Plan prices in ETB (V3-PAYMENTS §4)
-    private static final Map<String, BigDecimal> PLAN_PRICES_ETB = Map.of(
-            "B2C_PREMIUM", new BigDecimal("150.00"),
-            "B2C_FAMILY", new BigDecimal("300.00"),
-            "B2B_100", new BigDecimal("5500.00"),
-            "B2B_1000", new BigDecimal("44000.00"),
-            "B2B_UNLIMITED", new BigDecimal("110000.00")
-    );
-
     private final TenantRepository tenantRepository;
     private final PaymentRepository paymentRepository;
     private final SubscriptionRepository subscriptionRepository;
     private final TenantContextInterceptor tenantContextInterceptor;
+    private final PlanPricingService planPricing;
 
     public BillingService(TenantRepository tenantRepository,
                          PaymentRepository paymentRepository,
                          SubscriptionRepository subscriptionRepository,
-                         TenantContextInterceptor tenantContextInterceptor) {
+                         TenantContextInterceptor tenantContextInterceptor,
+                         PlanPricingService planPricing) {
         this.tenantRepository = tenantRepository;
         this.paymentRepository = paymentRepository;
         this.subscriptionRepository = subscriptionRepository;
         this.tenantContextInterceptor = tenantContextInterceptor;
+        this.planPricing = planPricing;
     }
 
     // =========================================================================
@@ -96,9 +90,17 @@ public class BillingService {
     }
 
     private void generateInvoiceForTenant(Tenant tenant) {
-        BigDecimal amount = PLAN_PRICES_ETB.get(tenant.getPlan());
+        // B-04 (Wave 1): the invoice amount is the PUBLISHED plan price, not a
+        // constant. The old map said B2C_PREMIUM=150 against a published 900,
+        // so B2B invoices billed numbers nobody agreed to. A custom-priced
+        // plan (B2B contracts are published with a NULL list price on purpose)
+        // is skipped here with a warning: invoicing a made-up number is worse
+        // than not invoicing until product publishes the contract price.
+        BigDecimal amount = planPricing.monthlyPrice(tenant.getPlan()).orElse(null);
         if (amount == null) {
-            log.warn("Unknown plan {} for tenant {} — skipping", tenant.getPlan(), tenant.getId());
+            log.warn("Plan {} for tenant {} has no published list price "
+                    + "(custom B2B pricing?) — invoice skipped; record the contract "
+                    + "price or publish a list price for the plan", tenant.getPlan(), tenant.getId());
             return;
         }
 

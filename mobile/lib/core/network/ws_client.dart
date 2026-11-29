@@ -18,6 +18,7 @@ import '../../features/device_detail/device_detail_screen.dart';
 import '../../features/dashboard/dashboard_screen.dart' show homeNodesProvider;
 import '../../features/notifications/notification_store.dart';
 import '../../features/payments/subscription_provider.dart';
+import '../../core/entitlements/entitlement_service.dart';
 
 final wsClientProvider = Provider<WsClient>((ref) {
   final client = WsClient(ref);
@@ -302,8 +303,13 @@ class WsClient {
           break;
         case 'subscription_activated':
           // Backend activated/extended the subscription after a Chapa webhook.
-          // Drop the cached subscription so subscribers refetch the new plan.
+          // Drop the cached subscription so subscribers refetch the new plan —
+          // and the cached ENTITLEMENTS too (M-02, Wave 1): the limits on
+          // screen come from entitlementsProvider, and it used to survive a
+          // purchase until an app restart, so a paying customer kept seeing
+          // Free-tier locks next to an active Premium subscription.
           ref.invalidate(currentSubscriptionProvider);
+          ref.invalidate(entitlementsProvider);
           break;
       }
     } catch (e) {
