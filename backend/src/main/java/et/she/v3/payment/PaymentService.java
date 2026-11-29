@@ -507,6 +507,22 @@ public class PaymentService {
     /**
      * Activate or extend a subscription by 30 days.
      */
+    /**
+     * Grant the period for a payment that was completed outside the gateway —
+     * an admin marking an invoice paid because the money arrived by transfer.
+     *
+     * <p>Without this, "mark paid" only flipped a flag: the payment read PAID,
+     * the admin believed the plan was granted, and the customer stayed on Free.
+     * Found on 2026-11-29 after five invoices were marked paid and no
+     * subscription moved.
+     *
+     * <p>Callers must check the payment was not already PAID, or a second click
+     * would extend the period again.
+     */
+    public void activateForExistingPayment(Payment payment) {
+        activateOrExtendSubscription(payment);
+    }
+
     /** 365 for an annual payment, 30 otherwise. */
     private static long periodDays(Payment payment) {
         return "ANNUAL".equals(payment.getBillingCycle()) ? 365L : 30L;

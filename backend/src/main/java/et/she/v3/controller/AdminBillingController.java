@@ -38,17 +38,20 @@ public class AdminBillingController {
     private final TenantContextInterceptor tenantContextInterceptor;
     private final et.she.v3.billing.SubscriptionLifecycleService lifecycle;
     private final et.she.v3.billing.ManualActivationService manualActivation;
+    private final et.she.v3.payment.PaymentService paymentService;
 
     public AdminBillingController(PaymentRepository paymentRepository,
                                     SubscriptionRepository subscriptionRepository,
                                     TenantContextInterceptor tenantContextInterceptor,
                                     et.she.v3.billing.SubscriptionLifecycleService lifecycle,
-                                    et.she.v3.billing.ManualActivationService manualActivation) {
+                                    et.she.v3.billing.ManualActivationService manualActivation,
+                                    et.she.v3.payment.PaymentService paymentService) {
         this.paymentRepository = paymentRepository;
         this.subscriptionRepository = subscriptionRepository;
         this.tenantContextInterceptor = tenantContextInterceptor;
         this.lifecycle = lifecycle;
         this.manualActivation = manualActivation;
+        this.paymentService = paymentService;
     }
 
     /**
@@ -208,6 +211,13 @@ public class AdminBillingController {
 
         Payment payment = paymentRepository.findById(id)
                 .orElseThrow(() -> new SheException("INVOICE_NOT_FOUND", "Invoice not found", 404));
+
+        // Marking an invoice paid is how a bank transfer gets recorded, so it has
+        // to grant the period — otherwise the money is in and the customer is
+        // still on Free. Only the transition does it: a second click on an
+        // already-paid invoice must not extend the subscription again.
+        final boolean wasAlreadyPaid = "PAID".equals(payment.getStatus());
+
         payment.setStatus("PAID");
         payment.setPaidAt(Instant.now());
         if (req.payment_method() != null) {
@@ -220,6 +230,10 @@ public class AdminBillingController {
             payment.setChapaRef("manual:" + req.payment_method() + ":" + payment.getId());
         }
         paymentRepository.save(payment);
+
+        if (!wasAlreadyPaid) {
+            paymentService.activateForExistingPayment(payment);
+        }
 
         return ResponseEntity.ok(Map.of("data", Map.of(
                 "id", payment.getId(),
