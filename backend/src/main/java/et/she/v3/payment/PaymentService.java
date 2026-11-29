@@ -62,6 +62,7 @@ public class PaymentService {
     private final ChapaClient chapaClient;
     private final PaymentRepository paymentRepository;
     private final SubscriptionRepository subscriptionRepository;
+    private final et.she.v3.billing.SubscriptionLifecycleService lifecycle;
     private final UserRepository userRepository;
     private final StringRedisTemplate redis;
     private final TenantContextInterceptor tenantContextInterceptor;
@@ -90,6 +91,7 @@ public class PaymentService {
     public PaymentService(ChapaClient chapaClient,
                           PaymentRepository paymentRepository,
                           SubscriptionRepository subscriptionRepository,
+                          et.she.v3.billing.SubscriptionLifecycleService lifecycle,
                           UserRepository userRepository,
                           StringRedisTemplate redis,
                           TenantContextInterceptor tenantContextInterceptor,
@@ -98,6 +100,7 @@ public class PaymentService {
         this.chapaClient = chapaClient;
         this.paymentRepository = paymentRepository;
         this.subscriptionRepository = subscriptionRepository;
+        this.lifecycle = lifecycle;
         this.userRepository = userRepository;
         this.redis = redis;
         this.tenantContextInterceptor = tenantContextInterceptor;
@@ -239,6 +242,12 @@ public class PaymentService {
         String chapaRef = body.path("reference").asText();
         String status = body.path("status").asText();
 
+        // A failed charge is the event that matters most and used to be dropped on
+        // the floor: the customer stayed ACTIVE forever and kept their entitlements.
+        if ("charge.failed".equals(event) || "charge.failure".equals(event)) {
+            return handleFailedCharge(txRef, chapaRef);
+        }
+
         if (!"charge.success".equals(event)) {
             log.info("Ignoring webhook event: {}", event);
             return new WebhookResponse("ignored", "Event: " + event);
@@ -341,6 +350,49 @@ public class PaymentService {
     // =========================================================================
     // Helpers
     // =========================================================================
+
+    /**
+     * A charge failed: mark the payment and start the dunning window.
+     *
+     * <p>The subscription moves to PAST_DUE with {@code grace_until = now +
+     * she.billing.grace-days}. The engine keeps the paid tier until then and falls
+     * to Free afterwards, so the customer is not cut off by a single declined
+     * card — that is the entire purpose of the grace state.
+     */
+    private WebhookResponse handleFailedCharge(String txRef, String chapaRef) {
+        UUID paymentId;
+        try {
+            paymentId = UUID.fromString(txRef);
+        } catch (IllegalArgumentException e) {
+            throw new SheException("VALIDATION_FAILED", "Invalid tx_ref: " + txRef, 400);
+        }
+
+        tenantContextInterceptor.setRlsGucs(
+                UUID.fromString("00000000-0000-0000-0000-000000000000"), true);
+
+        Payment payment = paymentRepository.findById(paymentId)
+                .orElseThrow(() -> new SheException("PAYMENT_NOT_FOUND",
+                        "Payment " + txRef + " not found", 404));
+
+        // A failure for an already-paid payment is a late duplicate, not a reversal.
+        if ("PAID".equals(payment.getStatus())) {
+            log.info("Ignoring charge.failed for already-paid payment {}", txRef);
+            return new WebhookResponse("ignored", "Payment already paid");
+        }
+
+        payment.setStatus("FAILED");
+        if (chapaRef != null && !chapaRef.isBlank()) {
+            payment.setChapaRef(chapaRef);
+        }
+        paymentRepository.save(payment);
+
+        boolean moved = lifecycle.markPastDue(payment.getUserId());
+        log.info("Charge failed: payment={} subscriptionMoved={}", txRef, moved);
+
+        return new WebhookResponse(moved ? "processed" : "processed_no_subscription",
+                moved ? "Payment failed; subscription moved to PAST_DUE"
+                      : "Payment failed; no active subscription to update");
+    }
 
     /**
      * Activate or extend a subscription by 30 days.

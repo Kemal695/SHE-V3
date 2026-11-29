@@ -36,13 +36,40 @@ public class AdminBillingController {
     private final PaymentRepository paymentRepository;
     private final SubscriptionRepository subscriptionRepository;
     private final TenantContextInterceptor tenantContextInterceptor;
+    private final et.she.v3.billing.SubscriptionLifecycleService lifecycle;
 
     public AdminBillingController(PaymentRepository paymentRepository,
                                     SubscriptionRepository subscriptionRepository,
-                                    TenantContextInterceptor tenantContextInterceptor) {
+                                    TenantContextInterceptor tenantContextInterceptor,
+                                    et.she.v3.billing.SubscriptionLifecycleService lifecycle) {
         this.paymentRepository = paymentRepository;
         this.subscriptionRepository = subscriptionRepository;
         this.tenantContextInterceptor = tenantContextInterceptor;
+        this.lifecycle = lifecycle;
+    }
+
+    /**
+     * Run the subscription state transitions NOW instead of waiting for the
+     * 02:15 sweep. Ops needs this after restoring a payment provider, and it is
+     * the only way to test the transitions without moving a clock.
+     */
+    @PostMapping("/lifecycle-sweep")
+    public ResponseEntity<Map<String, Object>> lifecycleSweep() {
+        currentUser();
+        var r = lifecycle.sweep();
+        return ResponseEntity.ok(Map.of("data", Map.of(
+                "lapsed", r.lapsed(),
+                "graceExpired", r.graceExpired(),
+                "cancelEnded", r.cancelEnded(),
+                "total", r.total(),
+                "graceDays", lifecycle.graceDays())));
+    }
+
+    /** How many subscriptions sit in each state — the dunning queue, in one call. */
+    @GetMapping("/subscription-states")
+    public ResponseEntity<Map<String, Object>> subscriptionStates() {
+        currentUser();
+        return ResponseEntity.ok(Map.of("data", lifecycle.stateCounts()));
     }
 
     @GetMapping("/overview")
