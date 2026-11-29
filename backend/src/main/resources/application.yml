@@ -265,7 +265,10 @@ she:
       secret-key: ${CHAPA_SECRET_KEY:}
       webhook-secret: ${CHAPA_WEBHOOK_SECRET:}
       callback-url: ${CHAPA_CALLBACK_URL:http://localhost:8080/api/v3/payments/webhook}
-      return-url: ${CHAPA_RETURN_URL:she-app://payments/success}
+      # MUST be an https URL. Chapa validates it and rejects custom schemes with
+      # 400 "The return url must be a valid URL" — she-app:// failed on 2026-11-29
+      # and the only symptom was "payment provider unreachable".
+      return-url: ${CHAPA_RETURN_URL:https://she.et/payments/return}
       ip-whitelist: ${CHAPA_WEBHOOK_IP_WHITELIST:41.216.199.0/24,196.188.124.0/24}
 
 # =============================================================================
