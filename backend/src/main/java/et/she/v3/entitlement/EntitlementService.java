@@ -91,6 +91,63 @@ public class EntitlementService {
     }
 
     // ───────────────────────────────────────────────────────────────────────────
+    // Tenant-scope evaluation
+    // ───────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Evaluate for a TENANT rather than a customer (06 §4:
+     * {@code GET /admin/v1/tenants/{id}/entitlements/explain}).
+     *
+     * <p>The schema has supported tenant-scope overrides since V46, but nothing
+     * ever evaluated them — a tenant override was storable and inert. This is the
+     * read path that makes it mean something.
+     *
+     * <p>Differences from the customer path, all deliberate:
+     * <ul>
+     *   <li>Baseline comes from {@code tenants.plan}, not a subscription row —
+     *       B2B tenancies are provisioned, not subscribed per-user.</li>
+     *   <li>{@code tenants.status} drives the state machine: TRIAL/ACTIVE keep the
+     *       plan, SUSPENDED/TERMINATED fall to Free. A suspended tenant keeping
+     *       its entitlements would be the wrong way round.</li>
+     *   <li>No campaigns: enrollments are per-customer by design (D-06), so there
+     *       is nothing tenant-scoped to apply.</li>
+     * </ul>
+     */
+    @Transactional(readOnly = true)
+    public EvaluationResult evaluateForTenant(UUID tenantId) {
+        tenantContext.setRlsGucs(tenantId, false);
+
+        Map<String, Object> tenant;
+        try {
+            tenant = jdbc.queryForMap("SELECT plan, status FROM tenants WHERE id = ?", tenantId);
+        } catch (org.springframework.dao.EmptyResultDataAccessException e) {
+            throw new IllegalArgumentException("No tenant " + tenantId);
+        }
+
+        String planKey = tenant.get("plan") == null ? null : String.valueOf(tenant.get("plan"));
+        String status = tenant.get("status") == null ? "ACTIVE" : String.valueOf(tenant.get("status"));
+
+        // Suspended or terminated tenants fall to the Free baseline; trial and
+        // active keep what they were provisioned with.
+        SubscriptionStatus state = switch (status) {
+            case "TRIAL", "ACTIVE" -> SubscriptionStatus.ACTIVE;
+            default -> SubscriptionStatus.EXPIRED;
+        };
+
+        SubscriptionSnapshot sub = new SubscriptionSnapshot(
+                null, tenantId, planKey, 1, state, null, null);
+
+        List<EntitlementOverride> overrides = loadOverrides(null, tenantId).stream()
+                .filter(o -> o.scopeType() == EntitlementOverride.ScopeType.TENANT)
+                .toList();
+
+        return EntitlementEngine.evaluate(new EvaluationInput(
+                Instant.now(), null, sub,
+                loadPlanEntitlements(planKey, 1), loadFreeEntitlements(),
+                List.of(), overrides, List.of()));
+    }
+
+    // ───────────────────────────────────────────────────────────────────────────
     // Check (the call every enforcement point makes)
     // ───────────────────────────────────────────────────────────────────────────
 

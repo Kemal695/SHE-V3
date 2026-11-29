@@ -63,9 +63,22 @@ public class AdminEntitlementController {
     public ResponseEntity<Map<String, Object>> customerEntitlements(
             @PathVariable UUID customerId) {
         currentUser();
+        return ResponseEntity.ok(snapshot(entitlements.evaluate(customerId)));
+    }
 
-        EvaluationResult result = entitlements.evaluate(customerId);
+    /**
+     * Tenant-scope view (06 §4). Tenant overrides have been storable since V46;
+     * this is the read path that shows what they actually do.
+     */
+    @GetMapping("/tenants/{tenantId}/entitlements")
+    public ResponseEntity<Map<String, Object>> tenantEntitlements(
+            @PathVariable UUID tenantId) {
+        currentUser();
+        return ResponseEntity.ok(snapshot(entitlements.evaluateForTenant(tenantId)));
+    }
 
+    /** Shared shaping: effective map + full lineage, for either scope. */
+    private Map<String, Object> snapshot(EvaluationResult result) {
         Map<String, Object> effective = new LinkedHashMap<>();
         result.effective().forEach((k, v) -> effective.put(k, scalar(v)));
 
@@ -81,12 +94,15 @@ public class AdminEntitlementController {
         });
 
         Map<String, Object> body = new LinkedHashMap<>();
+        // customerId stays null on the tenant-scope view; `scope` says which one
+        // this is, so the console does not have to infer it from a null.
         body.put("customerId", result.customerUserId());
+        body.put("scope", result.customerUserId() != null ? "CUSTOMER" : "TENANT");
         body.put("effective", effective);
         body.put("lineage", lineage);
         body.put("evaluatedAt", result.evaluatedAt());
         body.put("warnings", result.warnings());
-        return ResponseEntity.ok(body);
+        return body;
     }
 
     private static Object scalar(EntitlementValue v) {
