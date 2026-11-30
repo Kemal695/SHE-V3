@@ -42,7 +42,6 @@ if [ "${TARGET}" = "staging" ]; then
     CRL_BASE_URL="https://she.et/ca"
     BACKEND_URL="https://staging.she.et"
     HEALTH_URL="https://staging.she.et:9090/actuator/health"
-    BACKEND_LOCAL_PORT=""
 else
     MQTT_HOST="localhost"
     MQTT_PORT="8883"
@@ -194,7 +193,7 @@ rm -f "${CA_DIR}/${TEST_CRT}" "${CA_DIR}/${TEST_KEY}" 2>/dev/null || true
 info "Issuing test device cert for MAC ${TEST_MAC}..."
 if command -v step >/dev/null 2>&1; then
     if [ -f "${CA_DIR}/step-ca-provisioner-password.txt" ]; then
-        cd "${CA_DIR}"
+        cd "${CA_DIR}" || exit 1
         if step ca certificate "${TEST_MAC}" "${TEST_CRT}" "${TEST_KEY}" \
             --san "${TEST_MAC}" \
             --not-after 1h \
@@ -243,7 +242,7 @@ if command -v step >/dev/null 2>&1; then
         else
             fail "step-ca cert issuance failed"
         fi
-        cd "${PROJECT_ROOT}"
+        cd "${PROJECT_ROOT}" || exit 1
     else
         skip "step-ca issue/revoke test" "provisioner password file missing"
     fi
@@ -432,7 +431,6 @@ fi
 # =============================================================================
 section "Summary"
 
-TOTAL=$((PASS + FAIL))
 echo ""
 echo -e "  ${GREEN}PASS${NC}: ${PASS}"
 echo -e "  ${RED}FAIL${NC}: ${FAIL}"

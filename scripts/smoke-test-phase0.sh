@@ -16,7 +16,7 @@ STEP_CA_URL="http://localhost:9002"
 CRL_BASE="http://localhost:8088/ca"
 CA_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/infra/ca"
 
-GREEN='\033[0;32m'; RED='\033[0;31m'; YELLOW='\033[1;33m'; BLUE='\033[0;34m'; NC='\033[0m'
+GREEN='\033[0;32m'; RED='\033[0;31m'; BLUE='\033[0;34m'; NC='\033[0m'
 pass() { echo -e "${GREEN}✓${NC} $1"; }
 fail() { echo -e "${RED}✗${NC} $1"; FAILURES=$((FAILURES+1)); }
 info() { echo -e "${BLUE}ℹ${NC} $1"; }
@@ -197,7 +197,7 @@ fi
 if command -v step >/dev/null 2>&1; then
     TEST_MAC="deadbeefcafe"
     info "Issuing test device cert for MAC $TEST_MAC (ECDSA P-256, 5yr per P0-2)..."
-    cd "$CA_DIR"
+    cd "$CA_DIR" || exit 1
     if step ca certificate "$TEST_MAC" "/tmp/${TEST_MAC}.crt" "/tmp/${TEST_MAC}.key" \
         --san "$TEST_MAC" --not-after 43800h \
         --provisioner "she-device-provisioner" \
@@ -222,7 +222,7 @@ if command -v step >/dev/null 2>&1; then
     else
         fail "step-ca cert issuance failed"
     fi
-    cd - >/dev/null
+    cd - >/dev/null || exit 1
 else
     info "step CLI not installed — skipping issue/revoke test"
     info "Install from https://smallstep.com/docs/step-cli/ to run this check"
