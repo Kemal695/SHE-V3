@@ -195,6 +195,13 @@
             <version>2.2.2</version>
             <scope>test</scope>
         </dependency>
+        <!-- Boot's @ServiceConnection support for Testcontainers — used by
+             ApplicationBootSmokeTest, the only test that boots the full context -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-testcontainers</artifactId>
+            <scope>test</scope>
+        </dependency>
         <!-- H2 for test profile (application-test.yml uses H2 in Postgres mode) -->
         <dependency>
             <groupId>com.h2database</groupId>
