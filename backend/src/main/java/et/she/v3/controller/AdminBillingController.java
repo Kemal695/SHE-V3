@@ -39,19 +39,22 @@ public class AdminBillingController {
     private final et.she.v3.billing.SubscriptionLifecycleService lifecycle;
     private final et.she.v3.billing.ManualActivationService manualActivation;
     private final et.she.v3.payment.PaymentService paymentService;
+    private final et.she.v3.billing.PlanPricingService planPricing;
 
     public AdminBillingController(PaymentRepository paymentRepository,
                                     SubscriptionRepository subscriptionRepository,
                                     TenantContextInterceptor tenantContextInterceptor,
                                     et.she.v3.billing.SubscriptionLifecycleService lifecycle,
                                     et.she.v3.billing.ManualActivationService manualActivation,
-                                    et.she.v3.payment.PaymentService paymentService) {
+                                    et.she.v3.payment.PaymentService paymentService,
+                                    et.she.v3.billing.PlanPricingService planPricing) {
         this.paymentRepository = paymentRepository;
         this.subscriptionRepository = subscriptionRepository;
         this.tenantContextInterceptor = tenantContextInterceptor;
         this.lifecycle = lifecycle;
         this.manualActivation = manualActivation;
         this.paymentService = paymentService;
+        this.planPricing = planPricing;
     }
 
     /**
@@ -112,18 +115,16 @@ public class AdminBillingController {
         List<Payment> allPayments = paymentRepository.findAllByTenantId(tenantId);
         List<Subscription> subs = subscriptionRepository.findAllByTenantId(tenantId);
 
-        // Calculate MRR (monthly recurring revenue)
+        // Calculate MRR (monthly recurring revenue) — from the PUBLISHED plan
+        // prices (B-04, Wave 1). This switch used to hardcode B2C_PREMIUM=150
+        // and B2C_FAMILY=300 against published 900/700, so MRR was wrong by
+        // roughly 4x on every screen it appeared on. A custom-priced plan
+        // (B2B contracts) contributes nothing to list-price MRR.
         BigDecimal mrr = BigDecimal.ZERO;
         for (Subscription sub : subs) {
             if ("ACTIVE".equals(sub.getStatus())) {
-                BigDecimal price = switch (sub.getPlan()) {
-                    case "B2C_PREMIUM" -> new BigDecimal("150.00");
-                    case "B2C_FAMILY" -> new BigDecimal("300.00");
-                    case "B2B_100" -> new BigDecimal("5500.00");
-                    case "B2B_1000" -> new BigDecimal("44000.00");
-                    case "B2B_UNLIMITED" -> new BigDecimal("110000.00");
-                    default -> BigDecimal.ZERO;
-                };
+                BigDecimal price = planPricing.monthlyPrice(sub.getPlan())
+                        .orElse(BigDecimal.ZERO);
                 mrr = mrr.add(price);
             }
         }
@@ -214,32 +215,24 @@ public class AdminBillingController {
 
         // Marking an invoice paid is how a bank transfer gets recorded, so it has
         // to grant the period — otherwise the money is in and the customer is
-        // still on Free. Only the transition does it: a second click on an
-        // already-paid invoice must not extend the subscription again.
-        final boolean wasAlreadyPaid = "PAID".equals(payment.getStatus());
+        // still on Free. The claim is atomic (B-01, Wave 1): a second admin
+        // click, or a click racing the Chapa webhook, grants exactly once.
+        // payments.chapa_ref is UNIQUE: the payment id keeps the manual
+        // reference unique and still greppable by method prefix.
+        String chapaRef = req.payment_method() == null
+                ? "manual:" + payment.getId()
+                : "manual:" + req.payment_method() + ":" + payment.getId();
 
-        payment.setStatus("PAID");
-        payment.setPaidAt(Instant.now());
-        if (req.payment_method() != null) {
-            // payments.chapa_ref is UNIQUE. Using just the method made every
-            // "mark paid" after the first one collide on the same string
-            // ("manual:manual-cash") and return 500 — the invoice could never be
-            // marked paid twice, which is exactly what an admin does every day.
-            // The payment id makes the reference unique and still greppable by
-            // method prefix.
-            payment.setChapaRef("manual:" + req.payment_method() + ":" + payment.getId());
-        }
-        paymentRepository.save(payment);
+        boolean granted = paymentService.completeManuallyMarkedPayment(id, chapaRef);
 
-        if (!wasAlreadyPaid) {
-            paymentService.activateForExistingPayment(payment);
-        }
+        payment = paymentRepository.findById(id).orElseThrow();
 
         return ResponseEntity.ok(Map.of("data", Map.of(
                 "id", payment.getId(),
                 "status", "SUCCESS",
-                "paid_at", payment.getPaidAt().toString(),
-                "marked_by", admin.email()
+                "paid_at", payment.getPaidAt() != null ? payment.getPaidAt().toString() : "",
+                "marked_by", admin.email(),
+                "granted", granted
         )));
     }
 

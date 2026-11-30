@@ -268,6 +268,15 @@ she:
       # MUST be an https URL. Chapa validates it and rejects custom schemes with
       # 400 "The return url must be a valid URL" — she-app:// failed on 2026-11-29
       # and the only symptom was "payment provider unreachable".
+      #
+      # Wave 1 (P0-1) closed the mobile loop: the app now registers the
+      # she-app:// scheme (AndroidManifest intent-filter + iOS CFBundleURLTypes)
+      # and opens checkout with flutter_web_auth_2 listening for it. For the
+      # app to land back in itself after paying, THIS url must serve a page
+      # that redirects to she-app://payments/success (a one-line html page or
+      # a 302). Until she.et hosts that hop, payments still complete — the
+      # customer returns to the app manually and taps "I've paid", which runs
+      # the same idempotent verify.
       return-url: ${CHAPA_RETURN_URL:https://she.et/payments/return}
       ip-whitelist: ${CHAPA_WEBHOOK_IP_WHITELIST:41.216.199.0/24,196.188.124.0/24}
 

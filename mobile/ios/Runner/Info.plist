@@ -47,6 +47,23 @@
 			</array>
 		</dict>
 	</dict>
+	<!-- Wave 1 (P0-1): the payment return hop redirects to
+	     she-app://payments/success after Chapa checkout; this registration
+	     is what lets iOS hand that redirect to the app
+	     (flutter_web_auth_2 / ASWebAuthenticationSession). -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>et.she.app.payments</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>she-app</string>
+			</array>
+		</dict>
+	</array>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>

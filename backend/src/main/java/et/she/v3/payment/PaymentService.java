@@ -70,6 +70,8 @@ public class PaymentService {
     private final TenantContextInterceptor tenantContextInterceptor;
     private final WsEventBus wsEventBus;
     private final NotificationService notificationService;
+    private final et.she.v3.billing.PlanPricingService planPricing;
+    private final org.springframework.transaction.support.TransactionTemplate txTemplate;
 
     @org.springframework.beans.factory.annotation.Value("${she.payment.chapa.webhook-secret:}")
     private String webhookSecret;
@@ -90,7 +92,9 @@ public class PaymentService {
                           StringRedisTemplate redis,
                           TenantContextInterceptor tenantContextInterceptor,
                           WsEventBus wsEventBus,
-                          NotificationService notificationService) {
+                          NotificationService notificationService,
+                          et.she.v3.billing.PlanPricingService planPricing,
+                          org.springframework.transaction.PlatformTransactionManager txManager) {
         this.chapaClient = chapaClient;
         this.paymentRepository = paymentRepository;
         this.subscriptionRepository = subscriptionRepository;
@@ -101,6 +105,8 @@ public class PaymentService {
         this.tenantContextInterceptor = tenantContextInterceptor;
         this.wsEventBus = wsEventBus;
         this.notificationService = notificationService;
+        this.planPricing = planPricing;
+        this.txTemplate = new org.springframework.transaction.support.TransactionTemplate(txManager);
     }
 
     // =========================================================================
@@ -124,7 +130,7 @@ public class PaymentService {
             throw new SheException("PAYMENT_PLAN_INVALID",
                     "billing_cycle must be MONTHLY or ANNUAL", 400);
         }
-        BigDecimal expectedAmount = resolvePlanPrice(req.plan(), cycle);
+        BigDecimal expectedAmount = planPricing.sellablePrice(req.plan(), cycle);
 
         // Generate idempotency key (UUID v4)
         UUID idempotencyKey = req.idempotency_key() != null ?
@@ -254,7 +260,10 @@ public class PaymentService {
             return new WebhookResponse("ignored", "Event: " + event);
         }
 
-        // Step 2: Idempotency check — Redis first (fast path)
+        // Step 2: Idempotency check — Redis first (fast path). This is only a
+        // fast path; correctness comes from the atomic DB claim inside
+        // completePaymentFromGateway (B-01): the key used to be written only
+        // AFTER processing, so a concurrent webhook + verify both passed it.
         String idemKey = REDIS_IDEMPOTENCY_PREFIX + txRef;
         if (Boolean.TRUE.equals(redis.hasKey(idemKey))) {
             log.info("Webhook already processed (Redis cache hit): tx_ref={}", txRef);
@@ -269,38 +278,23 @@ public class PaymentService {
             throw new SheException("VALIDATION_FAILED", "Invalid tx_ref: " + txRef, 400);
         }
 
-        // Set platform-admin GUC for cross-tenant lookup (payment could be any tenant)
-        tenantContextInterceptor.setRlsGucs(UUID.fromString("00000000-0000-0000-0000-000000000000"), true);
+        // Steps 3-5: verify amount, claim the payment, grant the period — one
+        // transaction, advisory-locked against the verify endpoint.
+        BigDecimal receivedAmount = parseAmount(amount);
+        ClaimResult result = completePaymentFromGateway(paymentId, receivedAmount, chapaRef);
 
-        Payment payment = paymentRepository.findById(paymentId)
-                .orElseThrow(() -> new SheException("PAYMENT_NOT_FOUND",
-                        "Payment " + txRef + " not found", 404));
-
-        // Already processed?
-        if ("PAID".equals(payment.getStatus())) {
-            log.info("Webhook already processed (DB status=SUCCESS): tx_ref={}", txRef);
-            // Set Redis cache for future webhooks
-            redis.opsForValue().set(idemKey, payment.getId().toString(), 24, TimeUnit.HOURS);
-            return new WebhookResponse("duplicate", "Payment already processed");
+        switch (result.outcome()) {
+            case NOT_FOUND -> throw new SheException("PAYMENT_NOT_FOUND",
+                    "Payment " + txRef + " not found", 404);
+            case ALREADY_PAID -> {
+                // Set Redis cache for future webhooks
+                redis.opsForValue().set(idemKey, paymentId.toString(), 24, TimeUnit.HOURS);
+                return new WebhookResponse("duplicate", "Payment already processed");
+            }
+            case CLAIMED -> { /* side effects below */ }
         }
 
-        // Step 3: Verify amount matches
-        BigDecimal expectedAmount = payment.getAmountEtb();
-        BigDecimal receivedAmount = new BigDecimal(amount);
-        if (receivedAmount.compareTo(expectedAmount) != 0) {
-            log.error("Webhook amount mismatch: expected={} received={}", expectedAmount, receivedAmount);
-            throw new SheException("PAYMENT_AMOUNT_INVALID",
-                    "Amount mismatch: expected " + expectedAmount + " got " + receivedAmount, 400);
-        }
-
-        // Step 4: Update payment status
-        payment.setStatus("PAID");
-        payment.setChapaRef(chapaRef);
-        payment.setPaidAt(Instant.now());
-        paymentRepository.save(payment);
-
-        // Step 5: Activate or extend subscription (+30 days)
-        activateOrExtendSubscription(payment);
+        Payment payment = result.payment();
 
         // Step 6: WebSocket push
         wsEventBus.publishSubscriptionActivated(payment.getTenantId(), payment.getUserId(), payment.getPlan());
@@ -320,7 +314,7 @@ public class PaymentService {
 
         // Step 7: Audit log (TODO: write to audit_log table)
         log.info("Payment completed: id={} plan={} amount={}ETB chapa_ref={}",
-                payment.getId(), payment.getPlan(), expectedAmount, chapaRef);
+                payment.getId(), payment.getPlan(), payment.getAmountEtb(), chapaRef);
 
         // Set Redis idempotency cache (24h TTL)
         redis.opsForValue().set(idemKey, payment.getId().toString(), 24, TimeUnit.HOURS);
@@ -343,35 +337,33 @@ public class PaymentService {
      * subscription would never activate, with nothing visibly wrong.
      *
      * <p>So verification finishes the job the webhook would have done. It is safe
-     * to call repeatedly: the same {@code status == PENDING} guard the webhook uses
-     * means a second call cannot double-extend the subscription.
+     * to call repeatedly — and to call while the webhook is mid-flight: both
+     * paths claim the payment through the same advisory-locked transaction, so
+     * exactly one of them grants the period (B-01).
      */
     public VerifyPaymentResponse verifyPayment(String txRef) {
         ChapaClient.VerifyResponse chapaResp = chapaClient.verify(txRef);
 
         UUID paymentId = UUID.fromString(txRef);
-        tenantContextInterceptor.setRlsGucs(UUID.fromString("00000000-0000-0000-0000-000000000000"), true);
-        Payment payment = paymentRepository.findById(paymentId).orElse(null);
 
-        if (payment != null
-                && "success".equalsIgnoreCase(chapaResp.status())
-                && "PENDING".equals(payment.getStatus())) {
+        BigDecimal reported = chapaResp.amount() == null
+                ? null : new BigDecimal(chapaResp.amount());
 
-            // Never activate on an amount we did not expect.
-            BigDecimal reported = chapaResp.amount() == null
-                    ? null : new BigDecimal(chapaResp.amount());
-            if (reported != null && payment.getAmountEtb() != null
-                    && reported.compareTo(payment.getAmountEtb()) != 0) {
-                log.error("verify: amount mismatch for {} — expected {} got {}",
-                        txRef, payment.getAmountEtb(), reported);
-                throw new SheException("PAYMENT_AMOUNT_INVALID",
-                        "Amount mismatch on verification", 400);
-            }
+        // Same claim as the webhook: a webhook and a verify that race used to
+        // both see PENDING and both extend (B-01). Now one of them wins the
+        // claim and the other becomes a no-op.
+        boolean success = "success".equalsIgnoreCase(chapaResp.status());
+        ClaimResult result = success
+                ? completePaymentFromGateway(paymentId, reported, null)
+                : null;
 
-            payment.setStatus("PAID");
-            payment.setPaidAt(Instant.now());
-            paymentRepository.save(payment);
-            activateOrExtendSubscription(payment);
+        // The response is built from the payment row read inside the claim
+        // transaction — a later re-read would be outside the RLS window.
+        Payment payment = result != null ? result.payment() : null;
+        if (result == null) {
+            // Chapa did not say success — read the row for the response fields.
+            payment = readPaymentCrossTenant(paymentId).orElse(null);
+        } else if (result.outcome() == ClaimOutcome.CLAIMED) {
             log.info("verify completed a pending payment: tx_ref={}", txRef);
         }
 
@@ -390,52 +382,155 @@ public class PaymentService {
     public Quote quote(String plan, String billingCycle) {
         String cycle = (billingCycle == null || billingCycle.isBlank())
                 ? "MONTHLY" : billingCycle.trim().toUpperCase();
-        if (!"MONTHLY".equals(cycle) && !"ANNUAL".equals(cycle)) {
-            throw new SheException("PAYMENT_PLAN_INVALID",
-                    "billing_cycle must be MONTHLY or ANNUAL", 400);
-        }
-        BigDecimal amount = resolvePlanPrice(plan, cycle);
+        BigDecimal amount = planPricing.sellablePrice(plan, cycle);
         return new Quote(plan, cycle, amount.setScale(2).toPlainString(), "ETB");
     }
 
+    // =========================================================================
+    // Claim: the payment-completion critical section (B-01, Wave 1)
+    // =========================================================================
+
+    /** What happened when a payment path tried to claim a payment. */
+    private enum ClaimOutcome { CLAIMED, ALREADY_PAID, NOT_FOUND }
+
+    /** The claim verdict plus the payment row as seen inside the transaction. */
+    private record ClaimResult(ClaimOutcome outcome, Payment payment) {
+        static ClaimResult notFound() { return new ClaimResult(ClaimOutcome.NOT_FOUND, null); }
+        static ClaimResult alreadyPaid(Payment p) { return new ClaimResult(ClaimOutcome.ALREADY_PAID, p); }
+    }
+
     /**
-     * The price of a plan, taken from its newest PUBLISHED version.
+     * Claim a payment and grant the period, exactly once, under concurrency.
      *
-     * @param legacyPlan the tenants.plan value the caller is buying, e.g. B2C_PREMIUM
-     * @param cycle      MONTHLY uses price_etb, ANNUAL uses price_etb_annual
+     * <p>The read-check-write that used to live in the webhook and in verify
+     * ("findById, if PENDING then save PAID, then activate") had a hole: a
+     * webhook and a verify arriving together both read PENDING, both saved,
+     * and both extended the subscription — the customer paid once and was
+     * granted twice (B-01).
+     *
+     * <p>Both paths now go through this method, which runs in ONE transaction:
+     *
+     * <ol>
+     *   <li>a transaction-scoped advisory lock keyed on the payment id, so a
+     *       webhook and a verify serialize before either reads state (the
+     *       same pattern {@code EntitlementGuard} uses for device claims);</li>
+     *   <li>the amount check, BEFORE any side effect, so a bad amount never
+     *       leaves a half-processed payment;</li>
+     *   <li>an atomic claim — {@code UPDATE payments SET status='PAID' … WHERE
+     *       id=? AND status='PENDING'} — whose row count IS the idempotency
+     *       decision. The loser of a race sees 0 rows and returns
+     *       {@code ALREADY_PAID} without touching the subscription.</li>
+     * </ol>
+     *
+     * <p>The RLS GUCs are set inside the transaction ({@code SET LOCAL} is
+     * discarded outside one), so the cross-tenant platform-admin window
+     * covers exactly this critical section.
      */
-    private BigDecimal resolvePlanPrice(String legacyPlan, String cycle) {
-        List<Map<String, Object>> rows = jdbc.queryForList("""
-                SELECT v.price_etb, v.price_etb_annual
-                  FROM plans p
-                  JOIN plan_versions v ON v.plan_id = p.id
-                 WHERE p.legacy_plan = ? AND v.published_at IS NOT NULL
-                 ORDER BY v.version DESC
-                 LIMIT 1
-                """, legacyPlan);
+    private ClaimResult completePaymentFromGateway(UUID paymentId, BigDecimal reportedAmount,
+                                                   String chapaRef) {
+        ClaimResult result = txTemplate.execute(txStatus -> {
+            // Cross-tenant lookup: the payment can belong to any tenant.
+            tenantContextInterceptor.setRlsGucs(
+                    UUID.fromString("00000000-0000-0000-0000-000000000000"), true);
 
-        if (rows.isEmpty()) {
-            throw new SheException("PAYMENT_PLAN_INVALID",
-                    "No published plan for " + legacyPlan + " — it cannot be sold yet", 400);
+            // Serialize webhook / verify / mark-paid on this payment.
+            jdbc.query("SELECT pg_advisory_xact_lock(hashtext(?))",
+                    rs -> { }, "pay:" + paymentId);
+
+            Payment payment = paymentRepository.findById(paymentId).orElse(null);
+            if (payment == null) {
+                return ClaimResult.notFound();
+            }
+            if ("PAID".equals(payment.getStatus())) {
+                return ClaimResult.alreadyPaid(payment);
+            }
+
+            // Never complete on an amount we did not expect.
+            if (reportedAmount != null && payment.getAmountEtb() != null
+                    && reportedAmount.compareTo(payment.getAmountEtb()) != 0) {
+                log.error("payment amount mismatch for {} — expected {} got {}",
+                        paymentId, payment.getAmountEtb(), reportedAmount);
+                throw new SheException("PAYMENT_AMOUNT_INVALID",
+                        "Amount mismatch: expected " + payment.getAmountEtb()
+                                + " got " + reportedAmount, 400);
+            }
+
+            // Claim BEFORE the side effect. The row count is the decision.
+            int claimed = (chapaRef != null && !chapaRef.isBlank())
+                    ? jdbc.update("UPDATE payments SET status = 'PAID', paid_at = now(), "
+                            + "chapa_ref = ?, updated_at = now() "
+                            + "WHERE id = ? AND status = 'PENDING'", chapaRef, paymentId)
+                    : jdbc.update("UPDATE payments SET status = 'PAID', paid_at = now(), "
+                            + "updated_at = now() WHERE id = ? AND status = 'PENDING'", paymentId);
+            if (claimed == 0) {
+                return ClaimResult.alreadyPaid(payment);
+            }
+
+            // Re-read so the entity reflects the claimed state, then grant.
+            payment = paymentRepository.findById(paymentId).orElseThrow();
+            activateOrExtendSubscription(payment);
+            return new ClaimResult(ClaimOutcome.CLAIMED, payment);
+        });
+        return result != null ? result : ClaimResult.notFound();
+    }
+
+    /**
+     * Manual completion ("mark invoice paid"): the same claim discipline for a
+     * payment completed outside the gateway. A second admin click — or a click
+     * racing the webhook — grants nothing the second time.
+     *
+     * @return true when this call transitioned the payment to PAID.
+     */
+    public boolean completeManuallyMarkedPayment(UUID paymentId, String chapaRef) {
+        Boolean claimed = txTemplate.execute(txStatus -> {
+            tenantContextInterceptor.setRlsGucs(
+                    UUID.fromString("00000000-0000-0000-0000-000000000000"), true);
+
+            jdbc.query("SELECT pg_advisory_xact_lock(hashtext(?))",
+                    rs -> { }, "pay:" + paymentId);
+
+            // A manual mark can complete a PENDING invoice or reverse a FAILED
+            // charge (money arrived by transfer after the card declined) — but
+            // never re-complete a PAID one.
+            int claimed1 = (chapaRef != null && !chapaRef.isBlank())
+                    ? jdbc.update("UPDATE payments SET status = 'PAID', paid_at = now(), "
+                            + "chapa_ref = ?, updated_at = now() "
+                            + "WHERE id = ? AND status IN ('PENDING', 'FAILED')", chapaRef, paymentId)
+                    : jdbc.update("UPDATE payments SET status = 'PAID', paid_at = now(), "
+                            + "updated_at = now() WHERE id = ? AND status IN ('PENDING', 'FAILED')",
+                            paymentId);
+            if (claimed1 == 0) {
+                return Boolean.FALSE;
+            }
+
+            Payment payment = paymentRepository.findById(paymentId).orElseThrow();
+            activateOrExtendSubscription(payment);
+            return Boolean.TRUE;
+        });
+        return Boolean.TRUE.equals(claimed);
+    }
+
+    /** Read one payment across tenants, inside its own short RLS window. */
+    private java.util.Optional<Payment> readPaymentCrossTenant(UUID paymentId) {
+        return txTemplate.execute(txStatus -> {
+            tenantContextInterceptor.setRlsGucs(
+                    UUID.fromString("00000000-0000-0000-0000-000000000000"), true);
+            return paymentRepository.findById(paymentId);
+        });
+    }
+
+    /** Webhook amounts are strings; blank or malformed is a 400, not a 500. */
+    private static BigDecimal parseAmount(String amount) {
+        if (amount == null || amount.isBlank()) {
+            throw new SheException("PAYMENT_AMOUNT_INVALID",
+                    "Missing amount in webhook body", 400);
         }
-
-        Object raw = "ANNUAL".equals(cycle)
-                ? rows.get(0).get("price_etb_annual")
-                : rows.get(0).get("price_etb");
-
-        if (raw == null) {
-            throw new SheException("PAYMENT_PLAN_INVALID",
-                    "ANNUAL".equals(cycle)
-                            ? legacyPlan + " is not sold annually"
-                            : legacyPlan + " has no published price (custom pricing?)", 400);
+        try {
+            return new BigDecimal(amount.trim());
+        } catch (NumberFormatException e) {
+            throw new SheException("PAYMENT_AMOUNT_INVALID",
+                    "Malformed amount in webhook body: " + amount, 400);
         }
-
-        BigDecimal price = (BigDecimal) raw;
-        if (price.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new SheException("PAYMENT_PLAN_INVALID",
-                    "Cannot initiate payment for " + legacyPlan, 400);
-        }
-        return price;
     }
 
     // =========================================================================
@@ -458,12 +553,21 @@ public class PaymentService {
             throw new SheException("VALIDATION_FAILED", "Invalid tx_ref: " + txRef, 400);
         }
 
-        tenantContextInterceptor.setRlsGucs(
-                UUID.fromString("00000000-0000-0000-0000-000000000000"), true);
+        // Same advisory lock as the success path: a charge.failed racing a
+        // charge.success for the same tx_ref must not interleave a FAILED write
+        // between the claim and the grant.
+        Payment payment = txTemplate.execute(txStatus -> {
+            tenantContextInterceptor.setRlsGucs(
+                    UUID.fromString("00000000-0000-0000-0000-000000000000"), true);
+            jdbc.query("SELECT pg_advisory_xact_lock(hashtext(?))",
+                    rs -> { }, "pay:" + paymentId);
+            return paymentRepository.findById(paymentId).orElse(null);
+        });
 
-        Payment payment = paymentRepository.findById(paymentId)
-                .orElseThrow(() -> new SheException("PAYMENT_NOT_FOUND",
-                        "Payment " + txRef + " not found", 404));
+        if (payment == null) {
+            throw new SheException("PAYMENT_NOT_FOUND",
+                    "Payment " + txRef + " not found", 404);
+        }
 
         // A failure for an already-paid payment is a late duplicate, not a reversal.
         if ("PAID".equals(payment.getStatus())) {
@@ -504,65 +608,118 @@ public class PaymentService {
                                    : "Payment failed; no active subscription to update");
     }
 
-    /**
-     * Activate or extend a subscription by 30 days.
-     */
-    /**
-     * Grant the period for a payment that was completed outside the gateway —
-     * an admin marking an invoice paid because the money arrived by transfer.
-     *
-     * <p>Without this, "mark paid" only flipped a flag: the payment read PAID,
-     * the admin believed the plan was granted, and the customer stayed on Free.
-     * Found on 2026-11-29 after five invoices were marked paid and no
-     * subscription moved.
-     *
-     * <p>Callers must check the payment was not already PAID, or a second click
-     * would extend the period again.
-     */
-    public void activateForExistingPayment(Payment payment) {
-        activateOrExtendSubscription(payment);
-    }
-
     /** 365 for an annual payment, 30 otherwise. */
     private static long periodDays(Payment payment) {
         return "ANNUAL".equals(payment.getBillingCycle()) ? 365L : 30L;
     }
 
+    /** States a payment can revive: the sweep's destinations (and dunning). */
+    private static final java.util.Set<String> REVIVABLE =
+            java.util.Set.of("EXPIRED", "PAST_DUE", "CANCELED", "CANCELLED",
+                             "SUSPENDED", "PAUSED");
+
+    /**
+     * Apply a completed payment to the payer's subscription.
+     *
+     * <p>Three defects fixed here (Wave 1, 2026-11-30):
+     *
+     * <p><b>P0-2 — the extend branch never changed the plan.</b> Every
+     * pre-V46 customer was backfilled to an ACTIVE subscription on the
+     * tenant's plan (B2C_FREE for most). When such a customer paid 900 ETB
+     * for Premium, this method took the extend branch and granted thirty more
+     * days of <em>Free</em>. The extend branch now sets the plan and
+     * plan_version the payment was for.
+     *
+     * <p><b>P0-3 — renewal after expiry crashed.</b> The lookups only matched
+     * ACTIVE rows. A subscription swept to EXPIRED by the 02:15 job (or
+     * PAST_DUE / CANCELED — same sweep) matched neither lookup, the create
+     * branch INSERTed a second row for the same customer, and the partial
+     * unique index {@code uq_subscription_customer} rolled the whole
+     * transaction back — the webhook 500'd and every Chapa retry failed the
+     * same way. The row is now found whatever its state and revived.
+     *
+     * <p>Callers must have claimed the payment (B-01) — this method grants,
+     * it does not decide.
+     */
     private void activateOrExtendSubscription(Payment payment) {
-        // The payer's own row first. A tenant can hold several customers, so
-        // "the tenant's ACTIVE subscription" is ambiguous — extending it could
-        // renew somebody who did not pay. The tenant lookup stays as a fallback
+        // The payer's own row first, WHATEVER its state (P0-3): reviving is
+        // always safer than creating, because the partial unique index allows
+        // exactly one row per customer. The tenant lookup stays as a fallback
         // for pre-V46 rows that have no customer.
         var existing = (payment.getUserId() == null
                         ? java.util.Optional.<Subscription>empty()
-                        : subscriptionRepository.findByCustomerUserIdAndStatus(
-                                payment.getUserId(), "ACTIVE"))
+                        : subscriptionRepository.findByCustomerUserId(payment.getUserId()))
                 .or(() -> subscriptionRepository.findByTenantIdAndStatus(
                         payment.getTenantId(), "ACTIVE"));
 
+        // What the customer just bought, from the plan matrix the checkout
+        // itself used. Null plan (legacy data) keeps whatever the row has.
+        String purchasedPlan = payment.getPlan();
+        Integer purchasedVersion = purchasedPlan == null || purchasedPlan.isBlank()
+                ? null
+                : planPricing.publishedPrice(purchasedPlan)
+                        .map(et.she.v3.billing.PlanPricingService.PublishedPrice::version)
+                        .orElse(null);
+
         Subscription sub;
+        boolean revived = false;
         if (existing.isPresent()) {
-            // Extend existing subscription
             sub = existing.get();
-            Instant currentExpiry = sub.getExpiresAt() != null ? sub.getExpiresAt() : Instant.now();
-            // If already expired, extend from now
-            if (currentExpiry.isBefore(Instant.now())) {
-                currentExpiry = Instant.now();
+            revived = REVIVABLE.contains(sub.getStatus());
+
+            if (revived) {
+                // P0-3: the row was swept to a terminal/dunning state and the
+                // customer has now paid again. Revive it in place — a fresh
+                // INSERT would violate uq_subscription_customer.
+                sub.setStatus("ACTIVE");
+                sub.setStartedAt(Instant.now());
+                sub.setExpiresAt(Instant.now().plus(periodDays(payment), ChronoUnit.DAYS));
+                // A revived row must not carry the old row's dunning or
+                // cancellation markers, or the next sweep re-expires it at the
+                // stale grace_until / period_end.
+                sub.setPeriodEnd(sub.getExpiresAt());
+                sub.setCancelledAt(null);
+                sub.setGraceUntil(null);
+                log.info("Subscription revived: customer={} old_status={} new_expiry={}",
+                        sub.getCustomerUserId(), existing.get().getStatus(), sub.getExpiresAt());
+            } else {
+                Instant currentExpiry = sub.getExpiresAt() != null ? sub.getExpiresAt() : Instant.now();
+                // If already expired, extend from now
+                if (currentExpiry.isBefore(Instant.now())) {
+                    currentExpiry = Instant.now();
+                }
+                sub.setExpiresAt(currentExpiry.plus(periodDays(payment), ChronoUnit.DAYS));
+                sub.setPeriodEnd(sub.getExpiresAt());   // keep the engine's column in step
             }
-            sub.setExpiresAt(currentExpiry.plus(periodDays(payment), ChronoUnit.DAYS));
-            sub.setPeriodEnd(sub.getExpiresAt());   // keep the engine's column in step
+
             // A legacy tenant-level row that predates V46: attribute it to the
             // payer now that we know who paid.
             if (sub.getCustomerUserId() == null && payment.getUserId() != null) {
                 sub.setCustomerUserId(payment.getUserId());
             }
+
+            // P0-2: the payment is FOR a plan — grant that plan, even on the
+            // extend path. A backfilled Free customer paying for Premium must
+            // land on Premium, not on Free with a later expiry. Same for a
+            // renewal of the same plan (no-op) and a downgrade (the customer
+            // bought the lower tier — that is what they get).
+            if (purchasedPlan != null && !purchasedPlan.isBlank()) {
+                sub.setPlan(purchasedPlan);
+            }
+            if (purchasedVersion != null) {
+                sub.setPlanVersion(purchasedVersion);
+            }
             sub.setPaymentId(payment.getId());
-            log.info("Subscription extended: tenant={} new_expiry={}", payment.getTenantId(), sub.getExpiresAt());
+            log.info("Subscription {}: tenant={} customer={} plan={} v{} new_expiry={}",
+                    revived ? "revived" : "extended",
+                    payment.getTenantId(), sub.getCustomerUserId(), sub.getPlan(),
+                    sub.getPlanVersion(), sub.getExpiresAt());
         } else {
             // Create new subscription
             sub = new Subscription();
             sub.setTenantId(payment.getTenantId());
-            sub.setPlan(payment.getPlan());
+            sub.setPlan(purchasedPlan != null ? purchasedPlan : "B2C_FREE");
+            if (purchasedVersion != null) sub.setPlanVersion(purchasedVersion);
             sub.setStatus("ACTIVE");
             sub.setStartedAt(Instant.now());
             sub.setExpiresAt(Instant.now().plus(periodDays(payment), ChronoUnit.DAYS));
@@ -572,8 +729,8 @@ public class PaymentService {
             // to evaluation and the customer stays on Free (found 2026-11-29).
             sub.setCustomerUserId(payment.getUserId());
             sub.setPaymentId(payment.getId());
-            log.info("Subscription activated: tenant={} plan={} expires={}",
-                    payment.getTenantId(), payment.getPlan(), sub.getExpiresAt());
+            log.info("Subscription activated: tenant={} plan={} v{} expires={}",
+                    payment.getTenantId(), sub.getPlan(), sub.getPlanVersion(), sub.getExpiresAt());
         }
         subscriptionRepository.save(sub);
     }

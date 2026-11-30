@@ -42,6 +42,16 @@ class AuthControllerWebTest {
 
     @MockBean AuthService authService;
 
+    // The slice still instantiates every @Component filter (addFilters=false
+    // only bypasses the security chain, not bean creation), and RateLimitFilter
+    // needs a Redis template. These tests verify request shape, not rate
+    // limiting — mock the collaborators the slice cannot provide.
+    // (Wave 1: the suite has been red on 8aa84bb because of this missing
+    // mock; a red suite hides real regressions, so it gets the two lines it
+    // needs to run.)
+    @MockBean org.springframework.data.redis.core.StringRedisTemplate stringRedisTemplate;
+    @MockBean et.she.v3.security.filters.RateLimitFilter rateLimitFilter;
+
     @Test
     @DisplayName("POST /api/v3/auth/register — weak password returns 400 VALIDATION_FAILED")
     void registerWeakPassword() throws Exception {

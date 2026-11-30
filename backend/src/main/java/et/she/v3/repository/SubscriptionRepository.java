@@ -20,6 +20,19 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, UUID
     Optional<Subscription> findByCustomerUserIdAndStatus(@Param("customerUserId") UUID customerUserId,
                                                          @Param("status") String status);
 
+    /**
+     * The payer's subscription row whatever state it is in (P0-3, 2026-11-30).
+     *
+     * <p>A renewal after the 02:15 sweep finds the row EXPIRED (or PAST_DUE /
+     * CANCELED — same sweep, same wall). The ACTIVE-only lookups missed, the
+     * payment path INSERTed a second row for the same customer, and the partial
+     * unique index uq_subscription_customer rejected the whole transaction: the
+     * customer had paid and received nothing, on every Chapa retry. This lookup
+     * is how the payment path finds the row it must revive instead.
+     */
+    @Query("SELECT s FROM Subscription s WHERE s.customerUserId = :customerUserId")
+    Optional<Subscription> findByCustomerUserId(@Param("customerUserId") UUID customerUserId);
+
     @Query("SELECT s FROM Subscription s WHERE s.tenantId = :tenantId AND s.status = :status")
     Optional<Subscription> findByTenantIdAndStatus(@Param("tenantId") UUID tenantId, @Param("status") String status);
 

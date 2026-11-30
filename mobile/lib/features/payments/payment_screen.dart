@@ -4,12 +4,18 @@
 // Premium plan cards. No overflow (ListView). Keyboard-safe.
 // =============================================================================
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/entitlements/entitlement_service.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import 'payment_service.dart';
+import 'subscription_provider.dart';
 
 class PaymentScreen extends ConsumerStatefulWidget {
   final String plan;
@@ -29,6 +35,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
   String? _checkoutUrl;
   String? _paymentId;   // tx_ref for verification
   bool _checking = false;
+  bool _openingCheckout = false;
 
   // Shown on the card. Filled from the server, never hardcoded — the old screen
   // said "150 ETB" while checkout charged 900.
@@ -55,6 +62,13 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
       if (!mounted) return;
       setState(() => _checking = false);
       if (status == 'success') {
+        // M-02 (Wave 1): a paying customer used to keep seeing their OLD
+        // limits until an app restart — the WS handler only dropped the
+        // subscription cache and this screen navigated straight away. Drop
+        // BOTH caches here so the dashboard re-reads entitlements for the
+        // new plan without a restart.
+        ref.invalidate(entitlementsProvider);
+        ref.invalidate(currentSubscriptionProvider);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Payment confirmed — your plan is active')),
         );
@@ -115,18 +129,67 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
     }
   }
 
+  /// Open Chapa's hosted checkout in a browser tab and wait for the return
+  /// hop (P0-1, Wave 1).
+  ///
+  /// How the loop closes:
+  ///  1. Chapa shows its own payment page at checkout_url (Telebirr / CBE
+  ///     Birr / card) — the app never touches card data.
+  ///  2. When the payment finishes, Chapa redirects to the return_url. Chapa
+  ///     REJECTS custom schemes in that field (verified against the sandbox:
+  ///     400 "The return url must be a valid URL"), so it points at an https
+  ///     hop (default https://she.et/payments/return) which then redirects
+  ///     to she-app://payments/success — the scheme this app registers on
+  ///     Android and iOS and the one flutter_web_auth_2 listens for.
+  ///  3. Back in the app, the existing verify loop asks the backend what
+  ///     happened; the backend's atomic claim (B-01) means the webhook and
+  ///     this verify cannot double-grant.
+  ///
+  /// Every failure mode degrades to the manual "I've paid" button below —
+  /// the user is never stranded: cancel, timeout, or a deployment without
+  /// the redirect hop all leave the verify loop available.
   Future<void> _openCheckout() async {
-    // TODO: integrate flutter_web_auth_2 to open checkout_url
-    // For now, show success message and return to dashboard
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Payment initiated. Complete payment in your browser, then return to the app.'),
-          duration: Duration(seconds: 4),
-        ),
-      );
-      context.go('/dashboard');
+    final url = _checkoutUrl;
+    if (url == null) return;
+    setState(() => _openingCheckout = true);
+    try {
+      // flutter_web_auth_2 3.x `authenticate` takes only url / callbackUrlScheme
+      // / options — there is no `timeout` argument, so the deadline is applied
+      // to the returned Future instead. Without it a customer who never comes
+      // back leaves this awaiting until the process dies.
+      await FlutterWebAuth2.authenticate(
+        url: url,
+        callbackUrlScheme: 'she-app',
+      ).timeout(const Duration(minutes: 10));
+      // The return hop landed — confirm with the backend before
+      // celebrating. The webhook may already have done it; verify is
+      // idempotent.
+      if (!mounted) return;
+      setState(() => _openingCheckout = false);
+      await _checkPayment();
+    } on TimeoutException {
+      // Ten minutes, no return hop. The payment may still have gone through,
+      // so point at verify rather than calling it a failure.
+      _checkoutInterrupted('The checkout timed out. If you completed the '
+          'payment, tap "I\u2019ve paid".');
+    } on PlatformException {
+      // User closed the browser, or the return hop never fired (a deployment
+      // without the https redirect). Not an error: the customer can still
+      // pay and press "I've paid — check my subscription".
+      _checkoutInterrupted('Complete the payment in your browser, then come '
+          'back and tap "I\u2019ve paid".');
+    } catch (e) {
+      _checkoutInterrupted('Could not open checkout: $e');
     }
+  }
+
+  /// Leave the pay button usable again and say what to do next.
+  void _checkoutInterrupted(String message) {
+    if (!mounted) return;
+    setState(() => _openingCheckout = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), duration: const Duration(seconds: 5)),
+    );
   }
 
   @override
@@ -230,9 +293,17 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
               // ---- Pay button ----
               if (_checkoutUrl != null)
                 ElevatedButton.icon(
-                  onPressed: _openCheckout,
-                  icon: const Icon(Icons.payment),
-                  label: Text('Pay $planPrice via Telebirr'),
+                  onPressed: _openingCheckout ? null : _openCheckout,
+                  icon: _openingCheckout
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.payment),
+                  label: Text(_openingCheckout
+                      ? 'Waiting for payment…'
+                      : 'Pay $planPrice via Telebirr'),
                 ),
 
               // Chapa's webhook cannot reach a dev machine, so the app must be

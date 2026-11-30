@@ -65,6 +65,11 @@ public class SecurityConfig {
                 // Chapa payment webhook — no session/JWT; authenticated by HMAC-SHA256 inside
                 // PaymentService.verifySignature() (V3-PAYMENTS §3.2), not by Spring Security.
                 .requestMatchers("/api/v3/payments/webhook").permitAll()
+                // Chapa's return hop (Wave 1, P0-1). The browser lands here from
+                // the checkout page with no session and no JWT; the page only
+                // bounces to she-app:// — it grants nothing, so requiring auth
+                // would just break the return-to-app path.
+                .requestMatchers(HttpMethod.GET, "/payments/return").permitAll()
                 // WebSocket handshake — auth is handled by WsAuthInterceptor via Sec-WebSocket-Protocol
                 .requestMatchers("/ws/v3").permitAll()
                 // Internal endpoints — protected by network ACL in prod (not exposed to Cloudflare)

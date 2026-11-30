@@ -44,8 +44,9 @@ import java.util.UUID;
  * the TARGET tenant — the same pattern AdminDeviceController.getCert uses for
  * cross-tenant cert lookups.
  *
- * MRR pricing mirrors AdminBillingController.overview exactly (single source
- * would be better; kept local to avoid touching that file).
+ * MRR pricing mirrors AdminBillingController.overview exactly: both read the
+ * published plan matrix through PlanPricingService (B-04, Wave 1) — the
+ * duplicated hardcoded map used to say 150/300 against published 900/700.
  */
 @RestController
 @RequestMapping("/api/admin/tenants/{id}")
@@ -56,17 +57,20 @@ public class TenantScopedAdminController {
     private final SubscriptionRepository subscriptionRepository;
     private final ApiKeyService apiKeyService;      // kit B5 parameterized variants
     private final TenantContextInterceptor tenantContextInterceptor;
+    private final et.she.v3.billing.PlanPricingService planPricing;
 
     public TenantScopedAdminController(TenantService tenantService,
                                        PaymentRepository paymentRepository,
                                        SubscriptionRepository subscriptionRepository,
                                        ApiKeyService apiKeyService,
-                                       TenantContextInterceptor tenantContextInterceptor) {
+                                       TenantContextInterceptor tenantContextInterceptor,
+                                       et.she.v3.billing.PlanPricingService planPricing) {
         this.tenantService = tenantService;
         this.paymentRepository = paymentRepository;
         this.subscriptionRepository = subscriptionRepository;
         this.apiKeyService = apiKeyService;
         this.tenantContextInterceptor = tenantContextInterceptor;
+        this.planPricing = planPricing;
     }
 
     // ─── Billing ─────────────────────────────────────────────────────────────
@@ -85,17 +89,14 @@ public class TenantScopedAdminController {
         List<Payment> allPayments = paymentRepository.findAllByTenantId(id);
         List<Subscription> subs = subscriptionRepository.findAllByTenantId(id);
 
+        // B-04 (Wave 1): published plan prices via PlanPricingService — the
+        // same source checkout charges and AdminBillingController now uses.
+        // Custom-priced B2B plans contribute nothing to list-price MRR.
         BigDecimal mrr = BigDecimal.ZERO;
         for (Subscription sub : subs) {
             if ("ACTIVE".equals(sub.getStatus())) {
-                BigDecimal price = switch (sub.getPlan()) {
-                    case "B2C_PREMIUM" -> new BigDecimal("150.00");
-                    case "B2C_FAMILY" -> new BigDecimal("300.00");
-                    case "B2B_100" -> new BigDecimal("5500.00");
-                    case "B2B_1000" -> new BigDecimal("44000.00");
-                    case "B2B_UNLIMITED" -> new BigDecimal("110000.00");
-                    default -> BigDecimal.ZERO;
-                };
+                BigDecimal price = planPricing.monthlyPrice(sub.getPlan())
+                        .orElse(BigDecimal.ZERO);
                 mrr = mrr.add(price);
             }
         }
