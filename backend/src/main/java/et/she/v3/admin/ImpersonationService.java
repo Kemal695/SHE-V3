@@ -1,5 +1,6 @@
 package et.she.v3.admin;
 
+import et.she.v3.audit.AuditService;
 import et.she.v3.entity.User;
 import et.she.v3.errors.SheException;
 import et.she.v3.repository.UserRepository;
@@ -28,7 +29,7 @@ import java.util.UUID;
  * - Impersonation JWT TTL: 15 min
  * - Cannot impersonate while already impersonating (no chains)
  * - JWT carries `impersonated_by` claim (admin's user_id)
- * - All actions audit-logged with BOTH admin + target user IDs
+ * - All actions audit-logged (started: admin + target; ended: actor only — see endImpersonation)
  */
 @Service
 @Transactional
@@ -40,13 +41,16 @@ public class ImpersonationService {
     private final UserRepository userRepository;
     private final JwtService jwtService;
     private final TenantContextInterceptor tenantContextInterceptor;
+    private final AuditService auditService;
 
     public ImpersonationService(UserRepository userRepository,
                                 JwtService jwtService,
-                                TenantContextInterceptor tenantContextInterceptor) {
+                                TenantContextInterceptor tenantContextInterceptor,
+                                AuditService auditService) {
         this.userRepository = userRepository;
         this.jwtService = jwtService;
         this.tenantContextInterceptor = tenantContextInterceptor;
+        this.auditService = auditService;
     }
 
     /**
@@ -105,7 +109,18 @@ public class ImpersonationService {
         log.info("Impersonation started: admin={} → target={} (expires in {}min)",
                 admin.email(), target.getEmail(), IMPERSONATION_TTL.toMinutes());
 
-        // TODO: write audit_log event admin.impersonate.started
+        // The audit row the class docs have promised since this file was
+        // written ("All actions audit-logged with BOTH admin + target user
+        // IDs"). actor = the admin, target_id = the impersonated user, and
+        // the impersonation jti links this row to every request the token
+        // authenticates for its 15-minute life.
+        auditService.record(target.getTenantId(), admin.platformRole(), admin.userId(),
+                "admin.impersonate.started", "user", target.getId(),
+                Map.of("target_email", target.getEmail(),
+                       "admin_email", admin.email(),
+                       "impersonation_jti", claims.get("jti").toString(),
+                       "expires_at", expiry.toString()),
+                null, null, null);
 
         return new ImpersonationResponse(token, target.getEmail(), expiry.toString(), admin.email());
     }
@@ -117,7 +132,14 @@ public class ImpersonationService {
     public void endImpersonation() {
         AuthenticatedUser admin = currentUser();
         log.info("Impersonation ended by admin={}", admin.email());
-        // TODO: write audit_log event admin.impersonate.ended
+        // No target is knowable here: the caller presents their ORIGINAL admin
+        // JWT (that is the point of "end"), and it carries no link to whichever
+        // impersonation session preceded it. Record the actor and the time; the
+        // matching started row is found via the admin's activity window.
+        auditService.record(admin.tenantId(), admin.platformRole(), admin.userId(),
+                "admin.impersonate.ended", "user", null,
+                Map.of("admin_email", admin.email()),
+                null, null, null);
     }
 
     private AuthenticatedUser currentUser() {

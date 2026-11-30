@@ -33,6 +33,14 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     boolean existsByTenantIdAndEmailAndDeletedAtIsNull(UUID tenantId, String email);
 
     /**
+     * Count non-deleted users holding a platform role. Used by the
+     * last-SUPER_ADMIN lockout guard in AdminUserController: demoting or
+     * disabling the final active SUPER_ADMIN would lock the platform out of
+     * its own admin surface.
+     */
+    long countByPlatformRoleAndDeletedAtIsNull(String platformRole);
+
+    /**
      * Find a non-deleted user by ID (RLS-enforced via the policy).
      */
     @Query("""
