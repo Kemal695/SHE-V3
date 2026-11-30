@@ -13,6 +13,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.utility.DockerImageName;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -70,7 +71,18 @@ class ApplicationBootSmokeTest {
     @Container
     @ServiceConnection
     static final PostgreSQLContainer<?> POSTGRES =
-            new PostgreSQLContainer<>("timescale/timescaledb:2.17.2-pg16")
+            new PostgreSQLContainer<>(
+                    // PostgreSQLContainer refuses an image it does not recognise, and
+                    // Timescale's image is not one of its known postgres tags. Without
+                    // this the class fails at initialisation:
+                    //   IllegalStateException: Failed to verify that image
+                    //   'timescale/timescaledb:2.17.2-pg16' is a compatible substitute
+                    //   for 'postgres'
+                    // The declaration belongs on the DockerImageName (there is no such
+                    // method on the container). It is a real PostgreSQL 16 — TimescaleDB
+                    // is an extension plus preloaded libraries — so this is honest.
+                    DockerImageName.parse("timescale/timescaledb:2.17.2-pg16")
+                            .asCompatibleSubstituteFor("postgres"))
                     .withDatabaseName("she_v3")
                     .withUsername("she_app")
                     .withPassword("ChangeMeLocal");
