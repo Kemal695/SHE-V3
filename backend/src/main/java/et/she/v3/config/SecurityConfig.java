@@ -82,6 +82,19 @@ public class SecurityConfig {
                 .requestMatchers("/firmware/**").permitAll()
                 // Swagger UI (local + staging only — disabled in prod via application-prod.yml)
                 .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll()
+                // Admin console (P0-6, V3.4 review). Six controllers live under
+                // /api/admin/** and were reachable by ANY authenticated user:
+                // user list/disable/enable/delete/reset-MFA, billing overview,
+                // device admin, audit log, feature flags, impersonation, and the
+                // cross-tenant views. The JWT filter already maps platform_role
+                // to ROLE_USER / ROLE_PLATFORM_ADMIN / ROLE_SUPER_ADMIN
+                // (V3-SECURITY-MODEL §1.2) — the roles existed, the chokepoint
+                // did not. Impersonation and the cross-tenant views are
+                // SUPER_ADMIN-only (TenantScopedAdminController's own docs say
+                // so); the rest of the console accepts PLATFORM_ADMIN too.
+                .requestMatchers("/api/admin/impersonate/**").hasRole("SUPER_ADMIN")
+                .requestMatchers("/api/admin/tenants/**").hasRole("SUPER_ADMIN")
+                .requestMatchers("/api/admin/**").hasAnyRole("PLATFORM_ADMIN", "SUPER_ADMIN")
                 // Everything else requires authentication
                 .anyRequest().authenticated()
             )
