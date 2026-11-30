@@ -42,9 +42,9 @@ import java.util.Map;
  */
 @RestController
 @RequestMapping("/api/admin/entitlements")
-public class AdminEntitlementController {
+public class AdminEntitlementReportController {
 
-    private static final Logger log = LoggerFactory.getLogger(AdminEntitlementController.class);
+    private static final Logger log = LoggerFactory.getLogger(AdminEntitlementReportController.class);
 
     /** The seven enforcement points from application.yml (ent.check.<point>.mode). */
     public static final List<String> POINTS = List.of(
@@ -53,7 +53,7 @@ public class AdminEntitlementController {
     private final EntitlementGuard guard;
     private final MeterRegistry metrics;
 
-    public AdminEntitlementController(EntitlementGuard guard, MeterRegistry metrics) {
+    public AdminEntitlementReportController(EntitlementGuard guard, MeterRegistry metrics) {
         this.guard = guard;
         this.metrics = metrics;
     }

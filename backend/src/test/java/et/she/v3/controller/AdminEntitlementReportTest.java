@@ -25,13 +25,13 @@ class AdminEntitlementReportTest {
 
     private SimpleMeterRegistry registry;
     private EntitlementGuard guard;
-    private AdminEntitlementController controller;
+    private AdminEntitlementReportController controller;
 
     @BeforeEach
     void setUp() {
         registry = new SimpleMeterRegistry();
         guard = mock(EntitlementGuard.class);
-        controller = new AdminEntitlementController(guard, registry);
+        controller = new AdminEntitlementReportController(guard, registry);
         when(guard.modeFor("devices")).thenReturn(EntitlementGuard.Mode.SHADOW);
         when(guard.modeFor("automations")).thenReturn(EntitlementGuard.Mode.OFF);
         for (String p : List.of("devices_per_home", "scenes", "members", "homes", "energy")) {
