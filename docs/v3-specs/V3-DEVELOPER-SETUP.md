@@ -77,15 +77,35 @@ open http://localhost:8080/swagger-ui.html
 ### 2.3 Bootstrap SUPER_ADMIN (5 min)
 
 ```bash
-# Register a user via API
+# Register a user via API (validation, default tenant + home, audited)
 curl -X POST http://localhost:8080/api/v3/auth/register \
   -H "Content-Type: application/json" \
   -d '{"email":"admin@local.test","password":"ChangeMe!123","full_name":"Local Admin"}'
 
-# Promote to SUPER_ADMIN
-docker exec she-postgres psql -U she -d she_v3 -c \
-  "UPDATE users SET platform_role = 'SUPER_ADMIN' WHERE email = 'admin@local.test';"
+# Promote to SUPER_ADMIN — the audited bootstrap runner (Wave 4b), NOT psql.
+# Start the backend with:
+#   SHE_BOOTSTRAP_SUPERADMIN_EMAIL=admin@local.test
+#   SHE_BOOTSTRAP_SUPERADMIN_PASSWORD=ChangeMe!123
+# e.g.
+SHE_BOOTSTRAP_SUPERADMIN_EMAIL=admin@local.test \
+SHE_BOOTSTRAP_SUPERADMIN_PASSWORD='ChangeMe!123' \
+SPRING_PROFILES_ACTIVE=local mvn spring-boot:run
 ```
+
+The bootstrapper is idempotent: it promotes the account (one
+`admin.user.platform_role_changed` audit row, actor `SYSTEM`), sets the
+password only if it differs from the configured one, and no-ops once both
+hold — so dev machines can leave the variables set. It only ever *adds* a
+super admin, and it creates the account through the normal registration path
+if it does not exist yet.
+
+> **Do not elevate with direct SQL.** Until Wave 4b this section told you to
+> run `UPDATE users SET platform_role = 'SUPER_ADMIN'` in psql. That path
+> writes no audit_log row — it is invisible to the hash chain and to the
+> nightly verifier (it is exactly how the 30 Nov 2026 elevation went
+> unrecorded). If you ever MUST go out-of-band (emergency fix), record it
+> afterwards with `POST /api/admin/audit-log/memo` (SUPER_ADMIN) — that is
+> what the endpoint exists for.
 
 ### 2.4 Verify MQTT works (5 min)
 
