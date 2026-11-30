@@ -4,7 +4,10 @@
 // Premium plan cards. No overflow (ListView). Keyboard-safe.
 // =============================================================================
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'package:go_router/go_router.dart';
@@ -150,37 +153,43 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
     if (url == null) return;
     setState(() => _openingCheckout = true);
     try {
+      // flutter_web_auth_2 3.x `authenticate` takes only url / callbackUrlScheme
+      // / options — there is no `timeout` argument, so the deadline is applied
+      // to the returned Future instead. Without it a customer who never comes
+      // back leaves this awaiting until the process dies.
       await FlutterWebAuth2.authenticate(
         url: url,
         callbackUrlScheme: 'she-app',
-        timeout: const Duration(minutes: 10),
-      );
+      ).timeout(const Duration(minutes: 10));
       // The return hop landed — confirm with the backend before
       // celebrating. The webhook may already have done it; verify is
       // idempotent.
       if (!mounted) return;
       setState(() => _openingCheckout = false);
       await _checkPayment();
-    } on FlutterWebAuth2Exception {
+    } on TimeoutException {
+      // Ten minutes, no return hop. The payment may still have gone through,
+      // so point at verify rather than calling it a failure.
+      _checkoutInterrupted('The checkout timed out. If you completed the '
+          'payment, tap "I\u2019ve paid".');
+    } on PlatformException {
       // User closed the browser, or the return hop never fired (a deployment
       // without the https redirect). Not an error: the customer can still
       // pay and press "I've paid — check my subscription".
-      if (!mounted) return;
-      setState(() => _openingCheckout = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Complete the payment in your browser, then come back '
-              'and tap "I\u2019ve paid".'),
-          duration: Duration(seconds: 5),
-        ),
-      );
+      _checkoutInterrupted('Complete the payment in your browser, then come '
+          'back and tap "I\u2019ve paid".');
     } catch (e) {
-      if (!mounted) return;
-      setState(() => _openingCheckout = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not open checkout: $e')),
-      );
+      _checkoutInterrupted('Could not open checkout: $e');
     }
+  }
+
+  /// Leave the pay button usable again and say what to do next.
+  void _checkoutInterrupted(String message) {
+    if (!mounted) return;
+    setState(() => _openingCheckout = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), duration: const Duration(seconds: 5)),
+    );
   }
 
   @override
