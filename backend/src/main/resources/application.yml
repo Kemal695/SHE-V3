@@ -314,19 +314,28 @@ springdoc:
 #
 # This is the documented "rollback in seconds without a deploy" lever: set the
 # variable and restart, or override the property per environment.
+#
+# Wave 2 (P0-4, V3.4 review): all seven points now default to SHADOW. The
+# engine runs on every checked action, disagreements are logged (ENT-SHADOW)
+# and counted in metrics, but nothing is blocked. A point graduates to
+# enforce only on evidence: /api/admin/entitlements/shadow-report shows zero
+# shadow denials over a meaningful window (a week of real staging traffic,
+# not a day of tests) before ENT_CHECK_<POINT>_MODE=enforce goes anywhere
+# near production. Rolling a point back is the same variable, set to shadow
+# or off — seconds, no deploy.
 ent:
   check:
     devices:
-      mode: ${ENT_CHECK_DEVICES_MODE:off}
+      mode: ${ENT_CHECK_DEVICES_MODE:shadow}
     devices_per_home:
-      mode: ${ENT_CHECK_DEVICES_PER_HOME_MODE:off}
+      mode: ${ENT_CHECK_DEVICES_PER_HOME_MODE:shadow}
     automations:
-      mode: ${ENT_CHECK_AUTOMATIONS_MODE:off}
+      mode: ${ENT_CHECK_AUTOMATIONS_MODE:shadow}
     scenes:
-      mode: ${ENT_CHECK_SCENES_MODE:off}
+      mode: ${ENT_CHECK_SCENES_MODE:shadow}
     members:
-      mode: ${ENT_CHECK_MEMBERS_MODE:off}
+      mode: ${ENT_CHECK_MEMBERS_MODE:shadow}
     homes:
-      mode: ${ENT_CHECK_HOMES_MODE:off}
+      mode: ${ENT_CHECK_HOMES_MODE:shadow}
     energy:
-      mode: ${ENT_CHECK_ENERGY_MODE:off}
+      mode: ${ENT_CHECK_ENERGY_MODE:shadow}
