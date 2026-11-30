@@ -9,7 +9,6 @@ set -euo pipefail
 STEPPATH="${STEPPATH:-/home/step}"
 PROVISIONER="${STEP_CA_PROVISIONER_NAME:-she-device-provisioner}"
 PASSWORD_FILE="${STEP_CA_PROVISIONER_PASSWORD_FILE:-/provisioner-password.txt}"
-CA_URL="https://localhost:9000"
 DNS_NAME="step-ca.internal.she.et"
 
 echo "== SHE V3 step-ca bootstrap (local dev) =="

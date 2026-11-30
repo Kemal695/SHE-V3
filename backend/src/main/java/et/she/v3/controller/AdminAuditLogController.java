@@ -1,10 +1,15 @@
 package et.she.v3.controller;
 
+import et.she.v3.audit.AuditService;
 import et.she.v3.entity.AuditLog;
+import et.she.v3.errors.SheException;
 import et.she.v3.repository.AuditLogRepository;
 import et.she.v3.security.AuthenticatedUser;
 import et.she.v3.security.TenantContextInterceptor;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ResponseEntity;
@@ -13,6 +18,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.io.PrintWriter;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -20,8 +26,9 @@ import java.util.UUID;
  * Admin audit log endpoints.
  * V3-ADMIN-PLATFORM §4.5.
  *
- *   GET /api/admin/audit-log          — paginated, filterable audit log
- *   GET /api/admin/audit-log/export   — CSV export (max 100k rows)
+ *   GET  /api/admin/audit-log         — paginated, filterable audit log
+ *   GET  /api/admin/audit-log/export  — CSV export (max 100k rows)
+ *   POST /api/admin/audit-log/memo    — record an out-of-band action (SUPER_ADMIN)
  *
  * Retention: 2 years (V3-ADMIN-PLATFORM §5.2).
  * Integrity: hash-chained — tamper-evident (P1-19).
@@ -32,11 +39,14 @@ public class AdminAuditLogController {
 
     private final AuditLogRepository auditLogRepository;
     private final TenantContextInterceptor tenantContextInterceptor;
+    private final AuditService auditService;
 
     public AdminAuditLogController(AuditLogRepository auditLogRepository,
-                                    TenantContextInterceptor tenantContextInterceptor) {
+                                    TenantContextInterceptor tenantContextInterceptor,
+                                    AuditService auditService) {
         this.auditLogRepository = auditLogRepository;
         this.tenantContextInterceptor = tenantContextInterceptor;
+        this.auditService = auditService;
     }
 
     @GetMapping
@@ -64,6 +74,55 @@ public class AdminAuditLogController {
                 "size", size,
                 "has_more", result.hasNext()
         )));
+    }
+
+    public record MemoRequest(
+            @NotBlank @Size(max = 2000) String text,
+            String occurred_at) {}
+
+    /**
+     * POST /api/admin/audit-log/memo — SUPER_ADMIN only.
+     *
+     * Records an out-of-band action into the hash chain: something that
+     * happened OUTSIDE the application (direct SQL on the database, an
+     * emergency manual fix) but belongs in the platform's history. This exists
+     * because the alternative is what happened on 30 Nov 2026: the owner's
+     * SUPER_ADMIN elevation was performed via direct SQL and left NO trace in
+     * audit_log — the one privileged action with no audit row, invisible to
+     * the nightly verifier.
+     *
+     * The action name is FIXED ("admin.audit.memo"), so a memo can never
+     * masquerade as a real event like admin.user.platform_role_changed; the
+     * actor is recorded automatically; the free text is the payload. Memos
+     * hash into the chain like any other row and are checked by the nightly
+     * verifier.
+     */
+    @PostMapping("/memo")
+    public ResponseEntity<Map<String, Object>> memo(@Valid @RequestBody MemoRequest req) {
+        AuthenticatedUser admin = currentUser();
+        if (!admin.isSuperAdmin()) {
+            throw new SheException("RBAC_SUPER_ADMIN_REQUIRED",
+                    "Only SUPER_ADMIN can write audit memos", 403);
+        }
+
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("text", req.text());
+        details.put("recorded_by", admin.email());
+        if (req.occurred_at() != null && !req.occurred_at().isBlank()) {
+            try {
+                Instant.parse(req.occurred_at());
+            } catch (Exception e) {
+                throw new SheException("VALIDATION_FAILED",
+                        "occurred_at must be an ISO-8601 instant (e.g. 2026-11-30T09:15:00Z)", 400);
+            }
+            details.put("occurred_at", req.occurred_at());
+        }
+
+        auditService.record(admin.tenantId(), admin.platformRole(), admin.userId(),
+                "admin.audit.memo", null, null, details, null, null, null);
+
+        return ResponseEntity.ok(Map.of("data", Map.of("status", "recorded",
+                "action", "admin.audit.memo")));
     }
 
     @GetMapping("/export")

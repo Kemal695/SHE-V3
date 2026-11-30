@@ -137,6 +137,62 @@ jobs:
           retention-days: 7
 
   # ===========================================================================
+  # 1b. SHELL LINT (parallel with Build + Test)
+  # ===========================================================================
+  # Why: the Wave 2b acceptance-script bug ($id used where $HOME_ID was meant,
+  # under set -u) sailed through review -- shellcheck's SC2154 catches that
+  # class mechanically. All 15 repo shell scripts include everything that
+  # gates a release (infra/staging-acceptance-run.sh, the CA bootstrap, the
+  # phase verification suites), so they get the same treatment as the Java
+  # code: a lint that fails the build.
+  #
+  # Scope note: this workflow's `paths:` filter means the job runs only when
+  # backend/**, infra/** or this file change -- fine for a non-required check.
+  # If you add "Lint shell scripts" to the required status checks, relax the
+  # paths filter (or add a stub workflow), or PRs touching only mobile/ or
+  # admin-web/ will wait forever on a check that never runs.
+  #
+  # Severity: warning (errors + warnings -- SC2154/SC2034/SC2164 class). The
+  # scripts are clean at this level as of the commit that introduced this
+  # job. Info-level findings (36x SC2015 `A && B || C` idiom in the legacy
+  # phase scripts) are deliberate ratchet debt: tighten to default severity
+  # only after those are fixed.
+  # ===========================================================================
+  lint-shell:
+    name: Lint shell scripts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install shellcheck 0.10.0 (pinned)
+        # Pinned to the exact version the fix commit was verified with, so a
+        # new shellcheck release cannot suddenly turn master red with new
+        # findings. Bump deliberately, re-running the sweep before merging.
+        run: |
+          set -euo pipefail
+          curl -sSfL https://github.com/koalaman/shellcheck/releases/download/v0.10.0/shellcheck-v0.10.0.linux.x86_64.tar.xz \
+            | tar -xJ --strip-components=1 -C /usr/local/bin --wildcards '*/shellcheck'
+          shellcheck --version
+
+      - name: shellcheck all repo shell scripts
+        run: |
+          set -euo pipefail
+          mapfile -t scripts < <(git ls-files '*.sh')
+          if [ "${#scripts[@]}" -eq 0 ]; then
+            echo "No shell scripts found -- nothing to lint"
+            exit 0
+          fi
+          echo "Linting ${#scripts[@]} shell scripts at warning severity:"
+          printf '  %s\n' "${scripts[@]}"
+          shellcheck -S warning "${scripts[@]}"
+          echo "All ${#scripts[@]} scripts clean."
+
+  # ===========================================================================
   # 2. DOCKER BUILD + PUSH (master push, only when DEPLOY_ENABLED — see header)
   # ===========================================================================
   docker-build-push:

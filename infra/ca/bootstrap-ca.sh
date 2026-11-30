@@ -297,6 +297,12 @@ BACKEND_CRT="/ca-certs-output/she-backend.crt"
 BACKEND_KEY="/ca-certs-output/she-backend.key"
 
 echo "== Issuing EMQX server cert (CN=*.she.et, SAN=DNS:emqx-1,DNS:emqx-2,DNS:emqx-3,DNS:localhost,IP:127.0.0.1) =="
+# shellcheck disable=SC2086
+# (word-splitting is the point: ${MQTT_BROKER_SAN_ARGS} is a pre-built
+#  list of zero or more `--san <name>` arguments; quoting it would pass
+#  one giant argument to step and drop every extra MQTT broker SAN)
+# `--san <name>` arguments; quoting it would pass one giant argument
+# to step and drop every extra MQTT broker SAN.
 step certificate create "emqx.she.internal" \
   "${SERVER_CRT}" "${SERVER_KEY}" \
   --profile leaf \

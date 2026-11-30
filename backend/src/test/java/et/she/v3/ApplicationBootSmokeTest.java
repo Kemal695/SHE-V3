@@ -110,9 +110,19 @@ class ApplicationBootSmokeTest {
                 ApplicationBootSmokeTest.class.getResourceAsStream("/keys/jwt_ed25519.pem")).readAllBytes();
         Path pemFile = Files.createTempFile("boot-smoke-jwt", ".pem");
         Files.write(pemFile, pem);
+        // Normalise line endings BEFORE escaping. On Windows the PEM carries CRLF;
+        // escaping only "\n" leaves a raw CR inside the JSON string and Jackson
+        // rejects the whole property:
+        //   JsonParseException: Illegal unquoted character ((CTRL-CHAR, code 13))
+        //   -> JwtService "Failed to initialize JWT keys"
+        // CI is Linux, so this only ever failed for a developer on Windows — which
+        // is exactly where the guard most needs to work.
         String pub = new String(Objects.requireNonNull(
                 ApplicationBootSmokeTest.class.getResourceAsStream("/keys/jwt_ed25519.pub"))
-                .readAllBytes(), StandardCharsets.UTF_8).trim();
+                .readAllBytes(), StandardCharsets.UTF_8)
+                .replace("\r\n", "\n")
+                .replace("\r", "\n")
+                .trim();
         String jwks = "[{\"kid\":\"boot-smoke\",\"public_key_pem\":\""
                 + pub.replace("\n", "\\n") + "\\n\"}]";
         registry.add("she.jwt.signing-private-key-path", () -> pemFile.toString());
