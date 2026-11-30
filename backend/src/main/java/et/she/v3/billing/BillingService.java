@@ -106,8 +106,14 @@ public class BillingService {
 
         // Check if invoice already generated this month (idempotency)
         Instant monthStart = ZonedDateTime.now(ADDIS_ZONE).withDayOfMonth(1).withHour(0).withMinute(0).withSecond(0).toInstant();
+        // Null- and bounds-safe: a payment row with a NULL or short plan (bad
+        // backfill, partial write) must not throw here — this check runs for
+        // the tenant EVERY month, so one bad row would silently stop that
+        // tenant's invoices forever (caught by the loop's try/catch as
+        // "generation failed"). Same idiom as the tenant filter above.
         boolean alreadyInvoiced = paymentRepository.findAllByTenantId(tenant.getId()).stream()
-                .anyMatch(p -> p.getCreatedAt().isAfter(monthStart) && "B2B".equals(p.getPlan().substring(0, 3)));
+                .anyMatch(p -> p.getCreatedAt().isAfter(monthStart)
+                        && p.getPlan() != null && p.getPlan().startsWith("B2B"));
 
         if (alreadyInvoiced) {
             log.debug("Tenant {} already invoiced this month — skipping", tenant.getId());
