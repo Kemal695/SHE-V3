@@ -13,22 +13,40 @@
 #   V3-OPS-RUNBOOK.md §2.1 (routine deploy procedure)
 #   V3-DEVELOPER-SETUP.md §2.1 (repo = github.com:she-v3/she-v3.git)
 # =============================================================================
-# Deployment gating (Wave 2, P0-5 — V3.4 review):
-#   The docker + deploy jobs are opt-in via the repo variable DEPLOY_ENABLED.
-#   Until it exists and equals "true", a master push runs build+test only and
-#   stays green WITHOUT the four secrets below. This is deliberate: the old
-#   conditions referenced refs/heads/main (this repo's branch is master), so
-#   the jobs could never run — "fixed" naively they would run and fail,
-#   because the secrets do not exist yet.
+# Deployment gating (Wave 2, P0-5 — V3.4 review; deploy job rewritten Wave 2b):
+#   Deploy is opt-in via the repo variable DEPLOY_ENABLED. Until it exists and
+#   equals "true", a master push runs build+test only and stays green with no
+#   secrets at all.
+#
+#   TOPOLOGY NOTE (Wave 2b): the deploy job originally ran
+#   `docker compose pull backend-1` and cited "V3-OPS-RUNBOOK §2.1" — a
+#   document that does not exist in this repo, describing a compose topology
+#   that was never real. The actual topology, per infra/systemd/
+#   she-backend.service and infra/docker-compose.yml (EMQX maps
+#   `she-backend:host-gateway` — "host-run Spring Boot backend"):
+#     - docker compose runs the DEPENDENCIES (postgres, redis, emqx, minio,
+#       step-ca) only — there is no backend service in the compose file
+#     - the backend runs ON THE HOST via systemd: jar at
+#       /opt/she-backend/she-backend.jar, env at /etc/she/env/spring-backend.env
+#     - app-1 and app-2 are HOSTS, each running the same unit
+#   The deploy job below matches that reality: scp the jar, systemctl restart,
+#   health-wait with automatic rollback to the previous jar on failure.
 #
 # To turn deployment on:
-#   1. Provision secrets: GHCR_PAT, STAGING_APP_1_HOST, STAGING_SSH_USER,
-#      STAGING_SSH_PRIVATE_KEY
+#   1. Provision secrets: STAGING_APP_1_HOST, STAGING_SSH_USER,
+#      STAGING_SSH_PRIVATE_KEY (optionally STAGING_APP_2_HOST for the second
+#      host — if unset, only app-1 is deployed). The SSH user needs sudo for
+#      systemctl + writing /opt/she-backend.
 #   2. Settings -> Environments -> staging: add required reviewers (a human
 #      approves each auto-deploy) — the job already targets environment: staging
 #   3. Settings -> Secrets and variables -> Actions -> Variables:
 #      DEPLOY_ENABLED = true
 #   Roll back instantly by setting DEPLOY_ENABLED = false (or deleting it).
+#
+# Docker image publishing is gated SEPARATELY on DOCKER_PUSH_ENABLED (it needs
+#   GHCR_PAT and nothing consumes the image yet — it exists to prove the
+#   Dockerfile builds and to have the image ready if the backend containerizes
+#   later). Enabling deploys does not require enabling image pushes.
 # =============================================================================
 name: CI/CD
 
@@ -124,7 +142,7 @@ jobs:
   docker-build-push:
     name: Docker Build + Push
     needs: build-test
-    if: github.ref == 'refs/heads/master' && github.event_name == 'push' && vars.DEPLOY_ENABLED == 'true'
+    if: github.ref == 'refs/heads/master' && github.event_name == 'push' && vars.DOCKER_PUSH_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -181,98 +199,136 @@ jobs:
 
   # ===========================================================================
   # 3. DEPLOY TO STAGING (master push, only when DEPLOY_ENABLED — see header)
+  #    Matches the real topology: systemd unit on the host, jar from this
+  #    build, NOT a docker-compose service (there is none — see header note).
   # ===========================================================================
   deploy-staging:
     name: Deploy to Staging
-    needs: docker-build-push
+    needs: build-test
     if: github.ref == 'refs/heads/master' && github.event_name == 'push' && vars.DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     environment:
       name: staging
       url: https://staging.she.et/actuator/health
+    # `secrets` is NOT available in a step-level `if:` — GitHub rejects the
+    # whole workflow at parse time (run created with 0 jobs, "Invalid workflow
+    # file"), which is exactly what happened on the first push of this rewrite.
+    # `jobs.<job_id>.env` IS a documented place for secrets, and the `env`
+    # context IS available in step `if:`, so the presence of the optional
+    # second host is mapped here and tested there.
+    env:
+      HAS_APP_2: ${{ secrets.STAGING_APP_2_HOST != '' }}
     steps:
 
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Download JAR artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: she-backend-jar
+          path: ./artifact
 
-      - name: Set deploy vars
-        id: vars
-        run: |
-          SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-12)
-          echo "short_sha=${SHORT_SHA}" >> $GITHUB_OUTPUT
-
-      - name: SSH deploy to staging VPS
-        # V3-OPS-RUNBOOK §2.1 — routine deploy procedure:
-        #   ssh jump.she.et → ssh app-1 → docker compose pull backend-1 →
-        #   docker compose up -d backend-1 --no-deps → wait for health →
-        #   then app-2 (sequentially — never simultaneously)
-        uses: appleboy/ssh-action@v1.2.0
-        # Step-level env holds the secret; `envs:` below is what actually
-        # forwards it into the remote shell. Without `envs:` the remote
-        # $GHCR_PAT would be empty and the docker login would fail.
-        env:
-          GHCR_PAT: ${{ secrets.GHCR_PAT }}
+      - name: Copy JAR to app-1
+        uses: appleboy/scp-action@v1.0.0
         with:
           host: ${{ secrets.STAGING_APP_1_HOST }}
           username: ${{ secrets.STAGING_SSH_USER }}
           key: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
           port: 22
-          envs: GHCR_PAT
+          source: "./artifact/she-backend.jar"
+          target: "/tmp/she-deploy"
+          strip_components: 1
+
+      - name: Restart + health-wait on app-1 (rollback on failure)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.STAGING_APP_1_HOST }}
+          username: ${{ secrets.STAGING_SSH_USER }}
+          key: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+          port: 22
           script: |
             set -e
-            cd /opt/she-v3
-            git fetch --all
-            git reset --hard origin/master
-            cd infra
-
-            # Pull the new image
-            echo "$GHCR_PAT" | docker login ghcr.io -u she-v3-bot --password-stdin
-            docker compose pull backend-1
-
-            # Deploy to backend-1 (rolling — backend-2 stays up during this)
-            docker compose up -d backend-1 --no-deps
-
-            # Wait for backend-1 health
-            echo "Waiting for backend-1 health..."
+            # Backup current jar (first deploy has none)
+            if [ -f /opt/she-backend/she-backend.jar ]; then
+              sudo cp /opt/she-backend/she-backend.jar /opt/she-backend/she-backend.jar.prev
+            fi
+            # Install new jar atomically-ish: install(1) with the unit's ownership
+            sudo install -o she-app -g she-app -m 0640 \
+              /tmp/she-deploy/she-backend.jar /opt/she-backend/she-backend.jar
+            rm -f /tmp/she-deploy/she-backend.jar
+            sudo systemctl restart she-backend
+            echo "Waiting for she-backend health on app-1..."
             for i in {1..30}; do
               if curl -sf http://localhost:8080/actuator/health | grep -q '"status":"UP"'; then
-                echo "backend-1 is UP"
-                break
-              fi
-              sleep 5
-            done
-
-            # Deploy to backend-2
-            docker compose pull backend-2
-            docker compose up -d backend-2 --no-deps
-
-            # Wait for backend-2 health
-            for i in {1..30}; do
-              if curl -sf http://localhost:8080/actuator/health | grep -q '"status":"UP"'; then
-                echo "backend-2 is UP — deploy complete"
+                echo "app-1 is UP"
                 exit 0
               fi
               sleep 5
             done
+            echo "ERROR: app-1 did not become healthy — rolling back to previous jar"
+            if [ -f /opt/she-backend/she-backend.jar.prev ]; then
+              sudo cp /opt/she-backend/she-backend.jar.prev /opt/she-backend/she-backend.jar
+              sudo systemctl restart she-backend
+            fi
+            exit 1
 
-            echo "ERROR: backend-2 did not become healthy"
+      - name: Copy JAR to app-2 (skipped unless STAGING_APP_2_HOST is set)
+        if: env.HAS_APP_2 == 'true'
+        uses: appleboy/scp-action@v1.0.0
+        with:
+          host: ${{ secrets.STAGING_APP_2_HOST }}
+          username: ${{ secrets.STAGING_SSH_USER }}
+          key: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+          port: 22
+          source: "./artifact/she-backend.jar"
+          target: "/tmp/she-deploy"
+          strip_components: 1
+
+      - name: Restart + health-wait on app-2 (rollback on failure)
+        if: env.HAS_APP_2 == 'true'
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.STAGING_APP_2_HOST }}
+          username: ${{ secrets.STAGING_SSH_USER }}
+          key: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+          port: 22
+          script: |
+            set -e
+            if [ -f /opt/she-backend/she-backend.jar ]; then
+              sudo cp /opt/she-backend/she-backend.jar /opt/she-backend/she-backend.jar.prev
+            fi
+            sudo install -o she-app -g she-app -m 0640 \
+              /tmp/she-deploy/she-backend.jar /opt/she-backend/she-backend.jar
+            rm -f /tmp/she-deploy/she-backend.jar
+            sudo systemctl restart she-backend
+            echo "Waiting for she-backend health on app-2..."
+            for i in {1..30}; do
+              if curl -sf http://localhost:8080/actuator/health | grep -q '"status":"UP"'; then
+                echo "app-2 is UP — deploy complete"
+                exit 0
+              fi
+              sleep 5
+            done
+            echo "ERROR: app-2 did not become healthy — rolling back to previous jar"
+            if [ -f /opt/she-backend/she-backend.jar.prev ]; then
+              sudo cp /opt/she-backend/she-backend.jar.prev /opt/she-backend/she-backend.jar
+              sudo systemctl restart she-backend
+            fi
             exit 1
 
       - name: Verify staging health endpoint
         # Phase 0 exit criterion: /actuator/health returns UP
         run: |
-          sleep 10   # give nginx a moment to refresh upstream
+          sleep 10   # give the load balancer a moment to refresh upstream
           for i in {1..12}; do
             STATUS=$(curl -sf https://staging.she.et/actuator/health | jq -r '.status' || echo "FAIL")
             if [ "$STATUS" = "UP" ]; then
-              echo "✓ Staging /actuator/health returns UP"
+              echo "Staging /actuator/health returns UP"
               exit 0
             fi
             echo "Attempt $i: status=$STATUS, retrying in 10s..."
             sleep 10
           done
-          echo "✗ Staging health check FAILED after 12 attempts"
+          echo "Staging health check FAILED after 12 attempts"
           exit 1
 
   # ===========================================================================
