@@ -65,17 +65,17 @@ if [ -n "$HOME_ID" ]; then
   # ── members ───────────────────────────────────────────────────────────────
   code=$(auth_u -X POST "$BASE/api/v3/homes/$HOME_ID/members" -H 'Content-Type: application/json' \
     -d '{"email":"acceptance-shadow@she.et","role":"VIEWER"}')
-  ok "$code" "POST /homes/$id/members           (point: members)"
+  ok "$code" "POST /homes/$HOME_ID/members           (point: members)"
 
   # ── scenes ────────────────────────────────────────────────────────────────
   code=$(auth_u -X POST "$BASE/api/v3/homes/$HOME_ID/scenes" -H 'Content-Type: application/json' \
     -d '{"name":"acceptance-scene","icon":"home","actions":[]}')
-  ok "$code" "POST /homes/$id/scenes            (point: scenes)"
+  ok "$code" "POST /homes/$HOME_ID/scenes            (point: scenes)"
 
   # ── automations ───────────────────────────────────────────────────────────
   code=$(auth_u -X POST "$BASE/api/v3/homes/$HOME_ID/automations" -H 'Content-Type: application/json' \
     -d "{\"name\":\"acceptance-rule-$STAMP\",\"enabled\":false}")
-  ok "$code" "POST /homes/$id/automations       (point: automations)"
+  ok "$code" "POST /homes/$HOME_ID/automations       (point: automations)"
 
   # ── devices + devices_per_home ────────────────────────────────────────────
   # claim-token is a real 10-min JWT; the claim itself will fail validation
@@ -92,7 +92,7 @@ if [ -n "$HOME_ID" ]; then
 
   # ── energy ────────────────────────────────────────────────────────────────
   code=$(auth_u "$BASE/api/v3/homes/$HOME_ID/energy/summary")
-  ok "$code" "GET  /homes/$id/energy/summary    (point: energy)"
+  ok "$code" "GET  /homes/$HOME_ID/energy/summary    (point: energy)"
 fi
 
 # ── the shadow report ───────────────────────────────────────────────────────
@@ -101,13 +101,14 @@ log "Shadow report (GET /api/admin/entitlements/shadow-report):"
 report=$(curl -sS -H "Authorization: Bearer $ADMIN_TOKEN" \
   "$BASE/api/admin/entitlements/shadow-report")
 if printf '%s' "$report" | jq -e . >/dev/null 2>&1; then
+  # Summary first, then the table. (The packaged version closed the jq filter
+  # with `',` and passed a second bare string as another jq argument, which jq
+  # reads as an input filename — it errored and the rows printed twice.)
   printf '%s' "$report" | jq -r '
     "window: \(.window)",
-    "totalEvaluations: \(.totalEvaluations)  totalShadowDenials: \(.totalShadowDenials)",
-    "",
-    (.points[] | [.point, .mode, (.evaluations|tostring), (.shadowDenials|tostring), (.shadowDiffRate // "-" | tostring), (.candidateForEnforce|tostring)] | @tsv)',
-    "point	tmode	evals	shadowΔ	rate	candidate"
-  printf '%s\n' "point	tmode	evals	shadowΔ	rate	candidate"
+    "totalEvaluations: \(.totalEvaluations)  totalShadowDenials: \(.totalShadowDenials)"'
+  log ""
+  printf '%s\n' "point	mode	evals	shadow-denials	rate	candidate"
   printf '%s' "$report" | jq -r '.points[] | [.point, .mode, (.evaluations|tostring), (.shadowDenials|tostring), (.shadowDiffRate // "-" | tostring), (.candidateForEnforce|tostring)] | @tsv' | column -t -s$'\t' 2>/dev/null || \
   printf '%s' "$report" | jq -r '.points[] | [.point, .mode, (.evaluations|tostring), (.shadowDenials|tostring), (.shadowDiffRate // "-" | tostring), (.candidateForEnforce|tostring)] | @tsv'
   log ""
