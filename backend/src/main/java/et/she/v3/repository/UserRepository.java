@@ -51,6 +51,20 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     Optional<User> findActiveById(@Param("id") UUID id);
 
     /**
+     * Find a user by email within a tenant, INCLUDING soft-deleted/anonymized
+     * rows. Used by the SUPER_ADMIN bootstrapper (Wave 4b) so that a disabled
+     * target account produces a precise startup error instead of a
+     * UNIQUE(tenant_id, email) violation when registration is attempted.
+     */
+    @Query("""
+        SELECT u FROM User u
+        WHERE u.email = :email
+          AND u.tenantId = :tenantId
+        """)
+    Optional<User> findByTenantIdAndEmail(@Param("tenantId") UUID tenantId,
+                                          @Param("email") String email);
+
+    /**
      * Find a non-deleted user already linked to a given OAuth provider identity.
      * Used by /auth/oauth/{provider} so a returning social user is matched by
      * subject (stable) rather than email (Apple only sends it once).
