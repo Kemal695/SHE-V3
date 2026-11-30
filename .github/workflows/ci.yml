@@ -4,8 +4,8 @@
 # Phase 0 exit criterion (V3-ROADMAP §2):
 #   "CI/CD pipeline builds + deploys backend automatically on merge"
 #
-# Trigger: push to main → build → test → build Docker image → push to GHCR → deploy staging
-# Trigger: PR to main → build → test (no deploy)
+# Trigger: every PR to master → build + test + lint (no deploy)
+# Trigger: push to master (filtered) → build + test (+ image push / deploy when gated on)
 #
 # References:
 #   V3-ROADMAP.md §2 (Phase 0 deliverables)
@@ -51,18 +51,28 @@
 name: CI/CD
 
 on:
+  # push KEEPS the paths filter: master only re-runs CI — and, once
+  # DEPLOY_ENABLED=true, only redeploys — when something that goes into the
+  # artifact actually changed. The merge commit's tree was already fully
+  # validated by the PR run (branch protection requires up-to-date branches,
+  # so the PR head and the merge have the same content).
   push:
     branches: [master]
     paths:
       - 'backend/**'
       - 'infra/**'
       - '.github/workflows/ci.yml'
+  # pull_request has NO paths filter — deliberately. "Build + Test" and
+  # "Lint shell scripts" are required status checks, and a workflow skipped
+  # by a paths filter reports NOTHING: the required check sits "Expected"
+  # forever and the PR can never merge. Until this change that was a latent
+  # deadlock for any mobile-only or admin-web-only PR (the filter predates
+  # the required checks); making Lint required without removing it would
+  # have extended the deadlock to docs-only PRs as well. Required checks
+  # must run on every PR. Cost: CI also runs on docs-only PRs (~2 min on
+  # GitHub-hosted runners; the repo is public, so minutes are free).
   pull_request:
     branches: [master]
-    paths:
-      - 'backend/**'
-      - 'infra/**'
-      - '.github/workflows/ci.yml'
   workflow_dispatch:        # manual trigger for prod promotions
 
 # Cancel in-progress runs for the same branch (saves CI minutes)
@@ -146,11 +156,11 @@ jobs:
   # phase verification suites), so they get the same treatment as the Java
   # code: a lint that fails the build.
   #
-  # Scope note: this workflow's `paths:` filter means the job runs only when
-  # backend/**, infra/** or this file change -- fine for a non-required check.
-  # If you add "Lint shell scripts" to the required status checks, relax the
-  # paths filter (or add a stub workflow), or PRs touching only mobile/ or
-  # admin-web/ will wait forever on a check that never runs.
+  # Scope note: the workflow's pull_request trigger has NO paths filter (see
+  # the `on:` block) precisely so this job CAN be a required status check — a
+  # path-filtered workflow reports nothing for excluded PRs, and a required
+  # check that never reports blocks the merge forever. Lint therefore runs
+  # on every PR, including mobile/admin-web/docs-only ones (~20 s each).
   #
   # Severity: warning (errors + warnings -- SC2154/SC2034/SC2164 class). The
   # scripts are clean at this level as of the commit that introduced this

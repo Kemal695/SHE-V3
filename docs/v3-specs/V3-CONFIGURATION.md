@@ -87,6 +87,8 @@ SET LOCAL app.is_platform_admin = 'off';   -- 'on' for PLATFORM_ADMIN / SUPER_AD
 | `JWT_SIGNING_KEY_ID` | yes | e.g., `2025q1` | `kid` JWT header value for the currently-signing key (must match one entry in `JWT_SIGNING_PUBLIC_KEYS`) |
 | `KEK` | yes | — | Key Encryption Key (AES-256-GCM master key, base64) — encrypts TOTP secrets + CA intermediate key |
 | `MFA_ISSUER_NAME` | no | `SmartHomeEthiopia` | TOTP issuer name in otpauth URI |
+| `SHE_BOOTSTRAP_SUPERADMIN_EMAIL` | no | — | SUPER_ADMIN bootstrap (Wave 4b): account guaranteed at startup. Created through the real registration path if missing, promoted with an audited `admin.user.platform_role_changed` row (actor `SYSTEM`). Absent = feature off. Replaces the old psql `UPDATE users` recipe — see V3-DEVELOPER-SETUP §2.3 |
+| `SHE_BOOTSTRAP_SUPERADMIN_PASSWORD` | no | — | Password for the bootstrap account; applied only when the stored hash doesn't match (idempotent), audited as `admin.user.password_bootstrapped`; the value itself is never logged. Must satisfy the account policy (12+ chars, upper/lower/digit/special) |
 
 #### 2.1.6 CA + cert management (step-ca integration)
 

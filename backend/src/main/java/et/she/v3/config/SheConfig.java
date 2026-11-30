@@ -4,9 +4,10 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Bind {@link SheProperties} and provide shared beans.
+ * Bind {@link SheProperties} + {@link SheBootstrapProperties} and provide
+ * shared beans.
  */
 @Configuration
-@EnableConfigurationProperties(SheProperties.class)
+@EnableConfigurationProperties({SheProperties.class, SheBootstrapProperties.class})
 public class SheConfig {
 }
