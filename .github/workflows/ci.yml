@@ -13,6 +13,23 @@
 #   V3-OPS-RUNBOOK.md §2.1 (routine deploy procedure)
 #   V3-DEVELOPER-SETUP.md §2.1 (repo = github.com:she-v3/she-v3.git)
 # =============================================================================
+# Deployment gating (Wave 2, P0-5 — V3.4 review):
+#   The docker + deploy jobs are opt-in via the repo variable DEPLOY_ENABLED.
+#   Until it exists and equals "true", a master push runs build+test only and
+#   stays green WITHOUT the four secrets below. This is deliberate: the old
+#   conditions referenced refs/heads/main (this repo's branch is master), so
+#   the jobs could never run — "fixed" naively they would run and fail,
+#   because the secrets do not exist yet.
+#
+# To turn deployment on:
+#   1. Provision secrets: GHCR_PAT, STAGING_APP_1_HOST, STAGING_SSH_USER,
+#      STAGING_SSH_PRIVATE_KEY
+#   2. Settings -> Environments -> staging: add required reviewers (a human
+#      approves each auto-deploy) — the job already targets environment: staging
+#   3. Settings -> Secrets and variables -> Actions -> Variables:
+#      DEPLOY_ENABLED = true
+#   Roll back instantly by setting DEPLOY_ENABLED = false (or deleting it).
+# =============================================================================
 name: CI/CD
 
 on:
@@ -102,12 +119,12 @@ jobs:
           retention-days: 7
 
   # ===========================================================================
-  # 2. DOCKER BUILD + PUSH (only on main)
+  # 2. DOCKER BUILD + PUSH (master push, only when DEPLOY_ENABLED — see header)
   # ===========================================================================
   docker-build-push:
     name: Docker Build + Push
     needs: build-test
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    if: github.ref == 'refs/heads/master' && github.event_name == 'push' && vars.DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -163,12 +180,12 @@ jobs:
           echo "Also tagged as: ${{ steps.meta.outputs.image_latest }}"
 
   # ===========================================================================
-  # 3. DEPLOY TO STAGING (auto on merge to main)
+  # 3. DEPLOY TO STAGING (master push, only when DEPLOY_ENABLED — see header)
   # ===========================================================================
   deploy-staging:
     name: Deploy to Staging
     needs: docker-build-push
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    if: github.ref == 'refs/heads/master' && github.event_name == 'push' && vars.DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment:
@@ -206,7 +223,7 @@ jobs:
             set -e
             cd /opt/she-v3
             git fetch --all
-            git reset --hard origin/main
+            git reset --hard origin/master
             cd infra
 
             # Pull the new image
