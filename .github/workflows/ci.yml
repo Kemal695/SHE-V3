@@ -211,6 +211,14 @@ jobs:
     environment:
       name: staging
       url: https://staging.she.et/actuator/health
+    # `secrets` is NOT available in a step-level `if:` — GitHub rejects the
+    # whole workflow at parse time (run created with 0 jobs, "Invalid workflow
+    # file"), which is exactly what happened on the first push of this rewrite.
+    # `jobs.<job_id>.env` IS a documented place for secrets, and the `env`
+    # context IS available in step `if:`, so the presence of the optional
+    # second host is mapped here and tested there.
+    env:
+      HAS_APP_2: ${{ secrets.STAGING_APP_2_HOST != '' }}
     steps:
 
       - name: Download JAR artifact
@@ -264,7 +272,7 @@ jobs:
             exit 1
 
       - name: Copy JAR to app-2 (skipped unless STAGING_APP_2_HOST is set)
-        if: ${{ secrets.STAGING_APP_2_HOST != '' }}
+        if: env.HAS_APP_2 == 'true'
         uses: appleboy/scp-action@v1.0.0
         with:
           host: ${{ secrets.STAGING_APP_2_HOST }}
@@ -276,7 +284,7 @@ jobs:
           strip_components: 1
 
       - name: Restart + health-wait on app-2 (rollback on failure)
-        if: ${{ secrets.STAGING_APP_2_HOST != '' }}
+        if: env.HAS_APP_2 == 'true'
         uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.STAGING_APP_2_HOST }}
