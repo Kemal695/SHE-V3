@@ -63,6 +63,11 @@ android {
             }
         }
     }
+    buildFeatures {
+        // MOB-03 — RobiSpeech gates transcript logging on BuildConfig.DEBUG.
+        // AGP 8+ no longer generates BuildConfig by default.
+        buildConfig = true
+    }
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.

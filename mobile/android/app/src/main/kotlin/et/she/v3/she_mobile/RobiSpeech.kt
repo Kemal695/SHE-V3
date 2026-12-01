@@ -12,6 +12,15 @@ import android.speech.SpeechRecognizer
 import android.util.Log
 import io.flutter.plugin.common.MethodChannel
 
+/*
+ * MOB-03 — transcripts are user speech content. The engine streams them
+ * through Log.e below, and R8 does NOT strip Log.e, so in a release build
+ * every utterance lands in adb logcat and attached bug reports. Every log
+ * line that carries transcript text (partial/final/fallback) is therefore
+ * gated on BuildConfig.DEBUG; operational lines (errors, RMS levels, counts)
+ * stay. BuildConfig generation is enabled in build.gradle.kts.
+ */
+
 /**
  * Robi speech recognition — the app's OWN [SpeechRecognizer].
  *
@@ -336,13 +345,13 @@ class RobiSpeech(
     }
 
     override fun onError(error: Int) {
-        Log.e(TAG, "error ${errorName(error)}")
+        Log.e(TAG, "error ${errorName(error)}")   // error code only — no transcript
         val partial = lastPartial
         if ((error == SpeechRecognizer.ERROR_NO_MATCH ||
                 error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) &&
             !partial.isNullOrBlank()
         ) {
-            Log.e(TAG, "error ${errorName(error)} — using partial \"$partial\"")
+            if (BuildConfig.DEBUG) Log.e(TAG, "error ${errorName(error)} — using partial \"$partial\"")
             emit("event" to "final", "hypotheses" to arrayListOf(partial))
             finish("error-with-partial")
             return
@@ -359,14 +368,16 @@ class RobiSpeech(
             // Use what it already told us through partials.
             val partial = lastPartial
             if (!partial.isNullOrBlank()) {
-                Log.e(TAG, "final empty — falling back to partial \"$partial\"")
+                if (BuildConfig.DEBUG) Log.e(TAG, "final empty — falling back to partial \"$partial\"")
                 list = arrayListOf(partial)
             }
         }
-        Log.e(
-            TAG,
-            "final ${list.size} hypothesis(es) peakRms=$peakRms: ${list.firstOrNull()}",
-        )
+        if (BuildConfig.DEBUG) {
+            Log.e(
+                TAG,
+                "final ${list.size} hypothesis(es) peakRms=$peakRms: ${list.firstOrNull()}",
+            )
+        }
         if (list.isEmpty()) {
             emit("event" to "error", "code" to -4, "message" to "empty-final")
             finish("empty-final")
@@ -382,7 +393,7 @@ class RobiSpeech(
         val text = list.firstOrNull()?.trim().orEmpty()
         if (text.isEmpty()) return
         lastPartial = text
-        Log.e(TAG, "partial: $text")
+        if (BuildConfig.DEBUG) Log.e(TAG, "partial: $text")
         emit("event" to "partial", "text" to text)
     }
 
