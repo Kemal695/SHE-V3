@@ -17,7 +17,9 @@ public record RegisterRequest(
         @NotBlank @Email
         String email,
 
-        @NotBlank @Size(min = 12, max = 128)
+        // SEC-15 fix — BCrypt truncates input at 72 BYTES; anything beyond was
+        // silently ignored (chars past the cap never influenced the hash).
+        @NotBlank @Size(min = 12, max = 72)
         @Pattern(regexp = "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[^A-Za-z0-9]).+$",
                  message = "Password must contain at least 1 uppercase, 1 lowercase, 1 digit, 1 special char")
         String password,

@@ -54,16 +54,27 @@ public class EntitlementGuard {
         this.metrics = metrics;
     }
 
-    /** Reads {@code ent.check.<point>.mode}; anything unrecognised is treated as off. */
+    /**
+     * Reads {@code ent.check.<point>.mode}.
+     *
+     * SEC-06 fix — an unrecognised mode used to fall through to OFF (fail-open):
+     * a typo like {@code ENT_CHECK_DEVICES_MODE=enchorce} silently disabled
+     * the enforcement point with nothing logged. Unknown values now throw at
+     * first use — fail-closed, loud, with the raw string in the message.
+     */
     public Mode modeFor(String point) {
         String raw = env.getProperty("ent.check." + point + ".mode", "off");
         if (raw == null) {
             return Mode.OFF;
         }
-        return switch (raw.trim().toLowerCase()) {
+        String normalized = raw.trim().toLowerCase();
+        return switch (normalized) {
+            case "off" -> Mode.OFF;
             case "enforce" -> Mode.ENFORCE;
             case "shadow" -> Mode.SHADOW;
-            default -> Mode.OFF;
+            default -> throw new IllegalStateException(
+                    "ent.check." + point + ".mode has unknown value '" + raw.trim()
+                            + "' (expected off | shadow | enforce) — refusing to fail open");
         };
     }
 

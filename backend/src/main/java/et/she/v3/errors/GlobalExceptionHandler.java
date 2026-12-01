@@ -9,6 +9,7 @@ import org.slf4j.MDC;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -72,7 +73,19 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(IllegalArgumentException.class)
     public void illegalArg(IllegalArgumentException ex, HttpServletRequest req, HttpServletResponse resp) throws IOException {
-        writeError(resp, req, "VALIDATION_FAILED", ex.getMessage(), 400, null);
+        // SEC-14 fix — the framework's own IAE messages can quote internal
+        // class names and caller input back out; generic 400 detail, same code.
+        writeError(resp, req, "VALIDATION_FAILED", "Request argument is not valid", 400, null);
+    }
+
+    /**
+     * QUA-04 fix — malformed/unreadable JSON bodies (HttpMessageNotReadableException)
+     * fell into the Exception catch-all and returned 500 INTERNAL_ERROR for what
+     * is a plain client input error. Map to VALIDATION_FAILED 400.
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public void unreadable(HttpMessageNotReadableException ex, HttpServletRequest req, HttpServletResponse resp) throws IOException {
+        writeError(resp, req, "VALIDATION_FAILED", "Request body is not readable JSON", 400, null);
     }
 
     /**

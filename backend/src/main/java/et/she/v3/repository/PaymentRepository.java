@@ -18,4 +18,11 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
     List<Payment> findPendingBefore(@Param("status") String status, @Param("before") java.time.Instant before);
 
     boolean existsByIdempotencyKeyAndTenantId(UUID idempotencyKey, UUID tenantId);
+
+    /**
+     * QUA-11 fix — the idempotent-retry path used exists() to answer "yes",
+     * then loaded EVERY payment in the tenant and filtered in Java to find
+     * the one row. This finder loads exactly that row.
+     */
+    Optional<Payment> findByTenantIdAndIdempotencyKey(UUID tenantId, UUID idempotencyKey);
 }

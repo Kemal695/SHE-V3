@@ -4,6 +4,7 @@ import et.she.v3.entity.Payment;
 import et.she.v3.entity.Subscription;
 import et.she.v3.entity.User;
 import et.she.v3.errors.SheException;
+import et.she.v3.audit.AuditService;
 import et.she.v3.notification.NotificationService;
 import et.she.v3.repository.PaymentRepository;
 import et.she.v3.repository.SubscriptionRepository;
@@ -72,6 +73,9 @@ public class PaymentService {
     private final NotificationService notificationService;
     private final et.she.v3.billing.PlanPricingService planPricing;
     private final org.springframework.transaction.support.TransactionTemplate txTemplate;
+    private final AuditService auditService;
+    /** QUA-11 fix — one shared mapper; the webhook body used to build a new one per call. */
+    private final com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
 
     @org.springframework.beans.factory.annotation.Value("${she.payment.chapa.webhook-secret:}")
     private String webhookSecret;
@@ -94,7 +98,8 @@ public class PaymentService {
                           WsEventBus wsEventBus,
                           NotificationService notificationService,
                           et.she.v3.billing.PlanPricingService planPricing,
-                          org.springframework.transaction.PlatformTransactionManager txManager) {
+                          org.springframework.transaction.PlatformTransactionManager txManager,
+                          AuditService auditService) {
         this.chapaClient = chapaClient;
         this.paymentRepository = paymentRepository;
         this.subscriptionRepository = subscriptionRepository;
@@ -106,6 +111,7 @@ public class PaymentService {
         this.wsEventBus = wsEventBus;
         this.notificationService = notificationService;
         this.planPricing = planPricing;
+        this.auditService = auditService;
         this.txTemplate = new org.springframework.transaction.support.TransactionTemplate(txManager);
     }
 
@@ -138,10 +144,9 @@ public class PaymentService {
 
         // Idempotency pre-check — if client retries with same key, return existing payment
         if (paymentRepository.existsByIdempotencyKeyAndTenantId(idempotencyKey, user.tenantId())) {
-            // Find existing payment + return its checkout_url
-            Payment existing = paymentRepository.findAllByTenantId(user.tenantId()).stream()
-                    .filter(p -> idempotencyKey.equals(p.getIdempotencyKey()))
-                    .findFirst()
+            // QUA-11 fix — single-row lookup with an indexable finder, not
+            // load-the-whole-tenant-then-filter.
+            Payment existing = paymentRepository.findByTenantIdAndIdempotencyKey(user.tenantId(), idempotencyKey)
                     .orElseThrow(() -> new SheException("INTERNAL_ERROR", "Idempotency check passed but lookup failed", 500));
             log.info("Idempotent retry: returning existing payment id={}", existing.getId());
             return new InitiatePaymentResponse(
@@ -234,8 +239,7 @@ public class PaymentService {
                     "Invalid webhook signature", 401);
         }
 
-        // Parse webhook body
-        com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        // Parse webhook body (QUA-11: shared mapper, not one per call)
         com.fasterxml.jackson.databind.JsonNode body;
         try {
             body = mapper.readTree(rawBody);
@@ -312,7 +316,24 @@ public class PaymentService {
             log.debug("subscription notification failed: {}", e.getMessage());
         }
 
-        // Step 7: Audit log (TODO: write to audit_log table)
+        // Step 7 (SEC-06/QUA-11 fix): the audit row the design sheet promised.
+        // payment.completed is a privileged business outcome — money moved and a
+        // subscription activated — and it was only a log line: the audit chain
+        // (the one place an operator can trust) never saw it.
+        try {
+            auditService.record(payment.getTenantId(), "USER", payment.getUserId(),
+                    "payment.completed", "payment", payment.getId(),
+                    java.util.Map.of(
+                            "plan", String.valueOf(payment.getPlan()),
+                            "amount_etb", payment.getAmountEtb().toPlainString(),
+                            "chapa_ref", String.valueOf(chapaRef)),
+                    null, null, null);
+        } catch (Exception e) {
+            // The payment itself is committed; a failed audit row must not
+            // roll it back. Re-throw inside the catch would revert an
+            // already-processed charge — record the failure loudly instead.
+            log.error("payment.completed audit row FAILED for payment {} — chain gap", payment.getId(), e);
+        }
         log.info("Payment completed: id={} plan={} amount={}ETB chapa_ref={}",
                 payment.getId(), payment.getPlan(), payment.getAmountEtb(), chapaRef);
 

@@ -23,6 +23,7 @@ import et.she.v3.security.JwtService;
 import et.she.v3.security.OAuthTokenVerifier;
 import et.she.v3.security.TenantContextInterceptor;
 import et.she.v3.security.TokenBlacklistService;
+import et.she.v3.security.TotpCryptoService;
 import et.she.v3.audit.AuditService;
 import et.she.v3.service.AuthService;
 import et.she.v3.service.TotpService;
@@ -62,6 +63,7 @@ public class AuthServiceImpl implements AuthService {
     private final AuditService auditService;
     private final TotpService totpService;
     private final OAuthTokenVerifier oauthTokenVerifier;
+    private final TotpCryptoService totpCrypto;
     /**
      * Wave 5: returning the raw reset token in the response body is a LOCAL
      * DEV convenience (no SMTP is wired in this codebase). Default false —
@@ -84,6 +86,7 @@ public class AuthServiceImpl implements AuthService {
                            AuditService auditService,
                            OAuthTokenVerifier oauthTokenVerifier,
                            TotpService totpService,
+                           TotpCryptoService totpCrypto,
                            @Value("${she.security.reset-token-echo:false}")
                            boolean resetTokenEcho) {
         this.userRepository = userRepository;
@@ -99,6 +102,7 @@ public class AuthServiceImpl implements AuthService {
         this.auditService = auditService;
         this.oauthTokenVerifier = oauthTokenVerifier;
         this.totpService = totpService;
+        this.totpCrypto = totpCrypto;
         this.resetTokenEcho = resetTokenEcho;
     }
 
@@ -191,6 +195,13 @@ public class AuthServiceImpl implements AuthService {
         if (attempts != null && attempts == 1L) {
             redis.expire(rateKey, props.security().loginRateLimit().windowMinutes(), TimeUnit.MINUTES);
         }
+        // SEC-09 fix — when the counter trips the lockout, stretch its TTL to
+        // the lockout window: the previous setup compared the config's 60-min
+        // lockout against a key that expired after the 15-min window (message
+        // and window disagreed; the lockout was silently shorter).
+        if (attempts != null && attempts == props.security().loginRateLimit().maxAttempts()) {
+            redis.expire(rateKey, props.security().loginRateLimit().lockoutMinutes(), TimeUnit.MINUTES);
+        }
     }
 
     // =========================================================================
@@ -204,11 +215,23 @@ public class AuthServiceImpl implements AuthService {
         // every call before authenticating, so legitimate repeated logins (app restart,
         // re-opening the app, token refresh) consumed the budget and locked the user out
         // with 429 even though every attempt succeeded.
-        String rateKey = REDIS_LOGIN_ATTEMPT_PREFIX + req.email();
-        if (failedLoginAttempts(rateKey) >= props.security().loginRateLimit().maxAttempts()) {
+        // SEC-09 fix — the bucket is keyed on the EMAIL (per-account backoff),
+        // regardless of whether the account exists: the old XFF-keyed filter
+        // bucket let a spoofable X-Forwarded-For rotate the key at will, and
+        // attacker-chosen IPs could also lock out a victim by exhausting the
+        // shared bucket. Unknown emails get the same counting behaviour so
+        // existence is not leaked through throttle timing.
+        String rateKey = REDIS_LOGIN_ATTEMPT_PREFIX + req.email().toLowerCase();
+        long attempts = failedLoginAttempts(rateKey);
+        if (attempts >= props.security().loginRateLimit().maxAttempts()) {
+            // SEC-09 fix — the message used to print the configured lockout
+            // even when only seconds of it remained; report the real remaining
+            // window from the TTL of the counter that carries the lockout.
+            Long ttl = redis.getExpire(rateKey, TimeUnit.SECONDS);
+            long minutesLeft = (ttl == null || ttl < 0) ? props.security().loginRateLimit().lockoutMinutes()
+                    : Math.max(1, (ttl + 59) / 60);
             throw new SheException("RATE_LIMIT_LOGIN",
-                    "Too many login attempts. Try again in "
-                            + props.security().loginRateLimit().lockoutMinutes() + " minutes", 429);
+                    "Too many login attempts. Try again in " + minutesLeft + " minutes", 429);
         }
 
         // Resolve tenant — for B2C login, use the default tenant.
@@ -287,7 +310,9 @@ public class AuthServiceImpl implements AuthService {
         }
 
         String secret = totpService.generateSecret();
-        user.setTotpSecretEncrypted(secret.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        // SEC-05 fix — AES-256-GCM with the KEK; the column name finally matches
+        // its contents. Legacy plaintext rows are upgraded on re-enrollment.
+        user.setTotpSecretEncrypted(totpCrypto.encrypt(secret, user.getId().toString()));
         userRepository.save(user);
 
         String issuer = props.security().mfaIssuer() == null
@@ -391,11 +416,13 @@ public class AuthServiceImpl implements AuthService {
                 "auth.password.verified", "user", user.getId(), Map.of(), null, null, null);
     }
 
-    /** Base32 secret as a String, or null when the user has not enrolled. */
+    /** Base32 secret as a String, or null when the user has not enrolled.
+     *  SEC-05 fix — decrypts v1 rows via the KEK; pre-fix plaintext rows pass
+     *  through (see TotpCryptoService for the mixed-deployment story). */
     private String secretOf(User user) {
         byte[] raw = user.getTotpSecretEncrypted();
         if (raw == null || raw.length == 0) return null;
-        return new String(raw, java.nio.charset.StandardCharsets.UTF_8);
+        return totpCrypto.decrypt(raw, user.getId().toString());
     }
 
     /**
@@ -535,6 +562,12 @@ public class AuthServiceImpl implements AuthService {
             throw new SheException("VALIDATION_FAILED",
                     "Password must be at least 12 characters", 400);
         }
+        // SEC-15 — byte cap: BCrypt hashes only the first 72 bytes; longer
+        // passwords were silently truncated (suffix never influenced the hash).
+        if (newPassword.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
+            throw new SheException("VALIDATION_PASSWORD_WEAK",
+                    "Password must be at most 72 bytes", 400);
+        }
 
         String key = REDIS_PWD_RESET_PREFIX + sha256Hex(token);
         String userId = redis.opsForValue().get(key);
@@ -634,7 +667,12 @@ public class AuthServiceImpl implements AuthService {
                 .orElse(null);
 
         // 2) Existing password account with the same email — link it.
-        if (user == null && info.email() != null && !info.email().isBlank()) {
+        // SEC-13 fix — only when the PROVIDER has verified that email. Linking on
+        // an unverified address let anyone who controls a not-yet-confirmed
+        // provider email (email_verified=false tokens are issuable for those)
+        // inherit an existing account bound to it: password, homes, devices.
+        if (user == null && info.emailVerified()
+                && info.email() != null && !info.email().isBlank()) {
             user = userRepository.findActiveByEmail(tenant.getId(), info.email()).orElse(null);
             if (user != null) {
                 user.setOauthProvider(info.provider());

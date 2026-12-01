@@ -67,6 +67,7 @@ class PaymentServiceWave1Test {
     private WsEventBus wsEventBus;
     private NotificationService notificationService;
     private PlanPricingService planPricing;
+    private et.she.v3.audit.AuditService auditService;
     private PaymentService service;
 
     private final UUID paymentId = UUID.randomUUID();
@@ -93,9 +94,11 @@ class PaymentServiceWave1Test {
         when(ptm.getTransaction(any(TransactionTemplate.class)))
                 .thenReturn(mock(TransactionStatus.class));
 
+        // AuditService mock added with the SEC-06/QUA-11 fix (payment.completed row).
+        auditService = mock(et.she.v3.audit.AuditService.class);
         service = new PaymentService(chapaClient, paymentRepository, subscriptionRepository,
                 lifecycle, jdbc, userRepository, redis, tenantContext, wsEventBus,
-                notificationService, planPricing, ptm);
+                notificationService, planPricing, ptm, auditService);
 
         @SuppressWarnings("unchecked")
         ValueOperations<String, String> ops = mock(ValueOperations.class);
