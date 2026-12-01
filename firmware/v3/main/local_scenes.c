@@ -11,6 +11,8 @@
 #include <string.h>
 
 #include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"   /* FW-06 — store mutex */
 #include "nvs.h"
 #include "nvs_flash.h"
 
@@ -23,6 +25,21 @@ static const char *TAG = "she_scenes";
 static she_scene_t s_scenes[SHE_SCENE_MAX];
 static bool s_loaded = false;
 
+/* FW-06 — the scene store is mutated from the MQTT command task
+ * (scene_add/scene_remove via the cmd topic) while the rule engine's tick
+ * reads and applies scenes (SCENE actions -> local_scene_apply) at the same
+ * time. One recursive mutex per store, held for the whole mutation/apply.
+ * Recursive because local_scene_add/remove/clear call local_scenes_save(),
+ * which re-takes under the same critical section. */
+static SemaphoreHandle_t s_scenes_mutex = NULL;
+
+static void scenes_lock(void) {
+    if (s_scenes_mutex) xSemaphoreTakeRecursive(s_scenes_mutex, portMAX_DELAY);
+}
+static void scenes_unlock(void) {
+    if (s_scenes_mutex) xSemaphoreGiveRecursive(s_scenes_mutex);
+}
+
 /* Live relay count, latched at init from the profile. A scene stored by an
  * earlier firmware (or a different SKU) may address channels this board does
  * not have; applying it would write bits the expanders never drive. */
@@ -31,6 +48,7 @@ static uint8_t s_relay_count = 0;
 /* ---- Persistence ---------------------------------------------------------- */
 
 esp_err_t local_scenes_init(void) {
+    if (!s_scenes_mutex) s_scenes_mutex = xSemaphoreCreateRecursiveMutex();
     memset(s_scenes, 0, sizeof(s_scenes));
 
     nvs_handle_t h;
@@ -114,16 +132,20 @@ void local_scenes_set_relay_count(uint8_t count) {
 
 esp_err_t local_scene_add(const she_scene_t *scene, int *out_index) {
     if (scene == NULL) return ESP_ERR_INVALID_ARG;
+
+    scenes_lock();
     if (!s_loaded) local_scenes_init();
 
     if (scene->action_count == 0 || scene->action_count > SHE_SCENE_MAX_ACTIONS) {
         ESP_LOGW(TAG, "scene_add: bad action_count %u", (unsigned)scene->action_count);
+        scenes_unlock();
         return ESP_ERR_INVALID_ARG;
     }
     for (int i = 0; i < scene->action_count; i++) {
         if (!channel_ok(scene->actions[i].relay)) {
             ESP_LOGW(TAG, "scene_add: action %d relay %u out of range (board has %u)",
                      i, (unsigned)scene->actions[i].relay, (unsigned)s_relay_count);
+            scenes_unlock();
             return ESP_ERR_INVALID_ARG;
         }
         /* Duplicate channels are a client bug, and on a 2-way-switch board they
@@ -135,6 +157,7 @@ esp_err_t local_scene_add(const she_scene_t *scene, int *out_index) {
             if (scene->actions[j].relay == scene->actions[i].relay) {
                 ESP_LOGW(TAG, "scene_add: relay %u appears twice — rejected",
                          (unsigned)scene->actions[i].relay);
+                scenes_unlock();
                 return ESP_ERR_INVALID_ARG;
             }
         }
@@ -153,24 +176,35 @@ esp_err_t local_scene_add(const she_scene_t *scene, int *out_index) {
             ESP_LOGI(TAG, "scene_add: '%s' -> slot %d (%u actions) %s",
                      s_scenes[i].name, i, (unsigned)s_scenes[i].action_count,
                      esp_err_to_name(err));
+            scenes_unlock();
             return err;
         }
     }
     ESP_LOGW(TAG, "Scene list full (%d max)", SHE_SCENE_MAX);
+    scenes_unlock();
     return ESP_ERR_NO_MEM;
 }
 
 esp_err_t local_scene_remove(int index) {
     if (index < 0 || index >= SHE_SCENE_MAX) return ESP_ERR_INVALID_ARG;
-    if (!s_scenes[index].enabled) return ESP_ERR_INVALID_STATE;
+    scenes_lock();
+    if (!s_scenes[index].enabled) {
+        scenes_unlock();
+        return ESP_ERR_INVALID_STATE;
+    }
     ESP_LOGI(TAG, "scene_remove: slot %d ('%s')", index, s_scenes[index].name);
     memset(&s_scenes[index], 0, sizeof(s_scenes[index]));
-    return local_scenes_save();
+    esp_err_t err = local_scenes_save();
+    scenes_unlock();
+    return err;
 }
 
 esp_err_t local_scenes_clear_all(void) {
+    scenes_lock();
     memset(s_scenes, 0, sizeof(s_scenes));
-    return local_scenes_save();
+    esp_err_t err = local_scenes_save();
+    scenes_unlock();
+    return err;
 }
 
 /* ---- Execution ------------------------------------------------------------ */
@@ -194,8 +228,12 @@ static bool have_ac_feedback(void) {
 
 int local_scene_apply(int index) {
     if (index < 0 || index >= SHE_SCENE_MAX) return -1;
+    scenes_lock();
     she_scene_t *s = &s_scenes[index];
-    if (!s->enabled || s->action_count == 0) return -1;
+    if (!s->enabled || s->action_count == 0) {
+        scenes_unlock();
+        return -1;
+    }
 
     /* Fresh feedback before deciding anything — a stale read would invert the
      * intent of an absolute write (same reasoning as
@@ -234,6 +272,7 @@ int local_scene_apply(int index) {
 
     if (driven == 0) {
         ESP_LOGI(TAG, "scene '%s': nothing to drive (already applied?)", s->name);
+        scenes_unlock();
         return 0;
     }
 
@@ -243,5 +282,6 @@ int local_scene_apply(int index) {
     ESP_LOGI(TAG, "scene '%s' applied: %u channel(s), mask=0x%06X%s",
              s->name, (unsigned)driven, (unsigned)target,
              feedback ? " (absolute via AC sense)" : "");
+    scenes_unlock();
     return (int)driven;
 }
