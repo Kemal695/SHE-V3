@@ -56,17 +56,21 @@ public class CaController {
     private final SheProperties props;
     private final TenantContextInterceptor tenantContextInterceptor;
     private final AuditService auditService;
+    /** QUA-01 — one CRL verification across instances. */
+    private final et.she.v3.scheduled.JobLocks jobLocks;
 
     public CaController(StepCaClient stepCaClient,
                         DeviceCertRepository deviceCertRepository,
                         SheProperties props,
                         TenantContextInterceptor tenantContextInterceptor,
-                        AuditService auditService) {
+                        AuditService auditService,
+                        et.she.v3.scheduled.JobLocks jobLocks) {
         this.stepCaClient = stepCaClient;
         this.deviceCertRepository = deviceCertRepository;
         this.props = props;
         this.tenantContextInterceptor = tenantContextInterceptor;
         this.auditService = auditService;
+        this.jobLocks = jobLocks;
     }
 
     // =========================================================================
@@ -178,8 +182,14 @@ public class CaController {
 
         log.info("Device cert revoked — serial={}, reason={}", req.serial(), req.reason());
 
-        // Trigger an immediate CRL refresh (so revocation takes effect ASAP, not 6h later)
-        refreshCrl();
+        // Trigger an immediate CRL refresh (so revocation takes effect ASAP, not 6h later).
+        // Direct call on the request thread — bypasses the scheduled-firing lock.
+        IN_DIRECT_CALL.set(true);
+        try {
+            refreshCrl();
+        } finally {
+            IN_DIRECT_CALL.set(false);
+        }
 
         return ResponseEntity.ok(Map.of("data", Map.of("status", "revoked", "serial", req.serial())));
     }
@@ -222,6 +232,20 @@ public class CaController {
      */
     @Scheduled(cron = "${she.ca.crl-verify-cron:0 0 */6 * * *}")    // top of every 6th hour
     public void refreshCrl() {
+        // QUA-01 — guard applies to the scheduled firing only; the manual call
+        // from revoke() is a direct invocation and must always run.
+        if (IN_DIRECT_CALL.get()) {
+            runCrlVerification();
+            return;
+        }
+        if (!jobLocks.tryAcquire("crl-verify")) return;
+        runCrlVerification();
+    }
+
+    /** Distinguishes the @Scheduled firing from a direct in-request call. */
+    private static final ThreadLocal<Boolean> IN_DIRECT_CALL = ThreadLocal.withInitial(() -> false);
+
+    private void runCrlVerification() {
         try {
             String intermediateId = readIntermediateId();
             byte[] crl = stepCaClient.fetchCrl(intermediateId);

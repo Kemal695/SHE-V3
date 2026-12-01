@@ -9,6 +9,7 @@ import et.she.v3.repository.TenantRepository;
 import et.she.v3.security.TenantContextInterceptor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import et.she.v3.scheduled.JobLocks;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,17 +46,21 @@ public class BillingService {
     private final SubscriptionRepository subscriptionRepository;
     private final TenantContextInterceptor tenantContextInterceptor;
     private final PlanPricingService planPricing;
+    /** QUA-01 — one firing across instances. */
+    private final et.she.v3.scheduled.JobLocks jobLocks;
 
     public BillingService(TenantRepository tenantRepository,
                          PaymentRepository paymentRepository,
                          SubscriptionRepository subscriptionRepository,
                          TenantContextInterceptor tenantContextInterceptor,
-                         PlanPricingService planPricing) {
+                         PlanPricingService planPricing,
+                         et.she.v3.scheduled.JobLocks jobLocks) {
         this.tenantRepository = tenantRepository;
         this.paymentRepository = paymentRepository;
         this.subscriptionRepository = subscriptionRepository;
         this.tenantContextInterceptor = tenantContextInterceptor;
         this.planPricing = planPricing;
+        this.jobLocks = jobLocks;
     }
 
     // =========================================================================
@@ -65,6 +70,8 @@ public class BillingService {
 
     @Scheduled(cron = "0 0 9 25 * *", zone = "Africa/Addis_Ababa")
     public void generateB2BInvoices() {
+        // QUA-01 — with two instances this sweep double-invoiced every B2B tenant.
+        if (!jobLocks.tryAcquire("b2b-invoice-generation")) return;
         log.info("=== B2B invoice generation started ===");
 
         // Set platform-admin GUC for cross-tenant query
@@ -124,7 +131,14 @@ public class BillingService {
         Payment payment = new Payment();
         payment.setTenantId(tenant.getId());
         payment.setUserId(null);   // B2B = tenant-level payment, no user
-        payment.setIdempotencyKey(UUID.randomUUID());
+        // QUA-01 fix — deterministic idempotency key for the (tenant, month)
+        // pair instead of a random UUID: two instances invoicing the same
+        // tenant in the same month now collide on the unique constraint
+        // (payments_idempotency_key, V52) and the second insert fails loudly,
+        // instead of silently creating a duplicate invoice.
+        payment.setIdempotencyKey(UUID.nameUUIDFromBytes(
+                ("b2b-invoice:" + tenant.getId() + ":" + monthStart).getBytes(
+                        java.nio.charset.StandardCharsets.UTF_8)));
         payment.setAmountEtb(amount);
         payment.setPlan(tenant.getPlan());
         payment.setStatus("PENDING");
@@ -144,6 +158,7 @@ public class BillingService {
 
     @Scheduled(cron = "0 0 9 * * *", zone = "Africa/Addis_Ababa")
     public void processFailedPayments() {
+        if (!jobLocks.tryAcquire("failed-payment-retry")) return;
         log.info("=== Failed payment processing started ===");
 
         tenantContextInterceptor.setRlsGucs(UUID.fromString("00000000-0000-0000-0000-000000000000"), true);
@@ -213,6 +228,7 @@ public class BillingService {
 
     @Scheduled(cron = "0 0 2 * * *", zone = "UTC")
     public void dailyReconciliation() {
+        if (!jobLocks.tryAcquire("daily-reconciliation")) return;
         log.info("=== Daily reconciliation started ===");
 
         // TODO: for each payment with status=SUCCESS and paid_at in last 24h:

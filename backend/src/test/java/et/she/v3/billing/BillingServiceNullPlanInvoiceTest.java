@@ -53,12 +53,16 @@ class BillingServiceNullPlanInvoiceTest {
         tenantRepository = mock(TenantRepository.class);
         paymentRepository = mock(PaymentRepository.class);
         planPricing = mock(PlanPricingService.class);
+        // JobLocks mock added with the QUA-01 distributed-lock fix.
+        et.she.v3.scheduled.JobLocks jobLocks = mock(et.she.v3.scheduled.JobLocks.class);
+        when(jobLocks.tryAcquire(org.mockito.ArgumentMatchers.anyString())).thenReturn(true);
         billingService = new BillingService(
                 tenantRepository,
                 paymentRepository,
                 mock(SubscriptionRepository.class),
                 mock(TenantContextInterceptor.class),
-                planPricing);
+                planPricing,
+                jobLocks);
 
         Tenant tenant = new Tenant();
         tenant.setId(tenantId);

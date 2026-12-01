@@ -45,14 +45,18 @@ public class SubscriptionLifecycleService {
 
     private final JdbcTemplate jdbc;
     private final TenantContextInterceptor tenantContext;
+    /** QUA-01 — one firing across instances. */
+    private final et.she.v3.scheduled.JobLocks jobLocks;
 
     /** Default from the package's state matrix; finance has not confirmed it. */
     @Value("${she.billing.grace-days:7}")
     private int graceDays;
 
-    public SubscriptionLifecycleService(JdbcTemplate jdbc, TenantContextInterceptor tenantContext) {
+    public SubscriptionLifecycleService(JdbcTemplate jdbc, TenantContextInterceptor tenantContext,
+                                        et.she.v3.scheduled.JobLocks jobLocks) {
         this.jdbc = jdbc;
         this.tenantContext = tenantContext;
+        this.jobLocks = jobLocks;
     }
 
     public int graceDays() {
@@ -68,6 +72,8 @@ public class SubscriptionLifecycleService {
     /** 02:15 UTC daily — after the billing jobs, before the business day. */
     @Scheduled(cron = "0 15 2 * * *", zone = "UTC")
     public void scheduledSweep() {
+        // QUA-01 — one sweep across app-1/app-2, not one per instance.
+        if (!jobLocks.tryAcquire("subscription-lifecycle-sweep")) return;
         SweepResult r = sweep();
         if (r.total() > 0) {
             log.info("Subscription sweep: lapsed={} graceExpired={} cancelEnded={}",

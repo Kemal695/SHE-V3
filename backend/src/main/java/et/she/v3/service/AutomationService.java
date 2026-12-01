@@ -431,9 +431,15 @@ public class AutomationService {
         try {
             markFiredTx.executeWithoutResult(status -> {
                 jdbcTemplate.execute("SELECT set_config('app.is_platform_admin','on',true)");
+                // QUA-01 fix — conditional update: two instances sweeping the
+                // same due automation at once both used to "win" (the UPDATE
+                // succeeded unconditionally on each), firing the commands
+                // twice. Now only the instance that flips last_fired_at from
+                // the old value proceeds.
                 int n = jdbcTemplate.update(
-                        "UPDATE automations SET last_fired_at = ? WHERE id = ?",
-                        Timestamp.from(when), automationId);
+                        "UPDATE automations SET last_fired_at = ? WHERE id = ? "
+                                + "AND (last_fired_at IS NULL OR last_fired_at < ?)",
+                        Timestamp.from(when), automationId, Timestamp.from(when));
                 if (n == 0) {
                     log.error("last_fired_at not recorded for automation {} — 0 rows updated "
                             + "(RLS or missing row). It may fire again on the next sweep.",
