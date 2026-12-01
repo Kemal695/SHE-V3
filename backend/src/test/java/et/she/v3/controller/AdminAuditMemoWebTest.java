@@ -135,7 +135,7 @@ class AdminAuditMemoWebTest {
     }
 
     @Test
-    @DisplayName("Unparseable occurred_at → 400 (timestamps in the chain must be real instants)")
+    @DisplayName("Unparseable occurred_at → 422 (timestamps in the chain must be real instants)")
     void badTimestampRejected() throws Exception {
         givenTokenRole("SUPER_ADMIN");
 
@@ -143,7 +143,7 @@ class AdminAuditMemoWebTest {
                         .header("Authorization", "Bearer tok-SUPER_ADMIN")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"text\":\"memo\",\"occurred_at\":\"yesterday-ish\"}"))
-                .andExpect(status().isBadRequest())
+                .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("VALIDATION_FAILED"));
     }
 

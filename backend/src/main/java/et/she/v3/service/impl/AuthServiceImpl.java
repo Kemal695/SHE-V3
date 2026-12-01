@@ -501,7 +501,7 @@ public class AuthServiceImpl implements AuthService {
     @Override
     public String requestPasswordReset(String email) {
         if (email == null || email.isBlank()) {
-            throw new SheException("VALIDATION_FAILED", "Email is required", 400);
+            throw new SheException("VALIDATION_FAILED", "Email is required", 422);
         }
 
         // Same tenant resolution as login: B2C accounts live in the default tenant.
@@ -560,13 +560,13 @@ public class AuthServiceImpl implements AuthService {
         }
         if (newPassword == null || newPassword.length() < 12) {
             throw new SheException("VALIDATION_FAILED",
-                    "Password must be at least 12 characters", 400);
+                    "Password must be at least 12 characters", 422);
         }
         // SEC-15 — byte cap: BCrypt hashes only the first 72 bytes; longer
         // passwords were silently truncated (suffix never influenced the hash).
         if (newPassword.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
             throw new SheException("VALIDATION_PASSWORD_WEAK",
-                    "Password must be at most 72 bytes", 400);
+                    "Password must be at most 72 bytes", 422);
         }
 
         String key = REDIS_PWD_RESET_PREFIX + sha256Hex(token);

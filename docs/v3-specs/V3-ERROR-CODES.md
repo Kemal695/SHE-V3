@@ -1,14 +1,14 @@
 # V3 — Error Codes
 
 **Status:** Locked
-**Last updated:** 2024-Q4
+**Last updated:** 2026-12-01 (§14 code inventory regenerated from backend literals — QUA-04)
 **Owner:** Backend Engineer
 
 ---
 
 ## 0. Scope
 
-Every V3 API error returns a structured envelope. Error codes are stable, UPPER_SNAKE_CASE, never renamed (see §11 Stability policy). Approximately 100 codes covering auth, RBAC, resource not found, validation, conflict, rate limit, device/IoT, payment, and server errors.
+Every V3 API error returns a structured envelope. Error codes are stable, UPPER_SNAKE_CASE, never renamed (see §11 Stability policy). Approximately 100 codes covering auth, RBAC, resource not found, validation, conflict, rate limit, device/IoT, payment, and server errors. §14 is the generated inventory of the 56 codes the backend currently emits; the 23 not in the curated sections above are pending documentation per §12.1.
 
 ```json
 {
@@ -253,3 +253,119 @@ Codes cannot be removed. To deprecate:
 - V3-B2B-WHITELABEL.md §4.3 — TENANT_QUOTA_EXCEEDED
 - V3-FIRMWARE.md §6 — OTA rollback (OTA_ROLLBACK_INITIATED)
 - V3-FACTORY-OPS.md §9 — cert revocation (DEVICE_CERT_REVOKED)
+
+---
+
+## 14. Code inventory (generated)
+
+Regenerated from the `SheException` literals in `backend/src/main/java` (QUA-04 fix). Every code the backend actually emits, with the HTTP status it is thrown at and one example message. Where a code appears at more than one status the row lists both — that is a real finding to resolve, not noise. Codes absent from the curated sections above are **new/undocumented** and follow the §12.1 addition process.
+
+### Auth (401/403/410)
+
+| Code | HTTP | Example message |
+|---|---|---|
+| `API_KEY_NOT_FOUND` | 404 | API key not found |
+| `APPROVAL_REQUIRED` | 403 | This override needs a second approver (approvedBy) *(undocumented)* |
+| `AUTH_FORBIDDEN` | 403 | Only platform admins can delete scenes *(undocumented)* |
+| `AUTH_INVALID_CREDENTIALS` | 401 | Invalid email or password |
+| `AUTH_MFA_INVALID` | 401 | Invalid MFA code |
+| `AUTH_MFA_REQUIRED` | 401 | MFA code required |
+| `AUTH_TOKEN_EXPIRED` | 401 | Token expired |
+| `AUTH_TOKEN_INVALID` | 401 | No authenticated user |
+| `AUTH_TOKEN_REVOKED` | 401 | Token has been revoked |
+| `AUTOMATION_NOT_FOUND` | 404 | Automation not found |
+| `CERT_NOT_FOUND` | 403/404 | Device has no cert fingerprint *(undocumented)* |
+| `DEVICE_NOT_FOUND` | 404 | Device not found |
+| `ENTITLEMENT_LOCKED` | 403 | Your plan's limit for this feature has been reached *(undocumented)* |
+| `GROUP_NOT_FOUND` | 404 | Group not found *(undocumented)* |
+| `INVOICE_NOT_FOUND` | 404 | Invoice not found |
+| `NODE_DEVICE_NOT_FOUND` | 404 | Device does not belong to node |
+| `NODE_NOT_FOUND` | 404 | Device not found |
+| `NOT_FOUND` | 404 | Unknown node *(undocumented)* |
+| `OAUTH_INVALID_TOKEN` | 401 | Unexpected token issuer *(undocumented)* |
+| `PAYMENT_WEBHOOK_INVALID_SIGNATURE` | 401 | Invalid webhook signature |
+| `RBAC_FORBIDDEN` | 403 | Cannot impersonate user from another tenant |
+| `RBAC_IMPERSONATION_CHAIN` | 403 | Cannot impersonate while already impersonating — end current session first |
+| `RBAC_INSUFFICIENT_ROLE` | 403 | Only a tenant admin may change entitlements |
+| `RBAC_SUPER_ADMIN_REQUIRED` | 403 | Only SUPER_ADMIN can write audit memos |
+| `ROOM_NOT_FOUND` | 404 | Room does not belong to home |
+| `SCENE_NOT_FOUND` | 404 | Scene not found |
+| `TENANT_NOT_FOUND` | 404 | Tenant not found |
+| `USER_NOT_FOUND` | 404 | User not found |
+
+### RBAC (403)
+
+| Code | HTTP | Example message |
+|---|---|---|
+| `APPROVAL_REQUIRED` | 403 | This override needs a second approver (approvedBy) *(undocumented)* |
+| `AUTH_FORBIDDEN` | 403 | Only platform admins can delete scenes *(undocumented)* |
+| `CERT_NOT_FOUND` | 403/404 | Device has no cert fingerprint *(undocumented)* |
+| `ENTITLEMENT_LOCKED` | 403 | Your plan's limit for this feature has been reached *(undocumented)* |
+| `RBAC_FORBIDDEN` | 403 | Cannot impersonate user from another tenant |
+| `RBAC_IMPERSONATION_CHAIN` | 403 | Cannot impersonate while already impersonating — end current session first |
+| `RBAC_INSUFFICIENT_ROLE` | 403 | Only a tenant admin may change entitlements |
+| `RBAC_SUPER_ADMIN_REQUIRED` | 403 | Only SUPER_ADMIN can write audit memos |
+
+### Resource not found (404)
+
+| Code | HTTP | Example message |
+|---|---|---|
+| `API_KEY_NOT_FOUND` | 404 | API key not found |
+| `AUTOMATION_NOT_FOUND` | 404 | Automation not found |
+| `CERT_NOT_FOUND` | 403/404 | Device has no cert fingerprint *(undocumented)* |
+| `DEVICE_NOT_FOUND` | 404 | Device not found |
+| `GROUP_NOT_FOUND` | 404 | Group not found *(undocumented)* |
+| `INVOICE_NOT_FOUND` | 404 | Invoice not found |
+| `NODE_DEVICE_NOT_FOUND` | 404 | Device does not belong to node |
+| `NODE_NOT_FOUND` | 404 | Device not found |
+| `NOT_FOUND` | 404 | Unknown node *(undocumented)* |
+| `ROOM_NOT_FOUND` | 404 | Room does not belong to home |
+| `SCENE_NOT_FOUND` | 404 | Scene not found |
+| `TENANT_NOT_FOUND` | 404 | Tenant not found |
+| `USER_NOT_FOUND` | 404 | User not found |
+
+### Validation + input (400/422)
+
+| Code | HTTP | Example message |
+|---|---|---|
+| `AUTH_RESET_TOKEN_INVALID` | 400 | This reset link is not valid *(undocumented)* |
+| `PAYMENT_AMOUNT_INVALID` | 422 | Missing amount in webhook body |
+| `PAYMENT_PLAN_INVALID` | 422 | billing_cycle must be MONTHLY or ANNUAL |
+| `TYPE_MISMATCH` | 422 | value must be a number or a boolean *(undocumented)* |
+| `VALIDATION_COLOR_FORBIDDEN` | 422 | This hue is reserved for the SHE platform. Please choose a different brand color. |
+| `VALIDATION_ERROR` | 422 | Empty payload *(undocumented)* |
+| `VALIDATION_FAILED` | 422 | customerId is required |
+| `VALIDATION_INVALID_JSON` | 400 | Malformed webhook body *(undocumented)* |
+| `VALIDATION_PASSWORD_WEAK` | 422 | Password must be at most 72 bytes |
+
+### Conflict (409)
+
+| Code | HTTP | Example message |
+|---|---|---|
+| `CONFLICT_DEVICE_MAC_TAKEN` | 409 | Device already claimed by another tenant |
+| `CONFLICT_EMAIL_TAKEN` | 409 | Email already registered |
+| `CONFLICT_IN_PROGRESS` | 409 | An identical request is still being processed; retry shortly *(undocumented)* |
+| `CONFLICT_OVERRIDE_EXISTS` | 409 | An active override already exists for this key; pass supersede=true *(undocumented)* |
+| `CONFLICT_STATE` | 409 | This subscription has no paid period to cancel; nothing to do *(undocumented)* |
+| `MFA_ALREADY_ENABLED` | 409 | Two-factor authentication is already enabled *(undocumented)* |
+| `MFA_NOT_ENABLED` | 409 | Two-factor authentication is not enabled *(undocumented)* |
+| `MFA_NOT_ENROLLED` | 409 | Start enrolment first *(undocumented)* |
+| `OAUTH_EMAIL_REQUIRED` | 409 | The provider did not share an email address *(undocumented)* |
+| `RBAC_LAST_OWNER_CANNOT_LEAVE` | 409 | Cannot demote the last owner — transfer ownership first |
+
+### Server + dependency (500/501/502/503/504)
+
+| Code | HTTP | Example message |
+|---|---|---|
+| `BOOTSTRAP_MISCONFIGURED` | 500 | Default tenant not found — is the database migrated? *(undocumented)* |
+| `CA_SERVICE_ERROR` | 502 | Provisioner key not configured (STEP_CA_PROVISIONER_KEY_PATH) |
+| `INTERNAL_ERROR` | 500 | Cert exists but lookup failed |
+| `MQTT_PUBLISH_FAILED` | 502 | Failed to publish command to device |
+| `NOT_IMPLEMENTED` | 501 | PDF generation not yet implemented — use GET /api/admin/billing/invoices/{id} for JSON *(undocumented)* |
+| `OAUTH_NOT_CONFIGURED` | 503 | Google sign-in is not configured on this server *(undocumented)* |
+| `PAYMENT_PROVIDER_UNAVAILABLE` | 502 | Chapa returned empty response *(undocumented)* |
+| `PAYMENT_REFUND_FAILED` | 502 | Chapa refund returned empty |
+| `UPLOAD_FAILED` | 500 | Could not read the upload *(undocumented)* |
+
+Undocumented codes (not in curated §1–§10): **23** — `APPROVAL_REQUIRED`, `AUTH_FORBIDDEN`, `AUTH_RESET_TOKEN_INVALID`, `BOOTSTRAP_MISCONFIGURED`, `CERT_NOT_FOUND`, `CONFLICT_IN_PROGRESS`, `CONFLICT_OVERRIDE_EXISTS`, `CONFLICT_STATE`, `ENTITLEMENT_LOCKED`, `GROUP_NOT_FOUND`, `MFA_ALREADY_ENABLED`, `MFA_NOT_ENABLED`, `MFA_NOT_ENROLLED`, `NOT_FOUND`, `NOT_IMPLEMENTED`, `OAUTH_EMAIL_REQUIRED`, `OAUTH_INVALID_TOKEN`, `OAUTH_NOT_CONFIGURED`, `PAYMENT_PROVIDER_UNAVAILABLE`, `TYPE_MISMATCH`, `UPLOAD_FAILED`, `VALIDATION_ERROR`, `VALIDATION_INVALID_JSON`
+

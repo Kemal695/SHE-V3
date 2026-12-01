@@ -81,7 +81,7 @@ public class EntitlementOverrideService {
         EntitlementOverride.ScopeType scopeType = parseScope(req.scopeType());
         UUID scopeId = req.scopeId();
         if (scopeId == null) {
-            throw new SheException("VALIDATION_FAILED", "scopeId is required", 400);
+            throw new SheException("VALIDATION_FAILED", "scopeId is required", 422);
         }
         String reason = req.reason() == null ? "" : req.reason().trim();
         if (reason.isEmpty()) {
@@ -371,19 +371,19 @@ public class EntitlementOverrideService {
 
     private EntitlementOverride.ScopeType parseScope(String raw) {
         if (raw == null) {
-            throw new SheException("VALIDATION_FAILED", "scopeType is required", 400);
+            throw new SheException("VALIDATION_FAILED", "scopeType is required", 422);
         }
         try {
             return EntitlementOverride.ScopeType.valueOf(raw.trim().toUpperCase());
         } catch (IllegalArgumentException e) {
             throw new SheException("VALIDATION_FAILED",
-                    "scopeType must be CUSTOMER or TENANT", 400);
+                    "scopeType must be CUSTOMER or TENANT", 422);
         }
     }
 
     private OverrideOperation parseOperation(String raw) {
         if (raw == null) {
-            throw new SheException("VALIDATION_FAILED", "operation is required", 400);
+            throw new SheException("VALIDATION_FAILED", "operation is required", 422);
         }
         try {
             return OverrideOperation.valueOf(raw.trim().toUpperCase());

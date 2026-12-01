@@ -99,8 +99,12 @@ public class TotpCryptoService {
             byte[] pt = cipher.doFinal(stored, 1 + IV_LEN, stored.length - 1 - IV_LEN);
             return new String(pt, StandardCharsets.UTF_8);
         } catch (Exception e) {
-            // AAD mismatch (row moved to another user) or tampered ciphertext
-            throw new SheException("AUTH_MFA_INVALID", "Stored TOTP secret cannot be decrypted", 500, e);
+            // AAD mismatch (row moved to another user) or tampered ciphertext.
+            // QUA-04: this is a server-side crypto failure, not a bad client
+            // code — it was labelled AUTH_MFA_INVALID (spec: 401) at 500, a
+            // status the spec never assigns to that code. INTERNAL_ERROR is the
+            // spec's §10 code for "TOTP secret encryption failed" style faults.
+            throw new SheException("INTERNAL_ERROR", "Stored TOTP secret cannot be decrypted", 500, e);
         }
     }
 }

@@ -61,7 +61,7 @@ public class ManualActivationService {
     @Transactional
     public Map<String, Object> activate(UUID customerUserId, UUID actorUserId, ActivateRequest req) {
         if (customerUserId == null) {
-            throw new SheException("VALIDATION_FAILED", "customerId is required", 400);
+            throw new SheException("VALIDATION_FAILED", "customerId is required", 422);
         }
         String reason = req.reason() == null ? "" : req.reason().trim();
         if (reason.isEmpty()) {
@@ -72,7 +72,7 @@ public class ManualActivationService {
         String cycle = (req.cycle() == null || req.cycle().isBlank())
                 ? "MONTHLY" : req.cycle().trim().toUpperCase();
         if (!"MONTHLY".equals(cycle) && !"ANNUAL".equals(cycle)) {
-            throw new SheException("VALIDATION_FAILED", "cycle must be MONTHLY or ANNUAL", 400);
+            throw new SheException("VALIDATION_FAILED", "cycle must be MONTHLY or ANNUAL", 422);
         }
 
         Map<String, Object> user;

@@ -207,7 +207,7 @@ public class HomeServiceImpl implements HomeService {
         // not to the person doing the inviting.
         entitlementGuard.assertWithinQuotaForHome(homeId, "members", "members.max_members");
         if (!req.role().matches("^(OWNER|ADMIN|MEMBER|GUEST)$")) {
-            throw new SheException("VALIDATION_FAILED", "role must be OWNER|ADMIN|MEMBER|GUEST", 400);
+            throw new SheException("VALIDATION_FAILED", "role must be OWNER|ADMIN|MEMBER|GUEST", 422);
         }
         // Privilege-escalation guard: only an OWNER can grant the OWNER role.
         getAuthorizedHomeOrThrow(homeId, "OWNER".equals(req.role()) ? "OWNER" : "ADMIN");
@@ -239,7 +239,7 @@ public class HomeServiceImpl implements HomeService {
     @Override
     public HomeDtos.MemberResponse updateMember(UUID homeId, UUID userId, HomeDtos.UpdateMemberRequest req) {
         if (!req.role().matches("^(OWNER|ADMIN|MEMBER|GUEST)$")) {
-            throw new SheException("VALIDATION_FAILED", "role must be OWNER|ADMIN|MEMBER|GUEST", 400);
+            throw new SheException("VALIDATION_FAILED", "role must be OWNER|ADMIN|MEMBER|GUEST", 422);
         }
         // Privilege-escalation guard: only an OWNER can grant the OWNER role.
         // Demoting the last OWNER is also blocked (use removeMember checks below).

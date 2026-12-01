@@ -56,7 +56,7 @@ public class TenantService {
         // Validate subdomain format
         if (!req.subdomain().matches("^[a-z0-9-]{3,60}$")) {
             throw new SheException("VALIDATION_FAILED",
-                    "Subdomain must be 3-60 chars, lowercase alphanumeric + hyphens", 400);
+                    "Subdomain must be 3-60 chars, lowercase alphanumeric + hyphens", 422);
         }
         if (tenantRepository.findBySubdomain(req.subdomain()).isPresent()) {
             throw new SheException("CONFLICT_EMAIL_TAKEN",
@@ -68,7 +68,7 @@ public class TenantService {
             String color = (String) req.branding_config().get("primary_color");
             if (color != null && FORBIDDEN_HUES.matcher(color).find()) {
                 throw new SheException("VALIDATION_COLOR_FORBIDDEN",
-                        "This hue is reserved for the SHE platform. Please choose a different brand color.", 400);
+                        "This hue is reserved for the SHE platform. Please choose a different brand color.", 422);
             }
         }
 
@@ -106,7 +106,7 @@ public class TenantService {
         String color = (String) branding.get("primary_color");
         if (color != null && FORBIDDEN_HUES.matcher(color).find()) {
             throw new SheException("VALIDATION_COLOR_FORBIDDEN",
-                    "This hue is reserved for the SHE platform. Please choose a different brand color.", 400);
+                    "This hue is reserved for the SHE platform. Please choose a different brand color.", 422);
         }
 
         tenant.setBrandingConfig(branding);
@@ -119,7 +119,7 @@ public class TenantService {
 
         if (!status.matches("^(TRIAL|ACTIVE|SUSPENDED|TERMINATED)$")) {
             throw new SheException("VALIDATION_FAILED",
-                    "Status must be TRIAL, ACTIVE, SUSPENDED, or TERMINATED", 400);
+                    "Status must be TRIAL, ACTIVE, SUSPENDED, or TERMINATED", 422);
         }
 
         tenant.setStatus(status);
