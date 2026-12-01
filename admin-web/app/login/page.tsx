@@ -26,7 +26,12 @@ export default function LoginPage() {
       await authApi.login(email, password, mfaCode || undefined);
       // BUG-18 fix: redirect to original target after login (set by middleware)
       // Next 16: useSearchParams() is nullable, hence the `?.`
-      router.push(searchParams?.get('redirect') || '/dashboard');
+      // ADM-04 fix — only same-site, single-leading-slash paths are valid
+      // redirect targets. '//evil.com' and 'https://evil.com' used to be
+      // accepted (protocol-relative = open redirect to a phishing console).
+      const raw = searchParams?.get('redirect');
+      const safe = raw && /^\/[^/]/.test(raw) ? raw : '/dashboard';
+      router.push(safe);
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.code === 'AUTH_MFA_REQUIRED') {

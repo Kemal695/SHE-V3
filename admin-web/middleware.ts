@@ -33,7 +33,9 @@ export function middleware(request: NextRequest) {
   // Presence check only — the refresh cookie is set client-side after login.
   if (!request.cookies.get(REFRESH_COOKIE)) {
     const loginUrl = new URL('/login', request.url);
-    loginUrl.searchParams.set('redirect', pathname);
+    // pathname always starts with a single slash here (Next-internal), but
+    // validate anyway — ADM-04: never forward an attacker-chosen value.
+    loginUrl.searchParams.set('redirect', pathname.startsWith('/') && !pathname.startsWith('//') ? pathname : '/dashboard');
     return NextResponse.redirect(loginUrl);
   }
 
