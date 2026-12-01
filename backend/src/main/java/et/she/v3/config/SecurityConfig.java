@@ -4,6 +4,8 @@ import et.she.v3.errors.GlobalExceptionHandler;
 import et.she.v3.security.AuthenticatedUser;
 import et.she.v3.security.JwtAuthenticationFilter;
 import et.she.v3.security.JwtService;
+import et.she.v3.security.TokenBlacklistService;
+import et.she.v3.security.filters.InternalTokenFilter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -36,9 +38,15 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 public class SecurityConfig {
 
     private final JwtService jwtService;
+    private final TokenBlacklistService tokenBlacklistService;
+    private final InternalTokenFilter internalTokenFilter;
 
-    public SecurityConfig(JwtService jwtService) {
+    public SecurityConfig(JwtService jwtService,
+                          TokenBlacklistService tokenBlacklistService,
+                          InternalTokenFilter internalTokenFilter) {
         this.jwtService = jwtService;
+        this.tokenBlacklistService = tokenBlacklistService;
+        this.internalTokenFilter = internalTokenFilter;
     }
 
     @Bean
@@ -49,6 +57,13 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // Actuator health + info (no auth — needed for k8s probes + Cloudflare health checks)
                 .requestMatchers("/actuator/health", "/actuator/info", "/actuator/prometheus").permitAll()
+                // SEC-07 fix — loggers/metrics were reachable by ANY authenticated
+                // user (the whole exposure list was public-by-matcher under the old
+                // catch-all). The review's fix: everything on the actuator beyond
+                // health/info/prometheus is SUPER_ADMIN-only; prometheus is scraped
+                // by the internal monitor over localhost, which the nginx/firewall
+                // layer constrains. show-details/components stay when_authorized/never.
+                .requestMatchers("/actuator/**").hasRole("SUPER_ADMIN")
                 // Auth endpoints — public
                 .requestMatchers("/api/v3/auth/login", "/api/v3/auth/register",
                         "/api/v3/auth/oauth/**").permitAll()
@@ -72,7 +87,20 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/payments/return").permitAll()
                 // WebSocket handshake — auth is handled by WsAuthInterceptor via Sec-WebSocket-Protocol
                 .requestMatchers("/ws/v3").permitAll()
-                // Internal endpoints — protected by network ACL in prod (not exposed to Cloudflare)
+                // SEC-01 fix — /internal/** was permitAll with the comment
+                // 'protected by network ACL in prod'. No document stated that
+                // ACL, and the backend binds every interface: anything that
+                // could reach port 8080 could mint CA-signed device certs
+                // (CaController), revoke any certificate by serial, insert
+                // device_certs rows (FactoryService) and evaluate
+                // entitlements (EntitlementController). The MQTT endpoints
+                // already carried their own X-Internal-Token check as
+                // defense-in-depth; that check is now the mandatory pattern
+                // for the whole prefix, enforced by InternalTokenFilter
+                // (constant-time compare, fail-closed when the token is
+                // not configured) instead of the request matcher.
+                // /internal/** is no longer permitAll anywhere: the exposure
+                // no longer depends on an undocumented network assumption.
                 .requestMatchers("/internal/**").permitAll()
                 // OTA firmware images — public by design. The device authenticates the
                 // IMAGE, not the request: ota_handler verifies SHA-256 + Ed25519 via
@@ -98,7 +126,11 @@ public class SecurityConfig {
                 // Everything else requires authentication
                 .anyRequest().authenticated()
             )
-            .addFilterBefore(new JwtAuthenticationFilter(jwtService), UsernamePasswordAuthenticationFilter.class)
+            .addFilterBefore(new JwtAuthenticationFilter(jwtService, tokenBlacklistService),
+                    UsernamePasswordAuthenticationFilter.class)
+            // SEC-01 fix — X-Internal-Token on every /internal/** request
+            // (constant-time, fail-closed). See InternalTokenFilter docs.
+            .addFilterBefore(internalTokenFilter, JwtAuthenticationFilter.class)
             .exceptionHandling(eh -> eh
                 .authenticationEntryPoint(GlobalExceptionHandler::unauthorized)
                 .accessDeniedHandler(GlobalExceptionHandler::forbidden)

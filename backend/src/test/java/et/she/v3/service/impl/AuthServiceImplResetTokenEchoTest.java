@@ -11,6 +11,7 @@ import et.she.v3.repository.UserRepository;
 import et.she.v3.security.JwtService;
 import et.she.v3.security.OAuthTokenVerifier;
 import et.she.v3.security.TenantContextInterceptor;
+import et.she.v3.security.TokenBlacklistService;
 import et.she.v3.service.TotpService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -81,10 +82,11 @@ class AuthServiceImplResetTokenEchoTest {
             mock(ValueOperations.class);
 
     private AuthServiceImpl service(boolean resetTokenEcho) {
+        TokenBlacklistService tokenBlacklist = new TokenBlacklistService(redis);
         return new AuthServiceImpl(userRepository, tenantRepository, homeRepository,
                 homeMemberRepository, passwordEncoder, jwtService, props, redis,
-                tenantContextInterceptor, auditService, oauthTokenVerifier, totpService,
-                resetTokenEcho);
+                tokenBlacklist, tenantContextInterceptor, auditService, oauthTokenVerifier,
+                totpService, resetTokenEcho);
     }
 
     private void givenKnownAccount() {

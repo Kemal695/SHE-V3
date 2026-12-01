@@ -18,6 +18,9 @@ spring:
       max-request-size: 8MB
 
   # ---- Flyway (V3-DATABASE-DESIGN §1, V3-OPS-RUNBOOK §2.3) ----
+  # SEC-10 / QUA-09 fix — no credential DEFAULTS. Local profile overrides these
+  # with its own values; staging/prod must set the env vars or startup fails
+  # fast instead of silently connecting as a default password.
   flyway:
     enabled: ${SPRING_FLYWAY_ENABLED:true}
     locations: classpath:db/migration
@@ -25,8 +28,8 @@ spring:
     validate-on-migrate: true         # refuse if checksums don't match
     out-of-order: false               # forward-only per V3-DEVELOPER-SETUP §4.1
     table: flyway_schema_history
-    user: ${SPRING_DATASOURCE_MIGRATION_USERNAME:she_migrate}
-    password: ${SPRING_DATASOURCE_MIGRATION_PASSWORD:ChangeMeLocal}
+    user: ${SPRING_DATASOURCE_MIGRATION_USERNAME:}
+    password: ${SPRING_DATASOURCE_MIGRATION_PASSWORD:}
     schemas: public
 
   # ---- JPA / Hibernate ----
@@ -46,10 +49,14 @@ spring:
         format_sql: false
 
   # ---- Datasource (HikariCP, V3-ARCHITECTURE §5.1 — 20 conn per instance) ----
+  # SEC-10 / QUA-09 fix — the password default was 'ChangeMeLocal'; a profile
+  # that forgets to set it connected as that value. Defaults for username/url
+  # stay (they name local resources, not credentials); the password must come
+  # from the environment. application-local.yml supplies the dev value.
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/she_v3}
     username: ${SPRING_DATASOURCE_USERNAME:she_app}
-    password: ${SPRING_DATASOURCE_PASSWORD:ChangeMeLocal}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
     driver-class-name: org.postgresql.Driver
     hikari:
       maximum-pool-size: ${SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE:20}
@@ -66,7 +73,8 @@ spring:
     redis:
       host: ${SPRING_DATA_REDIS_HOST:localhost}
       port: ${SPRING_DATA_REDIS_PORT:6379}
-      password: ${SPRING_DATA_REDIS_PASSWORD:ChangeMeLocal}
+      # SEC-10 / QUA-09 fix — no credential default; local profile sets its own.
+      password: ${SPRING_DATA_REDIS_PASSWORD:}
       timeout: 2s
       lettuce:
         pool:
@@ -129,7 +137,9 @@ management:
     health:
       enabled: true
       show-details: when_authorized
-      show-components: always
+      # SEC-07 fix — 'always' published db/redis component health to anyone
+      # hitting /actuator/health; only authorized callers see components now.
+      show-components: when_authorized
       probes:
         enabled: true                   # k8s-style liveness/readiness probes
     info:
@@ -230,8 +240,10 @@ she:
     # allowed when its verified CN is listed here and its clientid starts with
     # that CN. Devices are unaffected: they must still match device_certs.
     service-identities: ${MQTT_SERVICE_IDENTITIES:she-backend}
-    # Internal token verifying that /internal/mqtt/* calls come from EMQX, not external
-    internal-token: ${EMQX_INTERNAL_TOKEN:dev-internal-token-not-for-prod}
+    # Internal token verifying that /internal/mqtt/* calls come from EMQX, not external.
+    # SEC-10 fix — no default: unset fails closed in InternalTokenFilter rather
+    # than every environment silently sharing 'dev-internal-token-not-for-prod'.
+    internal-token: ${EMQX_INTERNAL_TOKEN:}
 
   ca:
     url: ${STEP_CA_CLIENT_URL:http://step-ca:9000}

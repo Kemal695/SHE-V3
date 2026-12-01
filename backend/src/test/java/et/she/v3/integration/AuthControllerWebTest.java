@@ -52,6 +52,12 @@ class AuthControllerWebTest {
     @MockBean org.springframework.data.redis.core.StringRedisTemplate stringRedisTemplate;
     @MockBean et.she.v3.security.filters.RateLimitFilter rateLimitFilter;
 
+    // SEC-01 fix: the slice also instantiates the new InternalTokenFilter
+    // (@Component); it needs SheProperties. TokenBlacklistService follows the
+    // same slice rule as JwtService in the other web tests.
+    @MockBean et.she.v3.config.SheProperties sheProperties;
+    @MockBean et.she.v3.security.TokenBlacklistService tokenBlacklistService;
+
     @Test
     @DisplayName("POST /api/v3/auth/register — weak password returns 400 VALIDATION_FAILED")
     void registerWeakPassword() throws Exception {

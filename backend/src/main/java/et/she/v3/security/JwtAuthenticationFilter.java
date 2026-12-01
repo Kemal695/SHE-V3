@@ -33,9 +33,11 @@ import java.util.UUID;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
+    private final TokenBlacklistService blacklistService;
 
-    public JwtAuthenticationFilter(JwtService jwtService) {
+    public JwtAuthenticationFilter(JwtService jwtService, TokenBlacklistService blacklistService) {
         this.jwtService = jwtService;
+        this.blacklistService = blacklistService;
     }
 
     @Override
@@ -51,11 +53,58 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         try {
             Map<String, Object> claims = jwtService.decode(token);
 
+            // SEC-02 fix — enforce the token class at authentication time.
+            // Only type=access tokens authenticate a request. type=refresh
+            // must never be usable as a bearer credential (a stolen 30-day
+            // refresh token used to work directly as an access token), and
+            // type=claim is only accepted where the claim flow explicitly
+            // decodes it (NodeServiceImpl checks the type itself).
+            // Impersonation tokens carry type=access *plus* impersonated_by:
+            // they authenticate normally; the 'imp:' jti prefix is already
+            // recorded in the audit chain by ImpersonationService.
+            String tokenType = (String) claims.get("type");
+            if (!"access".equals(tokenType)) {
+                throw new SheException("AUTH_TOKEN_INVALID",
+                        "Only access tokens authenticate requests (got type=" + tokenType + ")", 401);
+            }
+
+            // SEC-02 fix — consult the jti blacklist on EVERY authenticated
+            // request, not only at the refresh endpoint. Without this, a
+            // revoked (blacklisted) refresh token kept working as an access
+            // token until natural expiry, and logout did not shorten any
+            // session that was already holding a live access token.
+            String jti = (String) claims.get("jti");
+            if (jti == null) {
+                throw new SheException("AUTH_TOKEN_INVALID", "Missing jti claim", 401);
+            }
+            if (blacklistService.isRevoked(jti)) {
+                throw new SheException("AUTH_TOKEN_REVOKED", "Token has been revoked", 401);
+            }
+
             Object subObj = claims.get("sub");
             if (subObj == null) {
                 throw new SheException("AUTH_TOKEN_INVALID", "Missing sub claim", 401);
             }
             UUID userId = UUID.fromString(subObj.toString());
+
+            // SEC-03 fix — per-user session invalidation. When the user's
+            // token_version has been bumped (password reset, account disable,
+            // role change), every token issued BEFORE the bump stops
+            // authenticating immediately, instead of living out its TTL.
+            // Tokens without the claim are pre-V51 tokens; they are only
+            // accepted when no version has ever been published for the user.
+            Object tvObj = claims.get("token_version");
+            Long currentVersion = blacklistService.currentTokenVersion(userId.toString());
+            if (tvObj != null && currentVersion != null) {
+                long claimVersion = ((Number) tvObj).longValue();
+                if (claimVersion < currentVersion) {
+                    throw new SheException("AUTH_TOKEN_REVOKED",
+                            "Session invalidated by a newer credential change", 401);
+                }
+            } else if (tvObj == null && currentVersion != null && currentVersion > 0) {
+                throw new SheException("AUTH_TOKEN_REVOKED",
+                        "Session invalidated by a newer credential change", 401);
+            }
 
             Object tenantObj = claims.get("tenant_id");
             UUID tenantId = tenantObj != null ? UUID.fromString(tenantObj.toString()) : null;

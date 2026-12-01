@@ -22,6 +22,7 @@ import et.she.v3.security.AuthenticatedUser;
 import et.she.v3.security.JwtService;
 import et.she.v3.security.OAuthTokenVerifier;
 import et.she.v3.security.TenantContextInterceptor;
+import et.she.v3.security.TokenBlacklistService;
 import et.she.v3.audit.AuditService;
 import et.she.v3.service.AuthService;
 import et.she.v3.service.TotpService;
@@ -56,6 +57,7 @@ public class AuthServiceImpl implements AuthService {
     private final JwtService jwtService;
     private final SheProperties props;
     private final StringRedisTemplate redis;
+    private final TokenBlacklistService tokenBlacklist;
     private final TenantContextInterceptor tenantContextInterceptor;
     private final AuditService auditService;
     private final TotpService totpService;
@@ -77,6 +79,7 @@ public class AuthServiceImpl implements AuthService {
                            JwtService jwtService,
                            SheProperties props,
                            StringRedisTemplate redis,
+                           TokenBlacklistService tokenBlacklist,
                            TenantContextInterceptor tenantContextInterceptor,
                            AuditService auditService,
                            OAuthTokenVerifier oauthTokenVerifier,
@@ -91,6 +94,7 @@ public class AuthServiceImpl implements AuthService {
         this.jwtService = jwtService;
         this.props = props;
         this.redis = redis;
+        this.tokenBlacklist = tokenBlacklist;
         this.tenantContextInterceptor = tenantContextInterceptor;
         this.auditService = auditService;
         this.oauthTokenVerifier = oauthTokenVerifier;
@@ -551,7 +555,23 @@ public class AuthServiceImpl implements AuthService {
                 .orElseThrow(() -> new SheException("USER_NOT_FOUND",
                         "Account not found", 404));
 
+        // SEC-03 fix — consume the token ATOMICALLY before the write, not
+        // after. GETDEL means exactly one caller can hold the token; two
+        // concurrent confirmations with the same link can no longer both
+        // apply a password change.
+        String heldUserId = redis.opsForValue().getAndDelete(key);
+        if (heldUserId == null || !heldUserId.equals(userId)) {
+            throw new SheException("AUTH_RESET_TOKEN_INVALID",
+                    "This reset link has expired. Request a new one.", 400);
+        }
+
         user.setPasswordHash(passwordEncoder.encode(newPassword));
+
+        // SEC-03 fix — a completed reset revokes every outstanding session:
+        // bump the per-user token_version so all pre-reset access and refresh
+        // tokens stop authenticating immediately.
+        user.setTokenVersion(user.getTokenVersion() + 1L);
+        tokenBlacklist.publishTokenVersion(user.getId().toString(), user.getTokenVersion());
 
         // A completed reset ALSO clears 2FA.
         //
@@ -570,9 +590,6 @@ public class AuthServiceImpl implements AuthService {
         user.setTotpRecoveryCodes(null);
 
         userRepository.save(user);
-
-        // Single use: consume it before anything else can.
-        redis.delete(key);
 
         auditService.record(tenant.getId(), "USER", user.getId(),
                 "auth.password_reset.completed", "user", user.getId(),
@@ -682,23 +699,28 @@ public class AuthServiceImpl implements AuthService {
     public AuthResponse refresh(RefreshRequest req) {
         Map<String, Object> claims = jwtService.decode(req.refresh_token());
 
+        // SEC-02 fix — only refresh tokens can be exchanged for a new pair.
+        // An access or impersonation token (15-min TTL) used to be accepted
+        // here, escaping its TTL: it could be exchanged for a fresh 30-day
+        // pair. A claim token is not a bearer credential either.
+        String tokenType = (String) claims.get("type");
+        if (!"refresh".equals(tokenType)) {
+            throw new SheException("AUTH_TOKEN_INVALID",
+                    "Not a refresh token (type=" + tokenType + ")", 401);
+        }
+
         // Check if the refresh token's jti has been blacklisted
         String jti = (String) claims.get("jti");
         if (jti == null) {
             throw new SheException("AUTH_TOKEN_INVALID", "Missing jti claim", 401);
         }
-        if (Boolean.TRUE.equals(redis.hasKey(REDIS_JTI_BLACKLIST_PREFIX + jti))) {
+        if (tokenBlacklist.isRevoked(jti)) {
             throw new SheException("AUTH_TOKEN_REVOKED", "Refresh token has been revoked", 401);
         }
 
         // Blacklist the OLD refresh token's jti (rotating refresh — V3-SECURITY-MODEL §1.1)
         // TTL = access token TTL (when the access token would have expired anyway)
-        redis.opsForValue().set(
-                REDIS_JTI_BLACKLIST_PREFIX + jti,
-                "revoked",
-                props.jwt().accessTokenTtlSeconds(),
-                TimeUnit.SECONDS
-        );
+        tokenBlacklist.revoke(jti, props.jwt().accessTokenTtlSeconds());
 
         UUID userId = UUID.fromString((String) claims.get("sub"));
         UUID tenantId = UUID.fromString((String) claims.get("tenant_id"));
@@ -727,15 +749,7 @@ public class AuthServiceImpl implements AuthService {
         if (jti != null) {
             // Blacklist the refresh token's jti — TTL = remaining time until natural expiry
             Long exp = ((Number) claims.get("exp")).longValue();
-            long ttl = exp - System.currentTimeMillis() / 1000;
-            if (ttl > 0) {
-                redis.opsForValue().set(
-                        REDIS_JTI_BLACKLIST_PREFIX + jti,
-                        "revoked",
-                        ttl,
-                        TimeUnit.SECONDS
-                );
-            }
+            tokenBlacklist.revokeUntilExpiry(jti, exp);
         }
     }
 
@@ -875,6 +889,10 @@ public class AuthServiceImpl implements AuthService {
         Instant accessExpiry = now.plus(props.jwt().accessTokenTtl());
         Instant refreshExpiry = now.plus(props.jwt().refreshTokenTtl(user.getPlatformRole()));
 
+        // SEC-03 — keep the Redis-side token_version fresh so the filter's
+        // comparison is against the value this very pair was issued under.
+        tokenBlacklist.publishTokenVersion(user.getId().toString(), user.getTokenVersion());
+
         // Access token claims (V3-SECURITY-MODEL §1.2)
         Map<String, Object> accessClaims = new LinkedHashMap<>();
         accessClaims.put("sub", user.getId().toString());
@@ -889,6 +907,11 @@ public class AuthServiceImpl implements AuthService {
         accessClaims.put("iss", props.jwt().issuer());
         accessClaims.put("aud", props.jwt().audience());
         accessClaims.put("type", "access");
+        // SEC-03 fix — per-user session invalidation counter. Checked on every
+        // authenticated request (JwtAuthenticationFilter): bumping
+        // users.token_version on password reset / disable / role change
+        // invalidates every outstanding token pair in one UPDATE.
+        accessClaims.put("token_version", user.getTokenVersion());
 
         // Refresh token claims — same shape, longer TTL, different jti
         Map<String, Object> refreshClaims = new LinkedHashMap<>(accessClaims);

@@ -59,6 +59,12 @@ class AdminAuditMemoWebTest {
     @MockBean AuditLogRepository auditLogRepository;
     @MockBean TenantContextInterceptor tenantContextInterceptor;
     @MockBean AuditService auditService;
+    // SEC-01/SEC-02 fixes added these dependencies to SecurityConfig's
+    // filter chain: InternalTokenFilter (needs SheProperties) and
+    // JwtAuthenticationFilter (needs TokenBlacklistService).
+    @MockBean et.she.v3.config.SheProperties sheProperties;
+    @MockBean et.she.v3.security.TokenBlacklistService tokenBlacklistService;
+
 
     private static final UUID ADMIN_ID  = UUID.fromString("33333333-3333-3333-3333-333333333333");
     private static final UUID TENANT_ID = UUID.fromString("44444444-4444-4444-4444-444444444444");
@@ -151,6 +157,8 @@ class AdminAuditMemoWebTest {
         claims.put("tenant_id", TENANT_ID.toString());
         claims.put("tenant_role", "TENANT_ADMIN");
         claims.put("jti", "jti-test");
+        claims.put("type", "access");
+        claims.put("token_version", 0L);
         when(jwtService.decode("tok-" + platformRole)).thenReturn(claims);
     }
 }
