@@ -7,11 +7,13 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:hive/hive.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 import '../../core/constants/api_constants.dart';
 import '../../core/network/dio_client.dart';
 import '../../core/storage/secure_storage.dart';
+import '../../core/storage/settings_store.dart';
 
 final authServiceProvider = Provider<AuthService>((ref) => AuthService(ref));
 
@@ -206,14 +208,27 @@ class AuthService {
 
   /// MOB-07 — wipes PoPs, queued commands, board registry, profile caches.
   Future<void> sessionCleanup() async {
+    // Refresh token, expiry and every per-node PoP live in secure storage.
     try {
-      await _storage.clearAll();
+      await SecureStorage.clearSession();
     } catch (_) {}
+    // These boxes are opened in main(); clear them in place when open.
+    for (final name in const <String>[
+      'she_cache', // device/group snapshots + LAN board registry
+      'pending_commands',
+      'pending_automations',
+    ]) {
+      try {
+        if (Hive.isBoxOpen(name)) {
+          await Hive.box(name).clear();
+        } else {
+          await Hive.deleteBoxFromDisk(name);
+        }
+      } catch (_) {}
+    }
+    // Keep preferences/theme/base-URL overrides; drop only session data.
     try {
-      await Hive.deleteBoxFromDisk('settings');
-      await Hive.deleteBoxFromDisk('lan_boards');
-      await Hive.deleteBoxFromDisk('commands.queue');
-      await Hive.deleteBoxFromDisk('profile');
+      await SettingsStore.clearSessionData();
     } catch (_) {}
   }
 

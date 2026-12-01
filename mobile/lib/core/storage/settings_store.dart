@@ -88,6 +88,14 @@ class SettingsStore {
   static Future<void> setLocalHost(String value) =>
       _box.put(_localHostKey, value);
 
+  /// Drop only values tied to a signed-in session (MOB-07).
+  /// Preferences such as theme and API overrides deliberately survive logout.
+  static Future<void> clearSessionData() async {
+    await _box.delete(_localPopKey);
+    await _box.delete(_localHostKey);
+    await _box.delete(_profileImageKey);
+  }
+
   /// Drop every override and fall back to the build-time defaults.
   static Future<void> resetToDefaults() async {
     await _box.delete(_apiBaseUrlKey);
