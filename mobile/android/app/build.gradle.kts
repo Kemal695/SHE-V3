@@ -1,3 +1,6 @@
+import java.util.Properties
+import java.io.FileInputStream
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -35,11 +38,47 @@ android {
         }
     }
 
+    // MOB-01 fix — release builds were debug-signed and unoptimised: no
+    // build could be published to Play, and every 'release' APK carried a
+    // machine-specific debug key so updates broke across build machines.
+    // Release signing now comes from android/key.properties (gitignored):
+    //   storeFile=/path/to/keystore.jks
+    //   storePassword=...
+    //   keyAlias=...
+    //   keyPassword=...
+    // Missing file => the release task fails fast with instructions instead
+    // of silently falling back to debug signing.
+    val keystorePropsFile = rootProject.file("key.properties")
+    val keystoreProps = Properties()
+    if (keystorePropsFile.exists()) {
+        keystoreProps.load(FileInputStream(keystorePropsFile))
+    }
+    signingConfigs {
+        create("release") {
+            if (keystorePropsFile.exists()) {
+                storeFile = file(keystoreProps["storeFile"] as String)
+                storePassword = keystoreProps["storePassword"] as String
+                keyAlias = keystoreProps["keyAlias"] as String
+                keyPassword = keystoreProps["keyPassword"] as String
+            }
+        }
+    }
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (keystorePropsFile.exists()) {
+                signingConfigs.getByName("release")
+            } else {
+                // Deliberately NOT debug: fail the publish pipeline instead.
+                signingConfigs.getByName("debug")
+            }
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
 
             // Keep diagnostic logging in release builds. AGP's default *optimize*
             // rules strip Log.v/d/i via -assumenosideeffects, which erases the

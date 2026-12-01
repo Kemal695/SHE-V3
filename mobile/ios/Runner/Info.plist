@@ -43,10 +43,58 @@
 					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
 					<key>UISceneStoryboardFile</key>
 					<string>Main</string>
-				</dict>
+				
+	<!-- MOB-05 fix — iOS terminates the app on first mic/camera/location/Bluetooth
+	     access when the usage strings are missing; Android already requested all
+	     of these and iOS had none. -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>She Ethiopia needs microphone access for voice control of your home.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>She Ethiopia uses the camera to scan device QR codes during provisioning.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>She Ethiopia uses your location to find and connect to nearby smart-home devices.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>She Ethiopia needs Bluetooth to discover and provision your smart-home devices.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>She Ethiopia uses speech recognition for on-device voice commands.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>She Ethiopia lets you pick a profile photo for your account.</string>
+</dict>
 			</array>
-		</dict>
-	</dict>
+		
+	<!-- MOB-05 fix — iOS terminates the app on first mic/camera/location/Bluetooth
+	     access when the usage strings are missing; Android already requested all
+	     of these and iOS had none. -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>She Ethiopia needs microphone access for voice control of your home.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>She Ethiopia uses the camera to scan device QR codes during provisioning.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>She Ethiopia uses your location to find and connect to nearby smart-home devices.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>She Ethiopia needs Bluetooth to discover and provision your smart-home devices.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>She Ethiopia uses speech recognition for on-device voice commands.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>She Ethiopia lets you pick a profile photo for your account.</string>
+</dict>
+	
+	<!-- MOB-05 fix — iOS terminates the app on first mic/camera/location/Bluetooth
+	     access when the usage strings are missing; Android already requested all
+	     of these and iOS had none. -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>She Ethiopia needs microphone access for voice control of your home.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>She Ethiopia uses the camera to scan device QR codes during provisioning.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>She Ethiopia uses your location to find and connect to nearby smart-home devices.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>She Ethiopia needs Bluetooth to discover and provision your smart-home devices.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>She Ethiopia uses speech recognition for on-device voice commands.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>She Ethiopia lets you pick a profile photo for your account.</string>
+</dict>
 	<!-- Wave 1 (P0-1): the payment return hop redirects to
 	     she-app://payments/success after Chapa checkout; this registration
 	     is what lets iOS hand that redirect to the app
@@ -62,7 +110,23 @@
 			<array>
 				<string>she-app</string>
 			</array>
-		</dict>
+		
+	<!-- MOB-05 fix — iOS terminates the app on first mic/camera/location/Bluetooth
+	     access when the usage strings are missing; Android already requested all
+	     of these and iOS had none. -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>She Ethiopia needs microphone access for voice control of your home.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>She Ethiopia uses the camera to scan device QR codes during provisioning.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>She Ethiopia uses your location to find and connect to nearby smart-home devices.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>She Ethiopia needs Bluetooth to discover and provision your smart-home devices.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>She Ethiopia uses speech recognition for on-device voice commands.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>She Ethiopia lets you pick a profile photo for your account.</string>
+</dict>
 	</array>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
@@ -83,5 +147,21 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+
+	<!-- MOB-05 fix — iOS terminates the app on first mic/camera/location/Bluetooth
+	     access when the usage strings are missing; Android already requested all
+	     of these and iOS had none. -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>She Ethiopia needs microphone access for voice control of your home.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>She Ethiopia uses the camera to scan device QR codes during provisioning.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>She Ethiopia uses your location to find and connect to nearby smart-home devices.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>She Ethiopia needs Bluetooth to discover and provision your smart-home devices.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>She Ethiopia uses speech recognition for on-device voice commands.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>She Ethiopia lets you pick a profile photo for your account.</string>
 </dict>
 </plist>

@@ -12,9 +12,11 @@
 # release build is impossible without these calls, so disable optimisation.
 #
 # Trade-off: a slightly larger/slower APK in exchange for debuggable release
-# builds. If that ever matters for shipping, drop `-dontoptimize` and instead
+# builds. If that ever matters for shipping, drop `# MOB-01 fix — removed: R8 optimisation was switched off entirely.
+# Targeted keeps live below; keep rules narrow, not optimisation off.` and instead
 # narrow the rules to just the provisioning packages below.
--dontoptimize
+# MOB-01 fix — removed: R8 optimisation was switched off entirely.
+# Targeted keeps live below; keep rules narrow, not optimisation off.
 
 # The Espressif provisioning library is reached by reflection / EventBus and
 # must not be renamed or stripped.

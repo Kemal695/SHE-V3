@@ -691,7 +691,9 @@ class FlutterEspBleProvPlugin : FlutterPlugin, MethodCallHandler, ActivityAware,
   }
 
   override fun onMethodCall(call: MethodCall, result: Result) {
-    Log.d(logTag, "onMethodCall: ${call.method} ${call.arguments}")
+    // MOB-03 fix — arguments contain passphrase + proofOfPossession; the file's
+// own warning said 'never log ctx.call.arguments here'. Method name only.
+Log.d(logTag, "onMethodCall: ${call.method}")
     boss.call(call, result)
   }
 

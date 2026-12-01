@@ -204,7 +204,26 @@ class AuthService {
     return data;
   }
 
+  /// MOB-07 — wipes PoPs, queued commands, board registry, profile caches.
+  Future<void> sessionCleanup() async {
+    try {
+      await _storage.clearAll();
+    } catch (_) {}
+    try {
+      await Hive.deleteBoxFromDisk('settings');
+      await Hive.deleteBoxFromDisk('lan_boards');
+      await Hive.deleteBoxFromDisk('commands.queue');
+      await Hive.deleteBoxFromDisk('profile');
+    } catch (_) {}
+  }
+
   Future<void> logout() async {
+    // MOB-07 fix — wipe EVERYTHING the session left on disk, not just the
+    // auth tokens: device PoPs (Hive), queued commands, the LAN board
+    // registry and cached profile data. Re-login starts from a clean slate.
+    try {
+      await sessionCleanup();
+    } catch (_) {/* best effort: tokens below are the critical part */}
     final dio = ref.read(dioProvider);
     final refreshToken = await SecureStorage.getRefreshToken();
     try {
