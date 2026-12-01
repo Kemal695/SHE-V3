@@ -129,9 +129,11 @@ class ApplicationBootSmokeTest {
         registry.add("she.jwt.signing-key-id", () -> "boot-smoke");
         registry.add("she.jwt.signing-public-keys-json", () -> jwks);
 
-        // --- KEK (base64 AES key material; never parsed at boot, but the property
-        // has no default in application.yml, so binding fails without it).
-        registry.add("she.security.kek", () -> "Ym9vdC1zbW9rZS1rZXktbm90LWZvci1wcm9kLWFiY2RlZg==");
+        // --- KEK (base64 AES key material). TotpCryptoService now validates at
+        // startup that this decodes to exactly 32 bytes and fails the context if
+        // it does not, so the old 34-byte literal broke this test on any machine
+        // where the container classes actually run.
+        registry.add("she.security.kek", () -> "Ym9vdC1zbW9rZS1rZXktMzItYnl0ZXMtbG9uZy1wYWQ=");
 
         // --- step-ca: StepCaClient's @PostConstruct reads the provisioner password
         // file or the context dies. Any file content works — no CA call happens at boot.
