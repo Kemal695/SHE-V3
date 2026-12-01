@@ -163,9 +163,10 @@ public class AuthController {
     /**
      * POST /api/v3/auth/password-reset/request — body {"email":"..."}
      *
-     * Always 202, whatever the address, so nobody can probe for accounts. In this
-     * deployment (no SMTP) the response carries the token so the flow is usable;
-     * with a mailer configured the token goes by email and this returns null.
+     * Always 202, whatever the address, so nobody can probe for accounts. The
+     * raw token is returned ONLY when she.security.reset-token-echo is on (the
+     * local profile, where no SMTP exists); every reachable deployment gets
+     * {"sent": true} with no token — echoing it there is a two-call takeover.
      */
     @PostMapping("/password-reset/request")
     public ResponseEntity<Map<String, Object>> requestPasswordReset(

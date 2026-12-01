@@ -208,6 +208,12 @@ she:
     bcrypt-cost: ${BCRYPT_COST:12}
     kek: ${KEK}                         # AES-256-GCM master key (base64)
     mfa-issuer: ${MFA_ISSUER_NAME:SmartHomeEthiopia}
+    # Wave 5: return the raw password-reset token in the 202 response body?
+    # Local dev ONLY — no SMTP is wired, so the body is the only delivery
+    # channel that exists there (application-local.yml sets it true). Default
+    # false: staging/prod answer {"sent": true} and never log the token; on a
+    # reachable host the echo is a two-call account takeover.
+    reset-token-echo: ${SHE_RESET_TOKEN_ECHO:false}
     login-rate-limit:
       max-attempts: 5
       window-minutes: 15

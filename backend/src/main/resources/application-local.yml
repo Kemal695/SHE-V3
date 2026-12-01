@@ -16,6 +16,9 @@ she:
     # In local dev, RLS can be bypassed by setting app.is_platform_admin=on per request
     # for fast iteration. This is flagged and enforced via @Profile("!prod") guard.
     dev-mode-rls-bypass: true
+    # Local dev has no SMTP, so the password-reset token is echoed in the 202
+    # body — the only way the flow can work here. Everywhere else it is OFF.
+    reset-token-echo: true
 
 logging:
   level:
