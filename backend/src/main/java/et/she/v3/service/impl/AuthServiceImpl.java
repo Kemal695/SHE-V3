@@ -25,6 +25,7 @@ import et.she.v3.security.TenantContextInterceptor;
 import et.she.v3.audit.AuditService;
 import et.she.v3.service.AuthService;
 import et.she.v3.service.TotpService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -59,6 +60,14 @@ public class AuthServiceImpl implements AuthService {
     private final AuditService auditService;
     private final TotpService totpService;
     private final OAuthTokenVerifier oauthTokenVerifier;
+    /**
+     * Wave 5: returning the raw reset token in the response body is a LOCAL
+     * DEV convenience (no SMTP is wired in this codebase). Default false —
+     * on any reachable deployment (staging!) that echo is a two-call account
+     * takeover: request a reset for a known address, receive the token in the
+     * 202 body, confirm with a new password. See application.yml.
+     */
+    private final boolean resetTokenEcho;
 
     public AuthServiceImpl(UserRepository userRepository,
                            TenantRepository tenantRepository,
@@ -71,7 +80,9 @@ public class AuthServiceImpl implements AuthService {
                            TenantContextInterceptor tenantContextInterceptor,
                            AuditService auditService,
                            OAuthTokenVerifier oauthTokenVerifier,
-                           TotpService totpService) {
+                           TotpService totpService,
+                           @Value("${she.security.reset-token-echo:false}")
+                           boolean resetTokenEcho) {
         this.userRepository = userRepository;
         this.tenantRepository = tenantRepository;
         this.homeRepository = homeRepository;
@@ -84,6 +95,7 @@ public class AuthServiceImpl implements AuthService {
         this.auditService = auditService;
         this.oauthTokenVerifier = oauthTokenVerifier;
         this.totpService = totpService;
+        this.resetTokenEcho = resetTokenEcho;
     }
 
     // =========================================================================
@@ -490,13 +502,23 @@ public class AuthServiceImpl implements AuthService {
                 "auth.password_reset.requested", "user", user.get().getId(),
                 Map.of("email", email), null, null, null);
 
-        // No mailer is configured in this deployment, so the token is returned to
-        // the caller and logged. With SMTP configured this must return null and
-        // the token must be emailed instead — never sent in a response body.
+        // Wave 5: the token leaves the process ONLY in local dev, behind the
+        // opt-in she.security.reset-token-echo (true in application-local.yml
+        // alone). Every other profile returns null — same shape as the
+        // unknown-email path — so nothing about the account is revealed, and
+        // the raw token is never logged where the echo is off. When a mailer
+        // is wired, delivery moves to email and this branch disappears.
+        if (resetTokenEcho) {
+            org.slf4j.LoggerFactory.getLogger(AuthServiceImpl.class)
+                    .info("password reset token for {} (valid {} min): {}",
+                            email, PWD_RESET_TTL_MINUTES, token);
+            return token;
+        }
         org.slf4j.LoggerFactory.getLogger(AuthServiceImpl.class)
-                .info("password reset token for {} (valid {} min): {}",
-                        email, PWD_RESET_TTL_MINUTES, token);
-        return token;
+                .warn("password reset token generated for {} but NOT delivered: "
+                        + "she.security.reset-token-echo is off and no mailer is "
+                        + "wired — the flow is inert in this profile", email);
+        return null;
     }
 
     @Override
