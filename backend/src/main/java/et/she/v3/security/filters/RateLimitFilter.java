@@ -109,10 +109,16 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
 
     private String getClientIP(HttpServletRequest request) {
-        String xff = request.getHeader("X-Forwarded-For");
-        if (xff != null && !xff.isEmpty()) {
-            return xff.split(",")[0].trim();
-        }
+        // SEC-09 fix — X-Forwarded-For is client-controlled on any deployment
+        // where the request does not pass through OUR trusted proxy first.
+        // Keying the throttle on it let one attacker with an XFF-rotation script
+        // get a fresh budget per header value. server.forward-headers-strategy
+        // (framework) already strips/recomputes XFF at the trusted edge; here we
+        // use the ACTUAL socket address, which is either the client or our
+        // nginx — never an attacker-supplied value. The per-EMAIL login bucket
+        // in AuthServiceImpl carries the per-account backoff this change's
+        // review asked for; this filter's buckets are the coarse transport
+        // limit.
         return request.getRemoteAddr();
     }
 }

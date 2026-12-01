@@ -1,5 +1,12 @@
 # Profile: local (developer machine)
 # V3-CONFIGURATION §5: local profile uses self-signed CA + relaxed RLS for fast iteration.
+#
+# SEC-10 / QUA-09 fix — this profile is now the ONLY place dev credential
+# VALUES live. The base application.yml carries env placeholders with no
+# defaults, so staging/prod fail fast when the env file is incomplete
+# instead of silently connecting as a default password. The compose stack
+# creates exactly these accounts (infra/postgres/init, infra/docker-compose
+# redis) — see infra/.env.example.
 
 spring:
   jpa:
@@ -10,6 +17,11 @@ spring:
     # Local dev uses the migration role with superuser (created by 01-bootstrap-roles.sql)
     user: she_migrate
     password: ChangeMeLocal
+  datasource:
+    password: ChangeMeLocal
+  data:
+    redis:
+      password: ChangeMeLocal
 
 she:
   security:
@@ -19,6 +31,10 @@ she:
     # Local dev has no SMTP, so the password-reset token is echoed in the 202
     # body — the only way the flow can work here. Everywhere else it is OFF.
     reset-token-echo: true
+  mqtt:
+    # Dev internal token for the EMQX -> backend /internal/mqtt/* calls and the
+    # new /internal/** filter. Matches EMQX_INTERNAL_TOKEN in infra/.env.example.
+    internal-token: dev-internal-token-local
 
 logging:
   level:

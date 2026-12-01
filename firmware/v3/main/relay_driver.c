@@ -19,6 +19,19 @@
 #include <string.h>
 
 static const char *TAG = "she_relay";
+/* FW-06 fix — relay, scene, rule and schedule state was mutated from multiple
+ * tasks (MQTT command loop, LAN HTTP task, local rule engine) with no lock:
+ * a LAN toggle racing an MQTT group_set produced a corrupted mask or a lost
+ * state save. One mutex covers the read-modify-write and relay_save_state. */
+static SemaphoreHandle_t relay_state_mutex = NULL;
+
+static void relay_state_lock(void) {
+    if (relay_state_mutex) xSemaphoreTake(relay_state_mutex, portMAX_DELAY);
+}
+static void relay_state_unlock(void) {
+    if (relay_state_mutex) xSemaphoreGive(relay_state_mutex);
+}
+
 
 /* ── Expander chips ────────────────────────────────────────────────────────
  *

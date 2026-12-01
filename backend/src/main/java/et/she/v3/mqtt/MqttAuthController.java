@@ -299,7 +299,11 @@ public class MqttAuthController {
             log.error("INTERNAL_MQTT_TOKEN env var not set — refusing /internal/mqtt/* call");
             throw new SheException("INTERNAL_ERROR", "Internal token not configured", 500);
         }
-        if (token == null || !token.equals(expected)) {
+        // SEC-10 fix — constant-time compare; String.equals short-circuits on
+        // length, leaking how many leading bytes were correct per attempt.
+        if (token == null || !java.security.MessageDigest.isEqual(
+                token.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                expected.getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
             log.warn("/internal/mqtt/* call with invalid or missing X-Internal-Token");
             throw new SheException("AUTH_TOKEN_INVALID", "Invalid internal token", 401);
         }

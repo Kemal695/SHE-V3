@@ -6,6 +6,7 @@ import et.she.v3.repository.NodeRepository;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import et.she.v3.scheduled.JobLocks;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -42,11 +43,15 @@ public class EnergyService {
     private final JdbcTemplate jdbcTemplate;
     private final NodeRepository nodeRepository;
     private final SheProperties props;
+    /** QUA-01 — one firing across instances. */
+    private final et.she.v3.scheduled.JobLocks jobLocks;
 
-    public EnergyService(JdbcTemplate jdbcTemplate, NodeRepository nodeRepository, SheProperties props) {
+    public EnergyService(JdbcTemplate jdbcTemplate, NodeRepository nodeRepository, SheProperties props,
+                     et.she.v3.scheduled.JobLocks jobLocks) {
         this.jdbcTemplate = jdbcTemplate;
         this.nodeRepository = nodeRepository;
         this.props = props;
+        this.jobLocks = jobLocks;
     }
 
     // =========================================================================
@@ -305,6 +310,7 @@ public class EnergyService {
     @Scheduled(fixedRate = 5 * 60 * 1000)    // every 5 minutes
     @Transactional
     public void detectAnomalies() {
+        if (!jobLocks.tryAcquire("energy-rollup")) return;
         try {
             // Set platform admin GUC so RLS doesn't block queries (P0-5 / H8 fix)
             jdbcTemplate.execute("SET LOCAL app.is_platform_admin = 'true'");

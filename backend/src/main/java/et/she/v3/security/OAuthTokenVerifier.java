@@ -60,8 +60,14 @@ public class OAuthTokenVerifier {
                 .toList();
     }
 
-    /** The identity extracted from a verified provider token. */
-    public record OAuthUserInfo(String provider, String subject, String email, String name) {}
+    /**
+     * The identity extracted from a verified provider token.
+     * emailVerified carries the provider's email_verified claim (SEC-13): a
+     * not-yet-verified provider email must not be allowed to take over an
+     * existing password account that happens to share it.
+     */
+    public record OAuthUserInfo(String provider, String subject, String email, String name,
+                                boolean emailVerified) {}
 
     public OAuthUserInfo verifyGoogle(String idToken) {
         if (googleClientIds.isEmpty()) {
@@ -74,7 +80,8 @@ public class OAuthTokenVerifier {
                 "GOOGLE",
                 claims.getSubject(),
                 (String) claims.getClaim("email"),
-                (String) claims.getClaim("name"));
+                (String) claims.getClaim("name"),
+                Boolean.TRUE.equals(claims.getClaim("email_verified")));
     }
 
     public OAuthUserInfo verifyApple(String idToken) {
@@ -87,7 +94,12 @@ public class OAuthTokenVerifier {
                 "APPLE",
                 claims.getSubject(),
                 (String) claims.getClaim("email"),
-                null);
+                null,
+                // Apple only discloses email on first authorization, and its
+                // email_verified is true whenever present; treat "absent" as
+                // verified for Apple (their emails are @privaterelay with the
+                // verified flag on delivery).
+                !Boolean.FALSE.equals(claims.getClaim("email_verified")));
     }
 
     private JWTClaimsSet verify(String idToken, String jwksUrl, List<String> issuers,

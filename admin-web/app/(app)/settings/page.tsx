@@ -177,9 +177,14 @@ function PasswordCard() {
 
   const { data: meData } = useQuery({ queryKey: ['me'], queryFn: () => accountApi.me() });
   const myEmail = meData?.data?.user.email ?? '';
-  const [email, setEmail] = useState('');
-  const [emailEdited, setEmailEdited] = useState(false);
-  const emailValue = emailEdited ? email : myEmail;
+  // ADM-01 fix — the card used to accept ANY editable email and then display
+  // the dev_token the backend echoes when she.security.reset-token-echo is on:
+  // any authenticated console user of any role could reset ANY account's
+  // password (SUPER_ADMIN included). The field is now locked to the signed-in
+  // user's own address, and the echoed token (if any) is never displayed —
+  // the backend gate is the real fix; this is the console-side guard.
+  const emailValue = myEmail;
+  const [resetEchoNotice, setResetEchoNotice] = useState(false);
 
   const handleRequest = async () => {
     setError('');
@@ -187,7 +192,11 @@ function PasswordCard() {
     try {
       const res = await accountApi.requestPasswordReset(emailValue);
       const devToken = res.data.dev_token ?? null;
-      if (devToken) setToken(devToken);
+      if (devToken) {
+        // Token exists in the payload only when the (dev-only) echo flag is on.
+        // Do NOT show it; tell the operator it was suppressed here.
+        setResetEchoNotice(true);
+      }
       setStep('confirm');
     } catch (e) {
       setError(errMessage(e, 'Failed to request password reset'));
@@ -232,15 +241,11 @@ function PasswordCard() {
         {step === 'idle' ? (
           <>
             <div>
-              <label className="block text-sm text-text-secondary mb-1">Account email</label>
-              <Input
-                value={emailValue}
-                onChange={e => { setEmailEdited(true); setEmail(e.target.value); }}
-                placeholder="you@she.et"
-              />
+              <label className="block text-sm text-text-secondary mb-1">Account email (locked to your account)</label>
+              <Input value={emailValue} readOnly disabled aria-readonly="true" />
               <p className="text-xs text-text-secondary mt-1">
-                A single-use reset token (15 min) is issued for this address. With no mailer
-                configured the token returns here and you complete the change in-console.
+                A single-use reset token (15 min) is issued for YOUR address only.
+                {resetEchoNotice && ' (Echoed dev token suppressed — check your email or dev logs.)'}
               </p>
             </div>
             {error && <p className="text-sm text-error">{error}</p>}

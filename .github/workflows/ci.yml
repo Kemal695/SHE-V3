@@ -418,3 +418,45 @@ jobs:
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "Commit: ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
           echo "Branch: ${{ github.ref_name }}" >> $GITHUB_STEP_SUMMARY
+
+    # =========================================================================
+    # INF-01 fix — admin console CI (npm ci + lint + typecheck)
+    # =========================================================================
+  admin-web:
+    name: Admin console (lint + typecheck)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: admin-web/package-lock.json
+      - name: Install
+        run: npm ci
+        working-directory: admin-web
+      - name: Lint
+        run: npm run lint --if-present
+        working-directory: admin-web
+      - name: Typecheck (ADM-10)
+        run: npx tsc --noEmit
+        working-directory: admin-web
+
+  mobile-analyze:
+    name: Mobile (flutter analyze + test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.5
+      - name: Pub get
+        run: flutter pub get
+        working-directory: mobile
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+        working-directory: mobile
+      - name: Test
+        run: flutter test
+        working-directory: mobile

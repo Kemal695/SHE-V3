@@ -181,7 +181,7 @@ services:
       # Same trap as BODY: a header name containing a hyphen cannot be expressed
       # as an env key, so HEADERS__X_INTERNAL_TOKEN is silently dropped and the
       # backend answers 401 (invalid internal token) to every CONNECT.
-      EMQX_AUTHENTICATION__1__HEADERS: '{"content-type":"application/json","x-internal-token":"${EMQX_INTERNAL_TOKEN:-dev-internal-token-not-for-prod}"}'
+      EMQX_AUTHENTICATION__1__HEADERS: '{"content-type":"application/json","x-internal-token":"${EMQX_INTERNAL_TOKEN:-dev-internal-token-local}"}'
       # EMQX maps nested keys (HEADERS__…) from the environment, but NOT
       # BODY__<field> — those are dropped without a warning, leaving the
       # authenticator to POST an empty body and the backend to reject every
@@ -274,7 +274,7 @@ services:
       # Same trap as BODY: a header name containing a hyphen cannot be expressed
       # as an env key, so HEADERS__X_INTERNAL_TOKEN is silently dropped and the
       # backend answers 401 (invalid internal token) to every CONNECT.
-      EMQX_AUTHENTICATION__1__HEADERS: '{"content-type":"application/json","x-internal-token":"${EMQX_INTERNAL_TOKEN:-dev-internal-token-not-for-prod}"}'
+      EMQX_AUTHENTICATION__1__HEADERS: '{"content-type":"application/json","x-internal-token":"${EMQX_INTERNAL_TOKEN:-dev-internal-token-local}"}'
       # EMQX maps nested keys (HEADERS__…) from the environment, but NOT
       # BODY__<field> — those are dropped without a warning, leaving the
       # authenticator to POST an empty body and the backend to reject every
@@ -361,7 +361,7 @@ services:
       # Same trap as BODY: a header name containing a hyphen cannot be expressed
       # as an env key, so HEADERS__X_INTERNAL_TOKEN is silently dropped and the
       # backend answers 401 (invalid internal token) to every CONNECT.
-      EMQX_AUTHENTICATION__1__HEADERS: '{"content-type":"application/json","x-internal-token":"${EMQX_INTERNAL_TOKEN:-dev-internal-token-not-for-prod}"}'
+      EMQX_AUTHENTICATION__1__HEADERS: '{"content-type":"application/json","x-internal-token":"${EMQX_INTERNAL_TOKEN:-dev-internal-token-local}"}'
       # EMQX maps nested keys (HEADERS__…) from the environment, but NOT
       # BODY__<field> — those are dropped without a warning, leaving the
       # authenticator to POST an empty body and the backend to reject every

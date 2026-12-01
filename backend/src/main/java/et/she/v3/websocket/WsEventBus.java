@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
+import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 import java.time.Instant;
@@ -198,10 +199,16 @@ public class WsEventBus extends TextWebSocketHandler {
         if (version != null) payload.put("version", version);
         payload.put("timestamp", Instant.now().toString());
         data.put("data", payload);
+        // QUA-03 fix — an OTA event for a MAC that resolves to no node (unknown,
+        // unclaimed, or freshly wiped) has NO tenant, and the old fallback
+        // broadcast it to EVERY connected tenant: one tenant's device MAC was
+        // visible inside every other tenant's app. Unknown device data is
+        // never broadcast; it is only logged (and a WARN so the unmatched MAC
+        // is visible for inventory reconciliation).
         if (tenantId != null) {
             broadcast(tenantId, data);
         } else {
-            broadcastToAll(data);
+            log.warn("OTA progress for unclaimed MAC {} dropped — no tenant scope", normalizedMac);
         }
     }
 
@@ -236,10 +243,12 @@ public class WsEventBus extends TextWebSocketHandler {
         Map<String, Object> data = new java.util.LinkedHashMap<>();
         data.put("event", "notification.received");
         data.put("data", payload);
+        // QUA-03 — tenant-less device data is never broadcast to everyone.
         if (tenantId != null) {
             broadcast(tenantId, data);
         } else {
-            broadcastToAll(data);
+            log.warn("notification.received with no tenant scope dropped (payload kind={})",
+                    String.valueOf(payload.get("kind")));
         }
     }
 
@@ -277,7 +286,9 @@ public class WsEventBus extends TextWebSocketHandler {
                 try {
                     ws.session.sendMessage(msg);
                 } catch (Exception e) {
-                    log.debug("WS send failed for session {}: {}", sessionId, e.getMessage());
+                    // QUA-08 — a failing session is a WARN: silent DEBUG hides
+                    // dead consumers while the UI shows a live connection.
+                    log.warn("WS send failed for session {}: {}", sessionId, e.getMessage());
                 }
             }
         }
@@ -305,7 +316,9 @@ public class WsEventBus extends TextWebSocketHandler {
             if (ws.session.isOpen()) {
                 try {
                     ws.session.sendMessage(msg);
-                } catch (Exception ignored) {}
+                } catch (Exception e) {
+                    log.warn("WS broadcastToAll send failed: {}", e.getMessage());
+                }
             }
         }
     }
@@ -320,6 +333,16 @@ public class WsEventBus extends TextWebSocketHandler {
     // Session wrapper
     // =========================================================================
 
+    /**
+     * QUA-08 fix — WebSocketSession.sendMessage is NOT thread-safe, and the
+     * broadcast loops call it from event threads (MQTT ingest, payment
+     * webhooks, scheduled jobs) while the container thread runs ping/pong on
+     * the same session. Concurrent send attempts on one standard session throw
+     * TEXTMESSAGE_PARTIAL_WRITING / IllegalStateException and drop the event.
+     * Wrapping each session in ConcurrentWebSocketSessionDecorator
+     * serializes writes (buffer cap 512 KB / 5 s send-time limit, then the
+     * slow consumer is disconnected rather than blocking the producer).
+     */
     private static class WsSession {
         final WebSocketSession session;
         final AuthenticatedUser user;
@@ -327,7 +350,7 @@ public class WsEventBus extends TextWebSocketHandler {
         final Set<UUID> subscribedNodeIds = ConcurrentHashMap.newKeySet();
 
         WsSession(WebSocketSession session, AuthenticatedUser user) {
-            this.session = session;
+            this.session = new ConcurrentWebSocketSessionDecorator(session, 5000, 512 * 1024);
             this.user = user;
         }
     }

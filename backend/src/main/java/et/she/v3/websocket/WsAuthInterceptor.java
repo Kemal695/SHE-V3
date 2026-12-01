@@ -65,7 +65,9 @@ public class WsAuthInterceptor implements HandshakeInterceptor {
             }
         }
         if (token == null) {
-            log.warn("WS handshake rejected: no bearer. subprotocol (offered: {})", offered);
+            // SEC-14 fix — offered subprotocols can contain the raw bearer.<jwt>
+            // value; logging them put live access tokens into the log stream.
+            log.warn("WS handshake rejected: no bearer. subprotocol ({} offered)", offered.size());
             return false;
         }
 

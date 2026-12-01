@@ -32,16 +32,20 @@ public class ScheduledJobs {
     private final OtaRollupService otaRollupService;
     private final AutomationService automationService;
     private final SheProperties props;
+    /** QUA-01 fix — pg advisory locks: one firing per job across app-1 + app-2. */
+    private final JobLocks jobLocks;
 
     public ScheduledJobs(JdbcTemplate jdbcTemplate, AuditService auditService,
                          OtaRollupService otaRollupService,
                          AutomationService automationService,
-                         SheProperties props) {
+                         SheProperties props,
+                         JobLocks jobLocks) {
         this.jdbcTemplate = jdbcTemplate;
         this.auditService = auditService;
         this.otaRollupService = otaRollupService;
         this.automationService = automationService;
         this.props = props;
+        this.jobLocks = jobLocks;
     }
 
     // =========================================================================
@@ -54,6 +58,7 @@ public class ScheduledJobs {
     @Scheduled(fixedRate = 60_000, initialDelay = 150_000)
     @Transactional
     public void runScheduledAutomations() {
+        if (!jobLocks.tryAcquire("scheduled-automations")) return;
         try {
             // RLS on automations is ENABLED + FORCED. A scheduled job has no user
             // context, so with no GUC it would match zero rows — run as platform
@@ -89,6 +94,7 @@ public class ScheduledJobs {
     @Scheduled(fixedRate = 60_000, initialDelay = 90_000)
     @Transactional
     public void expireStalePresence() {
+        if (!jobLocks.tryAcquire("stale-presence")) return;
         try {
             // RLS on `nodes` is ENABLED + FORCED, so an unqualified sweep would
             // silently match zero rows. Run as platform admin; `true` scopes the
@@ -132,6 +138,7 @@ public class ScheduledJobs {
     @Scheduled(fixedRate = 30 * 60_000, initialDelay = 120_000)
     @Transactional
     public void reconcileStaleOtaRollouts() {
+        if (!jobLocks.tryAcquire("ota-rollout-sweep")) return;
         try {
             jdbcTemplate.execute("SELECT set_config('app.is_platform_admin', 'on', true)");
 
@@ -176,6 +183,7 @@ public class ScheduledJobs {
 
     @Scheduled(cron = "0 0 2 * * *")
     public void enforceRetention() {
+        if (!jobLocks.tryAcquire("retention-check")) return;
         try {
             List<Map<String, Object>> policies = jdbcTemplate.queryForList(
                     """
@@ -217,6 +225,7 @@ public class ScheduledJobs {
 
     @Scheduled(cron = "0 30 2 * * *")
     public void logCompressionStats() {
+        if (!jobLocks.tryAcquire("compression-stats")) return;
         try {
             List<Map<String, Object>> stats = jdbcTemplate.queryForList(
                     """
@@ -243,6 +252,7 @@ public class ScheduledJobs {
     @Scheduled(cron = "${she.audit.chain-cron:0 0 3 * * *}")    // 3 AM daily
     @org.springframework.transaction.annotation.Transactional
     public void verifyAuditLogHashChain() {
+        if (!jobLocks.tryAcquire("audit-chain-verify")) return;
         try {
             // Set platform admin GUC so RLS doesn't block audit_log rows (P0-5)
             jdbcTemplate.execute("SET LOCAL app.is_platform_admin = 'true'");

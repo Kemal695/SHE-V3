@@ -42,10 +42,22 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
   String _planName = '';
   String _planPrice = '';
 
+  /// Backend plan codes are machine names; the card shows a human label.
+  static String _planLabel(String plan) {
+    switch (plan) {
+      case 'B2C_PREMIUM':
+        return 'Premium';
+      case 'B2C_FAMILY':
+        return 'Family';
+      default:
+        return plan;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
-    _planName = widget.plan;
+    _planName = _planLabel(widget.plan);
     _loadQuote();
     _initiatePayment();
   }

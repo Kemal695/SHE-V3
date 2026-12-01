@@ -11,6 +11,9 @@ import et.she.v3.repository.UserRepository;
 import et.she.v3.security.JwtService;
 import et.she.v3.security.OAuthTokenVerifier;
 import et.she.v3.security.TenantContextInterceptor;
+import et.she.v3.security.TotpCryptoService;
+import et.she.v3.security.TokenBlacklistService;
+import java.util.Map;
 import et.she.v3.service.TotpService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -81,10 +84,19 @@ class AuthServiceImplResetTokenEchoTest {
             mock(ValueOperations.class);
 
     private AuthServiceImpl service(boolean resetTokenEcho) {
+        TokenBlacklistService tokenBlacklist = new TokenBlacklistService(redis);
+        // TotpCryptoService needs a real 32-byte KEK; generate one per test run.
+        SheProperties.Security sec = new SheProperties.Security(12,
+                java.util.Base64.getEncoder().encodeToString(new byte[32]),
+                "SmartHomeEthiopia",
+                new SheProperties.Security.LoginRateLimit(5, 15, 60), true);
+        SheProperties realProps = new SheProperties(null, sec, null, null, null, null);
+        TotpCryptoService totpCrypto = new TotpCryptoService(realProps);
+        totpCrypto.init();
         return new AuthServiceImpl(userRepository, tenantRepository, homeRepository,
                 homeMemberRepository, passwordEncoder, jwtService, props, redis,
-                tenantContextInterceptor, auditService, oauthTokenVerifier, totpService,
-                resetTokenEcho);
+                tokenBlacklist, tenantContextInterceptor, auditService, oauthTokenVerifier,
+                totpService, totpCrypto, resetTokenEcho);
     }
 
     private void givenKnownAccount() {

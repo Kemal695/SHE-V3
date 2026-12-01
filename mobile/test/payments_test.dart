@@ -95,7 +95,11 @@ void main() {
       await tester.pumpWidget(ProviderScope(
         overrides: [
           dioProvider.overrideWithValue(_mockDio(body: {
-            'data': {'checkout_url': 'https://checkout.test/pay'},
+            'data': {
+              'checkout_url': 'https://checkout.test/pay',
+              'amount': 150,
+              'currency': 'ETB',
+            },
           })),
         ],
         child: const MaterialApp(home: PaymentScreen(plan: 'B2C_PREMIUM')),
@@ -114,7 +118,11 @@ void main() {
       await tester.pumpWidget(ProviderScope(
         overrides: [
           dioProvider.overrideWithValue(_mockDio(body: {
-            'data': {'checkout_url': 'https://checkout.test/pay'},
+            'data': {
+              'checkout_url': 'https://checkout.test/pay',
+              'amount': 300,
+              'currency': 'ETB',
+            },
           })),
         ],
         child: const MaterialApp(home: PaymentScreen(plan: 'B2C_FAMILY')),

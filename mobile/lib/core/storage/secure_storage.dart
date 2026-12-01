@@ -127,4 +127,17 @@ class SecureStorage {
     await _storage.delete(key: _refreshTokenKey);
     await _storage.delete(key: _tokenExpiryKey);
   }
+
+  /// MOB-07 — tokens, expiry and every per-node proof-of-possession.
+  /// Preferences (locale, voice language, PIN, Hive key) are left alone.
+  static Future<void> clearSession() async {
+    final values = await _storage.readAll();
+    for (final key in values.keys) {
+      if (key == _refreshTokenKey ||
+          key == _tokenExpiryKey ||
+          key.startsWith('node_pop_')) {
+        await _storage.delete(key: key);
+      }
+    }
+  }
 }

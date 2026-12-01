@@ -129,7 +129,14 @@ public class MqttSubscriberService implements MqttCallbackExtended {
      */
     private final org.springframework.transaction.support.TransactionTemplate txTemplate;
 
-    private IMqttAsyncClient mqttClient;
+    /**
+     * QUA-07 fix — volatile: the watchdog executor thread (safeReconnect)
+     * and the Paho callback threads (connectionLost) can both call connect()
+     * concurrently; without volatile the reconnect thread could observe a
+     * stale null reference and build a SECOND client while the first was
+     * mid-handshake.
+     */
+    private volatile IMqttAsyncClient mqttClient;
     private final ScheduledExecutorService reconnectExecutor = Executors.newSingleThreadScheduledExecutor();
 
     // Last value REPORTED BY THE DEVICE for a (nodeId|deviceId|paramName). Used to make NODE_STATE
@@ -213,7 +220,7 @@ public class MqttSubscriberService implements MqttCallbackExtended {
     // CONNECT
     // =========================================================================
 
-    private void connect() throws Exception {
+    private synchronized void connect() throws Exception {
         String brokerUrl = props.mqtt().brokerUrl();
         String clientId = props.mqtt().clientIdPrefix() + "-" + UUID.randomUUID().toString().substring(0, 8);
 

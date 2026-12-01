@@ -105,6 +105,15 @@ public class User {
     @Column(name = "deleted_at")
     private Instant deletedAt;
 
+    /**
+     * SEC-03 fix — monotonic per-user token invalidation counter.
+     * Issued into every JWT as the token_version claim and re-checked on each
+     * authenticated request. Bumped on password reset, account disable and
+     * role change to revoke every outstanding session in one UPDATE.
+     */
+    @Column(name = "token_version", nullable = false)
+    private long tokenVersion = 0L;
+
     // ---- Getters / Setters ----
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
@@ -146,6 +155,8 @@ public class User {
     public void setLastLoginAt(Instant lastLoginAt) { this.lastLoginAt = lastLoginAt; }
     public Instant getDeletedAt() { return deletedAt; }
     public void setDeletedAt(Instant deletedAt) { this.deletedAt = deletedAt; }
+    public long getTokenVersion() { return tokenVersion; }
+    public void setTokenVersion(long tokenVersion) { this.tokenVersion = tokenVersion; }
 
     /**
      * Soft-delete check.

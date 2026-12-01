@@ -7,6 +7,7 @@ import et.she.v3.repository.AuditLogRepository;
 import et.she.v3.repository.UserRepository;
 import et.she.v3.security.AuthenticatedUser;
 import et.she.v3.security.TenantContextInterceptor;
+import et.she.v3.security.TokenBlacklistService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ResponseEntity;
@@ -44,15 +45,18 @@ public class AdminUserController {
     private final AuditLogRepository auditLogRepository;
     private final TenantContextInterceptor tenantContextInterceptor;
     private final AuditService auditService;
+    private final TokenBlacklistService tokenBlacklist;
 
     public AdminUserController(UserRepository userRepository,
                                  AuditLogRepository auditLogRepository,
                                  TenantContextInterceptor tenantContextInterceptor,
-                                 AuditService auditService) {
+                                 AuditService auditService,
+                                 TokenBlacklistService tokenBlacklist) {
         this.userRepository = userRepository;
         this.auditLogRepository = auditLogRepository;
         this.tenantContextInterceptor = tenantContextInterceptor;
         this.auditService = auditService;
+        this.tokenBlacklist = tokenBlacklist;
     }
 
     @GetMapping
@@ -142,7 +146,18 @@ public class AdminUserController {
             }
             user.setTenantRole(newTenantRole);
         }
+        // SEC-03 fix — role changes revoke the target's outstanding sessions:
+        // tokens issued under the OLD roles stop authenticating immediately
+        // (a demoted admin otherwise kept admin authority until token expiry).
+        boolean roleChanged = (newPlatformRole != null && !newPlatformRole.equals(oldPlatformRole))
+                || (newTenantRole != null && !newTenantRole.equals(oldTenantRole));
+        if (roleChanged) {
+            user.setTokenVersion(user.getTokenVersion() + 1L);
+        }
         userRepository.save(user);
+        if (roleChanged) {
+            tokenBlacklist.publishTokenVersion(user.getId().toString(), user.getTokenVersion());
+        }
 
         // One hash-chained audit row per changed role dimension.
         if (newPlatformRole != null && !newPlatformRole.equals(oldPlatformRole)) {
@@ -170,7 +185,10 @@ public class AdminUserController {
         // another name — the same lockout, so the same guard.
         requireNotLastSuperAdmin(user, "disable");
         user.setDeletedAt(Instant.now());
+        // SEC-03 fix — disable revokes outstanding sessions, not just future logins.
+        user.setTokenVersion(user.getTokenVersion() + 1L);
         userRepository.save(user);
+        tokenBlacklist.publishTokenVersion(user.getId().toString(), user.getTokenVersion());
         auditService.record(user.getTenantId(), actorType(admin), admin.userId(),
                 "admin.user.disabled", "user", user.getId(),
                 actionDetails(user, body == null ? null : body.get("reason")), null, null, null);
@@ -226,7 +244,10 @@ public class AdminUserController {
         user.setPlatformRole("USER");
         user.setTenantRole(null);
         user.setDeletedAt(Instant.now());
+        // SEC-03 fix — anonymization revokes every outstanding session too.
+        user.setTokenVersion(user.getTokenVersion() + 1L);
         userRepository.save(user);
+        tokenBlacklist.publishTokenVersion(user.getId().toString(), user.getTokenVersion());
 
         auditLogRepository.clearActorUserId(id);
 

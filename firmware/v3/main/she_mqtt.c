@@ -564,7 +564,12 @@ static void handle_command(const char *data, size_t len) {
                 mqtt_publish_params_local(g_node);
             }
         }
-    } else if (strcmp(cmd->valuestring, "relay_test") == 0) {
+    }
+#if CONFIG_SHE_DEVKIT_ESP32
+    /* FW-05 fix — remote relay_test cycles EVERY load ON/OFF and leaves all
+     * relays OFF; on a deployed board that is a field outage. Compiled out
+     * unless the dev kit is selected (Kconfig). */
+    else if (strcmp(cmd->valuestring, "relay_test") == 0) {
         // Bench self-test: walk every channel ON/OFF one at a time, logging each
         // with its channel number and expander. Watch which relay actually clicks
         // — a mismatch means the channel map or an expander address is wrong.
@@ -572,6 +577,7 @@ static void handle_command(const char *data, size_t len) {
         ESP_LOGW(TAG, "command: RELAY SELF-TEST requested (reason=%s)",
                  reason_str ? reason_str : "none");
         relay_selftest(400);
+#endif
     } else if (strcmp(cmd->valuestring, "schedule_list") == 0) {
         // Diagnostic: report what the device actually holds.
         mqtt_publish_schedules();

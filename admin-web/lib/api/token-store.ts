@@ -22,7 +22,11 @@
 
 export const REFRESH_COOKIE = 'she_admin_refresh';
 
-const REFRESH_MAX_AGE_SECONDS = 60 * 60 * 24 * 30; // 30 days
+// ADM-03 fix — was 30 days, not Secure. An admin console is the highest-value
+// session in the platform; 30 days of bearer refresh material on a laptop
+// disk is an unforced error. 8h (a workday, matching the longest admin
+// refresh TTL) + Secure + SameSite=Lax. serve on https in staging/prod.
+const REFRESH_MAX_AGE_SECONDS = 60 * 60 * 8; // 8 hours
 
 let accessToken: string | null = null;
 
@@ -38,7 +42,7 @@ export function setRefreshToken(token: string): void {
   if (typeof document === 'undefined') return;
   document.cookie =
     `${REFRESH_COOKIE}=${encodeURIComponent(token)}; path=/; ` +
-    `max-age=${REFRESH_MAX_AGE_SECONDS}; SameSite=Lax`;
+    `max-age=${REFRESH_MAX_AGE_SECONDS}; SameSite=Lax; Secure`;
 }
 
 export function getRefreshToken(): string | null {

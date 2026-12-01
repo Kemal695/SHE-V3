@@ -102,7 +102,9 @@ class SuperAdminBootstrapTest {
         registry.add("she.jwt.signing-key-id", () -> "bootstrap-it");
         registry.add("she.jwt.signing-public-keys-json", () -> jwks);
 
-        registry.add("she.security.kek", () -> "Ym9vdC1zbW9rZS1rZXktbm9yLXByb2QtYWJjZGVmZw==");
+        // TotpCryptoService validates 32 bytes at startup; the old 31-byte literal
+        // failed the context wherever Docker made this class actually run.
+        registry.add("she.security.kek", () -> "Ym9vdC1zbW9rZS1rZXktMzItYnl0ZXMtbG9uZy1wYWQ=");
 
         Path provisionerPassword = Files.createTempFile("bootstrap-it-ca", ".txt");
         Files.write(provisionerPassword, "bootstrap-it\n".getBytes(StandardCharsets.UTF_8));

@@ -7,11 +7,13 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:hive/hive.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 import '../../core/constants/api_constants.dart';
 import '../../core/network/dio_client.dart';
 import '../../core/storage/secure_storage.dart';
+import '../../core/storage/settings_store.dart';
 
 final authServiceProvider = Provider<AuthService>((ref) => AuthService(ref));
 
@@ -204,7 +206,39 @@ class AuthService {
     return data;
   }
 
+  /// MOB-07 — wipes PoPs, queued commands, board registry, profile caches.
+  Future<void> sessionCleanup() async {
+    // Refresh token, expiry and every per-node PoP live in secure storage.
+    try {
+      await SecureStorage.clearSession();
+    } catch (_) {}
+    // These boxes are opened in main(); clear them in place when open.
+    for (final name in const <String>[
+      'she_cache', // device/group snapshots + LAN board registry
+      'pending_commands',
+      'pending_automations',
+    ]) {
+      try {
+        if (Hive.isBoxOpen(name)) {
+          await Hive.box(name).clear();
+        } else {
+          await Hive.deleteBoxFromDisk(name);
+        }
+      } catch (_) {}
+    }
+    // Keep preferences/theme/base-URL overrides; drop only session data.
+    try {
+      await SettingsStore.clearSessionData();
+    } catch (_) {}
+  }
+
   Future<void> logout() async {
+    // MOB-07 fix — wipe EVERYTHING the session left on disk, not just the
+    // auth tokens: device PoPs (Hive), queued commands, the LAN board
+    // registry and cached profile data. Re-login starts from a clean slate.
+    try {
+      await sessionCleanup();
+    } catch (_) {/* best effort: tokens below are the critical part */}
     final dio = ref.read(dioProvider);
     final refreshToken = await SecureStorage.getRefreshToken();
     try {

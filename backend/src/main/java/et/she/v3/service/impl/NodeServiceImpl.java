@@ -432,17 +432,31 @@ public class NodeServiceImpl implements NodeService {
         String homeShort = node.getHomeId() != null ? shortId(node.getHomeId()) : "00000000";
         String roomShort = node.getRoomId() != null ? shortId(node.getRoomId()) : "unassigned";
 
-        try {
-            mqttPublishService.publishParamsRemote(
-                    tenantShort, homeShort, roomShort,
-                    node.getNormalizedMac(),
-                    deviceParams,
-                    seq
-            );
-        } catch (Exception e) {
-            log.error("MQTT publish failed for node {}: {}", node.getNodeId(), e.getMessage());
-            throw new SheException("MQTT_PUBLISH_FAILED", "Failed to publish command to device", 502, e);
-        }
+        // QUA-05 fix — publish AFTER COMMIT, not inside the DB transaction.
+        // waitForCompletion(5000) on a blocking MQTT publish held the Hikari
+        // connection (and the row locks it held) for the whole broker RTT,
+        // and a broker outage stalled the pool with every in-flight command.
+        // The DB write is the source of truth; the device re-syncs from it.
+        // A failed after-commit publish is logged loudly (device will catch
+        // up on next state sync / operator retry) instead of rolling back a
+        // committed desired state.
+        org.springframework.transaction.support.TransactionSynchronizationManager
+                .registerSynchronization(new org.springframework.transaction.support.TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        try {
+                            mqttPublishService.publishParamsRemote(
+                                    tenantShort, homeShort, roomShort,
+                                    node.getNormalizedMac(),
+                                    deviceParams,
+                                    seq
+                            );
+                        } catch (Exception e) {
+                            log.error("MQTT publish (after commit) failed for node {}: {}",
+                                    node.getNodeId(), e.getMessage());
+                        }
+                    }
+                });
 
         // P1-19: commanding a device is a privileged action — record what was
         // written, not just that a write happened. SYSTEM writes record a null
@@ -540,12 +554,34 @@ public class NodeServiceImpl implements NodeService {
             extra.put("on", req.on());
         }
 
+        // QUA-05 fix — same after-commit pattern as writeParamsInternal: a
+        // blocking broker RTT must not sit inside the DB transaction holding
+        // row locks. The command intent + audit row commit first; the publish
+        // fires once they are durable.
+        final Map<String, Object> cmdExtra = extra;
         try {
-            mqttPublishService.publishCommand(tenantShort, homeShort, roomShort,
-                    node.getNormalizedMac(), cmd, reason, seq, extra);
-        } catch (Exception e) {
-            log.error("Failed to publish command {} to node {}: {}", cmd, node.getNodeId(), e.getMessage());
-            throw new SheException("MQTT_PUBLISH_FAILED", "Failed to publish command to device", 502, e);
+            org.springframework.transaction.support.TransactionSynchronizationManager
+                    .registerSynchronization(new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            try {
+                                mqttPublishService.publishCommand(tenantShort, homeShort, roomShort,
+                                        node.getNormalizedMac(), cmd, reason, seq, cmdExtra);
+                            } catch (Exception e) {
+                                log.error("MQTT publish (after commit) failed for command {} node {}: {}",
+                                        cmd, node.getNodeId(), e.getMessage());
+                            }
+                        }
+                    });
+        } catch (org.springframework.transaction.NoTransactionException noTx) {
+            // Direct (non-transactional) invocation — publish inline.
+            try {
+                mqttPublishService.publishCommand(tenantShort, homeShort, roomShort,
+                        node.getNormalizedMac(), cmd, reason, seq, cmdExtra);
+            } catch (Exception e) {
+                log.error("Failed to publish command {} to node {}: {}", cmd, node.getNodeId(), e.getMessage());
+                throw new SheException("MQTT_PUBLISH_FAILED", "Failed to publish command to device", 502, e);
+            }
         }
 
         // group_set: reflect the intent into the cached params + push node.state.
