@@ -4,8 +4,10 @@
 # The CI actions are pinned to commit SHAs (see .github/workflows/ci.yml);
 # Dependabot is what keeps those pins movable: it opens a PR per action update
 # with the new SHA, so a bump is a reviewed diff instead of a silent tag move.
-# npm covers admin-web (vitest/eslint/typescript); the backend uses Maven
-# with a parent BOM, tracked manually per release.
+# npm covers admin-web (vitest/eslint/typescript). maven covers the backend
+# (SEC-15 companion): the parent BOM is pinned in backend/pom.xml, and
+# dependabot turns each patch-level bump (3.5.x line) into a reviewed PR too —
+# the hand-pinned libraries (paho, nimbus, bcrypt) get the same treatment.
 # =============================================================================
 version: 2
 updates:
@@ -19,6 +21,14 @@ updates:
 
   - package-ecosystem: npm
     directory: /admin-web
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps):"
+
+  - package-ecosystem: maven
+    directory: /backend
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
