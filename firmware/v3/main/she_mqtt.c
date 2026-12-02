@@ -564,7 +564,6 @@ static void handle_command(const char *data, size_t len) {
                 mqtt_publish_params_local(g_node);
             }
         }
-    }
 #if CONFIG_SHE_DEVKIT_ESP32
     /* FW-05 fix — remote relay_test cycles EVERY load ON/OFF and leaves all
      * relays OFF; on a deployed board that is a field outage. Compiled out
