@@ -90,7 +90,7 @@ public class DeviceLocalStoreController {
         var node = requireNode(nodeId);
         validateKind(kind);
         if (payload == null || payload.isNull() || payload.isEmpty()) {
-            throw new SheException("VALIDATION_ERROR", "Empty payload", 400);
+            throw new SheException("VALIDATION_ERROR", "Empty payload", 422);
         }
 
         var row = storeRepo.findByNodeIdAndKind(nodeId, kind).orElseGet(() -> {

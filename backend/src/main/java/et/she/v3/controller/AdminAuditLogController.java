@@ -113,7 +113,7 @@ public class AdminAuditLogController {
                 Instant.parse(req.occurred_at());
             } catch (Exception e) {
                 throw new SheException("VALIDATION_FAILED",
-                        "occurred_at must be an ISO-8601 instant (e.g. 2026-11-30T09:15:00Z)", 400);
+                        "occurred_at must be an ISO-8601 instant (e.g. 2026-11-30T09:15:00Z)", 422);
             }
             details.put("occurred_at", req.occurred_at());
         }

@@ -134,7 +134,7 @@ public class PaymentService {
                 : req.billing_cycle().trim().toUpperCase();
         if (!"MONTHLY".equals(cycle) && !"ANNUAL".equals(cycle)) {
             throw new SheException("PAYMENT_PLAN_INVALID",
-                    "billing_cycle must be MONTHLY or ANNUAL", 400);
+                    "billing_cycle must be MONTHLY or ANNUAL", 422);
         }
         BigDecimal expectedAmount = planPricing.sellablePrice(req.plan(), cycle);
 
@@ -544,7 +544,7 @@ public class PaymentService {
     private static BigDecimal parseAmount(String amount) {
         if (amount == null || amount.isBlank()) {
             throw new SheException("PAYMENT_AMOUNT_INVALID",
-                    "Missing amount in webhook body", 400);
+                    "Missing amount in webhook body", 422);
         }
         try {
             return new BigDecimal(amount.trim());

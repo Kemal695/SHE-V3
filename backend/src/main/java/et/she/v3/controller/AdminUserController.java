@@ -116,7 +116,7 @@ public class AdminUserController {
         String newTenantRole = blankToNull(req.tenant_role());
         if (newPlatformRole == null && newTenantRole == null) {
             throw new SheException("VALIDATION_FAILED",
-                    "Provide platform_role and/or tenant_role — nothing to change", 400);
+                    "Provide platform_role and/or tenant_role — nothing to change", 422);
         }
 
         if (newPlatformRole != null && !admin.isSuperAdmin()) {
@@ -130,7 +130,7 @@ public class AdminUserController {
         if (newPlatformRole != null) {
             if (!newPlatformRole.matches("^(USER|PLATFORM_ADMIN|SUPER_ADMIN)$")) {
                 throw new SheException("VALIDATION_FAILED",
-                        "platform_role must be USER|PLATFORM_ADMIN|SUPER_ADMIN", 400);
+                        "platform_role must be USER|PLATFORM_ADMIN|SUPER_ADMIN", 422);
             }
             if (!newPlatformRole.equals(oldPlatformRole)) {
                 // Lockout guard, evaluated BEFORE the change: user still holds
@@ -142,7 +142,7 @@ public class AdminUserController {
         if (newTenantRole != null) {
             if (!newTenantRole.matches("^(TENANT_ADMIN|TENANT_INSTALLER|TENANT_VIEWER)$")) {
                 throw new SheException("VALIDATION_FAILED",
-                        "tenant_role must be TENANT_ADMIN|TENANT_INSTALLER|TENANT_VIEWER", 400);
+                        "tenant_role must be TENANT_ADMIN|TENANT_INSTALLER|TENANT_VIEWER", 422);
             }
             user.setTenantRole(newTenantRole);
         }
@@ -221,7 +221,7 @@ public class AdminUserController {
     public ResponseEntity<Map<String, Object>> delete(@PathVariable UUID id) {
         AuthenticatedUser admin = currentUser();
         if (id.equals(admin.userId())) {
-            throw new SheException("VALIDATION_FAILED", "Cannot delete your own account", 400);
+            throw new SheException("VALIDATION_FAILED", "Cannot delete your own account", 422);
         }
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new SheException("USER_NOT_FOUND", "User not found", 404));

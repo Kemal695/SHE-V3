@@ -85,7 +85,7 @@ public class PlanPricingService {
         String c = (cycle == null || cycle.isBlank()) ? "MONTHLY" : cycle.trim().toUpperCase();
         if (!"MONTHLY".equals(c) && !"ANNUAL".equals(c)) {
             throw new SheException("PAYMENT_PLAN_INVALID",
-                    "billing_cycle must be MONTHLY or ANNUAL", 400);
+                    "billing_cycle must be MONTHLY or ANNUAL", 422);
         }
 
         PublishedPrice p = publishedPrice(legacyPlan).orElseThrow(() ->

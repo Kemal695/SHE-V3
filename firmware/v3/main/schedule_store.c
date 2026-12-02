@@ -14,6 +14,7 @@
 #include "nvs.h"
 #include "nvs_flash.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"   /* FW-06 — store mutex */
 #include "freertos/task.h"
 
 #include "nvs_keys.h"
@@ -28,9 +29,24 @@ static const char *TAG = "she_sched";
 static she_sched_t s_scheds[SHE_SCHED_MAX];
 static bool s_loaded = false;
 
+/* FW-06 — the schedule store is mutated from the MQTT command task
+ * (schedule_add/remove/clear via the cmd topic) while the schedule watcher
+ * task walks the same array, fires relays and saves NVS. One recursive mutex
+ * per store, held for the whole mutation or whole tick. Recursive because
+ * add/remove/clear call schedule_store_save() inside the section. */
+static SemaphoreHandle_t s_sched_mutex = NULL;
+
+static void sched_lock(void) {
+    if (s_sched_mutex) xSemaphoreTakeRecursive(s_sched_mutex, portMAX_DELAY);
+}
+static void sched_unlock(void) {
+    if (s_sched_mutex) xSemaphoreGiveRecursive(s_sched_mutex);
+}
+
 /* ---- Persistence ---------------------------------------------------------- */
 
 esp_err_t schedule_store_init(void) {
+    if (!s_sched_mutex) s_sched_mutex = xSemaphoreCreateRecursiveMutex();
     memset(s_scheds, 0, sizeof(s_scheds));
 
     nvs_handle_t h;
@@ -94,6 +110,8 @@ const she_sched_t *schedule_list(size_t *out_count) {
 
 esp_err_t schedule_add(const she_sched_t *sched, int *out_index) {
     if (sched == NULL) return ESP_ERR_INVALID_ARG;
+
+    sched_lock();
     if (!s_loaded) schedule_store_init();
 
     for (int i = 0; i < SHE_SCHED_MAX; i++) {
@@ -108,22 +126,31 @@ esp_err_t schedule_add(const she_sched_t *sched, int *out_index) {
              * past time someone deliberately typed. */
             s_scheds[i].last_fired_min = (uint32_t)(time(NULL) / 60);
             if (out_index) *out_index = i;
-            return schedule_store_save();
+            esp_err_t err = schedule_store_save();
+            sched_unlock();
+            return err;
         }
     }
     ESP_LOGW(TAG, "Schedule list full (%d max)", SHE_SCHED_MAX);
+    sched_unlock();
     return ESP_ERR_NO_MEM;
 }
 
 esp_err_t schedule_remove(int index) {
     if (index < 0 || index >= SHE_SCHED_MAX) return ESP_ERR_INVALID_ARG;
+    sched_lock();
     memset(&s_scheds[index], 0, sizeof(s_scheds[index]));
-    return schedule_store_save();
+    esp_err_t err = schedule_store_save();
+    sched_unlock();
+    return err;
 }
 
 esp_err_t schedule_clear_all(void) {
+    sched_lock();
     memset(s_scheds, 0, sizeof(s_scheds));
-    return schedule_store_save();
+    esp_err_t err = schedule_store_save();
+    sched_unlock();
+    return err;
 }
 
 /* ---- Ticking -------------------------------------------------------------- */
@@ -148,6 +175,11 @@ int schedule_tick(void) {
     localtime_r(&now, &t);          /* local = EAT (TZ set by system_service) */
 
     const uint32_t min_key = (uint32_t)(now / 60);
+
+    /* FW-06: the whole tick is one critical section — the walk mutates
+     * last_fired_min/enabled and fires relays; it must not interleave with a
+     * schedule_add/remove from the MQTT command task. */
+    sched_lock();
     const uint8_t today_bit = SHE_SCHED_DAY_BIT(t.tm_wday);
 
     int fired = 0;
@@ -230,6 +262,7 @@ int schedule_tick(void) {
     }
 
     if (dirty) schedule_store_save();
+    sched_unlock();
     return fired;
 }
 

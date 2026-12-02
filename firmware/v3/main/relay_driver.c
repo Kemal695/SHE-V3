@@ -16,20 +16,34 @@
  * driver/i2c.h pulls FreeRTOS in transitively — not something to rely on. */
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/semphr.h"   /* FW-06 — relay_state_mutex */
 #include <string.h>
 
 static const char *TAG = "she_relay";
 /* FW-06 fix — relay, scene, rule and schedule state was mutated from multiple
- * tasks (MQTT command loop, LAN HTTP task, local rule engine) with no lock:
- * a LAN toggle racing an MQTT group_set produced a corrupted mask or a lost
- * state save. One mutex covers the read-modify-write and relay_save_state. */
+ * tasks (MQTT command loop, LAN HTTP task, local rule engine, schedule watcher,
+ * input monitor, short-press bench code) with no lock: a LAN toggle racing an
+ * MQTT group_set produced a corrupted mask or a lost state save.
+ *
+ * The mutex is RECURSIVE and taken at the public API boundary (relay_set,
+ * relay_get, relay_set_all, relay_get_all, relay_apply_group, relay_save_state,
+ * relay_restore_state, relay_driver_readback/verify_shadow) rather than at each
+ * call site: public entry points legitimately nest (relay_apply_group reads
+ * relay_get_all then writes relay_set_all; relay_save_state reads
+ * relay_get_all; restore calls set_all), and every caller — current and future,
+ * including input_monitor_set_group_absolute() and button_task — is covered
+ * without each of them having to know about the lock. Recursive, not plain,
+ * because a plain mutex would self-deadlock on those nested public calls.
+ *
+ * The helpers no-op while the mutex is NULL, so boot-order paths that run
+ * before relay_driver_init() (single-task, pre-scheduler) are unaffected. */
 static SemaphoreHandle_t relay_state_mutex = NULL;
 
 static void relay_state_lock(void) {
-    if (relay_state_mutex) xSemaphoreTake(relay_state_mutex, portMAX_DELAY);
+    if (relay_state_mutex) xSemaphoreTakeRecursive(relay_state_mutex, portMAX_DELAY);
 }
 static void relay_state_unlock(void) {
-    if (relay_state_mutex) xSemaphoreGive(relay_state_mutex);
+    if (relay_state_mutex) xSemaphoreGiveRecursive(relay_state_mutex);
 }
 
 
@@ -492,6 +506,11 @@ static void relay_driver_hunt_i2c_pins(void) {
 
 esp_err_t relay_driver_init(uint8_t relay_count) {
     g_relay_count = relay_count;
+    /* FW-06: create the state mutex FIRST, before anything can take it —
+     * relay_restore_state() runs later in boot and must already be covered. */
+    if (!relay_state_mutex) {
+        relay_state_mutex = xSemaphoreCreateRecursiveMutex();
+    }
     ESP_LOGI(TAG, "Initializing PCF8574 for %d relays (SDA=%d SCL=%d)",
              relay_count, I2C_MASTER_SDA_IO, I2C_MASTER_SCL_IO);
 
@@ -696,7 +715,11 @@ static esp_err_t pcf8574_write(uint8_t bus, uint8_t addr, uint8_t data) {
 }
 
 esp_err_t relay_set(uint8_t channel, bool on) {
-    if (channel >= g_relay_count) return ESP_ERR_INVALID_ARG;
+    relay_state_lock();
+    if (channel >= g_relay_count) {
+        relay_state_unlock();
+        return ESP_ERR_INVALID_ARG;
+    }
 
 #if defined(CONFIG_SHE_DEVKIT_ESP32)
     if (g_direct_gpio) {
@@ -713,6 +736,7 @@ esp_err_t relay_set(uint8_t channel, bool on) {
         ESP_LOGI(TAG, "direct ch=%u pin=%d on=%d level=%d mask=0x%04X",
                  (unsigned)channel, DIRECT_RELAY_PINS[channel], (int)on, level,
                  (unsigned)g_direct_state);
+        relay_state_unlock();
         return e;
     }
 #endif
@@ -722,34 +746,54 @@ esp_err_t relay_set(uint8_t channel, bool on) {
     const uint8_t chip = channel / 8;
     const uint8_t bit  = (uint8_t)(1u << (channel % 8));
 
-    if (chip >= RELAY_CHIPS) return ESP_ERR_INVALID_ARG;
-    if (!g_chip_present[chip]) return ESP_ERR_NOT_FOUND;
+    if (chip >= RELAY_CHIPS) {
+        relay_state_unlock();
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (!g_chip_present[chip]) {
+        relay_state_unlock();
+        return ESP_ERR_NOT_FOUND;
+    }
 
     if (on) g_chip_state[chip] &= ~bit;
     else    g_chip_state[chip] |= bit;
 
-    return pcf8574_write(g_chip_bus[chip], g_chip_addr[chip], g_chip_state[chip]);
+    esp_err_t err = pcf8574_write(g_chip_bus[chip], g_chip_addr[chip], g_chip_state[chip]);
+    relay_state_unlock();
+    return err;
 }
 
 bool relay_get(uint8_t channel) {
-    if (channel >= g_relay_count) return false;
+    relay_state_lock();
+    if (channel >= g_relay_count) {
+        relay_state_unlock();
+        return false;
+    }
 
 #if defined(CONFIG_SHE_DEVKIT_ESP32)
     if (g_direct_gpio) {
         /* Shadow, not pin read-back: the input path is disabled in
          * GPIO_MODE_OUTPUT, so gpio_get_level() always reported 0. */
-        return (g_direct_state >> channel) & 1u;
+        const bool on = (g_direct_state >> channel) & 1u;
+        relay_state_unlock();
+        return on;
     }
 #endif
 
     const uint8_t chip = channel / 8;
     const uint8_t bit  = (uint8_t)(1u << (channel % 8));
-    if (chip >= RELAY_CHIPS) return false;
+    if (chip >= RELAY_CHIPS) {
+        relay_state_unlock();
+        return false;
+    }
     /* Active-low: bit = 0 means relay ON */
-    return (g_chip_state[chip] & bit) == 0;
+    const bool on = (g_chip_state[chip] & bit) == 0;
+    relay_state_unlock();
+    return on;
 }
 
 esp_err_t relay_set_all(uint32_t bitmask) {
+    relay_state_lock();
 #if defined(CONFIG_SHE_DEVKIT_ESP32)
     if (g_direct_gpio) {
         g_direct_state = (uint16_t)bitmask;
@@ -762,6 +806,7 @@ esp_err_t relay_set_all(uint32_t bitmask) {
 #endif
         }
         ESP_LOGI(TAG, "direct set_all mask=0x%04X", (unsigned)g_direct_state);
+        relay_state_unlock();
         return ESP_OK;
     }
 #endif
@@ -789,14 +834,18 @@ esp_err_t relay_set_all(uint32_t bitmask) {
         esp_err_t e = pcf8574_write(g_chip_bus[c], g_chip_addr[c], g_chip_state[c]);
         if (e != ESP_OK && first_err == ESP_OK) first_err = e;
     }
+    relay_state_unlock();
     return first_err;
 }
 
 uint32_t relay_get_all(void) {
+    relay_state_lock();
     uint32_t mask = 0;
+    /* Recursive mutex: nested relay_get() takes it again instead of deadlocking. */
     for (int i = 0; i < g_relay_count && i < RELAY_CHANNELS_MAX; i++) {
         if (relay_get((uint8_t)i)) mask |= (1u << i);
     }
+    relay_state_unlock();
     return mask;
 }
 
@@ -819,10 +868,14 @@ esp_err_t relay_driver_readback(uint8_t chip, uint8_t *actual) {
     if (actual == NULL || chip >= RELAY_CHIPS) {
         return ESP_ERR_INVALID_ARG;
     }
+    relay_state_lock();
     if (g_direct_gpio || !g_chip_present[chip]) {
+        relay_state_unlock();
         return ESP_ERR_NOT_FOUND;
     }
-    return pcf8574_read_raw(g_chip_bus[chip], g_chip_addr[chip], actual);
+    esp_err_t err = pcf8574_read_raw(g_chip_bus[chip], g_chip_addr[chip], actual);
+    relay_state_unlock();
+    return err;
 }
 
 /**
@@ -839,7 +892,9 @@ esp_err_t relay_driver_readback(uint8_t chip, uint8_t *actual) {
  */
 esp_err_t relay_driver_verify_shadow(int *first_mismatch) {
     if (first_mismatch) *first_mismatch = -1;
+    relay_state_lock();
     if (g_direct_gpio) {
+        relay_state_unlock();
         return ESP_OK;   /* no expanders in this mode */
     }
     for (uint8_t c = 0; c < RELAY_CHIPS; c++) {
@@ -849,41 +904,57 @@ esp_err_t relay_driver_verify_shadow(int *first_mismatch) {
         if (err != ESP_OK) {
             ESP_LOGW(TAG, "readback failed for chip %u @0x%02X: %s",
                      c, g_chip_addr[c], esp_err_to_name(err));
+            relay_state_unlock();
             return err;
         }
         if (actual != g_chip_state[c]) {
             ESP_LOGE(TAG, "chip %u @0x%02X mismatch: wrote 0x%02X, reads 0x%02X",
                      c, g_chip_addr[c], g_chip_state[c], actual);
             if (first_mismatch) *first_mismatch = (int)c;
+            relay_state_unlock();
             return ESP_ERR_INVALID_STATE;
         }
     }
+    relay_state_unlock();
     return ESP_OK;
 }
 
 esp_err_t relay_restore_state(void) {
+    relay_state_lock();
     nvs_handle_t h;
     esp_err_t err = nvs_open(SHE_NVS_NAMESPACE, NVS_READONLY, &h);
-    if (err != ESP_OK) return err;
+    if (err != ESP_OK) {
+        relay_state_unlock();
+        return err;
+    }
     /* 24 channels need 32 bits — this was nvs_get_u16 before ADR-015, which
      * silently truncated the upper bank on a 24-relay board. */
     uint32_t state = 0;
     err = nvs_get_u32(h, SHE_NVS_KEY_RELAY_STATE, &state);
     nvs_close(h);
-    if (err != ESP_OK) return err;
+    if (err != ESP_OK) {
+        relay_state_unlock();
+        return err;
+    }
     ESP_LOGI(TAG, "Restoring relay state: 0x%06lX", (unsigned long)state);
-    return relay_set_all(state);
+    esp_err_t apply = relay_set_all(state);   /* recursive: re-takes the lock */
+    relay_state_unlock();
+    return apply;
 }
 
 esp_err_t relay_save_state(void) {
+    relay_state_lock();
     nvs_handle_t h;
     esp_err_t err = nvs_open(SHE_NVS_NAMESPACE, NVS_READWRITE, &h);
-    if (err != ESP_OK) return err;
-    uint32_t state = relay_get_all();
+    if (err != ESP_OK) {
+        relay_state_unlock();
+        return err;
+    }
+    uint32_t state = relay_get_all();        /* recursive: re-takes the lock */
     nvs_set_u32(h, SHE_NVS_KEY_RELAY_STATE, state);
     nvs_commit(h);
     nvs_close(h);
-    ESP_LOGI(TAG, "Saved relay state mask=0x%06lX", (unsigned long)state);
+    relay_state_unlock();
     return ESP_OK;
 }
 
@@ -891,15 +962,20 @@ esp_err_t relay_apply_group(uint32_t group_mask, bool on) {
     /* Read-modify-write so a master control cannot disturb channels outside its
      * group. relay_set_all() would clobber everything, which is why "all lights
      * off" must not be implemented with it on this board — the sockets would go
-     * off too. */
-    const uint32_t current = relay_get_all();
+     * off too. FW-06: taken as ONE critical section, so an MQTT group_set and a
+     * LAN single-channel write can no longer interleave between the read and
+     * the write. */
+    relay_state_lock();
+    const uint32_t current = relay_get_all();   /* recursive: re-takes the lock */
     const uint32_t next = on ? (current | group_mask) : (current & ~group_mask);
 
     ESP_LOGI(TAG, "group 0x%06lX -> %s (mask 0x%06lX -> 0x%06lX)",
              (unsigned long)group_mask, on ? "ON" : "OFF",
              (unsigned long)current, (unsigned long)next);
 
-    return relay_set_all(next);
+    esp_err_t err = relay_set_all(next);        /* recursive: re-takes the lock */
+    relay_state_unlock();
+    return err;
 }
 
 esp_err_t relay_selftest(uint32_t step_delay_ms) {
@@ -907,6 +983,10 @@ esp_err_t relay_selftest(uint32_t step_delay_ms) {
              (unsigned)g_relay_count, (unsigned)step_delay_ms);
     ESP_LOGW(TAG, "Watch which relay clicks as each channel is named below.");
 
+    /* FW-06: hold the lock across the whole walk. It calls relay_set() per
+     * channel (recursive re-take is fine), but the point is that a group_set
+     * from MQTT cannot interleave mid-sweep and leave some channels skipped. */
+    relay_state_lock();
     for (uint8_t ch = 0; ch < g_relay_count; ch++) {
         const uint8_t chip = ch / 8;
         const uint8_t pin  = ch % 8;
@@ -923,6 +1003,7 @@ esp_err_t relay_selftest(uint32_t step_delay_ms) {
     /* Leave everything off regardless of how we got here — a self-test that
      * ends with a relay energised is a self-test nobody will run twice. */
     relay_set_all(0);
+    relay_state_unlock();
     ESP_LOGW(TAG, "=== SELF-TEST DONE — all relays OFF ===");
     return ESP_OK;
 }

@@ -13,6 +13,7 @@
 
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"   /* FW-06 — store mutex */
 #include "freertos/task.h"
 #include "nvs.h"
 #include "nvs_flash.h"
@@ -27,6 +28,22 @@ static const char *TAG = "she_rules";
 
 static she_rule_t s_rules[SHE_RULES_MAX];
 static bool s_loaded = false;
+
+/* FW-06 — the rule store is mutated from the MQTT command task (rule_add /
+ * rule_remove via the cmd topic) while the rule engine's own tick task walks
+ * the same array, latching, firing actions and saving NVS. One recursive
+ * mutex per store, held for the whole mutation or whole tick. Recursive
+ * because rule_add/remove/clear call local_rules_save() inside the section,
+ * and the tick's fire_action() may call local_scene_apply(), which takes the
+ * SCENE store's lock (per-store locks never nest with each other here). */
+static SemaphoreHandle_t s_rules_mutex = NULL;
+
+static void rules_lock(void) {
+    if (s_rules_mutex) xSemaphoreTakeRecursive(s_rules_mutex, portMAX_DELAY);
+}
+static void rules_unlock(void) {
+    if (s_rules_mutex) xSemaphoreGiveRecursive(s_rules_mutex);
+}
 
 /* ---- Sensor mapping ------------------------------------------------------- */
 
@@ -80,6 +97,7 @@ static const char *sensor_name(uint8_t kind) {
 /* ---- Persistence ---------------------------------------------------------- */
 
 esp_err_t local_rules_init(void) {
+    if (!s_rules_mutex) s_rules_mutex = xSemaphoreCreateRecursiveMutex();
     memset(s_rules, 0, sizeof(s_rules));
 
     nvs_handle_t h;
@@ -141,6 +159,8 @@ const she_rule_t *local_rules_list(size_t *out_count) {
 
 esp_err_t local_rule_add(const she_rule_t *rule, int *out_index) {
     if (rule == NULL) return ESP_ERR_INVALID_ARG;
+
+    rules_lock();
     if (!s_loaded) local_rules_init();
 
     /* Validate the action against things this module can check here. Channel
@@ -149,11 +169,13 @@ esp_err_t local_rule_add(const she_rule_t *rule, int *out_index) {
     if (rule->act.type == SHE_RULE_ACT_SCENE && rule->act.scene_index >= SHE_SCENE_MAX) {
         ESP_LOGW(TAG, "rule_add: scene slot %u out of range",
                  (unsigned)rule->act.scene_index);
+        rules_unlock();
         return ESP_ERR_INVALID_ARG;
     }
     if (rule->trig.type == SHE_RULE_TRIG_SENSOR &&
         rule->trig.sensor_kind == 0) {
         ESP_LOGW(TAG, "rule_add: sensor rule with no sensor kind");
+        rules_unlock();
         return ESP_ERR_INVALID_ARG;
     }
 
@@ -168,24 +190,35 @@ esp_err_t local_rule_add(const she_rule_t *rule, int *out_index) {
             esp_err_t err = local_rules_save();
             ESP_LOGI(TAG, "rule_add: '%s' -> slot %d %s", s_rules[i].name, i,
                      esp_err_to_name(err));
+            rules_unlock();
             return err;
         }
     }
     ESP_LOGW(TAG, "Rule list full (%d max)", SHE_RULES_MAX);
+    rules_unlock();
     return ESP_ERR_NO_MEM;
 }
 
 esp_err_t local_rule_remove(int index) {
     if (index < 0 || index >= SHE_RULES_MAX) return ESP_ERR_INVALID_ARG;
-    if (!s_rules[index].enabled) return ESP_ERR_INVALID_STATE;
+    rules_lock();
+    if (!s_rules[index].enabled) {
+        rules_unlock();
+        return ESP_ERR_INVALID_STATE;
+    }
     ESP_LOGI(TAG, "rule_remove: slot %d ('%s')", index, s_rules[index].name);
     memset(&s_rules[index], 0, sizeof(s_rules[index]));
-    return local_rules_save();
+    esp_err_t err = local_rules_save();
+    rules_unlock();
+    return err;
 }
 
 esp_err_t local_rules_clear_all(void) {
+    rules_lock();
     memset(s_rules, 0, sizeof(s_rules));
-    return local_rules_save();
+    esp_err_t err = local_rules_save();
+    rules_unlock();
+    return err;
 }
 
 /* ---- Evaluation ----------------------------------------------------------- */
@@ -276,6 +309,11 @@ static void fire_action(const she_rule_t *r, uint8_t relay_count) {
 int local_rules_tick(uint8_t relay_count) {
     if (!s_loaded) return 0;
 
+    /* FW-06: the whole tick is one critical section — latch mutations, rule
+     * firing and the latch save must not interleave with a rule_add/remove
+     * from the MQTT command task. */
+    rules_lock();
+
     static int s_ticks = 0;
     const bool heartbeat = ((s_ticks++ % 24) == 0);   /* ~2 min */
     if (heartbeat) {
@@ -321,6 +359,7 @@ int local_rules_tick(uint8_t relay_count) {
     }
 
     if (dirty) local_rules_save();         /* persist latch states */
+    rules_unlock();
     return fired;
 }
 

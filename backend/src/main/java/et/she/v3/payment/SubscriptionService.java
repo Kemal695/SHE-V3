@@ -85,7 +85,7 @@ public class SubscriptionService {
     public CurrentSubscriptionResponse cancel(String reason) {
         AuthenticatedUser user = currentUser();
         if (user.tenantId() == null) {
-            throw new SheException("VALIDATION_FAILED", "No subscription to cancel", 400);
+            throw new SheException("VALIDATION_FAILED", "No subscription to cancel", 422);
         }
 
         Optional<Subscription> sub = (user.userId() == null

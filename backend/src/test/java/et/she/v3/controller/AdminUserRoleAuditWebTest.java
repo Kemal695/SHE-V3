@@ -251,7 +251,7 @@ class AdminUserRoleAuditWebTest {
     // ── validation ──────────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("Garbage platform_role → 400 VALIDATION_FAILED")
+    @DisplayName("Garbage platform_role → 422 VALIDATION_FAILED")
     void garbageRoleRejected() throws Exception {
         givenTokenRole("SUPER_ADMIN");
         givenTargetUser("USER", null);
@@ -260,12 +260,12 @@ class AdminUserRoleAuditWebTest {
                         .header("Authorization", "Bearer tok-SUPER_ADMIN")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"platform_role\":\"OVERLORD\"}"))
-                .andExpect(status().isBadRequest())
+                .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("VALIDATION_FAILED"));
     }
 
     @Test
-    @DisplayName("Neither role in the body → 400 (PATCH semantics: send what changes)")
+    @DisplayName("Neither role in the body → 422 (PATCH semantics: send what changes)")
     void emptyBodyRejected() throws Exception {
         givenTokenRole("SUPER_ADMIN");
         givenTargetUser("USER", null);
@@ -274,7 +274,7 @@ class AdminUserRoleAuditWebTest {
                         .header("Authorization", "Bearer tok-SUPER_ADMIN")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
-                .andExpect(status().isBadRequest())
+                .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("VALIDATION_FAILED"));
     }
 

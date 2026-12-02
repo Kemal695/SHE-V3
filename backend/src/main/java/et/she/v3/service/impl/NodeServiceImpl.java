@@ -104,14 +104,14 @@ public class NodeServiceImpl implements NodeService {
         // Normalize MAC: strip colons, lowercase
         String normalizedMac = req.mac().toLowerCase().replaceAll("[:\\-]", "");
         if (!normalizedMac.matches("^[0-9a-f]{12}$")) {
-            throw new SheException("VALIDATION_FAILED", "Invalid MAC format", 400);
+            throw new SheException("VALIDATION_FAILED", "Invalid MAC format", 422);
         }
         String macAddress = normalizedMac.replaceAll("(.{2})", "$1:").replaceAll(":$", "").toUpperCase();
 
         // Verify claim_token: 10-min TTL JWT from POST /api/v3/auth/claim-token.
         // decode() validates EdDSA signature + exp + iss + aud (throws 401).
         if (req.claim_token() == null || req.claim_token().isBlank()) {
-            throw new SheException("VALIDATION_FAILED", "claim_token required", 400);
+            throw new SheException("VALIDATION_FAILED", "claim_token required", 422);
         }
         Map<String, Object> claimClaims = jwtService.decode(req.claim_token());
         if (!"claim".equals(claimClaims.get("type"))) {
@@ -133,7 +133,7 @@ public class NodeServiceImpl implements NodeService {
                     .map(HomeMember::getHomeId)
                     .findFirst()
                     .orElseThrow(() -> new SheException("VALIDATION_FAILED",
-                            "No home found — create a home before claiming a device", 400));
+                            "No home found — create a home before claiming a device", 422));
         }
 
         // Enforcement point 2 ("device per-home cap"). Separate lever from

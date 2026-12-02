@@ -136,7 +136,7 @@ public class UserServiceImpl implements UserService {
 
         if (user.getId().equals(currentUser.userId())) {
             throw new SheException("VALIDATION_FAILED",
-                    "Cannot delete your own account via this endpoint; use /auth/delete-me", 400);
+                    "Cannot delete your own account via this endpoint; use /auth/delete-me", 422);
         }
 
         user.setDeletedAt(Instant.now());

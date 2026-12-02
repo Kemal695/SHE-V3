@@ -85,7 +85,7 @@ public class FactoryService {
         // Normalize MAC
         String normalizedMac = req.mac().toLowerCase().replaceAll("[:\\-]", "");
         if (!normalizedMac.matches("^[0-9a-f]{12}$")) {
-            throw new SheException("VALIDATION_FAILED", "Invalid MAC format", 400);
+            throw new SheException("VALIDATION_FAILED", "Invalid MAC format", 422);
         }
 
         // Idempotency: check if cert already registered — lookup by cert_serial (NOT cn)

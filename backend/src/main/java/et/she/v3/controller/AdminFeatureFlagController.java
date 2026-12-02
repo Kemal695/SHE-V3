@@ -72,7 +72,7 @@ public class AdminFeatureFlagController {
         if (req.enabled() != null) flag.setEnabled(req.enabled());
         if (req.rollout_percent() != null) {
             if (req.rollout_percent() < 0 || req.rollout_percent() > 100) {
-                throw new SheException("VALIDATION_FAILED", "rollout_percent must be 0-100", 400);
+                throw new SheException("VALIDATION_FAILED", "rollout_percent must be 0-100", 422);
             }
             flag.setRolloutPercent(req.rollout_percent());
         }
