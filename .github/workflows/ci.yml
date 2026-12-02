@@ -11,7 +11,7 @@
 #   V3-ROADMAP.md §2 (Phase 0 deliverables)
 #   V3-ARCHITECTURE.md §2 (CI/CD = GitHub Actions)
 #   V3-OPS-RUNBOOK.md §2.1 (routine deploy procedure)
-#   V3-DEVELOPER-SETUP.md §2.1 (repo = github.com:she-v3/she-v3.git)
+#   V3-DEVELOPER-SETUP.md §2.1 (developer quickstart)
 # =============================================================================
 # Deployment gating (Wave 2, P0-5 — V3.4 review; deploy job rewritten Wave 2b):
 #   Deploy is opt-in via the repo variable DEPLOY_ENABLED. Until it exists and
@@ -75,12 +75,16 @@ on:
   # GitHub-hosted runners; the repo is public, so minutes are free).
   pull_request:
     branches: [master]
-  workflow_dispatch:        # manual trigger for prod promotions
+  workflow_dispatch:        # manual trigger for image rebuilds (docker job)
 
-# Cancel in-progress runs for the same branch (saves CI minutes)
+# Concurrency (INF-09 fix): cancel in-progress runs for the SAME branch to
+# save CI minutes — but never on master. On master, cancel-in-progress could
+# kill a deploy job mid-health-wait (or mid-rollback!), leaving the staging
+# host in an unknown state with the run reported only as "cancelled". On
+# master a newer run QUEUES behind the previous one instead.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 env:
   JAVA_VERSION: '21'        # P1-25 — Java 21 LTS
@@ -214,7 +218,7 @@ jobs:
     # (only backend/infra/workflow changes re-run master CI), so a pure-CI or
     # variable-flip change would otherwise leave no way to (re)build the image
     # without a dummy commit. Dispatch on master + DOCKER_PUSH_ENABLED=true is
-    # the manual rebuild path ("manual trigger for prod promotions").
+    # the manual image-rebuild path.
     if: github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.DOCKER_PUSH_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -286,6 +290,8 @@ jobs:
     if: github.ref == 'refs/heads/master' && github.event_name == 'push' && vars.DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    permissions:
+      contents: read
     environment:
       name: staging
       url: https://staging.she.et/actuator/health
@@ -317,6 +323,7 @@ jobs:
           strip_components: 1
 
       - name: Restart + health-wait on app-1 (rollback on failure)
+        id: deploy_app_1
         uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.STAGING_APP_1_HOST }}
@@ -350,6 +357,7 @@ jobs:
             exit 1
 
       - name: Copy JAR to app-2 (skipped unless STAGING_APP_2_HOST is set)
+        id: copy_app_2
         if: env.HAS_APP_2 == 'true'
         uses: appleboy/scp-action@v1.0.0
         with:
@@ -362,6 +370,7 @@ jobs:
           strip_components: 1
 
       - name: Restart + health-wait on app-2 (rollback on failure)
+        id: deploy_app_2
         if: env.HAS_APP_2 == 'true'
         uses: appleboy/ssh-action@v1.2.0
         with:
@@ -395,6 +404,7 @@ jobs:
 
       - name: Verify staging health endpoint
         # Phase 0 exit criterion: /actuator/health returns UP
+        id: public_health
         run: |
           sleep 10   # give the load balancer a moment to refresh upstream
           for i in {1..12}; do
@@ -409,6 +419,58 @@ jobs:
           echo "Staging health check FAILED after 12 attempts"
           exit 1
 
+      # ---------------------------------------------------------------------
+      # INF-09 fix — the two split-version traps. Before these steps, a failure
+      # at/after app-2 failed the job but left the hosts on MIXED versions:
+      #   - app-2 fails its health-wait: app-2's script restores its own .prev,
+      #     but app-1 stays on the NEW jar -> two hosts, two versions.
+      #   - the PUBLIC health check fails: the job goes red but both hosts keep
+      #     the new (bad) version.
+      # Both steps below are idempotent (restoring .prev twice is harmless) and
+      # only fire when a LATER step failed, never on the success path.
+      # ---------------------------------------------------------------------
+      - name: Roll back app-1 (app-2 incomplete — hosts must not split versions)
+        # Fires when app-2 exists but its deploy did not succeed (scp failed,
+        # health-wait failed, or the steps were skipped after an app-1 failure —
+        # in which case app-1's own script already restored .prev and this is a
+        # harmless no-op). app-2 never ended up (or stayed) on the new jar, so
+        # app-1 must come back to the last good version too.
+        if: failure() && env.HAS_APP_2 == 'true' && steps.deploy_app_2.outcome != 'success'
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.STAGING_APP_1_HOST }}
+          username: ${{ secrets.STAGING_SSH_USER }}
+          key: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+          port: 22
+          script: |
+            if [ -f /opt/she-backend/she-backend.jar.prev ]; then
+              sudo cp /opt/she-backend/she-backend.jar.prev /opt/she-backend/she-backend.jar
+              sudo systemctl restart she-backend
+              echo "app-1 rolled back to previous jar"
+            else
+              echo "app-1 has no .prev (first deploy) — leaving current jar"
+            fi
+
+      - name: Roll back both hosts (public health check failed)
+        # public_health only runs when every deploy step before it succeeded,
+        # so reaching a FAILED public check means BOTH hosts (that exist) are
+        # on the new jar — restore .prev on all of them.
+        if: failure() && steps.public_health.outcome == 'failure'
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.STAGING_APP_1_HOST }}${{ secrets.STAGING_APP_2_HOST != '' && format(',{0}', secrets.STAGING_APP_2_HOST) || '' }}
+          username: ${{ secrets.STAGING_SSH_USER }}
+          key: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+          port: 22
+          script: |
+            if [ -f /opt/she-backend/she-backend.jar.prev ]; then
+              sudo cp /opt/she-backend/she-backend.jar.prev /opt/she-backend/she-backend.jar
+              sudo systemctl restart she-backend
+              echo "$(hostname): rolled back to previous jar"
+            else
+              echo "$(hostname): no .prev (first deploy) — leaving current jar"
+            fi
+
   # ===========================================================================
   # 4. NOTIFY (Slack/PagerDuty — optional, can be added later)
   # ===========================================================================
@@ -417,6 +479,8 @@ jobs:
     needs: [build-test, docker-build-push, deploy-staging]
     if: always()
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     steps:
       - name: Summary
         run: |
@@ -437,6 +501,8 @@ jobs:
   admin-web:
     name: Admin console (lint + typecheck)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -453,10 +519,15 @@ jobs:
       - name: Typecheck (ADM-10)
         run: npx tsc --noEmit
         working-directory: admin-web
+      - name: Unit tests (ADM-10 — vitest)
+        run: npm test
+        working-directory: admin-web
 
   mobile-analyze:
     name: Mobile (flutter analyze + test)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2

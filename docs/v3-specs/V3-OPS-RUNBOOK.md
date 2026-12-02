@@ -22,8 +22,8 @@ All commands assume:
 | Service | Container / Process | Host | Port | Health check |
 |---|---|---|---|---|
 | Nginx | nginx (Docker) | edge-1 | 443 | `GET /` → 200 |
-| Spring Boot 1 | backend-1 (Docker) | app-1 | 8080 | `GET /actuator/health` → UP |
-| Spring Boot 2 | backend-2 (Docker) | app-2 | 8080 | `GET /actuator/health` → UP |
+| Spring Boot 1 | she-backend.service (systemd, jar on host) | app-1 | 8080 | `GET /actuator/health` → UP |
+| Spring Boot 2 | she-backend.service (systemd, jar on host) | app-2 | 8080 | `GET /actuator/health` → UP |
 | PostgreSQL 16 | postgres (Docker, dedicated host) | db-1 | 5432 | `pg_isready` → "accepting connections" |
 | TimescaleDB | (Postgres extension on db-1) | db-1 | 5432 | `SELECT extversion FROM pg_extension WHERE extname='timescaledb'` |
 | Redis 7 | redis-1/2/3 (Docker, 3-node cluster) | cache-1 | 6379 | `redis-cli ping` → PONG |
@@ -40,39 +40,74 @@ All commands assume:
 
 ## 2. Deployment
 
-### 2.1 Routine deploy (Spring Boot)
+> **INF-06 correction (2026-12):** this section previously described a
+> `git pull` + `docker compose build backend-1` deploy. That topology was
+> never real — `docker-compose.yml` runs the DEPENDENCIES only (Postgres,
+> Redis, EMQX, MinIO, step-ca); `she-backend` in the compose file is a
+> NETWORK, not a service. The backend runs on the host as a systemd unit
+> (`infra/systemd/she-backend.service`: user `she-app`, jar at
+> `/opt/she-backend/she-backend.jar`, env at `/etc/she/env/spring-backend.env`
+> mode 0400), and deploys ship the CI-built jar. The sections below now match
+> `.github/workflows/ci.yml` exactly.
+
+### 2.1 Routine deploy (automated — the normal path)
+
+Deploys happen in CI on every qualifying push to `master` (paths:
+`backend/**`, `infra/**`, `.github/workflows/ci.yml`) when BOTH gates are open:
+
+1. **Repo variable `DEPLOY_ENABLED = true`** (Settings → Secrets and
+   variables → Actions → Variables). Unset or `false` = no deploy, master
+   stays green.
+2. **The `staging` GitHub environment's required reviewers** approve the run
+   (Settings → Environments → staging).
+
+What the deploy job does, per host (app-1, then app-2 if
+`STAGING_APP_2_HOST` is set — never simultaneously for the restart itself):
+
+1. CI builds `she-backend.jar` (Build + Test must be green).
+2. `scp` the jar to `/tmp/she-deploy/` on the host.
+3. `sudo cp` the current jar to `she-backend.jar.prev` (first deploy: skipped).
+4. `sudo install -o she-app -g she-app -m 0640` the new jar into
+   `/opt/she-backend/she-backend.jar`.
+5. `sudo systemctl restart she-backend`.
+6. Health-wait up to 150 s on `http://localhost:8080/actuator/health`; on
+   failure the job restores `.prev` and restarts again (automatic rollback).
+7. After both hosts: public check `https://staging.she.et/actuator/health`;
+   if THAT fails, both hosts are rolled back to `.prev`.
+
+Secrets required: `STAGING_APP_1_HOST`, `STAGING_SSH_USER`,
+`STAGING_SSH_PRIVATE_KEY` (optional `STAGING_APP_2_HOST`). The SSH user needs
+sudo for `systemctl` and `/opt/she-backend` writes. Runs on master are never
+cancelled by a newer push (they queue), so a deploy cannot be killed
+mid-health-wait.
+
+### 2.1.1 Manual deploy (fallback — same mechanism, no CI)
+
+Only when CI cannot reach the host. Match the pipeline exactly:
 
 ```bash
-# SSH to app-1
-ssh jump.she.et  # Cloudflare Tunnel jump host
+# From your machine, with the CI-built jar (Actions → Build + Test → artifact)
+scp she-backend.jar app-1:/tmp/she-deploy/
 ssh app-1
-
-cd /opt/she
-git pull origin main
-cd infra
-docker compose build backend-1
-docker compose up -d backend-1 --no-deps
-
-# Wait for healthy
+sudo cp /opt/she-backend/she-backend.jar /opt/she-backend/she-backend.jar.prev
+sudo install -o she-app -g she-app -m 0640 \
+  /tmp/she-deploy/she-backend.jar /opt/she-backend/she-backend.jar
+sudo systemctl restart she-backend
+# Health-wait — on failure, roll back (see §2.4)
 until curl -sf http://localhost:8080/actuator/health | grep -q '"status":"UP"'; do
-  echo "Waiting for backend-1..."; sleep 5
+  sleep 5
 done
-
-# Then deploy to app-2
-ssh app-2
-cd /opt/she && git pull origin main && cd infra
-docker compose build backend-2
-docker compose up -d backend-2 --no-deps
 ```
 
-Roll both instances sequentially — never simultaneously — to avoid 100% API downtime. Nginx upstream health check removes the instance being deployed from the pool within 10 s.
+Repeat on app-2 only after app-1 is healthy. Never `git pull` on the host and
+never build there — the jar must be the one CI tested.
 
 ### 2.2 EMQX rolling deploy
 
 ```bash
 # One node at a time
 ssh mqtt-1
-cd /opt/she && git pull origin main && cd infra
+cd /opt/she && git pull origin master && cd infra
 docker compose build emqx-1
 docker compose up -d emqx-1 --no-deps
 # Wait for cluster rebalance + devices reconnecting
@@ -87,8 +122,8 @@ Flyway runs automatically on Spring Boot startup. First instance acquires an adv
 
 ```bash
 # Watch migration logs
-docker compose logs backend-1 -f | grep -i flyway
-# Expected: "Flyway Community Edition X.X.X by Redgate" → "Migrating schema V29" → "Successfully applied"
+journalctl -u she-backend -f | grep -i flyway
+# Expected: "Flyway Community Edition X.X.X by Redgate" → "Migrating schema V52" → "Successfully applied"
 ```
 
 **Never manually run DDL in production.** Always via Flyway migration committed to the repo. If a migration fails:
@@ -98,18 +133,30 @@ docker compose logs backend-1 -f | grep -i flyway
 
 ### 2.4 Rollback
 
+**Automated (the normal path):** the deploy job itself rolls back. Each host's
+health-wait restores `she-backend.jar.prev` on failure, an app-2 failure also
+restores app-1 (hosts never split versions), and a failed public health check
+rolls back every deployed host. No operator action needed — check the Actions
+log for which jar was restored.
+
+**Kill switch:** set `DEPLOY_ENABLED = false` (or delete the variable) and the
+next push cannot deploy at all.
+
+**Manual rollback (CI unreachable, or a bad jar that went healthy):**
+
 ```bash
-# App rollback (Spring Boot)
-cd /opt/she
-git log --oneline -5  # find the previous good commit
-git reset --hard <previous-commit>
-cd infra
-docker compose build backend-1 backend-2
-docker compose up -d backend-1 backend-2 --no-deps
+# App rollback (Spring Boot, per host)
+ssh app-1
+sudo cp /opt/she-backend/she-backend.jar.prev /opt/she-backend/she-backend.jar
+sudo systemctl restart she-backend
+until curl -sf http://localhost:8080/actuator/health | grep -q '"status":"UP"'; do
+  sleep 5
+done
+# Repeat on app-2 — both hosts must run the SAME version
 
 # Database rollback: NOT SUPPORTED (Flyway is forward-only)
 # If a migration breaks production, write a new forward migration that reverses the change
-# Example: if V29 added a column that breaks the app, V30 drops it
+# Example: if V51 added a column that breaks the app, V52 drops it
 ```
 
 ---
