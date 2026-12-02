@@ -217,9 +217,12 @@ class ApplicationBootSmokeTest {
     void rlsTenantIsolation_defaultDeny_perTenantScopes_andPlatformAdminSeesAll() throws Exception {
         // --- create the probe role (idempotent across reruns on a warm volume) ---
         // Revoke first so DROP ROLE cannot fail on left-over grants from a run
-        // that crashed between GRANT and its finally block.
+        // that crashed between GRANT and its finally block. Both grants made
+        // below must be revoked: privileges on tenants AND USAGE ON SCHEMA
+        // public (either alone makes DROP ROLE fail with 2BP01).
         try {
             jdbc.execute("REVOKE ALL ON tenants FROM " + RLS_PROBE_ROLE);
+            jdbc.execute("REVOKE ALL ON SCHEMA public FROM " + RLS_PROBE_ROLE);
         } catch (org.springframework.dao.DataAccessException roleAbsent) {
             // role does not exist yet — fresh database
         }
@@ -277,6 +280,7 @@ class ApplicationBootSmokeTest {
             probe.rollback(); // leave nothing behind for the health checks
         } finally {
             jdbc.execute("REVOKE ALL ON tenants FROM " + RLS_PROBE_ROLE);
+            jdbc.execute("REVOKE ALL ON SCHEMA public FROM " + RLS_PROBE_ROLE);
             jdbc.execute("DROP ROLE IF EXISTS " + RLS_PROBE_ROLE);
         }
     }
