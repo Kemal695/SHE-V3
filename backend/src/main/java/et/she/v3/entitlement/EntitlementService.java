@@ -426,7 +426,7 @@ public class EntitlementService {
         try {
             JsonNode root = json.readTree(jsonText);
             Map<String, EntitlementValue> out = new LinkedHashMap<>();
-            root.fields().forEachRemaining(e -> {
+            root.properties().forEach(e -> {
                 EntitlementValue v = toValue(e.getValue());
                 if (v != null) {
                     out.put(e.getKey(), v);

@@ -494,6 +494,13 @@ services:
       - "127.0.0.1:9002:9000"   # step-ca API on host 9002 (9000 is MinIO)
     environment:
       STEPPATH: /home/step
+      # INF-10: the bootstrap's key-profile guard must actually be REACHABLE.
+      # It used to key on SPRING_PROFILES_ACTIVE, which this service never
+      # passed — so every deployment (prod included) silently took the dev
+      # ECDSA path. The bootstrap now refuses to run without a known profile;
+      # this default keeps local/staging unchanged, and the prod CA host
+      # overrides it to prod (RSA 4096, P0-2) via .env.
+      SHE_CA_KEY_PROFILE: ${SHE_CA_KEY_PROFILE:-local}
       # The bootstrap script (infra/ca/bootstrap-ca.sh) initializes the CA on first run
       # and writes config + certs into the she-stepca-data volume.
     volumes:
