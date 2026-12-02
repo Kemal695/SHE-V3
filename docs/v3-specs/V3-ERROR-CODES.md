@@ -367,5 +367,38 @@ Regenerated from the `SheException` literals in `backend/src/main/java` (QUA-04 
 | `PAYMENT_REFUND_FAILED` | 502 | Chapa refund returned empty |
 | `UPLOAD_FAILED` | 500 | Could not read the upload *(undocumented)* |
 
-Undocumented codes (not in curated §1–§10): **23** — `APPROVAL_REQUIRED`, `AUTH_FORBIDDEN`, `AUTH_RESET_TOKEN_INVALID`, `BOOTSTRAP_MISCONFIGURED`, `CERT_NOT_FOUND`, `CONFLICT_IN_PROGRESS`, `CONFLICT_OVERRIDE_EXISTS`, `CONFLICT_STATE`, `ENTITLEMENT_LOCKED`, `GROUP_NOT_FOUND`, `MFA_ALREADY_ENABLED`, `MFA_NOT_ENABLED`, `MFA_NOT_ENROLLED`, `NOT_FOUND`, `NOT_IMPLEMENTED`, `OAUTH_EMAIL_REQUIRED`, `OAUTH_INVALID_TOKEN`, `OAUTH_NOT_CONFIGURED`, `PAYMENT_PROVIDER_UNAVAILABLE`, `TYPE_MISMATCH`, `UPLOAD_FAILED`, `VALIDATION_ERROR`, `VALIDATION_INVALID_JSON`
+### 14.1 Curated rows for the previously undocumented codes
+
+These 23 codes were absent from curated §1–§10. Per §12.1 they now carry the two
+missing contract fields — **retryable** and **debugging hint** — so clients can
+switch on them without guessing. The generated rows above are left unchanged as
+the authoritative emitted-code inventory.
+
+| Code | HTTP | Retryable | Debugging hint |
+|---|---|---|---|
+| `APPROVAL_REQUIRED` | 403 | No | Second-approver policy is not satisfied; check `approvedBy` on the override request and the approver's role. |
+| `AUTH_FORBIDDEN` | 403 | No | Authenticated identity lacks the required scope/role; check tenant and platform-role claims. |
+| `AUTH_RESET_TOKEN_INVALID` | 400 | No | Reset token is expired, already consumed, or absent; issue a fresh link and confirm the single-use counter in Redis. |
+| `BOOTSTRAP_MISCONFIGURED` | 500 | No | Server-side bootstrap state is incomplete; confirm migrations ran and the default tenant exists. Operator fix, not client retry. |
+| `CERT_NOT_FOUND` | 403/404 | No | Presented fingerprint/CN has no ACTIVE row in `device_certs`; re-provision the device and check revocation status. |
+| `CONFLICT_IN_PROGRESS` | 409 | Yes — after delay | An identical idempotency key is still processing; retry with the same key using backoff instead of creating a new request. |
+| `CONFLICT_OVERRIDE_EXISTS` | 409 | No | An active entitlement override already exists; pass `supersede=true` or cancel it first. |
+| `CONFLICT_STATE` | 409 | No | Resource is in the wrong lifecycle state (e.g. subscription has no paid period); inspect billing state before retrying. |
+| `ENTITLEMENT_LOCKED` | 403 | No | Plan limit reached for this feature; upgrading the plan or freeing capacity is the only resolution. |
+| `GROUP_NOT_FOUND` | 404 | No | Group id is unknown or outside the caller's home; verify the home/tenant path and the group UUID. |
+| `MFA_ALREADY_ENABLED` | 409 | No | User already has TOTP enrolled; call the status endpoint rather than re-enrolling. |
+| `MFA_NOT_ENABLED` | 409 | No | MFA is not active for this user; enable it before challenging or disabling. |
+| `MFA_NOT_ENROLLED` | 409 | No | Enrolment was started but never confirmed; restart enrolment and verify the first code. |
+| `NOT_FOUND` | 404 | No | Generic resource miss; check the id and tenant/home scope in the request path. |
+| `NOT_IMPLEMENTED` | 501 | No | Endpoint is deliberately stubbed; use the documented alternative named in the message. |
+| `OAUTH_EMAIL_REQUIRED` | 409 | No | Provider did not return a verified email; request the `email` scope or use a provider that supplies one. |
+| `OAUTH_INVALID_TOKEN` | 401 | No | IdP token failed issuer/audience/signature verification; check provider configuration and clock skew. |
+| `OAUTH_NOT_CONFIGURED` | 503 | No | Server lacks client id/secret for that provider; operator must restore configuration. Retry only after deployment. |
+| `PAYMENT_PROVIDER_UNAVAILABLE` | 502 | Yes — exponential backoff | Chapa returned an empty/failed response; keep the same idempotency key and check upstream status. |
+| `TYPE_MISMATCH` | 422 | No | JSON field has the wrong primitive type; check the offending field named in `details`. |
+| `UPLOAD_FAILED` | 500 | No | Multipart body could not be read; check `Content-Length`, encoding and that the file part is present. |
+| `VALIDATION_ERROR` | 422 | No | Generic bean validation failure; read `details.field` and correct the request. |
+| `VALIDATION_INVALID_JSON` | 400 | No | Request body is not valid JSON; fix syntax before retrying. |
+
+All 23 previously undocumented codes are curated above; **undocumented count: 0**.
 
