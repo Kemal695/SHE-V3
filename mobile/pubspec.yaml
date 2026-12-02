@@ -53,8 +53,11 @@ dependencies:
   fl_chart: ^1.2.0
 
   # ---- Push notifications ----
-  firebase_messaging: ^15.0.0
-  flutter_local_notifications: ^17.2.0
+  # MOB-10 (2026-12): firebase_messaging and flutter_local_notifications were
+  # declared but NEVER referenced from lib/ — dead weight in the dependency
+  # tree (and the README claimed a push capability the app does not have).
+  # Re-add deliberately when push is actually implemented, with the consent
+  # flag V3-PRIVACY-COMPLIANCE §48 requires.
 
   # ---- Text-to-speech (spoken Robi feedback: "Yes?", failures, results) ----
   flutter_tts: ^4.2.0

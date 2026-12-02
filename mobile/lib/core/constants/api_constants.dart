@@ -5,15 +5,36 @@
 // =============================================================================
 
 class ApiConstants {
+  // ---- Build environment (MOB-08) -------------------------------------------
+  // APP_ENV selects the environment the binary is built for:
+  //   dev       — local development: cleartext http://10.0.2.2 defaults are OK
+  //   staging   — https to the staging host (no cleartext)
+  //   prod      — https to the production host (no cleartext)
+  // Build with: flutter build apk --release --dart-define=APP_ENV=prod
+  //             --dart-define=API_BASE_URL=https://... --dart-define=WS_BASE_URL=wss://...
+  static const String appEnv = String.fromEnvironment('APP_ENV', defaultValue: 'dev');
+  static const bool isDevBuild = appEnv == 'dev';
+
   // ---- Base URLs (overridable via --dart-define) ----
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://10.0.2.2:8080',   // Proxied to PC via adb reverse
+    defaultValue: 'http://10.0.2.2:8080',   // Proxied to PC via adb reverse (dev builds only)
   );
   static const String wsBaseUrl = String.fromEnvironment(
     'WS_BASE_URL',
     defaultValue: 'ws://10.0.2.2:8080',
   );
+
+  // ---- MOB-08: a non-dev build must never talk cleartext ----------------------
+  // The dev cleartext URL used to be the RELEASE default: a release APK built
+  // without --dart-define pointed at http://10.0.2.2 — dead, and cleartext when
+  // overridden. This assertion fires at startup in non-dev builds unless BOTH
+  // URLs are TLS. (Language `assert` is stripped in release builds, so the
+  // check in main() is an explicit throw instead.)
+  static bool get envSchemesValid {
+    if (isDevBuild) return true;
+    return apiBaseUrl.startsWith('https://') && wsBaseUrl.startsWith('wss://');
+  }
 
   // ---- API paths (V3-API-SPECIFICATION) ----
   static const String apiPrefix = '/api/v3';

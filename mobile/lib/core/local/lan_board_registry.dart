@@ -49,6 +49,7 @@ import 'package:hive/hive.dart';
 
 import 'local_control_service.dart';
 import 'local_first_presence.dart';
+import '../storage/settings_store.dart'; // MOB-06: global PoP fallback (SecureStorage-backed)
 
 /// Same box the pass-5 snapshots use (`she_cache`, opened in main()).
 /// Keys are namespaces, not tables — see scene_snapshot.dart.
@@ -109,7 +110,9 @@ class LanBoard {
         'nodeId': nodeId,
         'host': host,
         'sku': sku,
-        if (pop != null) 'pop': pop,
+        // MOB-06: the PoP is NEVER persisted — this JSON goes into a plaintext
+        // Hive box. It lives only in SecureStorage (the global PoP); after a
+        // restart, LanBoard.pop is null and svcForNode falls back to it.
         'names': deviceNames.toList(),
         'seen': lastSeenMs,
       };
@@ -184,8 +187,11 @@ class LanBoardRegistry extends Notifier<Map<String, LanBoard>> {
     final board = state[nodeId];
     if (board == null) return _default;
     if (_default.currentHost == board.host) return _default; // M15: getter
+    // MOB-06: board.pop is null after a restart (never persisted); fall back
+    // to the SecureStorage-backed global PoP.
+    final pop = board.pop ?? SettingsStore.localPop;
     return _svcByNodeId[nodeId] ??=
-        LocalControlService.forBoard(ref, host: board.host, pop: board.pop); // M15
+        LocalControlService.forBoard(ref, host: board.host, pop: pop); // M15
   }
 
   /// The board owning a firmware device name — the scene runner's fallback

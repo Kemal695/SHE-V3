@@ -30,6 +30,8 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../logging/app_logger.dart';
+import '../network/dio_client.dart';
 import 'lan_board_registry.dart';
 import '../local/local_control_service.dart';
 import '../network/active_home.dart';
@@ -37,6 +39,10 @@ import '../network/connectivity_provider.dart';
 import '../storage/settings_store.dart';   // kit M5: same base URL as the app
 
 final localStoreSyncProvider = Provider<LocalStoreSync>((ref) {
+  // MOB-11: route the sync API through the app's AUTHENTICATED Dio (JWT
+  // interceptor + base-URL watching) instead of a bare client.
+  LocalStoreApi.dioFactory = () => ref.read(dioProvider);
+  LocalStoreApi.ref = ref;
   final sync = LocalStoreSync(ref);
   // Fire on every online EDGE (not while already online): one reconcile per
   // outage, the same contract CommandQueue uses for flushing pending commands.
@@ -167,18 +173,32 @@ class LocalStoreSync {
 class LocalStoreApi {
   LocalStoreApi._();
 
-  static Dio? _dio;
-  static Dio get dio => _dio ??= Dio(BaseOptions(
-        // LOCAL-FIRST (kit M5): resolve the base URL exactly like the rest of
-        // the app — the persisted Settings -> Server override, falling back to
-        // the --dart-define value. The kit's original
-        // String.fromEnvironment('SHE_API_BASE', default 'https://api.she.et')
-        // pointed every reconcile at a host this build never talks to, so the
-        // mirror would have silently 404'd/refused on a LAN-only install.
-        baseUrl: SettingsStore.apiBaseUrl,
-        connectTimeout: const Duration(seconds: 8),
-        receiveTimeout: const Duration(seconds: 10),
-      ));
+  // ---- MOB-11: authenticated transport --------------------------------------
+  // This used to build a bare, UNAUTHENTICATED Dio — every call to the
+  // local-store endpoints 401'd, was swallowed by the catch, and the cloud
+  // mirror silently never converged (a dead feature disguised as best-effort).
+  // localStoreSyncProvider now injects the app's dioProvider instance (JWT
+  // interceptor, base-URL watching) and the Ref for the 401 refresh path.
+  static Dio Function()? dioFactory;
+  static Ref? ref;
+
+  static Dio get dio {
+    final factory = dioFactory;
+    if (factory != null) return factory();
+    // Fallback (tests / provider not yet created): bare client.
+    return Dio(BaseOptions(
+      baseUrl: SettingsStore.apiBaseUrl,
+      connectTimeout: const Duration(seconds: 8),
+      receiveTimeout: const Duration(seconds: 10),
+    ));
+  }
+
+  /// One authenticated retry after a 401, using the shared refresh mutex.
+  static Future<bool> _retryOn401(DioException e) async {
+    final r = ref;
+    if (r == null || e.response?.statusCode != 401) return false;
+    return refreshAccessToken(r);
+  }
 
   /// Match a cloud node by its node_id string (e.g. "SHE-R24-AABBCC").
   ///
@@ -189,33 +209,48 @@ class LocalStoreApi {
   /// list to the caller's tenant, so a foreign board's node_id simply does not
   /// match.
   static Future<String?> findCloudNodeId(String homeId, String boardNodeId) async {
-    try {
-      final res = await dio.get<dynamic>('/api/v3/homes/$homeId/nodes');
-      final data = res.data;
-      if (data is! Map) return null;
-      final list = data['data'];
-      if (list is! List) return null;
-      for (final n in list) {
-        if (n is Map && n['node_id']?.toString() == boardNodeId) {
-          return n['id']?.toString();
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        final res = await dio.get<dynamic>('/api/v3/homes/$homeId/nodes');
+        final data = res.data;
+        if (data is! Map) return null;
+        final list = data['data'];
+        if (list is! List) return null;
+        for (final n in list) {
+          if (n is Map && n['node_id']?.toString() == boardNodeId) {
+            return n['id']?.toString();
+          }
         }
+        return null;
+      } on DioException catch (e) {
+        // MOB-11: 401 gets ONE authenticated retry (the token may just have
+        // expired); a second failure is logged, not silently dropped.
+        if (attempt == 0 && await _retryOn401(e)) continue;
+        appLogger.w('local-store sync: node lookup failed (${e.response?.statusCode ?? e.type})');
+        return null;
       }
-      return null;
-    } on DioException {
-      return null;
     }
+    return null;
   }
 
   static Future<bool> putStore(
       String cloudNodeId, String kind, Map<String, dynamic> payload) async {
-    try {
-      final res = await dio.put<dynamic>(
-        '/api/v3/nodes/$cloudNodeId/local-store/$kind',
-        data: payload,
-      );
-      return res.statusCode == 200;
-    } on DioException {
-      return false;
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        final res = await dio.put<dynamic>(
+          '/api/v3/nodes/$cloudNodeId/local-store/$kind',
+          data: payload,
+        );
+        return res.statusCode == 200;
+      } on DioException catch (e) {
+        if (attempt == 0 && await _retryOn401(e)) continue;
+        // MOB-11: a failed mirror PUT is a real failure — log it so the
+        // "feature silently dead" class stays visible in bug reports.
+        appLogger.w('local-store sync: PUT $kind for $cloudNodeId failed '
+            '(${e.response?.statusCode ?? e.type})');
+        return false;
+      }
     }
+    return false;
   }
 }
