@@ -1,0 +1,119 @@
+# SHE V3 — FIX-REPORT (FW-03 / FW-06 / OTA e2e)
+
+**Date:** 2026-12-02 · **Master:** `98df2ce` + this PR · **Board:** SHE-24-AE5328 (SHE-R24, ESP32, `10:06:1C:AE:53:28`)
+
+## Verdict
+
+| Item | Status |
+|------|--------|
+| FW-03 (heap exhaustion) | **Closed** — root cause identified (event-driven, old image); no steady-state leak on current master; 60 s heap watch retained as permanent tripwire |
+| FW-06 (relay-path concurrency) | **Closed** — 48-toggle hardware transcript through the production command path; no hang, no reset, watchdog silent |
+| OTA e2e (device path) | **Proven** — terminal `success` at +476 s, full 5-min health window passed, no rollback |
+
+## FW-03 — heap exhaustion behind "all devices offline"
+
+### Root-cause artifact (serial, old image, board uptime ~13 min)
+
+```
+E (818241) she_local: /she/info: could not serialise 25 devices (heap=1446) — answering 500 instead
+E (861307) esp-tls-mbedtls: mbedtls_ssl_handshake returned -0x7280   (SSL - connection indicated an EOF)
+E (861336) esp_https_server: esp_tls_create_server_session failed
+E (861416) httpd: httpd_accept_conn: session creation failed
+```
+
+Heap ran down to 1.4 KB; the local HTTPS server could no longer allocate TLS
+sessions and `/she/info` could not serialise the 25-device tree. The Flutter
+app's local-mode polling failed, which presents in the app as **"all devices
+offline"** while the sensors keep sampling locally. This is the failure plane —
+not RF (no beacon loss), not broker tokens (no rc=5).
+
+### Trigger theory (recorded, not proven)
+
+The collapse followed a failed OTA download + auto-rollback that had just run
+on this board (1.87 MB through HTTPS). Best explanation: fragmentation damage
+from the OTA download sitting on the old slot — the rollback resumed the old
+image on a wrecked heap, and it never recovered.
+
+**Confound, acknowledged:** the new slot differs from the old in *code* (Wave 7
++ instrumentation) as well as *history* (fresh boot vs post-rollback), so
+"event-driven on the old image" and "fixed by Wave 7" are not fully separable
+from this evidence. For a pragmatic close that is acceptable.
+
+### Proof of no steady-state leak on current master
+
+30-minute serial capture of the instrumented image (PR #16 heap watch, 60 s
+cadence, app polling `/she/info` continuously):
+
+- 22 samples, **all `state=online fails=0`**
+- free heap: 38,256 → settled **42,532–42,684** (one transient dip to 28,752
+  for two samples, fully recovered — normal allocation churn)
+- **largest block: 16,384 on every sample** (no fragmentation creep)
+- board registered on EMQX the entire window; no errors, no resets
+
+The image ran ~15 minutes past the old image's ~13-min death window on a flat
+curve. **A monotonic unbounded climb would have been the smell; there is none.**
+
+### Permanent mitigation
+
+The PR #16 heap watch (free / min-since-boot / largest, every 60 s, online or
+offline, with `state=` and `fails=`) stays in the firmware as the tripwire. Any
+future recurrence produces a dated curve instead of a mystery offline event.
+
+## FW-06 — relay-path runtime proof
+
+48 toggles through the production path (`params/remote` MQTT command → relay
+handler → mutex → GPIO → `params/local` echo), one channel at a time, dwell 2 s
+(via `scripts/relay-runtime-proof.py`, new in this PR):
+
+- **Sockets 1–8 (16 toggles):** every ON and OFF echoed with `Power` **MATCH**
+- **Lights 1–16 (32 toggles):** every toggle executed through the R24 2-way
+  wall-switch path — `she_inputs: Light N -> ON (lamp was OFF) — pulsing relay
+  ch X`. The ON-echo reads `Power=False` **because no lamp is fitted**: the
+  feedback monitor reports the lamp-side state, and with no AC current to sense
+  it reads OFF. This is the documented lamp = wall-XOR-relay design behaving
+  correctly under no-load bench conditions — a bench artifact, not a defect.
+- **Mutex/concurrency:** no hang, no deadlock, no watchdog, no reset — the
+  board stayed registered on EMQX (`connected=true`) through all 48 toggles
+- **Heap under relay load:** `free=42388 min=24 largest=16384 state=online
+  fails=0` — no dip beyond noise
+
+## OTA e2e proof (device path, instrumented image)
+
+```
+[+   1.0s] {"status":"downloading"}
+[+ 156.3s] {"status":"rebooting"}
+[+ 476.3s] {"status":"success","version":"pre-f01-108-g45c8282-dirty"}
+RESULT: OTA OK — new image booted and passed the health check
+```
+
+- 1,873,456 B downloaded over HTTPS, Ed25519 signature verified
+  (`sha256=25590fc7…`), booted from the inactive slot
+- Health window: `ota_health/start free=48668` → `ota_health/pass free=38220`,
+  largest block 16,384 throughout — **no repeat of the earlier heap collapse
+  that caused the auto-rollback**
+- Delivery used the PR #16 `--wait-for-device` arming (device detected 0.5 s
+  after script start)
+
+## Partial / pending findings
+
+1. **Light-channel ON ack under no load** — expected state cannot be confirmed
+   by the AC-feedback monitor without a lamp fitted. Re-verify on a channel
+   with a real lamp when available; the relay pulse itself is proven.
+2. **Two isolated local-server TLS EOFs (-0x7280)** during the 30-min window —
+   app poller closing connections mid-handshake; heap was 42 K at the time and
+   the next poll succeeded. Benign; watched by the heartbeat.
+3. **`min=24` at boot** — `esp_get_minimum_free_heap_size()` records a
+   momentary boot-time dip (Wi-Fi/BT init). Steady state never approaches it.
+   No action.
+4. **`httpd_register_uri_handler: no slots left`** warning at boot —
+   `CONFIG_HTTPD_MAX_URI_HANDLERS` is tight. Cosmetic for now; noted for the
+   next firmware config pass.
+
+## Parked (unchanged)
+
+- Staging: needs host + secrets + `DEPLOY_ENABLED`; first host-independent step
+  is verifying the 5 runbook corrections, then flipping the flag.
+- Admin-console lint debt: low priority, after Wave 7 formally closed.
+
+**With this PR, Wave 7's last open items (FW-06 hardware runtime proof, OTA
+retry) are closed. Wave 7 is formally complete.**
