@@ -62,7 +62,22 @@ class BillingServiceNullPlanInvoiceTest {
                 mock(SubscriptionRepository.class),
                 mock(TenantContextInterceptor.class),
                 planPricing,
-                jobLocks);
+                jobLocks,
+                // QUA-06 — per-tenant TransactionTemplate. A REAL template over
+                // a no-op PlatformTransactionManager: the tests call the public
+                // sweep generateB2BInvoices(), so the callbacks must actually
+                // run (a Mockito mock would silently skip all the work).
+                new org.springframework.transaction.support.TransactionTemplate(
+                        new org.springframework.transaction.PlatformTransactionManager() {
+                            @Override public org.springframework.transaction.TransactionStatus getTransaction(
+                                    org.springframework.transaction.TransactionDefinition definition) {
+                                return new org.springframework.transaction.support.SimpleTransactionStatus();
+                            }
+                            @Override public void commit(
+                                    org.springframework.transaction.TransactionStatus status) { }
+                            @Override public void rollback(
+                                    org.springframework.transaction.TransactionStatus status) { }
+                        }));
 
         Tenant tenant = new Tenant();
         tenant.setId(tenantId);

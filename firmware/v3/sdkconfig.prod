@@ -45,3 +45,12 @@ CONFIG_OTA_ALLOW_HTTP=n
 
 # ---- Disable eFuse console commands (anti-tamper) ----
 CONFIG_EFUSE_VIRTUAL_KEEP_IN_FLASH=n
+
+# ---- FW-07: no factory PoP, no provisioning ----------------------------------
+# Production boards MUST carry the factory-programmed 9-digit PoP (P1-1).
+# A board whose fctry partition lacks device_pop refuses to advertise over
+# BLE instead of generating+printing a fallback PoP — a factory-process
+# failure becomes loud instead of quietly papered over.
+# (Remember: changing Kconfig requires `idf.py reconfigure` — see the note
+# in Kconfig.projbuild.)
+CONFIG_SHE_REQUIRE_FACTORY_POP=y

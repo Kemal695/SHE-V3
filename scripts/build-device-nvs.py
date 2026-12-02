@@ -143,7 +143,11 @@ def main() -> int:
     here = pathlib.Path(__file__).parent
     ap = argparse.ArgumentParser()
     ap.add_argument("--mac", required=True)
-    ap.add_argument("--pop", default="123456789")
+    # FW-07: --pop used to default to the literal "123456789" — a guessable
+    # credential printed in every factory log. The CSPRNG PoP must be passed
+    # explicitly (generate one: python3 -c "import secrets; print(secrets.randbelow(10**9))").
+    ap.add_argument("--pop", required=True,
+                    help="factory CSPRNG 9-digit PoP (no default — generate one per board)")
     ap.add_argument("--sku", default="SHE-R8")
     ap.add_argument("--node-id", default=None,
                     help="defaults to SHE-<R#>-<last6 of MAC>, e.g. SHE-8-AE5328")

@@ -426,13 +426,41 @@ static void handle_command(const char *data, size_t len) {
 
     const char *reason_str = cJSON_IsString(reason) ? reason->valuestring : NULL;
 
-    if (strcmp(cmd->valuestring, "reboot") == 0) {
-        ESP_LOGW(TAG, "command: reboot requested (reason=%s)", reason_str ? reason_str : "none");
-        system_service_execute(SHE_CMD_REBOOT, reason_str);      /* does not return */
-    } else if (strcmp(cmd->valuestring, "factory_reset") == 0) {
-        ESP_LOGW(TAG, "command: FACTORY RESET requested (reason=%s)",
-                 reason_str ? reason_str : "none");
-        system_service_execute(SHE_CMD_FACTORY_RESET, reason_str); /* does not return */
+    /* FW-09 — destructive commands (reboot / factory_reset) require a
+     * TWO-STEP publish: the first identical command ARMS the action and the
+     * second, re-issued within 10 s, executes it. Before this, one publish —
+     * a misfired automation, a replayed MQTT message, a typo in a test
+     * script — erased NVS or rebooted the board with no way back. */
+    if (strcmp(cmd->valuestring, "reboot") == 0 ||
+        strcmp(cmd->valuestring, "factory_reset") == 0) {
+        static bool s_armed = false;
+        static she_system_cmd_t s_armed_cmd = SHE_CMD_REBOOT;
+        static int64_t s_armed_at_us = 0;
+        const bool is_reset = strcmp(cmd->valuestring, "factory_reset") == 0;
+        const she_system_cmd_t sc = is_reset ? SHE_CMD_FACTORY_RESET : SHE_CMD_REBOOT;
+        const int64_t now_us = esp_timer_get_time();
+
+        if (!s_armed || s_armed_cmd != sc ||
+            (now_us - s_armed_at_us) > 10LL * 1000LL * 1000LL) {
+            s_armed = true;
+            s_armed_cmd = sc;
+            s_armed_at_us = now_us;
+            ESP_LOGW(TAG, "command: %s ARMED (reason=%s) — re-issue the same "
+                     "command within 10 s to execute (FW-09 two-step confirm)",
+                     cmd->valuestring, reason_str ? reason_str : "none");
+            cJSON_Delete(root);
+            return;
+        }
+        s_armed = false;
+        if (is_reset) {
+            ESP_LOGW(TAG, "command: FACTORY RESET confirmed (reason=%s)",
+                     reason_str ? reason_str : "none");
+            system_service_execute(SHE_CMD_FACTORY_RESET, reason_str); /* does not return */
+        } else {
+            ESP_LOGW(TAG, "command: reboot confirmed (reason=%s)",
+                     reason_str ? reason_str : "none");
+            system_service_execute(SHE_CMD_REBOOT, reason_str);      /* does not return */
+        }
     } else if (strcmp(cmd->valuestring, "sync_time") == 0) {
         system_service_execute(SHE_CMD_SYNC_TIME, reason_str);
     } else if (strcmp(cmd->valuestring, "ping") == 0) {

@@ -362,10 +362,20 @@ public class PaymentService {
      * paths claim the payment through the same advisory-locked transaction, so
      * exactly one of them grants the period (B-01).
      */
-    public VerifyPaymentResponse verifyPayment(String txRef) {
+    public VerifyPaymentResponse verifyPayment(String txRef, UUID callerUserId) {
         ChapaClient.VerifyResponse chapaResp = chapaClient.verify(txRef);
 
         UUID paymentId = UUID.fromString(txRef);
+
+        // SEC-12 fix — ownership check: verify used to accept ANY authenticated
+        // caller for ANY txRef (reading — and on success completing — another
+        // user's payment). 404 rather than 403 so the existence of someone
+        // else's payment id is not confirmed.
+        readPaymentCrossTenant(paymentId).ifPresent(p -> {
+            if (!callerUserId.equals(p.getUserId())) {
+                throw new SheException("PAYMENT_NOT_FOUND", "No such payment", 404);
+            }
+        });
 
         BigDecimal reported = chapaResp.amount() == null
                 ? null : new BigDecimal(chapaResp.amount());

@@ -55,7 +55,11 @@ services:
     restart: unless-stopped
     networks: [she-backend]
     ports:
-      - "5432:5432"
+      # INF-11: backend-internal services bind to loopback only — the
+      # backend runs on the host (systemd), so 127.0.0.1 is all it needs,
+      # and the port stops being reachable from the LAN/Internet. EMQX
+      # (8883-8885) stays bound on all interfaces: devices connect to it.
+      - "127.0.0.1:5432:5432"
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-she_v3}
       # POSTGRES_USER becomes the *bootstrap* superuser (OID 10) and Postgres refuses
@@ -93,7 +97,7 @@ services:
     restart: unless-stopped
     networks: [she-backend]
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-ChangeMeLocal}
     command: >
@@ -425,8 +429,8 @@ services:
     # original image's behaviour rather than re-permissioning the volume.
     user: "0"
     ports:
-      - "9000:9000"   # S3 API
-      - "9001:9001"   # console
+      - "127.0.0.1:9000:9000"   # S3 API
+      - "127.0.0.1:9001:9001"   # console
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-she}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-ChangeMeLocal}
@@ -487,7 +491,7 @@ services:
       ca-certs-init:
         condition: service_completed_successfully
     ports:
-      - "9002:9000"   # step-ca API on host 9002 (9000 is MinIO)
+      - "127.0.0.1:9002:9000"   # step-ca API on host 9002 (9000 is MinIO)
     environment:
       STEPPATH: /home/step
       # The bootstrap script (infra/ca/bootstrap-ca.sh) initializes the CA on first run

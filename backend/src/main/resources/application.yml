@@ -296,7 +296,13 @@ she:
       # customer returns to the app manually and taps "I've paid", which runs
       # the same idempotent verify.
       return-url: ${CHAPA_RETURN_URL:https://she.et/payments/return}
-      ip-whitelist: ${CHAPA_WEBHOOK_IP_WHITELIST:41.216.199.0/24,196.188.124.0/24}
+      # SEC-12 fix — the ip-whitelist key was REMOVED: it was documented as a
+      # control but never enforced anywhere in the code, which is worse than
+      # not claiming it. The webhook's actual protection is the HMAC-SHA256
+      # signature (paymentService.processWebhook); if source-IP restriction is
+      # ever wanted, enforce it at the edge (Cloudflare WAF / nginx allow-list)
+      # where the real client IP is visible — X-Forwarded-For at the app layer
+      # is spoofable (see the SEC-09 finding).
 
 # =============================================================================
 # Logging (V3-OPS-RUNBOOK §3.3 — structured for Loki)
