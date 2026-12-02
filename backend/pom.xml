@@ -51,7 +51,7 @@
         <!-- SEC-15: bumped from 9.41.1 to the last of the 9.x line. Spring
              Security 6.5.11 only manages 9.37.4, so the pin must stay explicit
              or nimbus would DOWNGRADE. 10.x is a separate migration. -->
-        <nimbus-jose-jwt.version>9.48</nimbus-jose-jwt.version>
+        <nimbus-jose-jwt.version>10.11</nimbus-jose-jwt.version>
     </properties>
 
     <dependencies>
