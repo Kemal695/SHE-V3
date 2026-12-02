@@ -232,9 +232,14 @@ jobs:
         id: meta
         run: |
           SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-12)
+          # Docker repository names MUST be lowercase; github.repository_owner
+          # is used verbatim ("Kemal695"), which failed the first real run
+          # with: invalid tag "ghcr.io/Kemal695/she-backend:..." — repository
+          # name must be lowercase.
+          IMAGE_BASE=$(echo "${{ env.DOCKER_IMAGE }}" | tr '[:upper:]' '[:lower:]')
           echo "short_sha=${SHORT_SHA}" >> $GITHUB_OUTPUT
-          echo "image_tag=${{ env.DOCKER_IMAGE }}:${SHORT_SHA}" >> $GITHUB_OUTPUT
-          echo "image_latest=${{ env.DOCKER_IMAGE }}:latest" >> $GITHUB_OUTPUT
+          echo "image_tag=${IMAGE_BASE}:${SHORT_SHA}" >> $GITHUB_OUTPUT
+          echo "image_latest=${IMAGE_BASE}:latest" >> $GITHUB_OUTPUT
 
       - name: Download JAR artifact
         uses: actions/download-artifact@v4
