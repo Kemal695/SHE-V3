@@ -1034,9 +1034,36 @@ static void broker_refresh_if_unreachable(void)
     ESP_LOGW(TAG, "Broker %s:%u is unreachable — searching this LAN for the backend",
              host, (unsigned)port);
 
+    /* FW-08: a discovered host is only adopted after it passes an mTLS
+     * handshake against the embedded CA bundle with this device's own
+     * certificate — the plaintext health probe alone once let any host on
+     * the subnet serving {"status":"UP"} be adopted and persisted to NVS.
+     * The identity comes from fctry; without it there is nothing to prove
+     * ourselves with (and the MQTT client could not connect anyway), so
+     * discovery is skipped entirely — fail closed. */
+    char *gate_cert = NULL, *gate_key = NULL;
+    if (load_device_cert(&gate_cert, &gate_key) != ESP_OK) {
+        ESP_LOGW(TAG, "No device identity in fctry — cannot TLS-verify discovery "
+                      "candidates, keeping %s", g_mqtt_broker);
+        return;
+    }
+    const net_discovery_gate_cfg_t gate = {
+        .client_cert = gate_cert,
+        .client_key  = gate_key,
+        .ca_pem      = ca_pem_start,
+        .ca_pem_len  = (size_t)(ca_pem_end - ca_pem_start),
+        /* The port the adoption below actually writes: mqtts://%s:8883. */
+        .tls_port    = 8883,
+    };
+
     char found[32];
-    if (net_discovery_find_backend(found, sizeof(found), NET_DISCOVERY_API_PORT) != ESP_OK) {
-        ESP_LOGW(TAG, "Discovery found nothing — keeping %s", g_mqtt_broker);
+    esp_err_t derr = net_discovery_find_backend(found, sizeof(found),
+                                                NET_DISCOVERY_API_PORT, &gate);
+    free(gate_cert);
+    free(gate_key);
+
+    if (derr != ESP_OK) {
+        ESP_LOGW(TAG, "Discovery found nothing adoptable — keeping %s", g_mqtt_broker);
         return;
     }
 
