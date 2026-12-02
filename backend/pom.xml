@@ -334,6 +334,14 @@
                 <configuration>
                     <generateGitPropertiesFile>true</generateGitPropertiesFile>
                     <generateGitPropertiesFilename>${project.build.outputDirectory}/git.properties</generateGitPropertiesFilename>
+                    <!-- The Docker build context is backend/ only, so .git is
+                         absent inside the image build (CI Docker job). Without
+                         this the revision goal hard-fails there (" .git
+                         directory is not found!"). With it, the plugin warns
+                         and skips: jar built by CI (with .git) still gets
+                         git.properties for /actuator/info; the in-Docker build
+                         degrades to no git info instead of failing the image. -->
+                    <failOnNoGitDirectory>false</failOnNoGitDirectory>
                     <includeOnlyProperties>
                         <includeOnlyProperty>^git.commit.id.abbrev$</includeOnlyProperty>
                         <includeOnlyProperty>^git.commit.id.full$</includeOnlyProperty>
