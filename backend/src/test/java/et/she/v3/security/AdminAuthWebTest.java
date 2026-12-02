@@ -7,7 +7,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.test.web.servlet.MockMvc;
@@ -42,20 +42,20 @@ class AdminAuthWebTest {
     @Autowired MockMvc mockMvc;
     @Autowired ObjectMapper objectMapper;
 
-    @MockBean JwtService jwtService;
+    @MockitoBean JwtService jwtService;
     // SEC-01/SEC-02 fixes added these dependencies to SecurityConfig's
     // filter chain: InternalTokenFilter (needs SheProperties) and
     // JwtAuthenticationFilter (needs TokenBlacklistService).
-    @MockBean et.she.v3.config.SheProperties sheProperties;
-    @MockBean et.she.v3.security.TokenBlacklistService tokenBlacklistService;
+    @MockitoBean et.she.v3.config.SheProperties sheProperties;
+    @MockitoBean et.she.v3.security.TokenBlacklistService tokenBlacklistService;
 
     // The slice instantiates every @Component filter and MockMvc runs the REAL
     // chain (unlike AuthControllerWebTest, which disables filters) — so the
     // real RateLimitFilter runs against a mocked Redis. ValueOperations is
     // stubbed to return null from increment(), which the filter treats as
     // "no count available" and allows the request.
-    @MockBean StringRedisTemplate stringRedisTemplate;
-    @MockBean org.springframework.data.redis.core.ValueOperations<String, String> valueOperations;
+    @MockitoBean StringRedisTemplate stringRedisTemplate;
+    @MockitoBean org.springframework.data.redis.core.ValueOperations<String, String> valueOperations;
 
     @org.junit.jupiter.api.BeforeEach
     void stubRedis() {

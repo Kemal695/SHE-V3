@@ -727,11 +727,11 @@ public class MqttSubscriberService implements MqttCallbackExtended {
         nodeRepository.updatePresence(node.getId(), true, Instant.now());
 
         // Iterate devices in payload
-        root.fields().forEachRemaining(entry -> {
+        root.properties().forEach(entry -> {
             String deviceName = entry.getKey();
             JsonNode deviceParams = entry.getValue();
             nodeDeviceRepository.findByNodeAndName(node.getId(), deviceName).ifPresent(device -> {
-                deviceParams.fields().forEachRemaining(paramEntry -> {
+                deviceParams.properties().forEach(paramEntry -> {
                     String paramName = paramEntry.getKey();
                     JsonNode valueNode = paramEntry.getValue();
                       nodeParamRepository.findByDeviceAndName(device.getId(), paramName).ifPresent(param -> {

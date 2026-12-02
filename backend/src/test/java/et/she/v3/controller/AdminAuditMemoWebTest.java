@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
@@ -52,18 +52,18 @@ class AdminAuditMemoWebTest {
     @Autowired MockMvc mockMvc;
     @Autowired ObjectMapper objectMapper;
 
-    @MockBean JwtService jwtService;
-    @MockBean StringRedisTemplate stringRedisTemplate;
-    @MockBean ValueOperations<String, String> valueOperations;
+    @MockitoBean JwtService jwtService;
+    @MockitoBean StringRedisTemplate stringRedisTemplate;
+    @MockitoBean ValueOperations<String, String> valueOperations;
 
-    @MockBean AuditLogRepository auditLogRepository;
-    @MockBean TenantContextInterceptor tenantContextInterceptor;
-    @MockBean AuditService auditService;
+    @MockitoBean AuditLogRepository auditLogRepository;
+    @MockitoBean TenantContextInterceptor tenantContextInterceptor;
+    @MockitoBean AuditService auditService;
     // SEC-01/SEC-02 fixes added these dependencies to SecurityConfig's
     // filter chain: InternalTokenFilter (needs SheProperties) and
     // JwtAuthenticationFilter (needs TokenBlacklistService).
-    @MockBean et.she.v3.config.SheProperties sheProperties;
-    @MockBean et.she.v3.security.TokenBlacklistService tokenBlacklistService;
+    @MockitoBean et.she.v3.config.SheProperties sheProperties;
+    @MockitoBean et.she.v3.security.TokenBlacklistService tokenBlacklistService;
 
 
     private static final UUID ADMIN_ID  = UUID.fromString("33333333-3333-3333-3333-333333333333");
