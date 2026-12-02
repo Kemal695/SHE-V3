@@ -2,8 +2,10 @@ package et.she.v3.mqtt;
 
 import et.she.v3.config.SheProperties;
 import et.she.v3.entity.DeviceCert;
+import et.she.v3.entity.Node;
 import et.she.v3.errors.SheException;
 import et.she.v3.repository.DeviceCertRepository;
+import et.she.v3.repository.NodeRepository;
 import et.she.v3.security.TenantContextInterceptor;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
@@ -40,6 +42,7 @@ import java.util.regex.Pattern;
  *   3. Spring Boot verifies the topic segments match the device's identity:
  *      - she/{tenant_id}/{home_id}/{room_id}/{node_mac}/{direction}
  *      - {node_mac} segment must equal clientid (device MAC)
+ *      - {tenant_id}/{home_id} must match the node's assignment (SEC-11)
  *   4. Returns {result: "allow"} or {result: "deny", reason: "mac_mismatch"}
  *
  * P1-11: EMQX caches auth responses for 300s — must be idempotent.
@@ -61,13 +64,16 @@ public class MqttAuthController {
     );
 
     private final DeviceCertRepository deviceCertRepository;
+    private final NodeRepository nodeRepository;
     private final SheProperties props;
     private final TenantContextInterceptor tenantContextInterceptor;
 
     public MqttAuthController(DeviceCertRepository deviceCertRepository,
+                              NodeRepository nodeRepository,
                               SheProperties props,
                               TenantContextInterceptor tenantContextInterceptor) {
         this.deviceCertRepository = deviceCertRepository;
+        this.nodeRepository = nodeRepository;
         this.props = props;
         this.tenantContextInterceptor = tenantContextInterceptor;
     }
@@ -203,6 +209,37 @@ public class MqttAuthController {
             return ResponseEntity.ok(MqttAuthDtos.AclResponse.deny("mac_mismatch"));
         }
 
+        // SEC-11 fix — verify the {tenant_id}/{home_id} segments against the
+        // node's ACTUAL assignment. The old comment said this was impossible
+        // until V26 created the nodes table; migrations are far past that now
+        // (V52), so the check is implemented. The firmware publishes the
+        // FIRST 8 HEX CHARS of each UUID (she_mqtt.c short form), so the
+        // comparison uses the same short form — comparing full UUIDs would
+        // deny every legitimate device.
+        //
+        // An UNCLAIMED node (tenant/home still NULL in nodes) keeps the old
+        // MAC+direction-only behaviour: the claim flow legitimately runs
+        // before a home is assigned, and the cert was still verified ACTIVE
+        // at CONNECT with clientid == CN == MAC.
+        //
+        // RLS: same sentinel pattern as /auth — tenant-agnostic lookup by the
+        // unique normalized MAC; the result only feeds an ALLOW/DENY decision.
+        tenantContextInterceptor.setRlsGucs(UUID.fromString("00000000-0000-0000-0000-000000000000"), true);
+        Optional<Node> nodeOpt = nodeRepository.findByNormalizedMac(req.clientid().toLowerCase());
+        if (nodeOpt.isPresent()) {
+            Node node = nodeOpt.get();
+            if (node.getTenantId() != null && node.getHomeId() != null) {
+                String tenantShort = uuidShortForm(node.getTenantId());
+                String homeShort = uuidShortForm(node.getHomeId());
+                if (!tenantShort.equalsIgnoreCase(m.group("tenant"))
+                        || !homeShort.equalsIgnoreCase(m.group("home"))) {
+                    log.warn("MQTT acl DENY: tenant/home mismatch — topic={}/{} but node assigned {}/{} (clientid={})",
+                            m.group("tenant"), m.group("home"), tenantShort, homeShort, req.clientid());
+                    return ResponseEntity.ok(MqttAuthDtos.AclResponse.deny("tenant_home_mismatch"));
+                }
+            }
+        }
+
         // Verify the direction is in the allowed list for the requested action
         boolean isPublish = "publish".equals(req.action());
         if (!isDirectionAllowed(direction, isPublish)) {
@@ -210,16 +247,21 @@ public class MqttAuthController {
             return ResponseEntity.ok(MqttAuthDtos.AclResponse.deny("direction_not_allowed"));
         }
 
-        // NOTE: In Phase 0 we do NOT yet have the `nodes` table (that comes in V26).
-        // So we cannot verify the {tenant_id}/{home_id} segments against the device's
-        // actual tenant/home. We rely on:
-        //   - EMQX's file-based ACL (which restricts the topic pattern to she/+/+/+/${clientid}/...)
-        //   - The device cert being ACTIVE (verified in /auth above)
-        //   - The MAC match (verified here)
-        // Phase 1 will add the full tenant/home check via the nodes table.
+        // SEC-11: the tenant/home check above replaced this note. It depended
+        // on the nodes table, which arrived in V26 — long since merged.
 
         log.debug("MQTT acl ALLOW: clientid={}, topic={}, action={}", req.clientid(), req.topic(), req.action());
         return ResponseEntity.ok(MqttAuthDtos.AclResponse.allow());
+    }
+
+    /**
+     * SEC-11 — the topic-segment short form of a UUID: first 8 hex chars,
+     * lowercase, dashes stripped. Mirrors the firmware's g_tenant_short /
+     * g_home_short construction in she_mqtt.c.
+     */
+    private String uuidShortForm(UUID id) {
+        String hex = id.toString().replace("-", "");
+        return hex.substring(0, Math.min(8, hex.length())).toLowerCase();
     }
 
     /**

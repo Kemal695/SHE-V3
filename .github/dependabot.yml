@@ -1,0 +1,26 @@
+# =============================================================================
+# SHE V3 — Dependabot (INF-08 companion)
+# =============================================================================
+# The CI actions are pinned to commit SHAs (see .github/workflows/ci.yml);
+# Dependabot is what keeps those pins movable: it opens a PR per action update
+# with the new SHA, so a bump is a reviewed diff instead of a silent tag move.
+# npm covers admin-web (vitest/eslint/typescript); the backend uses Maven
+# with a parent BOM, tracked manually per release.
+# =============================================================================
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci(deps):"
+
+  - package-ecosystem: npm
+    directory: /admin-web
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps):"

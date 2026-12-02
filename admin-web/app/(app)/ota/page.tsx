@@ -424,13 +424,21 @@ function BatchDetailModal({ batchId, onClose, onChanged }: {
                               className="p-1.5 rounded-lg hover:bg-white/10 disabled:opacity-50"
                               title="Approve update for this node"
                               disabled={decisionMutation.isPending}
-                              onClick={() => decisionMutation.mutate({ id: a.id, approve: true })}
+                              onClick={() => {
+                                // ADM-07 — approving pushes firmware to a physical
+                                // board; one icon-click is too easy a trigger
+                                if (!window.confirm(`Approve the OTA update for node ${a.node_id}?\n\nThe board downloads, verifies the signature and reboots into it.`)) return;
+                                decisionMutation.mutate({ id: a.id, approve: true });
+                              }}
                             ><Check className="w-4 h-4 text-success" /></button>
                             <button
                               className="p-1.5 rounded-lg hover:bg-white/10 disabled:opacity-50"
                               title="Decline update for this node"
                               disabled={decisionMutation.isPending}
-                              onClick={() => decisionMutation.mutate({ id: a.id, approve: false })}
+                              onClick={() => {
+                                if (!window.confirm('Decline this OTA update? The node stays on its current firmware.')) return;
+                                decisionMutation.mutate({ id: a.id, approve: false });
+                              }}
                             ><X className="w-4 h-4 text-error" /></button>
                           </div>
                         ) : (

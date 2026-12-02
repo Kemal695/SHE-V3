@@ -106,19 +106,19 @@ jobs:
     steps:
 
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # INF-08: pinned to v4
         with:
           fetch-depth: 0     # full history for git-commit-id plugin
 
       - name: Setup JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3  # INF-08: pinned to v4
         with:
           distribution: 'temurin'
           java-version: ${{ env.JAVA_VERSION }}
           cache: 'maven'
 
       - name: Setup Maven
-        uses: stCarolas/setup-maven@v5
+        uses: stCarolas/setup-maven@d6af6abeda15e98926a57b5aa970a96bb37f97d1  # INF-08: pinned to v5
         with:
           maven-version: ${{ env.MAVEN_VERSION }}
 
@@ -136,7 +136,7 @@ jobs:
 
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # INF-08: pinned to v4
         with:
           name: test-results
           path: |
@@ -146,7 +146,7 @@ jobs:
           retention-days: 14
 
       - name: Upload JAR artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # INF-08: pinned to v4
         with:
           name: she-backend-jar
           path: backend/target/she-backend.jar
@@ -183,16 +183,24 @@ jobs:
     steps:
 
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # INF-08: pinned to v4
 
-      - name: Install shellcheck 0.10.0 (pinned)
+      - name: Install shellcheck 0.10.0 (pinned, checksum-verified)
         # Pinned to the exact version the fix commit was verified with, so a
         # new shellcheck release cannot suddenly turn master red with new
         # findings. Bump deliberately, re-running the sweep before merging.
+        # INF-08: the download is now verified against a sha256 (computed from
+        # the upstream v0.10.0 release asset — a recorded baseline, so a
+        # tampered or accidentally-different artifact fails the job instead of
+        # silently linting with something else).
+        env:
+          SHELLCHECK_SHA256: 6c881ab0698e4e6ea235245f22832860544f17ba386442fe7e9d629f8cbedf87
         run: |
           set -euo pipefail
-          curl -sSfL https://github.com/koalaman/shellcheck/releases/download/v0.10.0/shellcheck-v0.10.0.linux.x86_64.tar.xz \
-            | tar -xJ --strip-components=1 -C /usr/local/bin --wildcards '*/shellcheck'
+          curl -sSfL -o /tmp/shellcheck.tar.xz \
+            https://github.com/koalaman/shellcheck/releases/download/v0.10.0/shellcheck-v0.10.0.linux.x86_64.tar.xz
+          echo "${SHELLCHECK_SHA256}  /tmp/shellcheck.tar.xz" | sha256sum -c -
+          tar -xJ --strip-components=1 -C /usr/local/bin --wildcards '*/shellcheck' -f /tmp/shellcheck.tar.xz
           shellcheck --version
 
       - name: shellcheck all repo shell scripts
@@ -228,7 +236,7 @@ jobs:
     steps:
 
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # INF-08: pinned to v4
         with:
           fetch-depth: 0
 
@@ -246,20 +254,20 @@ jobs:
           echo "image_latest=${IMAGE_BASE}:latest" >> $GITHUB_OUTPUT
 
       - name: Download JAR artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # INF-08: pinned to v4
         with:
           name: she-backend-jar
           path: backend/target/
 
       - name: Login to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9  # INF-08: pinned to v3
         with:
           registry: ${{ env.DOCKER_REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build + push Docker image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8  # INF-08: pinned to v6
         with:
           context: backend
           push: true
@@ -306,13 +314,13 @@ jobs:
     steps:
 
       - name: Download JAR artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # INF-08: pinned to v4
         with:
           name: she-backend-jar
           path: ./artifact
 
       - name: Copy JAR to app-1
-        uses: appleboy/scp-action@v1.0.0
+        uses: appleboy/scp-action@ff85246acaad7bdce478db94a363cd2f7c90345  # INF-08: pinned to v1.0.0
         with:
           host: ${{ secrets.STAGING_APP_1_HOST }}
           username: ${{ secrets.STAGING_SSH_USER }}
@@ -324,7 +332,7 @@ jobs:
 
       - name: Restart + health-wait on app-1 (rollback on failure)
         id: deploy_app_1
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17  # INF-08: pinned to v1.2.0
         with:
           host: ${{ secrets.STAGING_APP_1_HOST }}
           username: ${{ secrets.STAGING_SSH_USER }}
@@ -359,7 +367,7 @@ jobs:
       - name: Copy JAR to app-2 (skipped unless STAGING_APP_2_HOST is set)
         id: copy_app_2
         if: env.HAS_APP_2 == 'true'
-        uses: appleboy/scp-action@v1.0.0
+        uses: appleboy/scp-action@ff85246acaad7bdce478db94a363cd2f7c90345  # INF-08: pinned to v1.0.0
         with:
           host: ${{ secrets.STAGING_APP_2_HOST }}
           username: ${{ secrets.STAGING_SSH_USER }}
@@ -372,7 +380,7 @@ jobs:
       - name: Restart + health-wait on app-2 (rollback on failure)
         id: deploy_app_2
         if: env.HAS_APP_2 == 'true'
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17  # INF-08: pinned to v1.2.0
         with:
           host: ${{ secrets.STAGING_APP_2_HOST }}
           username: ${{ secrets.STAGING_SSH_USER }}
@@ -436,7 +444,7 @@ jobs:
         # harmless no-op). app-2 never ended up (or stayed) on the new jar, so
         # app-1 must come back to the last good version too.
         if: failure() && env.HAS_APP_2 == 'true' && steps.deploy_app_2.outcome != 'success'
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17  # INF-08: pinned to v1.2.0
         with:
           host: ${{ secrets.STAGING_APP_1_HOST }}
           username: ${{ secrets.STAGING_SSH_USER }}
@@ -456,7 +464,7 @@ jobs:
         # so reaching a FAILED public check means BOTH hosts (that exist) are
         # on the new jar — restore .prev on all of them.
         if: failure() && steps.public_health.outcome == 'failure'
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17  # INF-08: pinned to v1.2.0
         with:
           host: ${{ secrets.STAGING_APP_1_HOST }}${{ secrets.STAGING_APP_2_HOST != '' && format(',{0}', secrets.STAGING_APP_2_HOST) || '' }}
           username: ${{ secrets.STAGING_SSH_USER }}
@@ -504,8 +512,8 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # INF-08: pinned to v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # INF-08: pinned to v4
         with:
           node-version: 22
           cache: npm
@@ -529,8 +537,8 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # INF-08: pinned to v4
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2  # INF-08: pinned to v2
         with:
           channel: stable
           flutter-version: 3.47.5

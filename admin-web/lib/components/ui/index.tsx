@@ -214,14 +214,21 @@ export function Modal({ open, onClose, title, children, size = 'md' }: {
 }
 
 // ---- Toggle Switch ----
-export function Toggle({ checked, onChange, disabled }: {
+// ADM-06 fix — real switch semantics: role=switch, aria-checked and an
+// accessible label. A bare <button> told screen readers nothing about state.
+export function Toggle({ checked, onChange, disabled, label }: {
   checked: boolean;
   onChange: (value: boolean) => void;
   disabled?: boolean;
+  /** Accessible name, e.g. "Enable flag checkout_v2" */
+  label: string;
 }) {
   return (
     <button
       type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cn(
