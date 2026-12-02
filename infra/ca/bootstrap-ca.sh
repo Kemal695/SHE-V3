@@ -54,28 +54,53 @@ echo "== SHE V3 step-ca bootstrap =="
 echo "STEPPATH=${STEPPATH}"
 echo "PROVISIONER=${PROVISIONER}"
 echo "CA_URL=${CA_URL}"
-echo "SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE:-local}"
+echo "SHE_CA_KEY_PROFILE=${SHE_CA_KEY_PROFILE:-<unset>} / SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE:-<unset>}"
 
 # -----------------------------------------------------------------------------
-# 0. Prod-guard — enforce RSA 4096 root + intermediate in production (P0-2, P1-23)
+# 0. Key-profile guard — enforce RSA 4096 root + intermediate in prod (P0-2, P1-23)
 # -----------------------------------------------------------------------------
-# Dev shortcut: local/staging may use ECDSA P-256 for faster bootstrapping.
-# Production MUST use RSA 4096-bit root (20yr) + RSA 4096-bit intermediate (10yr)
-# per P0-2 and P1-23. This guard prevents accidental prod deployment with weak keys.
+# INF-10 remainder (2026-12): the old guard keyed on SPRING_PROFILES_ACTIVE=prod,
+# but the compose service never passed that variable into this container — the
+# guard was unreachable through the real deployment path and every environment
+# (prod included) silently took the dev ECDSA shortcut. A guard that fails OPEN
+# is not a guard.
+#
+# Resolution order (all values case-insensitive):
+#   1. SHE_CA_KEY_PROFILE  — explicit; the compose stack passes it (default
+#      local). Set it to prod ONLY on the prod CA host.
+#   2. SPRING_PROFILES_ACTIVE — legacy fallback, honoured for bare invocations.
+#   3. UNSET/unknown        — REFUSE. Guessing "dev" on a prod host bootstraps
+#      weak CA keys that are expensive to rotate later (every device cert
+#      re-issue); guessing "prod" locally would 4096-bit RSA every dev loop.
 # -----------------------------------------------------------------------------
-if [ "${SPRING_PROFILES_ACTIVE:-local}" = "prod" ]; then
-    echo "== PROD MODE: enforcing RSA 4096 root + intermediate (P0-2, P1-23) =="
-    REQUIRED_KTY="RSA"
-    REQUIRED_SIZE="4096"
-    REQUIRED_ROOT_YEARS="20"
-    REQUIRED_INT_YEARS="10"
-else
-    echo "== DEV/STAGING MODE: using ECDSA P-256 for fast bootstrap (prod requires RSA 4096) =="
-    REQUIRED_KTY="EC"
-    REQUIRED_SIZE="P-256"
-    REQUIRED_ROOT_YEARS="20"
-    REQUIRED_INT_YEARS="10"
-fi
+KEY_PROFILE="${SHE_CA_KEY_PROFILE:-${SPRING_PROFILES_ACTIVE:-}}"
+KEY_PROFILE="$(printf '%s' "${KEY_PROFILE}" | tr '[:upper:]' '[:lower:]')"
+
+case "${KEY_PROFILE}" in
+    prod)
+        echo "== PROD MODE: enforcing RSA 4096 root + intermediate (P0-2, P1-23) =="
+        REQUIRED_KTY="RSA"
+        REQUIRED_SIZE="4096"
+        ;;
+    local|staging|dev)
+        echo "== ${KEY_PROFILE} MODE: ECDSA P-256 fast bootstrap (prod requires RSA 4096) =="
+        REQUIRED_KTY="EC"
+        REQUIRED_SIZE="P-256"
+        ;;
+    *)
+        echo "FATAL: cannot determine the CA key profile — refusing to guess." >&2
+        echo "" >&2
+        echo "  Set SHE_CA_KEY_PROFILE (or SPRING_PROFILES_ACTIVE) to one of:" >&2
+        echo "    prod              RSA 4096 root + intermediate (P0-2) — prod CA host only" >&2
+        echo "    local | staging | dev   ECDSA P-256 fast bootstrap" >&2
+        echo "" >&2
+        echo "  The compose stack passes SHE_CA_KEY_PROFILE (default local). A bare" >&2
+        echo "  'docker exec she-step-ca sh /bootstrap-ca.sh' has neither variable." >&2
+        exit 1
+        ;;
+esac
+REQUIRED_ROOT_YEARS="20"
+REQUIRED_INT_YEARS="10"
 
 # -----------------------------------------------------------------------------
 # 1. Initialize the CA
@@ -169,7 +194,7 @@ fi
 # -----------------------------------------------------------------------------
 # 2b. PROD-GUARD: verify the generated root CA matches P0-2 requirements
 # -----------------------------------------------------------------------------
-if [ "${SPRING_PROFILES_ACTIVE:-local}" = "prod" ]; then
+if [ "${KEY_PROFILE}" = "prod" ]; then
     echo "== PROD-GUARD: verifying root CA key type + size =="
     ROOT_KEY_INFO=$(openssl x509 -in "${TMP_ROOT_CRT}" -noout -text 2>/dev/null | grep -A1 "Public-Key" | head -1)
     if ! echo "${ROOT_KEY_INFO}" | grep -q "4096 bit"; then
