@@ -18,7 +18,7 @@
 // they degrade to an explicit "not deployed" state — never fake data.
 // =============================================================================
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useParams } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -32,7 +32,7 @@ import { API_KEY_SCOPES } from '@/lib/api/nodes';
 import { formatRelative } from '@/lib/local-store-format';
 import type { BrandingConfig, Tenant, AuditLogEntry, ApiKey, ApiKeyWithSecret } from '@/lib/types';
 import {
-  Card, CardBody, Badge, Button, Input, Skeleton, PageHeader, Modal, EmptyState, ErrorState,
+  Card, CardBody, Badge, Button, Input, Skeleton, Modal, EmptyState, ErrorState,
 } from '@/lib/components/ui';
 
 const FORBIDDEN_HUES = ['#4F46E5', '#6366F1', '#7C3AED', '#8B5CF6', '#A855F7', '#9333EA'];
@@ -163,15 +163,21 @@ function BrandingTab({ tenantId, branding }: { tenantId: string; branding: Brand
   const [supportPhone, setSupportPhone] = useState(branding?.support_phone || '');
   const [saved, setSaved] = useState(false);
 
-  // BUG-09 fix: sync local state when branding prop changes (after mutation invalidates + refetches)
-  useEffect(() => {
+  // BUG-09 fix: sync local state when the branding prop changes (after a
+  // mutation invalidates + refetches). Done as adjust-state-during-render with
+  // a previous-value guard — the React-recommended replacement for the old
+  // setState-in-effect sync (react-hooks/set-state-in-effect): React discards
+  // the intermediate render and re-renders with the new fields immediately.
+  const [syncedBranding, setSyncedBranding] = useState(branding);
+  if (branding !== syncedBranding) {
+    setSyncedBranding(branding);
     if (branding) {
       setAppName(branding.app_name || '');
       setColor(branding.primary_color || '#0066CC');
       setSupportEmail(branding.support_email || '');
       setSupportPhone(branding.support_phone || '');
     }
-  }, [branding]);
+  }
 
   const mutation = useMutation({
     mutationFn: () => tenantsApi.updateBranding(tenantId, {

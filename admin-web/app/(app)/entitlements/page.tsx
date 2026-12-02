@@ -17,7 +17,7 @@
 // it asks for them.
 // =============================================================================
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ShieldCheck, Plus, X, RefreshCw, Users as UsersIcon, KeyRound } from 'lucide-react';
 import { usersApi } from '@/lib/api';
@@ -97,6 +97,14 @@ export default function EntitlementsPage() {
     queryFn: () => usersApi.list(0, 100),
   });
 
+  // Land on a customer instead of an empty panel. The screen exists to answer
+  // "what does this customer have?", and "nothing selected" answers nothing —
+  // which made a working page look unfinished on first load. Derived during
+  // render instead of set from an effect (react-hooks/set-state-in-effect):
+  // once the user picks explicitly, `customerId` wins over the auto-landing.
+  const firstCustomerId = usersQuery.data?.data?.[0]?.id ?? '';
+  const activeCustomerId = customerId || firstCustomerId;
+
   const catalogQuery = useQuery({
     queryKey: ['entitlement-catalog'],
     queryFn: () => entitlementsApi.catalog(),
@@ -108,24 +116,19 @@ export default function EntitlementsPage() {
   });
 
   const snapshotQuery = useQuery({
-    queryKey: ['entitlements', customerId],
-    queryFn: () => entitlementsApi.customer(customerId),
-    enabled: customerId.length > 0,
+    queryKey: ['entitlements', activeCustomerId],
+    queryFn: () => entitlementsApi.customer(activeCustomerId),
+    enabled: activeCustomerId.length > 0,
   });
 
-  const catalog: CatalogKey[] = catalogQuery.data?.data ?? [];
+  const catalog = useMemo<CatalogKey[]>(
+    () => catalogQuery.data?.data ?? [],
+    [catalogQuery.data],
+  );
   const overrides: OverrideRow[] = overridesQuery.data?.data ?? [];
   const users = usersQuery.data?.data ?? [];
 
-  // Land on a customer instead of an empty panel. The screen exists to answer
-  // "what does this customer have?", and "nothing selected" answers nothing —
-  // which made a working page look unfinished on first load.
-  useEffect(() => {
-    const first = usersQuery.data?.data?.[0];
-    if (!customerId && first) setCustomerId(first.id);
-  }, [usersQuery.data, customerId]);
-
-  const selectedCustomer = users.find((u) => u.id === customerId);
+  const selectedCustomer = users.find((u) => u.id === activeCustomerId);
   const activeOverrides = overrides.filter((o) => o.status === 'ACTIVE').length;
 
   const catalogByKey = useMemo(
@@ -150,7 +153,7 @@ export default function EntitlementsPage() {
     mutationFn: (id: string) => entitlementsApi.cancelOverride(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['entitlement-overrides'] });
-      if (customerId) queryClient.invalidateQueries({ queryKey: ['entitlements', customerId] });
+      if (activeCustomerId) queryClient.invalidateQueries({ queryKey: ['entitlements', activeCustomerId] });
     },
   });
 
@@ -186,7 +189,7 @@ export default function EntitlementsPage() {
             <ShieldCheck className="w-4 h-4 text-primary" />
             <span className="text-sm font-medium">Customer entitlements</span>
             <Select
-              value={customerId}
+              value={activeCustomerId}
               onChange={(e) => setCustomerId(e.target.value)}
               className="w-72"
               aria-label="Customer"
@@ -211,11 +214,11 @@ export default function EntitlementsPage() {
                 showing <code>{selectedCustomer.email}</code>
               </span>
             )}
-            {customerId && (
+            {activeCustomerId && (
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => queryClient.invalidateQueries({ queryKey: ['entitlements', customerId] })}
+                onClick={() => queryClient.invalidateQueries({ queryKey: ['entitlements', activeCustomerId] })}
               >
                 <RefreshCw className="w-3.5 h-3.5" /> Re-evaluate
               </Button>
@@ -223,7 +226,7 @@ export default function EntitlementsPage() {
           </div>
         </CardHeader>
         <CardBody>
-          {!customerId ? (
+          {!activeCustomerId ? (
             <EmptyState
               icon={UsersIcon}
               title="No customer selected"
@@ -373,13 +376,13 @@ export default function EntitlementsPage() {
       {showCreate && (
         <CreateOverrideModal
           catalog={catalog}
-          defaultScopeId={customerId}
+          defaultScopeId={activeCustomerId}
           effective={snapshotQuery.data?.effective ?? {}}
           onClose={() => setShowCreate(false)}
           onCreated={() => {
             setShowCreate(false);
             queryClient.invalidateQueries({ queryKey: ['entitlement-overrides'] });
-            if (customerId) queryClient.invalidateQueries({ queryKey: ['entitlements', customerId] });
+            if (activeCustomerId) queryClient.invalidateQueries({ queryKey: ['entitlements', activeCustomerId] });
           }}
         />
       )}
