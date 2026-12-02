@@ -37,7 +37,8 @@ purpose. Drive `POST /homes/{id}/ota/batches` → `.../start` to test that path.
 
 ## Usage
 
-    scripts/ota-e2e-test.py --mac 10061cae5328 --image firmware/v3/build/she-firmware.bin
+    scripts/ota-e2e-test.py --mac 10061cae5328 --image firmware/v3/build/she-firmware.bin \\
+        --url http://192.168.1.21:8000/she-firmware.bin
     scripts/ota-e2e-test.py --mac <mac> --url http://192.168.1.21:8000/she-firmware.bin \\
         --sig <base64> --size 1596848
 
@@ -58,9 +59,9 @@ import paho.mqtt.client as mqtt
 socket.setdefaulttimeout(10)   # a dead broker must never hang this script
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CA = os.path.join(REPO, "infra", "ca", "stack", "ca_bundle.pem")
-CERT = os.path.join(REPO, "infra", "ca", "stack", "she-backend.crt")
-KEY = os.path.join(REPO, "infra", "ca", "stack", "she-backend.key")
+CA = os.path.join(REPO, "infra", "ca", "ca_bundle.pem")
+CERT = os.path.join(REPO, "infra", "ca", "out", "devices", "she-backend.crt")
+KEY = os.path.join(REPO, "infra", "ca", "out", "devices", "she-backend.key")
 PASS_FILE = os.path.join(REPO, "infra", "ca", "step-ca-provisioner-password.txt")
 SIGNER = os.path.join(REPO, "scripts", "sign-firmware.py")
 
@@ -148,7 +149,10 @@ def main() -> int:
         print(f"[+{time.time()-t0:6.1f}s] RX {text}", flush=True)
         state["seen"].append((time.time() - t0, text))
 
-    client = build_client(f"she-ota-e2e-{args.mac}")
+    # EMQX HTTP auth only accepts service identities whose CN is in
+    # MQTT_SERVICE_IDENTITIES (default: she-backend). A bare "she-ota-e2e-*"
+    # client id looks like a device and is denied at CONNECT (rc=5).
+    client = build_client(f"she-backend-pub-ota-e2e-{args.mac}")
     client.on_connect, client.on_subscribe, client.on_message = on_connect, on_subscribe, on_message
     client.connect(args.host, args.port, 30)
     client.loop_start()
