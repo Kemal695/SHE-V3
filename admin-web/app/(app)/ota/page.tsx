@@ -22,7 +22,7 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Package, Home as HomeIcon, Play, Square, Check, X, Plus, RefreshCw } from 'lucide-react';
 import { otaApi, validateBatchInput, type OtaBatch, type CreateBatchInput } from '@/lib/api/ota';
-import { Card, CardHeader, CardBody, Badge, Button, Input, Select, Modal, PageHeader, Skeleton, EmptyState, ErrorState } from '@/lib/components/ui';
+import { Card, CardHeader, Badge, Button, Input, Select, Modal, PageHeader, Skeleton, EmptyState, ErrorState } from '@/lib/components/ui';
 
 const SKUS = ['SHE-R4', 'SHE-R8', 'SHE-R16'];
 

@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import './globals.css';
-import { Sidebar } from '@/lib/components/sidebar';
 import { QueryProvider } from '@/lib/providers/query-provider';
 
 export const metadata: Metadata = {

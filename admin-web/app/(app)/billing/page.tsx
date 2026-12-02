@@ -220,8 +220,8 @@ function InvoiceDetailModal({ id, onClose }: { id: string; onClose: () => void }
 
   const rows: [string, React.ReactNode][] = inv ? [
     ['Amount', `${inv.amount_etb} ETB`],
-    ['Plan', <Badge variant="primary">{inv.plan}</Badge>],
-    ['Status', <Badge variant={inv.status === 'PAID' ? 'success' : inv.status === 'PENDING' ? 'warning' : 'error'}>{inv.status}</Badge>],
+    ['Plan', <Badge key="plan" variant="primary">{inv.plan}</Badge>],
+    ['Status', <Badge key="status" variant={inv.status === 'PAID' ? 'success' : inv.status === 'PENDING' ? 'warning' : 'error'}>{inv.status}</Badge>],
     ['Created', fmt(inv.created_at)],
     ['Paid at', fmt(inv.paid_at)],
     ['Chapa reference', inv.chapa_ref ? <code className="text-xs text-primary">{inv.chapa_ref}</code> : '—'],

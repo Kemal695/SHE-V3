@@ -826,7 +826,7 @@ function CertCard({ cert }: { cert: LocalStatus['cert'] }) {
         </dl>
         {(expired || (cert.days_left !== null && cert.days_left < 30)) && (
           <p className="text-xs text-warning">
-            Renewal window: revoke + re-issue from the Security tab (the backend's step-ca flow).
+            Renewal window: revoke + re-issue from the Security tab (the backend&apos;s step-ca flow).
           </p>
         )}
       </CardBody>
@@ -912,7 +912,7 @@ function DeviceReportCard({ report, reportAt }: { report: LocalStatusReport | nu
         {nvsUsedPct !== null && report.nvs ? (
           <div>
             <div className="flex justify-between text-sm mb-1">
-              <span className="text-text-secondary">NVS (the board's disk)</span>
+              <span className="text-text-secondary">NVS (the board&apos;s disk)</span>
               <span className="font-medium">
                 {report.nvs.total_entries - report.nvs.free_entries} / {report.nvs.total_entries} entries
               </span>
@@ -1080,12 +1080,22 @@ function SecurityTab({ nodeId, nodeLabel, quarantined }: { nodeId: string; nodeL
 
   // NOTE: `quarantined` comes from the devices list row the user clicked; the
   // detail response may not include it, so treat undefined as "check via cert".
-  const { data: certData, isLoading: certLoading, isError: certError, error: certErrorObj, refetch: refetchCert } = useQuery({
+  const { data: cert, isLoading: certLoading, isError: certError, error: certErrorObj, refetch: refetchCert } = useQuery({
     queryKey: ['device-cert', nodeId],
     queryFn: () => nodeApi.cert(nodeId),
     retry: false,
+    /* "expiring" is derived here, at cache-read time, instead of in the render
+     * body: Date.now() during render is impure and react-hooks/purity flags
+     * it. select only re-runs when the query result changes, so the badge is
+     * stable per fetch and the rule is satisfied without a disable comment. */
+    select: (res) => {
+      const c = res.data;
+      const expiring = c?.expires_at
+        ? (Date.parse(c.expires_at) - Date.now()) / 86_400_000 < 30
+        : false;
+      return c ? { ...c, expiring } : undefined;
+    },
   });
-  const cert = certData?.data;
 
   const quarantine = useMutation({
     mutationFn: (q: boolean) => q
@@ -1117,9 +1127,7 @@ function SecurityTab({ nodeId, nodeLabel, quarantined }: { nodeId: string; nodeL
     onError: (e) => setFeedback(errMessage(e, 'Delete failed')),
   });
 
-  const certExpiring = cert?.expires_at
-    ? (Date.parse(cert.expires_at) - Date.now()) / 86_400_000 < 30
-    : false;
+  const certExpiring = cert?.expiring ?? false;
 
   return (
     <div className="space-y-4">

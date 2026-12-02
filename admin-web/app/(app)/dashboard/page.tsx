@@ -22,7 +22,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import {
-  Server, Smartphone, Wifi, WifiOff, DollarSign, AlertTriangle, Activity, Timer,
+  Server, Wifi, WifiOff, DollarSign, AlertTriangle, Activity, Timer,
 } from 'lucide-react';
 import { auditApi, billingApi, devicesApi } from '@/lib/api';
 import { formatRelative } from '@/lib/local-store-format';
