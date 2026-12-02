@@ -9,7 +9,7 @@
     <!-- SHE V3 — Spring Boot backend                                        -->
     <!-- Phase 0: Foundation (V3-ROADMAP §2)                                 -->
     <!-- ================================================================== -->
-    <!-- Stack: Java 21 LTS (P1-25), Spring Boot 3.3.x, Maven 3.9+           -->
+    <!-- Stack: Java 21 LTS (P1-25), Spring Boot 3.5.x, Maven 3.9+           -->
     <!-- Auth: EdDSA / Ed25519 JWT (P1-6)                                    -->
     <!-- DB:   Postgres 16 + TimescaleDB, Flyway forward-only, RLS (P0-5)    -->
     <!-- MQTT: Paho + mTLS client cert (P1-10 — no superuser)                -->
@@ -19,7 +19,11 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>3.3.5</version>
+        <!-- SEC-15: 3.3.5 (OSS EOL 2025-06) → 3.5.x, the last 3.x line and
+             still receiving patch releases (3.5.16, 2026). The 4.x jump is a
+             separate, deliberate migration (Framework 7 / Jakarta updates) —
+             this step closes the EOL/CVE gap with a drop-in generation bump. -->
+        <version>3.5.16</version>
         <relativePath/>
     </parent>
 
@@ -36,12 +40,18 @@
         <maven.compiler.target>21</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 
-        <!-- Dependency versions (override Spring Boot BOM where needed) -->
-        <flyway.version>10.20.1</flyway.version>
+        <!-- Dependency versions (override Spring Boot BOM where needed).
+             SEC-15 note: flyway and testcontainers previously carried
+             hand-pinned versions; on the 3.5 BOM the managed versions are
+             newer than those pins, so they are now BOM-managed (no pin) —
+             one less thing to drift. nimbus-jose-jwt keeps its pin (see
+             below): the BOM-managed transitive would be a downgrade. -->
         <paho.version>1.2.5</paho.version>
-        <nimbus-jose-jwt.version>9.41.1</nimbus-jose-jwt.version>
         <bcrypt.version>0.10.2</bcrypt.version>
-        <testcontainers.version>1.20.3</testcontainers.version>
+        <!-- SEC-15: bumped from 9.41.1 to the last of the 9.x line. Spring
+             Security 6.5.11 only manages 9.37.4, so the pin must stay explicit
+             or nimbus would DOWNGRADE. 10.x is a separate migration. -->
+        <nimbus-jose-jwt.version>9.48</nimbus-jose-jwt.version>
     </properties>
 
     <dependencies>
@@ -90,15 +100,17 @@
             <artifactId>postgresql</artifactId>
             <scope>runtime</scope>
         </dependency>
+        <!-- Flyway core + PostgreSQL support: versions managed by the Boot BOM
+             (11.x on 3.5.x). No prod database has run a migration yet (staging
+             deploy still gated), so the 10 → 11 major bump happens inside the
+             safe window before the first checksum freeze. -->
         <dependency>
             <groupId>org.flywaydb</groupId>
             <artifactId>flyway-core</artifactId>
-            <version>${flyway.version}</version>
         </dependency>
         <dependency>
             <groupId>org.flywaydb</groupId>
             <artifactId>flyway-database-postgresql</artifactId>
-            <version>${flyway.version}</version>
         </dependency>
 
         <!-- ===================== Connection pool ===================== -->
@@ -115,8 +127,9 @@
         </dependency>
 
         <!-- ===================== JWT — EdDSA / Ed25519 (P1-6) ===================== -->
-        <!-- Spring Security OAuth2 Resource Server uses nimbus-jose-jwt under the hood. -->
-        <!-- We pin a newer nimbus version for Ed25519 + multi-key JWKS support. -->
+        <!-- Spring Security OAuth2 Resource Server uses nimbus-jose-jwt under the
+             hood, but its managed version trails ours — hence the explicit pin
+             (see the property comment above). -->
         <dependency>
             <groupId>com.nimbusds</groupId>
             <artifactId>nimbus-jose-jwt</artifactId>
@@ -177,16 +190,17 @@
             <artifactId>spring-security-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- Testcontainers core modules: BOM-managed on 3.5.x (the 1.20.3 pin
+             predates it). com.redis:testcontainers-redis below is NOT in the
+             BOM and keeps its own (compatible) pin. -->
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>junit-jupiter</artifactId>
-            <version>${testcontainers.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>postgresql</artifactId>
-            <version>${testcontainers.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>
