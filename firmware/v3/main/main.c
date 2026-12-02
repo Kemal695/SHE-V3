@@ -129,16 +129,64 @@ static bool link_is_up(void) {
     return app_wifi_is_connected() && mqtt_client_is_connected();
 }
 
+/* ---- Heap instrumentation (FW-03 diagnosis) ------------------------------
+ * heap_free=2864 / largest_block=1472 at the OTA health failure did not tell
+ * us whether this is a linear leak or a step drop at TLS/MQTT connect. Log all
+ * three figures at boot milestones and every 5 s through the health window so
+ * the shape is visible. The minimums are also persisted on failure because the
+ * health check ends in esp_restart(), which erases the serial context.
+ */
+static void log_heap(const char *label) {
+    ESP_LOGI(TAG, "HEAP %-22s free=%u min_free=%u largest=%u", label,
+             (unsigned)esp_get_free_heap_size(),
+             (unsigned)esp_get_minimum_free_heap_size(),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+}
+
+static void ota_health_persist(const char *reason,
+                               uint32_t min_free,
+                               uint32_t min_largest) {
+    nvs_handle_t h;
+    if (nvs_open("she_ota", NVS_READWRITE, &h) != ESP_OK) return;
+    nvs_set_u32(h, "last_min_free", min_free);
+    nvs_set_u32(h, "last_min_largest", min_largest);
+    nvs_set_str(h, "last_fail_reason", reason);
+    nvs_commit(h);
+    nvs_close(h);
+}
+
+static void ota_health_log_last(void) {
+    nvs_handle_t h;
+    char reason[48] = "none";
+    size_t len = sizeof(reason);
+    uint32_t min_free = 0, min_largest = 0;
+    if (nvs_open("she_ota", NVS_READONLY, &h) != ESP_OK) return;
+    nvs_get_str(h, "last_fail_reason", reason, &len);
+    nvs_get_u32(h, "last_min_free", &min_free);
+    nvs_get_u32(h, "last_min_largest", &min_largest);
+    nvs_close(h);
+    ESP_LOGW(TAG, "Last OTA health: reason=%s min_free=%u min_largest=%u",
+             reason, (unsigned)min_free, (unsigned)min_largest);
+}
+
 static void ota_health_check_task(void *arg) {
+    uint32_t min_free = (uint32_t)-1;
+    uint32_t min_largest = (uint32_t)-1;
+    int tick = 0;
+
+    log_heap("ota_health/start");
+
     /* Phase 1 — give the image a chance to come up. */
     int waited = 0;
     while (!link_is_up() && waited < CONNECT_GRACE_S) {
         vTaskDelay(pdMS_TO_TICKS(1000));
         waited++;
+        if (++tick % 5 == 0) log_heap("ota_health/grace");
     }
     if (!link_is_up()) {
         ESP_LOGE(TAG, "OTA health check FAILED: no Wi-Fi/MQTT within %ds of boot — rolling back",
                  CONNECT_GRACE_S);
+        ota_health_persist("no_link_in_grace", min_free, min_largest);
         ota_handler_rollback();
         vTaskDelay(pdMS_TO_TICKS(2000));
         esp_restart();
@@ -146,12 +194,20 @@ static void ota_health_check_task(void *arg) {
     }
     ESP_LOGI(TAG, "OTA health check: online after %ds — now watching for %ds of stability",
              waited, STABLE_REQUIRED_S);
+    log_heap("ota_health/online");
 
     /* Phase 2 — stay up, allowing brief interruptions. */
     int stable_seconds = 0;
     int break_seconds = 0;
     while (stable_seconds < STABLE_REQUIRED_S) {
         vTaskDelay(pdMS_TO_TICKS(1000));
+        if (++tick % 5 == 0) log_heap("ota_health/window");
+
+        uint32_t mf = esp_get_minimum_free_heap_size();
+        uint32_t ml = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
+        if (mf < min_free) min_free = mf;
+        if (ml < min_largest) min_largest = ml;
+
         if (link_is_up()) {
             break_seconds = 0;
             stable_seconds++;
@@ -162,6 +218,7 @@ static void ota_health_check_task(void *arg) {
             if (break_seconds >= BREAK_TOLERANCE_S) {
                 ESP_LOGE(TAG, "OTA health check FAILED: down for %ds — rolling back",
                          break_seconds);
+                ota_health_persist("link_down_30s", min_free, min_largest);
                 ota_handler_rollback();
                 vTaskDelay(pdMS_TO_TICKS(2000));
                 esp_restart();
@@ -169,6 +226,8 @@ static void ota_health_check_task(void *arg) {
             }
         }
     }
+    ota_health_persist("pass", min_free, min_largest);
+    log_heap("ota_health/pass");
     ota_handler_mark_valid();
     ESP_LOGI(TAG, "OTA health check PASSED: stable for 5 minutes — marked valid.");
 
@@ -293,6 +352,8 @@ void app_main(void) {
     ESP_ERROR_CHECK(nvs_flash_init());
     ESP_ERROR_CHECK(nvs_flash_init_partition("fctry"));
     ESP_LOGI(TAG, "Step 1: NVS initialized (default + fctry)");
+    ota_health_log_last();
+    log_heap("boot/step1");
 
     /* Step 1b: restore the coarse clock from NVS. Before this, every
      * timestamp after an offline reboot reads 1970 — including the TLS
@@ -696,6 +757,7 @@ void app_main(void) {
     ESP_LOGI(TAG, "Step 10: Energy monitor started (5s poll)");
 #else
     ESP_LOGI(TAG, "Step 10: Energy monitor disabled (no PZEM on this SKU)");
+    log_heap("boot/step10");
 #endif
 
     /* 11. Start voice_control (R16 only) */
@@ -705,12 +767,14 @@ void app_main(void) {
     ESP_LOGI(TAG, "Step 11: Voice control started (Picovoice 'Hey Sheba')");
 #else
     ESP_LOGI(TAG, "Step 11: Voice control disabled (R16 only)");
+    log_heap("boot/step11");
 #endif
 
     /* 12. Start OTA handler — if PENDING_VERIFY, start 5-min health check */
+    log_heap("boot/step12");
     if (ota_handler_is_pending_verify()) {
         ESP_LOGW(TAG, "Step 12: OTA PENDING_VERIFY — starting 5-min health check task");
-        xTaskCreate(ota_health_check_task, "ota_health_check", 2048, NULL, 3, NULL);
+        xTaskCreate(ota_health_check_task, "ota_health_check", 4096, NULL, 3, NULL);
     } else {
         ESP_LOGI(TAG, "Step 12: No OTA pending — skipping health check");
     }
