@@ -257,7 +257,7 @@ class ApplicationBootSmokeTest {
                 org.assertj.core.api.Assertions
                         .assertThatThrownBy(() -> st.executeUpdate(
                                 "INSERT INTO tenants (id, name, subdomain, plan, status) VALUES ('"
-                                        + TENANT_B + "', 'RLS Probe B', 'rls-probe-b', 'B2C-FREE', 'ACTIVE')"))
+                                        + TENANT_B + "', 'RLS Probe B', 'rls-probe-b', 'B2C_FREE', 'ACTIVE')"))
                         .isInstanceOf(java.sql.SQLException.class)
                         .hasMessageContaining("row-level security");
             }
@@ -268,7 +268,7 @@ class ApplicationBootSmokeTest {
             try (java.sql.Statement st = probe.createStatement()) {
                 st.execute("SET LOCAL app.is_platform_admin = 'on'");
                 st.executeUpdate("INSERT INTO tenants (id, name, subdomain, plan, status) VALUES ('"
-                        + TENANT_B + "', 'RLS Probe B', 'rls-probe-b', 'B2C-FREE', 'ACTIVE')");
+                        + TENANT_B + "', 'RLS Probe B', 'rls-probe-b', 'B2C_FREE', 'ACTIVE')");
                 // Re-scope: plain tenant B now (admin off).
                 st.execute("SET LOCAL app.tenant_id = '" + TENANT_B + "'");
                 st.execute("SET LOCAL app.is_platform_admin = 'off'");
