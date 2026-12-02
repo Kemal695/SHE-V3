@@ -332,7 +332,7 @@ jobs:
 
       - name: Restart + health-wait on app-1 (rollback on failure)
         id: deploy_app_1
-        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17  # INF-08: pinned to v1.2.0
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2  # INF-08: pinned to v1.2.5
         with:
           host: ${{ secrets.STAGING_APP_1_HOST }}
           username: ${{ secrets.STAGING_SSH_USER }}
@@ -380,7 +380,7 @@ jobs:
       - name: Restart + health-wait on app-2 (rollback on failure)
         id: deploy_app_2
         if: env.HAS_APP_2 == 'true'
-        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17  # INF-08: pinned to v1.2.0
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2  # INF-08: pinned to v1.2.5
         with:
           host: ${{ secrets.STAGING_APP_2_HOST }}
           username: ${{ secrets.STAGING_SSH_USER }}
@@ -444,7 +444,7 @@ jobs:
         # harmless no-op). app-2 never ended up (or stayed) on the new jar, so
         # app-1 must come back to the last good version too.
         if: failure() && env.HAS_APP_2 == 'true' && steps.deploy_app_2.outcome != 'success'
-        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17  # INF-08: pinned to v1.2.0
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2  # INF-08: pinned to v1.2.5
         with:
           host: ${{ secrets.STAGING_APP_1_HOST }}
           username: ${{ secrets.STAGING_SSH_USER }}
@@ -464,7 +464,7 @@ jobs:
         # so reaching a FAILED public check means BOTH hosts (that exist) are
         # on the new jar — restore .prev on all of them.
         if: failure() && steps.public_health.outcome == 'failure'
-        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17  # INF-08: pinned to v1.2.0
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2  # INF-08: pinned to v1.2.5
         with:
           host: ${{ secrets.STAGING_APP_1_HOST }}${{ secrets.STAGING_APP_2_HOST != '' && format(',{0}', secrets.STAGING_APP_2_HOST) || '' }}
           username: ${{ secrets.STAGING_SSH_USER }}
