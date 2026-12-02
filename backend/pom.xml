@@ -23,7 +23,7 @@
              still receiving patch releases (3.5.16, 2026). The 4.x jump is a
              separate, deliberate migration (Framework 7 / Jakarta updates) —
              this step closes the EOL/CVE gap with a drop-in generation bump. -->
-        <version>3.5.16</version>
+        <version>4.2.0</version>
         <relativePath/>
     </parent>
 
