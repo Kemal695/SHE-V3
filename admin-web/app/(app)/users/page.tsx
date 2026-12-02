@@ -23,7 +23,8 @@ import {
   Search, UserCircle, Shield, Ban, Trash2, CheckCircle, KeyRound, VenetianMask, Copy,
 } from 'lucide-react';
 import { usersApi } from '@/lib/api';
-import { impersonationApi, type ImpersonationSession } from '@/lib/api/admin-ops';
+import { impersonationApi } from '@/lib/api/admin-ops';
+import { useImpersonation } from '@/lib/impersonation-context';
 import type { User } from '@/lib/types';
 import {
   Card, Badge, Button, Input, PageHeader, Skeleton, EmptyState, ErrorState, Modal, Select,
@@ -232,17 +233,30 @@ export default function UsersPage() {
 }
 
 function ImpersonationModal({ user, onClose }: { user: User; onClose: () => void }) {
-  const [session, setSession] = useState<ImpersonationSession | null>(null);
+  // ADM-05 — the session lives in the app-wide context now, so the shell
+  // banner keeps tracking it after this modal closes; Close prompts to end
+  // an active session instead of silently abandoning it.
+  const { session, ended, startSession, endSession } = useImpersonation();
   const [copied, setCopied] = useState(false);
   const [ending, setEnding] = useState(false);
-  const [ended, setEnded] = useState(false);
   const [error, setError] = useState('');
 
   const start = useMutation({
     mutationFn: () => impersonationApi.start(user.id),
-    onSuccess: (res) => setSession(res.data),
+    onSuccess: (res) => startSession(res.data),
     onError: (e) => setError(errMessage(e, 'Failed to start impersonation')),
   });
+
+  // ADM-05 — prompt before abandoning a LIVE session; ending is the safe default
+  const requestClose = () => {
+    if (session && !ended) {
+      const choice = window.confirm(
+        'An impersonation session is still active.\n\nOK — end it now (audit-logged).\nCancel — keep it running (the shell banner will show it).'
+      );
+      if (choice) void endSession();
+    }
+    onClose();
+  };
 
   const copyToken = async () => {
     if (!session) return;
@@ -253,21 +267,14 @@ function ImpersonationModal({ user, onClose }: { user: User; onClose: () => void
     } catch {}
   };
 
-  const endSession = async () => {
+  const handleEnd = async () => {
     setEnding(true);
-    try {
-      await impersonationApi.end();
-      setEnded(true);
-    } catch {
-      // The audit event is best-effort; the token expires on its own in 15 min.
-      setEnded(true);
-    } finally {
-      setEnding(false);
-    }
+    await endSession();
+    setEnding(false);
   };
 
   return (
-    <Modal open onClose={onClose} title={session ? 'Impersonation active' : `Impersonate ${user.email}`} size="lg">
+    <Modal open onClose={requestClose} title={session ? 'Impersonation active' : `Impersonate ${user.email}`} size="lg">
       {!session ? (
         <div className="space-y-4">
           <p className="text-sm text-text-secondary">
@@ -281,7 +288,7 @@ function ImpersonationModal({ user, onClose }: { user: User; onClose: () => void
           </ul>
           {error && <p className="text-sm text-error">{error}</p>}
           <div className="flex gap-3">
-            <Button variant="secondary" className="flex-1" onClick={onClose}>Cancel</Button>
+            <Button variant="secondary" className="flex-1" onClick={requestClose}>Cancel</Button>
             <Button className="flex-1" loading={start.isPending} onClick={() => start.mutate()}>
               <VenetianMask className="w-4 h-4" /> Start 15-min session
             </Button>
@@ -304,15 +311,20 @@ function ImpersonationModal({ user, onClose }: { user: User; onClose: () => void
               {copied ? 'Copied!' : <><Copy className="w-4 h-4" /> Copy</>}
             </Button>
           </div>
+          {/* ADM-05 fix — the hint used to print a build-time env var that is
+              NOT the path an operator's terminal can reach. The console
+              proxies /proxy-api/* to the backend (next.config.ts rewrites),
+              so THAT is a URL curl can actually use — from anywhere the
+              console itself is reachable. */}
           <p className="text-xs text-text-secondary font-mono break-all">
-            curl -H &quot;Authorization: Bearer &lt;token&gt;&quot; {process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080'}/api/v3/auth/me
+            curl -H &quot;Authorization: Bearer &lt;token&gt;&quot; {typeof window !== 'undefined' ? `${window.location.origin}/proxy-api` : 'https://<console-host>/proxy-api'}/api/v3/auth/me
           </p>
           {ended ? (
             <p className="text-sm text-success">Session marked ended in the audit log. The token still self-expires at its TTL.</p>
           ) : (
             <div className="flex gap-3">
-              <Button variant="secondary" className="flex-1" onClick={onClose}>Close</Button>
-              <Button variant="danger" className="flex-1" loading={ending} onClick={endSession}>End impersonation</Button>
+              <Button variant="secondary" className="flex-1" onClick={requestClose}>Close</Button>
+              <Button variant="danger" className="flex-1" loading={ending} onClick={handleEnd}>End impersonation</Button>
             </div>
           )}
         </div>

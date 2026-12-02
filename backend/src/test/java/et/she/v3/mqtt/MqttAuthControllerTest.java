@@ -2,8 +2,10 @@ package et.she.v3.mqtt;
 
 import et.she.v3.config.SheProperties;
 import et.she.v3.entity.DeviceCert;
+import et.she.v3.entity.Node;
 import et.she.v3.errors.SheException;
 import et.she.v3.repository.DeviceCertRepository;
+import et.she.v3.repository.NodeRepository;
 import et.she.v3.security.TenantContextInterceptor;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,6 +32,7 @@ import static org.mockito.Mockito.*;
 class MqttAuthControllerTest {
 
     private DeviceCertRepository deviceCertRepository;
+    private NodeRepository nodeRepository;
     private SheProperties props;
     private TenantContextInterceptor tenantContextInterceptor;
     private MqttAuthController controller;
@@ -38,6 +41,7 @@ class MqttAuthControllerTest {
     @SuppressWarnings("unchecked")
     void setUp() {
         deviceCertRepository = mock(DeviceCertRepository.class);
+        nodeRepository = mock(NodeRepository.class);
         tenantContextInterceptor = mock(TenantContextInterceptor.class);
         props = mock(SheProperties.class);
 
@@ -54,7 +58,16 @@ class MqttAuthControllerTest {
         );
         when(props.mqtt()).thenReturn(mqtt);
 
-        controller = new MqttAuthController(deviceCertRepository, props, tenantContextInterceptor);
+        controller = new MqttAuthController(deviceCertRepository, nodeRepository, props, tenantContextInterceptor);
+    }
+
+    /** A claimed node whose tenant/home short forms match the classic test topics. */
+    private Node claimedNode(String tenantUuuid, String homeUuid) {
+        Node node = new Node();
+        node.setNormalizedMac("aabbccddeeff");
+        node.setTenantId(UUID.fromString(tenantUuuid));
+        node.setHomeId(UUID.fromString(homeUuid));
+        return node;
     }
 
     // =========================================================================
@@ -151,6 +164,11 @@ class MqttAuthControllerTest {
     @Test
     @DisplayName("ACL: device publish to telemetry topic → ALLOW")
     void aclDevicePublishTelemetry() {
+        // SEC-11: node claimed into 6f1c8a2b…/9b2d4e7f… — topic segments match
+        when(nodeRepository.findByNormalizedMac("aabbccddeeff"))
+                .thenReturn(Optional.of(claimedNode(
+                        "6f1c8a2b-1111-1111-1111-111111111111",
+                        "9b2d4e7f-2222-2222-2222-222222222222")));
         MqttAuthDtos.AclRequest req = new MqttAuthDtos.AclRequest(
                 "aabbccddeeff",
                 "she/6f1c8a2b/9b2d4e7f/1c4e8a90/aabbccddeeff/telemetry",
@@ -162,6 +180,67 @@ class MqttAuthControllerTest {
         ResponseEntity<MqttAuthDtos.AclResponse> resp = controller.authorize(req, httpReq);
 
         assertEquals(200, resp.getStatusCode().value());
+        assertEquals("allow", resp.getBody().result());
+    }
+
+    @Test
+    @DisplayName("SEC-11: claimed device publishing into ANOTHER tenant's topic → DENY (tenant_home_mismatch)")
+    void aclDevicePublishToForeignTenantTopic() {
+        when(nodeRepository.findByNormalizedMac("aabbccddeeff"))
+                .thenReturn(Optional.of(claimedNode(
+                        "6f1c8a2b-1111-1111-1111-111111111111",
+                        "9b2d4e7f-2222-2222-2222-222222222222")));
+        MqttAuthDtos.AclRequest req = new MqttAuthDtos.AclRequest(
+                "aabbccddeeff",
+                "she/deadbeef/9b2d4e7f/1c4e8a90/aabbccddeeff/telemetry",  // wrong tenant
+                "publish"
+        );
+        HttpServletRequest httpReq = mock(HttpServletRequest.class);
+        when(httpReq.getHeader("X-Internal-Token")).thenReturn("test-internal-token");
+
+        ResponseEntity<MqttAuthDtos.AclResponse> resp = controller.authorize(req, httpReq);
+
+        assertEquals("deny", resp.getBody().result());
+        assertEquals("tenant_home_mismatch", resp.getBody().reason());
+    }
+
+    @Test
+    @DisplayName("SEC-11: claimed device publishing into its tenant but ANOTHER home → DENY")
+    void aclDevicePublishToForeignHomeTopic() {
+        when(nodeRepository.findByNormalizedMac("aabbccddeeff"))
+                .thenReturn(Optional.of(claimedNode(
+                        "6f1c8a2b-1111-1111-1111-111111111111",
+                        "9b2d4e7f-2222-2222-2222-222222222222")));
+        MqttAuthDtos.AclRequest req = new MqttAuthDtos.AclRequest(
+                "aabbccddeeff",
+                "she/6f1c8a2b/cafe1234/1c4e8a90/aabbccddeeff/telemetry",  // wrong home
+                "publish"
+        );
+        HttpServletRequest httpReq = mock(HttpServletRequest.class);
+        when(httpReq.getHeader("X-Internal-Token")).thenReturn("test-internal-token");
+
+        ResponseEntity<MqttAuthDtos.AclResponse> resp = controller.authorize(req, httpReq);
+
+        assertEquals("deny", resp.getBody().result());
+        assertEquals("tenant_home_mismatch", resp.getBody().reason());
+    }
+
+    @Test
+    @DisplayName("SEC-11: UNCLAIMED device (null tenant/home in nodes) keeps legacy ALLOW")
+    void aclUnclaimedNodeStillAllowed() {
+        Node unclaimed = new Node();
+        unclaimed.setNormalizedMac("aabbccddeeff");   // tenantId/homeId stay null
+        when(nodeRepository.findByNormalizedMac("aabbccddeeff")).thenReturn(Optional.of(unclaimed));
+        MqttAuthDtos.AclRequest req = new MqttAuthDtos.AclRequest(
+                "aabbccddeeff",
+                "she/6f1c8a2b/00000000/1c4e8a90/aabbccddeeff/telemetry",
+                "publish"
+        );
+        HttpServletRequest httpReq = mock(HttpServletRequest.class);
+        when(httpReq.getHeader("X-Internal-Token")).thenReturn("test-internal-token");
+
+        ResponseEntity<MqttAuthDtos.AclResponse> resp = controller.authorize(req, httpReq);
+
         assertEquals("allow", resp.getBody().result());
     }
 

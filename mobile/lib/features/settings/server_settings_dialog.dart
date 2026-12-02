@@ -12,6 +12,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/constants/api_constants.dart';
 import '../../core/network/base_url_provider.dart';
 import '../../core/network/ws_client.dart';
 import '../../core/storage/settings_store.dart';
@@ -137,6 +138,17 @@ Future<void> showServerSettingsDialog(BuildContext context, WidgetRef ref) {
                     setState(() => errorText =
                         'Both URLs must include a scheme (http:// or ws://)');
                     return;
+                  }
+                  // MOB-08: a staging/prod build never accepts a cleartext
+                  // server override — only dev builds may point at http://.
+                  if (!ApiConstants.isDevBuild) {
+                    final apiSecure = api.startsWith('https://');
+                    final wsSecure = ws.startsWith('wss://');
+                    if (!apiSecure || !wsSecure) {
+                      setState(() => errorText =
+                          'This build only accepts https:// and wss:// URLs');
+                      return;
+                    }
                   }
 
                   await SettingsStore.setApiBaseUrl(api);

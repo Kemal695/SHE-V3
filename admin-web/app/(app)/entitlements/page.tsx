@@ -359,7 +359,12 @@ export default function EntitlementsPage() {
                           variant="ghost"
                           size="sm"
                           loading={cancelMutation.isPending && cancelMutation.variables === o.id}
-                          onClick={() => cancelMutation.mutate(o.id)}
+                          onClick={() => {
+                            // ADM-07 — cancelling silently reverted a customer's
+                            // override; confirm before the flip
+                            if (!window.confirm(`Cancel this ${o.entitlementKey ?? 'entitlement'} override?\n\nThe customer immediately reverts to their plan defaults.`)) return;
+                            cancelMutation.mutate(o.id);
+                          }}
                         >
                           <X className="w-3.5 h-3.5" /> Cancel
                         </Button>

@@ -10,6 +10,7 @@ import 'dart:typed_data';
 import 'package:hive/hive.dart';
 
 import '../constants/api_constants.dart';
+import 'secure_storage.dart';
 
 class SettingsStore {
   static const String boxName = 'settings';
@@ -68,15 +69,29 @@ class SettingsStore {
   static bool get hasOverride =>
       _box.containsKey(_apiBaseUrlKey) || _box.containsKey(_wsBaseUrlKey);
 
-  // ---- Local control PoP (V3-FIRMWARE §7) ----
-  static const String _localPopKey = 'local_control_pop';
+  // ---- Local control PoP (V3-FIRMWARE §7) — MOB-06 ----
+  //
+  // SECURITY: the PoP is a device credential and lives in SecureStorage
+  // (encrypted on disk), NOT in this Hive box. This class exposes a sync
+  // in-memory mirror that main() primes once at startup via loadLocalPop();
+  // every write goes through SecureStorage and updates the mirror. Callers
+  // keep the old sync ergonomics without the plaintext-on-disk problem.
+  static String _localPopMirror = '';
+
+  /// Prime the in-memory mirror from SecureStorage. Called once in main().
+  static Future<void> loadLocalPop() async {
+    _localPopMirror = await SecureStorage.getLocalPop();
+  }
 
   /// The device's 9-digit local-control PoP. Empty when unset — local control is
   /// then skipped entirely and offline commands fall back to the queue.
-  static String get localPop => (_box.get(_localPopKey) as String?) ?? '';
+  /// (Sync read of the mirror primed by [loadLocalPop]; see MOB-06 note.)
+  static String get localPop => _localPopMirror;
 
-  static Future<void> setLocalPop(String value) =>
-      _box.put(_localPopKey, value);
+  static Future<void> setLocalPop(String value) async {
+    await SecureStorage.setLocalPop(value);
+    _localPopMirror = value;
+  }
 
   static const String _localHostKey = 'local_control_host';
 
@@ -91,7 +106,9 @@ class SettingsStore {
   /// Drop only values tied to a signed-in session (MOB-07).
   /// Preferences such as theme and API overrides deliberately survive logout.
   static Future<void> clearSessionData() async {
-    await _box.delete(_localPopKey);
+    // MOB-06: the PoP lives in SecureStorage (Hive never sees it).
+    await SecureStorage.deleteLocalPop();
+    _localPopMirror = '';
     await _box.delete(_localHostKey);
     await _box.delete(_profileImageKey);
   }
@@ -102,7 +119,8 @@ class SettingsStore {
     await _box.delete(_wsBaseUrlKey);
     // Local control is an override too. Leaving the PoP/board IP behind after a
     // "reset" kept local control silently enabled with stale credentials.
-    await _box.delete(_localPopKey);
+    await SecureStorage.deleteLocalPop();
+    _localPopMirror = '';
     await _box.delete(_localHostKey);
     await _box.delete(_themeModeKey);
   }

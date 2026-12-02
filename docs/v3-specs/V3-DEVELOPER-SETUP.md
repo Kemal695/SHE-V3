@@ -38,18 +38,23 @@ If you are a backend engineer who doesn't need mobile or firmware, this is the f
 ### 2.1 Clone + start infra (10 min)
 
 ```bash
-git clone git@github.com:she-v3/she-v3.git
-cd she-v3
+# INF-05 correction: this previously cloned github.com:she-v3/she-v3.git —
+# a repository that does not exist. This is the real one.
+git clone https://github.com/Kemal695/SHE-V3.git
+cd SHE-V3
 
-# Start infra (Postgres 16 + Redis 7 + EMQX 5 + MinIO)
+# Start infra (Postgres 16 + Redis 7 + EMQX 5 x3 + MinIO + step-ca + CRL nginx)
 cd infra
 cp .env.example .env
-# Edit .env — set real passwords (POSTGRES_PASSWORD, REDIS_PASSWORD, EMQX_DASHBOARD_PASSWORD)
+# Edit .env — set real passwords before anything reachable (POSTGRES_PASSWORD,
+# REDIS_PASSWORD, EMQX_DASHBOARD_PASSWORD); see the warnings in the file
+openssl rand -base64 24 > ca/step-ca-provisioner-password.txt
 docker compose up -d
 
 # Verify
-docker compose ps  # all 4 containers should be "Up"
-docker compose logs emqx | tail -5  # EMQX boot complete
+watch docker compose ps   # postgres, redis, emqx-1..3, minio, step-ca, crl-server Up
+# Wait for the one-time CA bootstrap (first run ~30 s):
+docker logs -f she-step-ca  # until "SHE V3 step-ca bootstrap complete"
 ```
 
 ### 2.2 Run Spring Boot (5 min)
@@ -57,13 +62,16 @@ docker compose logs emqx | tail -5  # EMQX boot complete
 ```bash
 cd ../backend
 cp .env.example .env
-# Edit .env — set:
-#   JWT_SECRET=$(openssl rand -base64 32)
-#   DB_PASSWORD=<matches infra/.env>
-#   REDIS_PASSWORD=<matches infra/.env>
-#   CA_STEP_URL=http://localhost:9000  # local step-ca, or use staging CA
+# Edit .env — the LOCAL profile needs only the JWT key material:
+#   JWT_SIGNING_PRIVATE_KEY_PATH=../infra/ca/keys/jwt_ed25519.pem
+#   JWT_SIGNING_PUBLIC_KEYS=<JSON from README.md Quick start §2>
+# (INF-05 correction: there is no JWT_SECRET / DB_PASSWORD / REDIS_PASSWORD /
+#  CA_STEP_URL — the backend signs with Ed25519 key files, and
+#  application-local.yml supplies the DB/Redis credentials that match the
+#  compose stack. Full variable reference: V3-CONFIGURATION.md §2 and
+#  backend/.env.example.)
 
-# First run: Flyway migrations create schema
+# First run: Flyway migrations create schema (V1–V52)
 SPRING_PROFILES_ACTIVE=local mvn spring-boot:run
 
 # Verify (separate terminal)
@@ -110,20 +118,25 @@ if it does not exist yet.
 ### 2.4 Verify MQTT works (5 min)
 
 ```bash
-# Generate a test device cert via step-ca CLI (or use the staging CA)
+# Fetch the CA bundle the bootstrap wrote into the she-ca-certs volume
+# (INF-05 correction: infra/ca/root-ca.crt does not exist in the tree)
+docker compose -f ../infra/docker-compose.yml exec step-ca \
+  cat /ca-certs-output/ca_bundle.pem > /tmp/ca_bundle.pem
+
+# Generate a test device cert via step-ca CLI
 step ca certificate SHE-R8-AABBCC device.crt device.key \
   --san SHE-R8-AABBCC --not-after 24h
 
 # Subscribe to a topic
 mosquitto_sub -h localhost -p 8883 \
   --cert device.crt --key device.key \
-  --cafile infra/ca/root-ca.crt \
+  --cafile /tmp/ca_bundle.pem \
   -t 'she/+/+/+/+/params/local' -v
 
 # In another terminal, publish a test message
 mosquitto_pub -h localhost -p 8883 \
   --cert device.crt --key device.key \
-  --cafile infra/ca/root-ca.crt \
+  --cafile /tmp/ca_bundle.pem \
   -t 'she/tenant-1/home-1/room-1/SHE-R8-AABBCC/params/local' \
   -m '{"Relay 1":{"Power":true}}'
 ```
@@ -236,29 +249,19 @@ If all 10 steps succeed, your full stack is working. Welcome to SHE V3.
 3. Mobile UI: add widget for new type in `features/dashboard/widgets/` (uses dynamic UI generation from config payload — V3-DEVICE-MODEL.md §8)
 
 ### 4.3 Add a new admin screen
-1. Add route in `admin-web/app/(admin)/{route}/page.tsx`
-2. Add to the sidebar nav in `admin-web/components/Sidebar.tsx`
+1. Add route in `admin-web/app/(app)/{route}/page.tsx` (route group `(app)`, not `(admin)`)
+2. Add to the sidebar nav in `admin-web/lib/components/sidebar.tsx`
 3. Add role check in middleware (`admin-web/middleware.ts`)
-4. Update `V3-ADMIN-WEB-APP.md` §2 (table of 9 screens)
+4. Update `V3-ADMIN-WEB-APP.md` §2 (table of screens)
 5. Add API endpoint if new backend call needed (V3-ADMIN-PLATFORM.md §3)
+6. `npm run lint && npx tsc --noEmit` in `admin-web/` — the CI job runs both
 
 ### 4.4 Test with a simulated device (no hardware needed)
 
-If you don't have ESP32 hardware, use the Python simulator:
-
-```bash
-cd tools/device-simulator
-pip install -r requirements.txt
-python simulate_device.py \
-  --mac 24:6F:28:AA:BB:CC \
-  --sku SHE-R8 \
-  --cert device.crt \
-  --key device.key \
-  --ca infra/ca/root-ca.crt \
-  --mqtt-host localhost --mqtt-port 8883
-```
-
-The simulator publishes realistic telemetry (relay state, PZEM readings, RSSI) every 5 s and accepts commands. Useful for mobile app testing without hardware.
+> **Not yet in this repository** (INF-05 correction: `tools/device-simulator`
+> does not exist here — the path described a different repo). Until it lands,
+> use a real board with the firmware's own MQTT test path, or mosquitto clients
+> with a step-ca-issued device cert (§2.4).
 
 ---
 
@@ -280,34 +283,45 @@ For more, see `V3-README.md` "Known Issues" section and `#engineering-help` Slac
 
 ## 6. Local development environment variables
 
+> INF-05 correction (2026-12): the block below previously listed variables
+> from a different repository (`POSTGRES_USER=she`, `JWT_SECRET`,
+> `CA_STEP_URL`, `MQTT_HOST`…). It now mirrors the two real
+> `.env.example` files — copy those files and edit; this is a reference, not
+> a substitute. STAGING/PROD additionally require the no-default variables
+> (migration credentials etc. — see `infra/.env.example`).
+
 ```bash
-# infra/.env (Docker containers)
-POSTGRES_USER=she
-POSTGRES_PASSWORD=ChangeMeLocal
+# infra/.env (Docker containers) — from infra/.env.example
 POSTGRES_DB=she_v3
+# INF-02: the bootstrap superuser; app + migration roles are created by
+# infra/postgres/init/01-bootstrap-roles.sql (she_app NOSUPERUSER NOBYPASSRLS)
+POSTGRES_USER=she_superuser
+POSTGRES_PASSWORD=ChangeMeLocalSuper
 REDIS_PASSWORD=ChangeMeLocal
-EMQX_DASHBOARD__DEFAULT_PASSWORD=ChangeMeLocal
 EMQX_DASHBOARD__DEFAULT_USERNAME=admin
+EMQX_DASHBOARD__DEFAULT_PASSWORD=ChangeMeLocal
 MINIO_ROOT_USER=she
 MINIO_ROOT_PASSWORD=ChangeMeLocal
+STEP_CA_FINGERPRINT=<from: docker compose exec step-ca cat /ca-certs-output/root_ca_fingerprint.txt>
 
-# backend/.env (Spring Boot)
+# backend/.env (Spring Boot) — from backend/.env.example
 SPRING_PROFILES_ACTIVE=local
 SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/she_v3
-SPRING_DATASOURCE_USERNAME=she
+SPRING_DATASOURCE_USERNAME=she_app
 SPRING_DATASOURCE_PASSWORD=ChangeMeLocal
+SPRING_DATASOURCE_MIGRATION_USERNAME=she_migrate
+SPRING_DATASOURCE_MIGRATION_PASSWORD=ChangeMeLocal
 SPRING_DATA_REDIS_HOST=localhost
 SPRING_DATA_REDIS_PASSWORD=ChangeMeLocal
-JWT_SECRET=<openssl rand -base64 32>
-CA_STEP_URL=http://localhost:9000
-CA_STEP_PROVISIONER_PASSWORD=ChangeMeLocal
-MQTT_HOST=localhost
-MQTT_PORT=8883
-MQTT_CA_CERT=../infra/ca/root-ca.crt
-MINIO_ENDPOINT=http://localhost:9000
-MINIO_ACCESS_KEY=she
-MINIO_SECRET_KEY=ChangeMeLocal
-OTA_SIGNING_KEY=<path to dev Ed25519 private key>
+MQTT_BROKER_URL=ssl://localhost:8883
+EMQX_INTERNAL_TOKEN=dev-internal-token-local
+JWT_SIGNING_PRIVATE_KEY_PATH=../infra/ca/keys/jwt_ed25519.pem
+JWT_SIGNING_KEY_ID=2025q1
+JWT_SIGNING_PUBLIC_KEYS=[{"kid":"2025q1","public_key_pem":"-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----\n"}]
+KEK=devKekNotForProd000000000000000==
+STEP_CA_CLIENT_URL=http://localhost:9002
+STEP_CA_CLIENT_PROVISIONER_NAME=she-device-provisioner
+STEP_CA_CLIENT_PROVISIONER_PASSWORD_FILE=../infra/ca/step-ca-provisioner-password.txt
 
 # admin-web/.env.local
 NEXT_PUBLIC_API_BASE_URL=http://localhost:8080

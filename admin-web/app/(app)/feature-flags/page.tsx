@@ -19,7 +19,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Flag, Save } from 'lucide-react';
 import { featureFlagsApi } from '@/lib/api';
 import type { FeatureFlag } from '@/lib/types';
-import { Card, Button, Toggle, PageHeader, Skeleton, EmptyState } from '@/lib/components/ui';
+import { Card, Button, Toggle, PageHeader, Skeleton, EmptyState, Modal } from '@/lib/components/ui';
 
 export default function FeatureFlagsPage() {
   const queryClient = useQueryClient();
@@ -51,6 +51,22 @@ export default function FeatureFlagsPage() {
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['feature-flags'] }),
   });
+
+  // ADM-06 fix — the enable/disable mutation used to swallow its error: the
+  // optimistic update rolled back silently and the row just looked unchanged.
+  // The failing flag key is tracked and rendered inline next to the toggle.
+  const [toggleError, setToggleError] = useState<{ key: string; message: string } | null>(null);
+  const toggle = (key: string, enabled: boolean) => {
+    setToggleError(null);
+    mutation.mutate({ key, enabled }, {
+      onError: (e) =>
+        setToggleError({ key, message: e instanceof Error ? e.message : 'Server rejected the change' }),
+    });
+  };
+
+  // ADM-06 fix — enabling a flag whose rollout is 100% flips it for EVERY
+  // tenant in one click; require an explicit confirmation for that case.
+  const [confirmFullRollout, setConfirmFullRollout] = useState<FeatureFlag | null>(null);
 
   const rolloutMutation = useMutation({
     mutationFn: ({ key, percent }: { key: string; percent: number }) =>
@@ -134,7 +150,23 @@ export default function FeatureFlagsPage() {
                     </td>
                     <td className="p-4 text-sm text-text-secondary">{new Date(f.updated_at).toLocaleDateString()}</td>
                     <td className="p-4 text-right">
-                      <Toggle checked={f.enabled} onChange={(v) => mutation.mutate({ key: f.flag_key, enabled: v })} />
+                      <Toggle
+                        checked={f.enabled}
+                        label={`${f.enabled ? 'Disable' : 'Enable'} flag ${f.flag_key}`}
+                        onChange={(v) => {
+                          // ADM-06: enabling at 100% rollout affects every tenant — confirm first
+                          if (v && !f.enabled && f.rollout_percent === 100) {
+                            setConfirmFullRollout(f);
+                            return;
+                          }
+                          toggle(f.flag_key, v);
+                        }}
+                      />
+                      {toggleError?.key === f.flag_key && (
+                        <p className="text-xs text-error mt-1" role="alert">
+                          {toggleError.message}
+                        </p>
+                      )}
                     </td>
                   </tr>
                 );
@@ -147,6 +179,42 @@ export default function FeatureFlagsPage() {
         Enable/disable is applied immediately via optimistic UI update (reverts if the server rejects).
         Rollout percentage is saved explicitly — 100% means every tenant, 0% means none.
       </p>
+
+      {/* ADM-06: confirmation before enabling a 100%-rollout flag */}
+      {confirmFullRollout && (
+        <Modal
+          open
+          onClose={() => setConfirmFullRollout(null)}
+          title="Enable for every tenant?"
+        >
+          <div className="space-y-4">
+            <p className="text-sm text-text-secondary">
+              <code className="text-text-primary">{confirmFullRollout.flag_key}</code> has a rollout of{' '}
+              <span className="text-warning font-medium">100%</span>. Enabling it now turns the flag on for{' '}
+              <span className="text-text-primary font-medium">every tenant</span> simultaneously.
+            </p>
+            <p className="text-xs text-text-secondary">
+              To stage the change instead: cancel, lower the rollout percentage first, then enable.
+            </p>
+            <div className="flex gap-3">
+              <Button variant="secondary" className="flex-1" onClick={() => setConfirmFullRollout(null)}>
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                className="flex-1"
+                loading={mutation.isPending}
+                onClick={() => {
+                  toggle(confirmFullRollout.flag_key, true);
+                  setConfirmFullRollout(null);
+                }}
+              >
+                Enable for all tenants
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </>
   );
 }

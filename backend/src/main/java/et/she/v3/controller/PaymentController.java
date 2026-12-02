@@ -24,6 +24,10 @@ import java.util.UUID;
 @RequestMapping("/api/v3")
 public class PaymentController {
 
+    // SEC-12 — webhook catch-all logs details locally instead of leaking them
+    private static final org.slf4j.Logger log =
+            org.slf4j.LoggerFactory.getLogger(PaymentController.class);
+
     private final PaymentService paymentService;
     private final et.she.v3.entitlement.PlanPublishService planPublishService;
 
@@ -115,9 +119,12 @@ public class PaymentController {
     @PostMapping("/payments/webhook")
     public ResponseEntity<Map<String, Object>> webhook(HttpServletRequest request) {
         try {
-            // Read raw body for HMAC verification
-            String body = request.getReader().lines()
-                    .collect(java.util.stream.Collectors.joining("\n"));
+            // SEC-12 fix — read the RAW body bytes. getReader().lines() joins on
+            // \n and silently normalises CRLF, which breaks HMAC verification
+            // for senders that terminate lines with \r\n (the signature stops
+            // matching and the webhook looks "broken" with no clue why).
+            String body = new String(request.getInputStream().readAllBytes(),
+                    java.nio.charset.StandardCharsets.UTF_8);
             String signature = request.getHeader("X-Chapa-Signature");
 
             var resp = paymentService.processWebhook(body, signature);
@@ -131,10 +138,14 @@ public class PaymentController {
                             "http_status", e.getHttpStatus()
                     )));
         } catch (Exception e) {
+            // SEC-12 fix — the catch-all used to return e.getMessage() to an
+            // UNAUTHENTICATED caller (internal class names, SQL fragments,
+            // file paths). Generic message out, details to the log only.
+            log.error("Webhook processing failed", e);
             return ResponseEntity.status(500)
                     .body(Map.of("error", Map.of(
                             "code", "INTERNAL_ERROR",
-                            "message", e.getMessage(),
+                            "message", "Webhook processing failed",
                             "http_status", 500
                     )));
         }
@@ -142,8 +153,13 @@ public class PaymentController {
 
     // ─── GET /api/v3/payments/verify/{txRef} ────────────────────────────────────
     @GetMapping("/payments/verify/{txRef}")
-    public ResponseEntity<Map<String, Object>> verify(@PathVariable String txRef) {
-        var resp = paymentService.verifyPayment(txRef);
+    public ResponseEntity<Map<String, Object>> verify(
+            @PathVariable String txRef,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal
+            et.she.v3.security.AuthenticatedUser principal) {
+        // SEC-12 fix — verify used to accept ANY authenticated caller for ANY
+        // txRef, letting a user read (and complete) another user's payment.
+        var resp = paymentService.verifyPayment(txRef, principal.userId());
         return ResponseEntity.ok(Map.of("data", resp));
     }
 

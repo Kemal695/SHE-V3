@@ -1,9 +1,19 @@
-# SHE V3 — Smart Home Ethiopia (Phase 0 Foundation)
+# SHE V3 — Smart Home Ethiopia
 
-Production-ready, fully self-hosted IoT platform for the Ethiopian market.
-**This repository implements Phase 0 — Foundation (weeks 1–4)** per `V3-ROADMAP.md §2`.
+Self-hosted IoT platform for the Ethiopian market: Spring Boot backend, Flutter
+mobile app, Next.js admin console and ESP32 firmware.
+**This repository implements Phase 0 — Foundation (weeks 1–4)** per
+`docs/v3-specs/V3-ROADMAP.md §2`, with Phase 1–3 work in progress.
+
+> Status (1 December 2026 readiness review): staging-ready, not yet
+> production-ready. The deploy pipeline, tenant isolation (RLS) and audit
+> chain are real; the mobile app and firmware shippability items and the
+> remaining P2 register live in the production-readiness review. Treat
+> "production-ready" claims accordingly.
 
 ## Quick start
+
+All commands run from the repository root unless noted.
 
 ### Prerequisites
 
@@ -21,7 +31,9 @@ Production-ready, fully self-hosted IoT platform for the Ethiopian market.
 ```bash
 cd infra
 cp .env.example .env
-# Edit .env if needed (defaults are fine for local dev)
+# Edit .env if needed (defaults are fine for local dev).
+# NOTE: the local profile echoes password-reset tokens — see the warning at
+# the top of infra/.env.example before copying this file anywhere reachable.
 
 # Generate the step-ca provisioner password
 openssl rand -base64 24 > ca/step-ca-provisioner-password.txt
@@ -30,10 +42,10 @@ openssl rand -base64 24 > ca/step-ca-provisioner-password.txt
 docker compose up -d
 
 # Wait for step-ca to bootstrap (first run takes ~30s)
-docker logs -f she-step-ca   # until you see "step-ca bootstrap complete"
+docker logs -f she-step-ca   # until you see "SHE V3 step-ca bootstrap complete"
 ```
 
-### 2. Generate JWT signing keypair
+### 2. Generate JWT signing keypair (from the repository root)
 
 ```bash
 mkdir -p infra/ca/keys
@@ -51,7 +63,16 @@ echo "Set this in backend/.env:"
 echo "JWT_SIGNING_PUBLIC_KEYS=${JWT_SIGNING_PUBLIC_KEYS}"
 ```
 
-### 3. Configure Spring Boot backend
+### 3. Get the CA fingerprint and configure the backend
+
+The bootstrap writes the root CA fingerprint into the `she-ca-certs` named
+volume (not into the working tree — `infra/ca/out/` does not exist):
+
+```bash
+docker compose exec step-ca cat /ca-certs-output/root_ca_fingerprint.txt
+```
+
+Then configure the backend:
 
 ```bash
 cd backend
@@ -59,19 +80,26 @@ cp .env.example .env
 # Edit .env:
 #   - JWT_SIGNING_PRIVATE_KEY_PATH=../infra/ca/keys/jwt_ed25519.pem
 #   - JWT_SIGNING_PUBLIC_KEYS=<the JSON you generated above>
-#   - STEP_CA_FINGERPRINT=<from infra/ca/out/root_ca_fingerprint.txt>
+#
+# That is all the LOCAL profile needs: application-local.yml supplies the
+# database/Redis/migration credentials that match the compose stack
+# (she_app / she_migrate, password ChangeMeLocal). STAGING and PROD must
+# additionally set SPRING_DATASOURCE_MIGRATION_USERNAME/_PASSWORD and the
+# rest of the no-default variables — see infra/.env.example and
+# docs/v3-specs/V3-CONFIGURATION.md.
 ```
 
 ### 4. Run the backend
 
 ```bash
+# from backend/
 SPRING_PROFILES_ACTIVE=local mvn spring-boot:run
 ```
 
 ### 5. Verify Phase 0 exit criteria
 
 ```bash
-cd ..
+# from the repository root
 ./scripts/verify-phase0.sh local
 ```
 
@@ -82,53 +110,51 @@ Expected output: all 5 criteria PASS with green checkmarks.
 ## Repository layout
 
 ```
-she-v3/
+SHE-V3/
 ├── .github/workflows/
-│   └── ci.yml                          # Phase 0 exit criterion 4
-├── backend/                            # Spring Boot MVP (Phase 0 exit criterion 3)
+│   └── ci.yml                          # Build+Test, shell lint, admin-web,
+│                                       # mobile analyze, Docker push (gated),
+│                                       deploy-staging (gated)
+├── backend/                            # Spring Boot 3 (Java 21)
 │   ├── src/main/java/et/she/v3/
-│   │   ├── SheBackendApplication.java
 │   │   ├── config/                     # SecurityConfig, SheProperties
-│   │   ├── controller/                 # AuthController, UsersController
-│   │   ├── service/                    # AuthService, UserService + impl/
-│   │   ├── dto/                        # Request/response DTOs
-│   │   ├── entity/                     # JPA entities (Tenant, User, DeviceCert)
-│   │   ├── repository/                 # Spring Data JPA repositories
-│   │   ├── security/                   # JwtService (EdDSA), TenantContextInterceptor, filters
-│   │   ├── mqtt/                       # /internal/mqtt/auth + /acl endpoints (EMQX backend)
+│   │   ├── controller/                 # REST API (auth, users, admin, devices…)
+│   │   ├── service/                    # Business services + impl/
+│   │   ├── entitlement/                # Entitlement engine + guard
+│   │   ├── security/                   # JWT, filters, TOTP crypto, blacklist
+│   │   ├── mqtt/                       # /internal/mqtt auth+acl (EMQX backend)
 │   │   ├── ca/                         # step-ca client + CaController
 │   │   ├── errors/                     # GlobalExceptionHandler + SheException
-│   │   └── actuator/                   # Custom health indicators
+│   │   └── ...                         # billing, payment, energy, websocket…
 │   ├── src/main/resources/
-│   │   ├── application.yml             # Shared config
+│   │   ├── application.yml             # Shared config (no credential defaults)
 │   │   ├── application-{local,staging,prod}.yml
-│   │   └── db/migration/               # Flyway V1+V2+V3 (canonical RLS per P0-5)
-│   ├── src/test/                       # Unit + integration tests
+│   │   └── db/migration/               # Flyway V1–V52 (RLS per P0-5)
+│   ├── src/test/                       # Unit + integration tests (129 tests)
 │   ├── Dockerfile                      # Multi-stage build
-│   ├── pom.xml                         # Maven (Java 21, Spring Boot 3.3.x)
+│   ├── pom.xml
 │   └── .env.example
-├── infra/                              # Infrastructure (Phase 0 exit criteria 1 + 2)
-│   ├── docker-compose.yml              # Postgres + Redis + EMQX x3 + MinIO + step-ca + CRL nginx
+├── mobile/                             # Flutter app (Android + iOS)
+├── admin-web/                          # Next.js admin console
+├── firmware/v3/                        # ESP32 firmware (ESP-IDF 5.1)
+├── infra/                              # Infrastructure
+│   ├── docker-compose.yml              # Postgres, Redis, EMQX x3, MinIO,
+│   │                                   # step-ca, CRL nginx (dependencies only;
+│   │                                   # the backend runs on the host via
+│   │                                   # systemd — see infra/systemd/)
 │   ├── .env.example
-│   ├── ca/                             # step-ca bootstrap + issue/revoke/refresh/backup scripts
-│   │   ├── bootstrap-ca.sh             # Root CA (RSA 4096/20yr) + Intermediate (RSA 4096/10yr)
-│   │   ├── issue-device-cert.sh        # Sign ECDSA P-256 device CSR (5yr per P0-2)
-│   │   ├── revoke-device-cert.sh       # Revoke + regenerate CRL
-│   │   ├── refresh-crl.sh              # Cron job (6h per P1-22)
-│   │   └── backup-root-key.sh          # Encrypted offline backup
-│   ├── emqx/
-│   │   ├── cluster-override.conf       # Production reference config (HOCON)
-│   │   └── join-cluster.sh             # Join emqx-2/3 → emqx-1
-│   ├── nginx/
-│   │   └── crl-server.conf             # CRL distribution point
-│   └── postgres/
-│       ├── conf/postgresql.conf        # TimescaleDB + pg_stat_statements
-│       └── init/01-bootstrap-roles.sql # she_app + she_migrate roles (P0-5: no BYPASSRLS)
+│   ├── ca/                             # step-ca bootstrap + issue/revoke/
+│   │                                   # refresh/backup scripts
+│   ├── emqx/                           # cluster config + join script
+│   ├── nginx/                          # CRL distribution point
+│   ├── systemd/                        # she-backend.service (host deploy)
+│   ├── chaos/                          # pumba staging chaos config
+│   └── postgres/                       # TimescaleDB conf + role bootstrap
 ├── docs/
-│   └── LOCK-MANIFEST.md                # Phase 0 exit criterion 5
-├── scripts/
-│   └── verify-phase0.sh                # Runs all 5 exit criteria checks
-└── README.md                           # This file
+│   ├── ADRs/                           # 17 ADRs
+│   ├── v3-specs/                       # 33 locked V3 specs
+│   └── LOCK-MANIFEST.md
+└── scripts/                            # verify-phase0.sh + helpers
 ```
 
 ---
@@ -141,7 +167,7 @@ she-v3/
 | 2 | CA operational — can issue + revoke device certs via step-ca; CRL endpoint serves | `step ca certificate` + `step ca revoke` succeed; CRL HTTP endpoint returns 200 | `verify-phase0.sh` → "Criterion 2" |
 | 3 | Spring Boot MVP deployed to staging — `/actuator/health` returns UP | `curl /actuator/health` returns `{"status":"UP"}` with `db` + `redis` components | `verify-phase0.sh` → "Criterion 3" |
 | 4 | CI/CD pipeline builds + deploys backend automatically on merge | `.github/workflows/ci.yml` defines build → test → docker push → deploy-staging jobs | `verify-phase0.sh` → "Criterion 4" |
-| 5 | All V3 docs + ADRs locked | `docs/LOCK-MANIFEST.md` exists; 14 ADRs + 32+ V3 docs present | `verify-phase0.sh` → "Criterion 5" |
+| 5 | All V3 docs + ADRs locked | `docs/LOCK-MANIFEST.md` exists; 17 ADRs + 33 V3 docs present | `verify-phase0.sh` → "Criterion 5" |
 
 Run all checks:
 ```bash
@@ -153,7 +179,7 @@ Run all checks:
 
 ## Canonical decisions enforced in this codebase
 
-Every line of code respects these canonical decisions from `CANONICAL-DECISIONS.md`:
+Every line of code respects these canonical decisions from `docs/v3-specs/CANONICAL-DECISIONS.md`:
 
 | ID | Decision | Where enforced |
 |---|---|---|
@@ -162,9 +188,9 @@ Every line of code respects these canonical decisions from `CANONICAL-DECISIONS.
 | P0-5 | RLS bypass via `app.is_platform_admin` GUC; `she_app` has NO BYPASSRLS | `infra/postgres/init/01-bootstrap-roles.sql`, `backend/.../V1__tenants.sql`, `TenantContextInterceptor` |
 | P1-6 | JWT = EdDSA (Ed25519) with `kid` header for multi-key rotation | `backend/.../security/JwtService.java` |
 | P1-10 | Backend MQTT: client cert + explicit ACL — NO superuser, NO blanket bypass | `infra/emqx/cluster-override.conf`, `MqttAuthController` |
-| P1-11 | EMQX auth cache TTL = 300s | `infra/docker-compose.yml` (EMQX_AUTHENTICATION__DEFAULT) |
+| P1-11 | EMQX authentication via numbered `EMQX_AUTHENTICATION__1__*` keys (the `EMQX_AUTHENTICATION__DEFAULT` key does not exist in EMQX 5.x — see the comment in `infra/docker-compose.yml`) | `infra/docker-compose.yml` (EMQX_AUTHENTICATION__1__MECHANISM …) |
 | P1-13 | LWT payload = JSON `{"status":"offline"}` | `infra/emqx/cluster-override.conf` (rules) |
-| P1-22 | CRL refresh every 6 hours | `backend/.../ca/CaController.java` `@Scheduled(cron = "0 0 */6 * * *")` |
+| P1-22 | CRL refresh every 6 hours | `infra/ca/refresh-crl.sh` cron; verified in `backend/.../ca/CaController.java` (`she.ca.crl-verify-cron`, default `0 0 */6 * * *`) |
 | P1-25 | Java 21 LTS | `backend/pom.xml`, `.github/workflows/ci.yml` |
 | P1-32 | EMQX authorization via HOCON `authorization { sources = [...] }` (NOT 4.x env vars) | `infra/docker-compose.yml` (EMQX_AUTHORIZATION__SOURCES JSON) |
 
@@ -178,4 +204,4 @@ After all 5 exit criteria pass:
 - **Phase 2 (weeks 13–24)** — Custom hardware: PCB fab, 50-unit pilot, factory partner, factory flashing workflow.
 - **Phase 3 (weeks 25–32)** — B2B multi-tenant + payments: RLS policies, white-label branding, Chapa integration.
 
-See `V3-ROADMAP.md` for the full 52-week plan.
+See `docs/v3-specs/V3-ROADMAP.md` for the full 52-week plan.

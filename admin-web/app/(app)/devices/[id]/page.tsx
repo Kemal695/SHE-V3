@@ -345,6 +345,7 @@ function ParamRow({ nodeId, deviceId, param }: { nodeId: string; deviceId: strin
               checked={boolValue(param)}
               onChange={(v) => write.mutate(v)}
               disabled={write.isPending}
+              label={`${param.param_name} ${boolValue(param) ? 'on' : 'off'}`}
             />
           </div>
         ) : isSlider ? (
@@ -1076,6 +1077,9 @@ function SecurityTab({ nodeId, nodeLabel, quarantined }: { nodeId: string; nodeL
   const queryClient = useQueryClient();
   const [feedback, setFeedback] = useState('');
   const [revokeOpen, setRevokeOpen] = useState(false);
+  // ADM-07 — quarantine now asks for a reason instead of hardcoding 'admin-console'
+  const [quarantineOpen, setQuarantineOpen] = useState(false);
+  const [quarantineReason, setQuarantineReason] = useState('security_investigation');
   const [revokeReason, setRevokeReason] = useState('key_compromise');
 
   // NOTE: `quarantined` comes from the devices list row the user clicked; the
@@ -1098,15 +1102,19 @@ function SecurityTab({ nodeId, nodeLabel, quarantined }: { nodeId: string; nodeL
   });
 
   const quarantine = useMutation({
-    mutationFn: (q: boolean) => q
-      ? devicesApi.quarantine(nodeId, 'admin-console')
+    // ADM-07 fix — the reason used to be the hardcoded string 'admin-console';
+    // it now comes from the operator via the quarantine modal, so the audit
+    // row says WHY the board was cut off, not just that it was.
+    mutationFn: (q: { quarantine: boolean; reason?: string }) => q.quarantine
+      ? devicesApi.quarantine(nodeId, q.reason ?? 'admin_console')
       : devicesApi.unquarantine(nodeId),
     onSuccess: (_res, q) => {
-      setFeedback(q
+      setFeedback(q.quarantine
         ? 'Board quarantined — EMQX denies its future MQTT connections until unquarantined.'
         : 'Board unquarantined — it can reconnect on its next attempt.');
       queryClient.invalidateQueries({ queryKey: ['device', nodeId] });
       queryClient.invalidateQueries({ queryKey: ['devices'] });
+      setQuarantineOpen(false);
     },
     onError: (e) => setFeedback(errMessage(e, 'Quarantine action failed')),
   });
@@ -1147,12 +1155,12 @@ function SecurityTab({ nodeId, nodeLabel, quarantined }: { nodeId: string; nodeL
           </p>
           <div className="flex gap-2">
             {quarantined ? (
-              <Button variant="secondary" size="sm" loading={quarantine.isPending} onClick={() => { setFeedback(''); quarantine.mutate(false); }}>
+              <Button variant="secondary" size="sm" loading={quarantine.isPending} onClick={() => { setFeedback(''); quarantine.mutate({ quarantine: false }); }}>
                 <CheckCircle className="w-4 h-4" /> Unquarantine
               </Button>
             ) : (
               <Button variant="danger" size="sm" loading={quarantine.isPending}
-                onClick={() => { if (window.confirm(`Quarantine ${nodeLabel}? It loses cloud connectivity until unquarantined.`)) { setFeedback(''); quarantine.mutate(true); } }}>
+                onClick={() => { setFeedback(''); setQuarantineOpen(true); }}>
                 <Ban className="w-4 h-4" /> Quarantine board
               </Button>
             )}
@@ -1241,6 +1249,38 @@ function SecurityTab({ nodeId, nodeLabel, quarantined }: { nodeId: string; nodeL
               <Button variant="secondary" className="flex-1" onClick={() => setRevokeOpen(false)}>Cancel</Button>
               <Button variant="danger" className="flex-1" loading={revoke.isPending} onClick={() => revoke.mutate()}>
                 Revoke permanently
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* ADM-07 — quarantine confirmation with a reason, mirroring the revoke
+          modal. The reason is written to the audit row (devices quarantine API). */}
+      {quarantineOpen && (
+        <Modal open onClose={() => setQuarantineOpen(false)} title={`Quarantine ${nodeLabel}?`}>
+          <div className="space-y-4">
+            <p className="text-sm text-text-secondary">
+              The board loses cloud connectivity immediately (denied at the EMQX auth layer) and
+              stays offline until unquarantined. LAN control and local automations continue.
+            </p>
+            <div>
+              <label className="block text-sm text-text-secondary mb-1">Reason</label>
+              <select value={quarantineReason} onChange={e => setQuarantineReason(e.target.value)}
+                className="w-full bg-background border border-white/10 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:border-primary">
+                <option value="security_investigation">Security investigation</option>
+                <option value="suspected_compromise">Suspected compromise</option>
+                <option value="firmware_fault">Firmware fault / unstable build</option>
+                <option value="customer_request">Customer request</option>
+                <option value="admin_console">Other (admin console action)</option>
+              </select>
+            </div>
+            {quarantine.isError && <p className="text-sm text-error">{errMessage(quarantine.error, 'Quarantine failed')}</p>}
+            <div className="flex gap-3">
+              <Button variant="secondary" className="flex-1" onClick={() => setQuarantineOpen(false)}>Cancel</Button>
+              <Button variant="danger" className="flex-1" loading={quarantine.isPending}
+                onClick={() => quarantine.mutate({ quarantine: true, reason: quarantineReason })}>
+                Cut cloud connectivity
               </Button>
             </div>
           </div>

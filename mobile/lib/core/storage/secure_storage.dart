@@ -55,6 +55,25 @@ class SecureStorage {
 
   static Future<String?> getLocale() => _storage.read(key: _localeKey);
 
+  // ---- Local-control PoP (V3-FIRMWARE §7) — MOB-06 ----
+  //
+  // The device's 9-digit proof-of-possession used to live in the PLAINTEXT
+  // Hive settings box (and per-board in the registry's JSON), which made the
+  // README's "encrypted cache" claim false: anyone with the file (backup,
+  // extracted image, other app via a stolen device) had the credential that
+  // authenticates LOCAL CONTROL of the home. It now lives ONLY here, in
+  // EncryptedSharedPreferences / the Keychain.
+  static const _localPopKey = 'local_control_pop';
+
+  static Future<String> getLocalPop() async =>
+      await _storage.read(key: _localPopKey) ?? '';
+
+  static Future<void> setLocalPop(String value) =>
+      value.isEmpty ? _storage.delete(key: _localPopKey) : _storage.write(key: _localPopKey, value: value);
+
+  static Future<void> deleteLocalPop() =>
+      _storage.delete(key: _localPopKey);
+
   // ---- Voice recognition language ----
   //
   // Independent of the UI locale: a user may read Amharic but speak English.

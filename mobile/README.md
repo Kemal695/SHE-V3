@@ -9,11 +9,12 @@
 - go_router 14+ (routing)
 - Dio 5.x (HTTP + JWT interceptor)
 - web_socket_channel 3.x (real-time device state)
-- Hive (encrypted cache)
-- flutter_secure_storage (tokens)
+- Hive (local cache; boxes are PLAINTEXT except the custom-commands box,
+  which is AES-encrypted with a key in SecureStorage — device credentials
+  never touch Hive, see SecureStorage for the local-control PoP)
+- flutter_secure_storage (tokens, local-control PoP, Hive AES key)
 - flutter_blue_plus (BLE provisioning)
 - fl_chart 0.68+ (energy + telemetry charts)
-- firebase_messaging + flutter_local_notifications (push)
 
 ## Directory structure (V3-MOBILE-APP §3)
 
@@ -51,20 +52,23 @@ mobile/
 cd mobile
 flutter pub get
 
-# Local dev (Android emulator)
+# Local dev (Android emulator) — cleartext allowed, APP_ENV defaults to dev
 flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8080
 
-# Physical device
+# Physical device (dev)
 flutter run --dart-define=API_BASE_URL=http://192.168.x.x:8080
 
-# Android release
+# Android release (MOB-08: APP_ENV gates cleartext — a staging/prod build
+# refuses to start on http/ws URLs and the server dialog rejects them too)
 flutter build appbundle --release \
+  --dart-define=APP_ENV=prod \
   --dart-define=API_BASE_URL=https://she.et \
   --dart-define=WS_BASE_URL=wss://she.et \
   --obfuscate --split-debug-info=build/symbols
 
 # iOS release
 flutter build ipa --release \
+  --dart-define=APP_ENV=prod \
   --dart-define=API_BASE_URL=https://she.et \
   --dart-define=WS_BASE_URL=wss://she.et
 ```

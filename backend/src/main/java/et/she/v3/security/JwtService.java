@@ -41,6 +41,10 @@ import java.util.Map;
 @Service
 public class JwtService {
 
+    // SEC-14 — diagnostics logger (rejected-alg evidence stays out of responses)
+    private static final org.slf4j.Logger log =
+            org.slf4j.LoggerFactory.getLogger(JwtService.class);
+
     private static final Base64.Encoder B64_URL = Base64.getUrlEncoder().withoutPadding();
     private static final Base64.Decoder B64_URL_DEC = Base64.getUrlDecoder();
 
@@ -126,7 +130,12 @@ public class JwtService {
         Map<String, Object> header = parseJson(B64_URL_DEC.decode(headerB64));
         String alg = (String) header.get("alg");
         if (!"EdDSA".equals(alg)) {
-            throw new SheException("AUTH_TOKEN_INVALID", "Unsupported alg: " + alg + " (expected EdDSA)", 401);
+            // SEC-14 fix — the alg value is attacker-controlled header input; it
+            // used to be echoed into the 401 body and the logs. Log it (bounded)
+            // for diagnostics, but keep it out of the client-facing message.
+            log.warn("Rejected JWT with alg='{}' (expected EdDSA)",
+                    alg == null ? "null" : alg.substring(0, Math.min(alg.length(), 16)));
+            throw new SheException("AUTH_TOKEN_INVALID", "Unsupported alg (expected EdDSA)", 401);
         }
         String kid = (String) header.get("kid");
         if (kid == null) {

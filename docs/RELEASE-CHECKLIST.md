@@ -24,12 +24,22 @@ A release (tagged git commit) ships to production ONLY if ALL of these pass:
 
 ## Chaos (nightly staging run, no SEV-1 alerts)
 
-- [ ] Kill backend-1 → Nginx routes to backend-2 within 10s, 0 user-visible errors
-- [ ] Kill emqx-2 → cluster rebalances, devices reconnect within 5 min
-- [ ] Kill postgres → API returns 503, EMQX continues (cached ACL), recover on restart
-- [ ] Kill redis → graceful degradation (JWT falls back to DB, rate limiting disabled)
+Schedule and mechanism: `infra/chaos/README.md` (staging-host systemd timers —
+pumba for containers, a unit restart for the backend; CI cannot reach the
+staging Docker socket).
+
+- [ ] Restart she-backend on app-1 → Nginx routes to app-2 within 10s, 0 user-visible errors
+- [ ] Kill she-emqx-2 → cluster rebalances, devices reconnect within 5 min
+- [ ] Kill she-postgres → API returns 503, EMQX continues (cached ACL), recover on restart
+- [ ] Kill she-redis → graceful degradation (JWT falls back to DB, rate limiting disabled)
 - [ ] Disk full on Postgres → alert fires within 60s
 - [ ] Cert expiry (simulate) → TLS handshake fails for new connections, alert fires
+
+## Staging acceptance
+
+- [ ] `infra/staging-acceptance-run.sh` passes on the current staging deploy
+      (all seven entitlement points exercised; procedure and graduation rules:
+      `docs/v3-specs/V3-STAGING-ACCEPTANCE.md`)
 
 ## Security
 

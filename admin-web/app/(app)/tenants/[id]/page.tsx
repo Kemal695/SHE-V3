@@ -132,7 +132,8 @@ function StatusActions({ tenant }: { tenant: Tenant }) {
       {error && <span className="text-sm text-error">{error}</span>}
       {tenant.status !== 'TERMINATED' && tenant.status !== 'SUSPENDED' && (
         <Button variant="secondary" size="sm" loading={mutation.isPending}
-          onClick={() => act('SUSPENDED', 'Suspend')}>
+          onClick={() => act('SUSPENDED', 'Suspend',
+            `Suspend ${tenant.name}?\n\nThe tenant's users stop being able to sign in and devices stop being served until reactivated. Use Suspend (not Terminate) for payment disputes.`)}>
           <Ban className="w-4 h-4" /> Suspend
         </Button>
       )}

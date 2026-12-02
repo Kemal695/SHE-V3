@@ -137,9 +137,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         } catch (SheException e) {
             response.setStatus(e.getHttpStatus());
             response.setContentType("application/json");
+            // SEC-14 fix — the body used to be built with String.formatted(): a
+            // message containing a double quote (attacker-influenced token
+            // content can reach some messages) produced malformed JSON, and
+            // control characters could smuggle into the response. Escape it.
             response.getWriter().write("""
                 {"error":{"code":"%s","message":"%s","http_status":%d}}
-                """.formatted(e.getCode(), e.getMessage(), e.getHttpStatus()));
+                """.formatted(escapeJson(e.getCode()), escapeJson(e.getMessage()), e.getHttpStatus()));
             return;
         } catch (Exception e) {
             response.setStatus(401);
@@ -151,5 +155,30 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         chain.doFilter(request, response);
+    }
+
+    /**
+     * SEC-14 — minimal JSON string escaping for the filter's hand-built error
+     * envelope (the filter runs before the Spring MVC exception machinery, so
+     * it cannot use the configured ObjectMapper). Handles quote, backslash and
+     * the control-character range.
+     */
+    private static String escapeJson(String s) {
+        if (s == null) return "";
+        StringBuilder sb = new StringBuilder(s.length() + 8);
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            switch (c) {
+                case '"' -> sb.append("\\\"");
+                case '\\' -> sb.append("\\\\");
+                case '\n' -> sb.append("\\n");
+                case '\r' -> sb.append("\\r");
+                case '\t' -> sb.append("\\t");
+                default -> {
+                    if (c < 0x20) sb.append(' '); else sb.append(c);
+                }
+            }
+        }
+        return sb.toString();
     }
 }

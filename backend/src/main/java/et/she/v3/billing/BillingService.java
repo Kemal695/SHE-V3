@@ -12,7 +12,9 @@ import org.slf4j.LoggerFactory;
 import et.she.v3.scheduled.JobLocks;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -48,19 +50,23 @@ public class BillingService {
     private final PlanPricingService planPricing;
     /** QUA-01 — one firing across instances. */
     private final et.she.v3.scheduled.JobLocks jobLocks;
+    /** QUA-06 — per-unit transactions for the scheduled sweeps. */
+    private final TransactionTemplate txTemplate;
 
     public BillingService(TenantRepository tenantRepository,
                          PaymentRepository paymentRepository,
                          SubscriptionRepository subscriptionRepository,
                          TenantContextInterceptor tenantContextInterceptor,
                          PlanPricingService planPricing,
-                         et.she.v3.scheduled.JobLocks jobLocks) {
+                         et.she.v3.scheduled.JobLocks jobLocks,
+                         TransactionTemplate txTemplate) {
         this.tenantRepository = tenantRepository;
         this.paymentRepository = paymentRepository;
         this.subscriptionRepository = subscriptionRepository;
         this.tenantContextInterceptor = tenantContextInterceptor;
         this.planPricing = planPricing;
         this.jobLocks = jobLocks;
+        this.txTemplate = txTemplate;
     }
 
     // =========================================================================
@@ -69,25 +75,37 @@ public class BillingService {
     // =========================================================================
 
     @Scheduled(cron = "0 0 9 25 * *", zone = "Africa/Addis_Ababa")
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void generateB2BInvoices() {
         // QUA-01 — with two instances this sweep double-invoiced every B2B tenant.
         if (!jobLocks.tryAcquire("b2b-invoice-generation")) return;
         log.info("=== B2B invoice generation started ===");
 
-        // Set platform-admin GUC for cross-tenant query
-        tenantContextInterceptor.setRlsGucs(UUID.fromString("00000000-0000-0000-0000-000000000000"), true);
-
-        // Find all ACTIVE B2B tenants
-        List<Tenant> b2bTenants = tenantRepository.findAll().stream()
-                .filter(t -> "ACTIVE".equals(t.getStatus()))
-                .filter(t -> t.getPlan() != null && t.getPlan().startsWith("B2B"))
-                .toList();
+        // QUA-06 — this sweep used to run as ONE long class-level transaction:
+        // a slow tenant held locks for every other tenant, and one poisoned
+        // row could mark the whole sweep rollback-only while the per-tenant
+        // catch made it LOOK like the rest had committed. Now the tenant LIST
+        // is read in one short transaction and each tenant's invoice commits
+        // (or fails) on its own.
+        List<Tenant> b2bTenants = txTemplate.execute(status -> {
+            tenantContextInterceptor.setRlsGucs(UUID.fromString("00000000-0000-0000-0000-000000000000"), true);
+            return tenantRepository.findAll().stream()
+                    .filter(t -> "ACTIVE".equals(t.getStatus()))
+                    .filter(t -> t.getPlan() != null && t.getPlan().startsWith("B2B"))
+                    .toList();
+        });
+        if (b2bTenants == null) b2bTenants = List.of();
 
         int generated = 0;
         for (Tenant tenant : b2bTenants) {
             try {
-                generateInvoiceForTenant(tenant);
-                generated++;
+                Boolean ok = txTemplate.execute(status -> {
+                    // Per-tenant RLS context, inside this tenant's own transaction.
+                    tenantContextInterceptor.setRlsGucs(tenant.getId(), false);
+                    generateInvoiceForTenant(tenant);
+                    return Boolean.TRUE;
+                });
+                if (Boolean.TRUE.equals(ok)) generated++;
             } catch (Exception e) {
                 log.error("Invoice generation failed for tenant {}: {}", tenant.getId(), e.getMessage());
             }
@@ -157,43 +175,62 @@ public class BillingService {
     // =========================================================================
 
     @Scheduled(cron = "0 0 9 * * *", zone = "Africa/Addis_Ababa")
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void processFailedPayments() {
         if (!jobLocks.tryAcquire("failed-payment-retry")) return;
         log.info("=== Failed payment processing started ===");
 
-        tenantContextInterceptor.setRlsGucs(UUID.fromString("00000000-0000-0000-0000-000000000000"), true);
+        // QUA-06 — the queries run in one short transaction; each suspension /
+        // expiration below commits (or fails) in its own per-tenant transaction,
+        // so one tenant's bad row can no longer poison the sweep.
+        record SweepLists(List<Payment> day1, List<Payment> day3, List<Payment> day7, List<Payment> day30) {}
+        SweepLists lists = txTemplate.execute(status -> {
+            tenantContextInterceptor.setRlsGucs(UUID.fromString("00000000-0000-0000-0000-000000000000"), true);
+            Instant now = Instant.now();
+            return new SweepLists(
+                    paymentRepository.findPendingBefore("PENDING", now.minusSeconds(1 * 86400L)),
+                    paymentRepository.findPendingBefore("PENDING", now.minusSeconds(3 * 86400L)),
+                    paymentRepository.findPendingBefore("PENDING", now.minusSeconds(7 * 86400L)),
+                    paymentRepository.findPendingBefore("PENDING", now.minusSeconds(30 * 86400L)));
+        });
+        if (lists == null) return;
 
-        Instant now = Instant.now();
-        Instant day1 = now.minusSeconds(1 * 86400L);
-        Instant day3 = now.minusSeconds(3 * 86400L);
-        Instant day7 = now.minusSeconds(7 * 86400L);
-        Instant day30 = now.minusSeconds(30 * 86400L);
+        Instant day3 = Instant.now().minusSeconds(3 * 86400L);
+        Instant day7 = Instant.now().minusSeconds(7 * 86400L);
 
         // Day 1: send reminder email (TODO: email service)
-        List<Payment> day1Payments = paymentRepository.findPendingBefore("PENDING", day1);
-        day1Payments.stream().filter(p -> p.getCreatedAt().isAfter(day3))
+        lists.day1().stream().filter(p -> p.getCreatedAt().isAfter(day3))
                 .forEach(p -> log.info("Day 1 reminder: payment={}", p.getId()));
 
         // Day 3: send reminder + re-initiate payment (TODO)
-        List<Payment> day3Payments = paymentRepository.findPendingBefore("PENDING", day3);
-        day3Payments.stream().filter(p -> p.getCreatedAt().isAfter(day7))
+        lists.day3().stream().filter(p -> p.getCreatedAt().isAfter(day7))
                 .forEach(p -> log.info("Day 3 reminder: payment={}", p.getId()));
 
         // Day 7: suspend subscription (devices still work, users can't login)
-        List<Payment> day7Payments = paymentRepository.findPendingBefore("PENDING", day7);
-        for (Payment payment : day7Payments) {
+        for (Payment payment : lists.day7()) {
             log.warn("Day 7 SUSPENSION: payment={} tenant={}", payment.getId(), payment.getTenantId());
-            suspendSubscription(payment.getTenantId());
+            runForTenant(payment.getTenantId(), () -> suspendSubscription(payment.getTenantId()));
         }
 
         // Day 30: expire/terminate
-        List<Payment> day30Payments = paymentRepository.findPendingBefore("PENDING", day30);
-        for (Payment payment : day30Payments) {
+        for (Payment payment : lists.day30()) {
             log.warn("Day 30 EXPIRATION: payment={} tenant={}", payment.getId(), payment.getTenantId());
-            expireSubscription(payment.getTenantId());
+            runForTenant(payment.getTenantId(), () -> expireSubscription(payment.getTenantId()));
         }
 
         log.info("=== Failed payment processing complete ===");
+    }
+
+    /** QUA-06 — one short transaction per tenant action, with that tenant's RLS context. */
+    private void runForTenant(UUID tenantId, Runnable action) {
+        try {
+            txTemplate.executeWithoutResult(status -> {
+                tenantContextInterceptor.setRlsGucs(tenantId, false);
+                action.run();
+            });
+        } catch (Exception e) {
+            log.error("Sweep action failed for tenant {}: {}", tenantId, e.getMessage());
+        }
     }
 
     private void suspendSubscription(UUID tenantId) {
