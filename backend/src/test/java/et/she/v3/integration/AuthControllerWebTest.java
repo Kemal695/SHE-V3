@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -40,7 +40,7 @@ class AuthControllerWebTest {
     @Autowired MockMvc mockMvc;
     @Autowired ObjectMapper objectMapper;
 
-    @MockBean AuthService authService;
+    @MockitoBean AuthService authService;
 
     // The slice still instantiates every @Component filter (addFilters=false
     // only bypasses the security chain, not bean creation), and RateLimitFilter
@@ -49,14 +49,14 @@ class AuthControllerWebTest {
     // (Wave 1: the suite has been red on 8aa84bb because of this missing
     // mock; a red suite hides real regressions, so it gets the two lines it
     // needs to run.)
-    @MockBean org.springframework.data.redis.core.StringRedisTemplate stringRedisTemplate;
-    @MockBean et.she.v3.security.filters.RateLimitFilter rateLimitFilter;
+    @MockitoBean org.springframework.data.redis.core.StringRedisTemplate stringRedisTemplate;
+    @MockitoBean et.she.v3.security.filters.RateLimitFilter rateLimitFilter;
 
     // SEC-01 fix: the slice also instantiates the new InternalTokenFilter
     // (@Component); it needs SheProperties. TokenBlacklistService follows the
     // same slice rule as JwtService in the other web tests.
-    @MockBean et.she.v3.config.SheProperties sheProperties;
-    @MockBean et.she.v3.security.TokenBlacklistService tokenBlacklistService;
+    @MockitoBean et.she.v3.config.SheProperties sheProperties;
+    @MockitoBean et.she.v3.security.TokenBlacklistService tokenBlacklistService;
 
     @Test
     @DisplayName("POST /api/v3/auth/register — weak password returns 400 VALIDATION_FAILED")
