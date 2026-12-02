@@ -653,7 +653,7 @@ public class AutomationService {
                             "Device '" + deviceName + "' not found on node " + nodeId, 404));
 
         Map<String, Object> params = new LinkedHashMap<>();
-        c.path("params").fields().forEachRemaining(e -> params.put(e.getKey(), toPlain(e.getValue())));
+        c.path("params").properties().forEach(e -> params.put(e.getKey(), toPlain(e.getValue())));
         if (params.isEmpty()) {
             throw new SheException("VALIDATION_ERROR", "WRITE_PARAM needs params", 422);
         }
