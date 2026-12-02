@@ -44,9 +44,11 @@
 #   Roll back instantly by setting DEPLOY_ENABLED = false (or deleting it).
 #
 # Docker image publishing is gated SEPARATELY on DOCKER_PUSH_ENABLED (it needs
-#   GHCR_PAT and nothing consumes the image yet — it exists to prove the
-#   Dockerfile builds and to have the image ready if the backend containerizes
-#   later). Enabling deploys does not require enabling image pushes.
+#   no extra secret — the job logs into ghcr.io with the workflow's built-in
+#   GITHUB_TOKEN + packages:write — but nothing consumes the image yet; it
+#   exists to prove the Dockerfile builds and to have the image ready if the
+#   backend containerizes later). Enabling deploys does not require enabling
+#   image pushes.
 # =============================================================================
 name: CI/CD
 
@@ -208,7 +210,12 @@ jobs:
   docker-build-push:
     name: Docker Build + Push
     needs: build-test
-    if: github.ref == 'refs/heads/master' && github.event_name == 'push' && vars.DOCKER_PUSH_ENABLED == 'true'
+    # workflow_dispatch is accepted too: the push trigger has a paths filter
+    # (only backend/infra/workflow changes re-run master CI), so a pure-CI or
+    # variable-flip change would otherwise leave no way to (re)build the image
+    # without a dummy commit. Dispatch on master + DOCKER_PUSH_ENABLED=true is
+    # the manual rebuild path ("manual trigger for prod promotions").
+    if: github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.DOCKER_PUSH_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
