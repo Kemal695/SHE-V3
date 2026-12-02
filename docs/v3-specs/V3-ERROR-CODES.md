@@ -157,6 +157,7 @@ All 429 responses include `Retry-After` header (seconds) and `details.retry_afte
 | Code | HTTP | Message | Retryable | Debugging hint |
 |---|---|---|---|---|
 | `OTA_INVALID_SIGNATURE` | 422 | OTA image signature verification failed | No | Ed25519 signature mismatch — verify `OTA_SIGNING_KEY` env var |
+| `OTA_INVALID_PAYLOAD` | — | OTA `ota/url` payload rejected before download (malformed JSON, wrong field type, missing `version`/`url`/`sig`, non-`https://` URL, `secure_version` outside 0–32). Device-originated (published on `ota/status`); the backend never emits it | No | Check what was published on `ota/url` against V3-MQTT-STANDARDS §8.8 (FW-04, 2026-12) |
 | `OTA_ROLLBACK_INITIATED` | 409 | OTA rollback initiated (health check failed) | No | Investigate firmware bug |
 | `OTA_VERSION_DOWNGRADE_BLOCKED` | 422 | OTA version is below anti-rollback eFuse minimum | No | eFuse burned; cannot downgrade |
 | `OTA_IMAGE_NOT_FOUND` | 404 | OTA image not found in MinIO | No | Check MinIO bucket |
