@@ -44,6 +44,10 @@ purpose. Drive `POST /homes/{id}/ota/batches` → `.../start` to test that path.
 
 Host the image over plain HTTP first, e.g.:
     python -m http.server 8000 --bind 192.168.1.21 --directory firmware/v3/build
+
+Arm the trigger before the board reconnects (publishes as soon as it is online):
+    scripts/ota-e2e-test.py --mac 10061cae5328 --image firmware/v3/build/she-firmware.bin \\
+        --url http://192.168.1.21:8000/she-firmware.bin --wait-for-device 3600
 """
 import argparse
 import json
@@ -53,6 +57,7 @@ import ssl
 import subprocess
 import sys
 import time
+import urllib.request
 
 import paho.mqtt.client as mqtt
 
@@ -98,6 +103,30 @@ def build_client(client_id: str) -> mqtt.Client:
     return client
 
 
+def emqx_device_connected(mac: str, dashboard: str, user: str, password: str) -> bool:
+    """True if the device's MQTT client is currently connected to the cluster.
+
+    Polls the EMQX dashboard REST API (node-local, but /api/v5/clients lists the
+    whole cluster). Dashboard credentials come from the compose defaults unless
+    overridden via --dashboard-user/--dashboard-password or the EMQX_DASHBOARD__
+    env vars.
+    """
+    base = dashboard.rstrip("/")
+    login = urllib.request.Request(
+        base + "/api/v5/login",
+        data=json.dumps({"username": user, "password": password}).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(login, timeout=8) as r:
+        token = json.loads(r.read())["token"]
+    query = urllib.request.Request(
+        base + f"/api/v5/clients?clientid={mac}",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    with urllib.request.urlopen(query, timeout=8) as r:
+        return bool(json.loads(r.read()).get("data"))
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--mac", required=True, help="device MAC, lowercase hex, no colons")
@@ -113,6 +142,17 @@ def main() -> int:
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8883)
     ap.add_argument("--window", type=int, default=600, help="seconds to wait for a terminal status")
+    ap.add_argument("--wait-for-device", type=int, default=0, metavar="SECONDS",
+                    help="poll EMQX for the device client and publish ota/url only once it is "
+                         "online (0 = publish immediately). Makes the retry armed instead of "
+                         "manual: launch it before the board reconnects and it fires the moment "
+                         "the client shows up. Note ota/url is NOT retained — the publish must "
+                         "land while the device is online.")
+    ap.add_argument("--dashboard-url", default="http://127.0.0.1:18083")
+    ap.add_argument("--dashboard-user",
+                    default=os.environ.get("EMQX_DASHBOARD__DEFAULT_USERNAME", "admin"))
+    ap.add_argument("--dashboard-password",
+                    default=os.environ.get("EMQX_DASHBOARD__DEFAULT_PASSWORD", "ChangeMeLocal"))
     args = ap.parse_args()
 
     if args.image:
@@ -163,6 +203,30 @@ def main() -> int:
     if not state["subacked"]:
         client.loop_stop()
         return 1
+
+    # Armed retry: hold the trigger until the device client is actually online.
+    # Publishing while the board is between reconnects just loses ota/url (it is
+    # not retained), which looks identical to a device-side failure.
+    if args.wait_for_device > 0:
+        print(f"[+{time.time()-t0:6.1f}s] waiting for device {args.mac} "
+              f"(up to {args.wait_for_device}s)...", flush=True)
+        online = False
+        while time.time() - t0 < args.wait_for_device:
+            try:
+                if emqx_device_connected(args.mac, args.dashboard_url,
+                                         args.dashboard_user, args.dashboard_password):
+                    print(f"[+{time.time()-t0:6.1f}s] device online — publishing ota/url",
+                          flush=True)
+                    online = True
+                    break
+            except Exception as exc:            # dashboard down must not kill the wait
+                print(f"[+{time.time()-t0:6.1f}s] dashboard poll failed: {exc}", flush=True)
+            time.sleep(5.0)
+        if not online:
+            client.loop_stop()
+            client.disconnect()
+            print("RESULT: device never came online within --wait-for-device window")
+            return 3
 
     info = client.publish(topic_url, payload, qos=1)
     info.wait_for_publish(timeout=10)
