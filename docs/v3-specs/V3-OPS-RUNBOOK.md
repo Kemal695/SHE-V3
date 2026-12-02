@@ -472,6 +472,8 @@ pg_basebackup -D - -Ft -z -P -U she | \
 - **Root CA**: offline, air-gapped machine in physical safe. Backup: encrypted USB stick in safe, plus Shamir's secret sharing across 3 of 5 Lead Engineers (any 3 needed to reconstruct)
 - **Intermediate CA**: encrypted at rest on db-1, backed up to MinIO (encrypted with KEK)
 - **KEK** (Key Encryption Key): 3 fragments across 3 Lead Engineers (any 2 needed to reconstruct)
+- **Backup procedure** (`infra/ca/backup-root-key.sh`): the KEK passphrase is entered by the operator (or read from an offline-held `--passphrase-file`) — NEVER the online provisioner password, which the script refuses. The destination must be a mountpoint (removable media; `--allow-non-mountpoint` is CI-only). The script proves the backup restorable (decrypt + byte-compare) before reporting success, and `--remove-source` then deletes the root key from the step-ca volume — the online CA keeps only the intermediate. Run it once after the CA bootstrap on the prod CA host.
+- **Key profile** (`SHE_CA_KEY_PROFILE` in `infra/.env`): `prod` bootstraps RSA 4096 root + intermediate (P0-2); `local`/`staging`/`dev` use the ECDSA P-256 fast path. The bootstrap fails closed (refuses to run) when no known profile is set.
 
 ### 7.4 Redis
 
