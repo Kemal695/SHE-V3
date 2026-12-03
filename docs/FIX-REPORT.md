@@ -270,6 +270,35 @@ The `SHE-V3-round2-patches` package (four patch series, built on master
 7 PARTIAL; 86 without the ⚠︎ rows). Open: **MOB-15** (L-sized refactor)
 and **SEC-06** (needs the staging deploy + clean shadow week).
 
+## Final-set import — MOB-15 (2026-12-03)
+
+The consolidated `SHE-V3-ALL-ROUNDS/final` delivery added one patch we had
+not yet received — **pr68 (MOB-15)**, applied as PR #68 (3 commits, 67
+files):
+
+- **Dashboard split** — 2116-line screen → 513-line screen + 7 widget
+  modules (bento card, climate sensors, dashboard header, energy/weather,
+  hero status, home groups, quick actions, scenes row).
+- **Typed models** — raw `Map<String,dynamic>` 273 → 147; every read path
+  typed (`local_models.dart`, `auth_models.dart`, `node_models.dart`).
+- **Swallow-all sweep** — 117 silent catches → 0 (surfaced via debug-gated
+  `appLogger` or explicit justification; no tokens/transcripts logged).
+- Local: compile-time analysis 0 diagnostics on touched core files; CI
+  Mobile job runs the full suite (package baseline: 102 infos, 0 errors,
+  220 tests).
+
+**Reported-not-fixed follow-ups** (found during the sweep, no
+control-flow change allowed in that batch): `offline_automations
+.flushPending` has no retry cap; `active_home` probe loop is silent on
+systemic failure. Next-tranche items.
+
+**Final scoreboard: 89/90 closed-or-partial** (80 CLOSED + 2 ⚠︎ + 7
+PARTIAL; 87 without the ⚠︎ rows). The only OPEN finding is **SEC-06** —
+time-gated (staging deploy + 1 clean shadow week → ENFORCE flip per
+SEC06-GRADUATION-CARD), not code-gated. Every PARTIAL → CLOSED upgrade
+needs hardware or people: FW-08 bench, FW-01 factory-floor run, FW-10/11
+device soak, ADM-12 surfaces, MOB-13 Amharic review, QUA-02 tranches.
+
 ## Partial / pending findings
 
 1. **Light-channel ON ack under no load** — expected state cannot be confirmed
