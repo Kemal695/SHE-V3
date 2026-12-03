@@ -4533,6 +4533,414 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'SHE-'**
   String get prefixHint;
+
+  /// No description provided for @gotIt.
+  ///
+  /// In en, this message translates to:
+  /// **'Got it'**
+  String get gotIt;
+
+  /// No description provided for @availableOnPlan.
+  ///
+  /// In en, this message translates to:
+  /// **'Available on the {plan} plan.'**
+  String availableOnPlan(String plan);
+
+  /// No description provided for @boardScenes.
+  ///
+  /// In en, this message translates to:
+  /// **'Board scenes'**
+  String get boardScenes;
+
+  /// No description provided for @boardScenesCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} · one tap, no internet needed'**
+  String boardScenesCount(String count);
+
+  /// No description provided for @noBoardScenes.
+  ///
+  /// In en, this message translates to:
+  /// **'No board scenes'**
+  String get noBoardScenes;
+
+  /// No description provided for @noBoardScenesBody.
+  ///
+  /// In en, this message translates to:
+  /// **'A board scene stores channel states on the board itself and applies them with one tap — internet or not.'**
+  String get noBoardScenesBody;
+
+  /// No description provided for @boardSchedules.
+  ///
+  /// In en, this message translates to:
+  /// **'Board schedules'**
+  String get boardSchedules;
+
+  /// No description provided for @boardSchedulesCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} · run on the board, no internet needed'**
+  String boardSchedulesCount(String count);
+
+  /// No description provided for @noBoardSchedules.
+  ///
+  /// In en, this message translates to:
+  /// **'No board schedules'**
+  String get noBoardSchedules;
+
+  /// No description provided for @noBoardSchedulesBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Schedules you add here are stored on the board itself and keep running through internet outages.'**
+  String get noBoardSchedulesBody;
+
+  /// No description provided for @holdToSpeakSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice control — hold to speak'**
+  String get holdToSpeakSemantics;
+
+  /// No description provided for @heard.
+  ///
+  /// In en, this message translates to:
+  /// **'Heard'**
+  String get heard;
+
+  /// No description provided for @trySaying.
+  ///
+  /// In en, this message translates to:
+  /// **'Try saying'**
+  String get trySaying;
+
+  /// No description provided for @trySayingBody.
+  ///
+  /// In en, this message translates to:
+  /// **'turn on socket 1 · turn off light 2 · switch on socket 1 · turn on the living room'**
+  String get trySayingBody;
+
+  /// No description provided for @amharicNotSupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Amharic may not be supported'**
+  String get amharicNotSupported;
+
+  /// No description provided for @amharicNotSupportedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone does not list an Amharic recognizer. Robi will still try; if nothing is understood, install an Amharic speech pack or switch the app to English.'**
+  String get amharicNotSupportedBody;
+
+  /// No description provided for @howThisWorks.
+  ///
+  /// In en, this message translates to:
+  /// **'How this works'**
+  String get howThisWorks;
+
+  /// No description provided for @howThisWorksBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Recognition runs on this phone, then the command goes to your board over the same API the app uses. So it works on every model — including the R24, which has no microphone.'**
+  String get howThisWorksBody;
+
+  /// No description provided for @allOn.
+  ///
+  /// In en, this message translates to:
+  /// **'All on'**
+  String get allOn;
+
+  /// No description provided for @allOff.
+  ///
+  /// In en, this message translates to:
+  /// **'All off'**
+  String get allOff;
+
+  /// No description provided for @devicesInGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Devices in this group'**
+  String get devicesInGroup;
+
+  /// No description provided for @serverUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Server updated'**
+  String get serverUpdated;
+
+  /// No description provided for @brightnessLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Brightness'**
+  String get brightnessLabel;
+
+  /// No description provided for @speedLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Speed'**
+  String get speedLabel;
+
+  /// No description provided for @onBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'On'**
+  String get onBadge;
+
+  /// No description provided for @offBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get offBadge;
+
+  /// No description provided for @myDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'My Devices'**
+  String get myDevices;
+
+  /// No description provided for @hide.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide'**
+  String get hide;
+
+  /// No description provided for @viewAll.
+  ///
+  /// In en, this message translates to:
+  /// **'View all'**
+  String get viewAll;
+
+  /// No description provided for @groupsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Groups'**
+  String get groupsLabel;
+
+  /// No description provided for @newLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'New'**
+  String get newLabel;
+
+  /// No description provided for @checkConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'Check your internet connection and try again.'**
+  String get checkConnection;
+
+  /// No description provided for @temperature.
+  ///
+  /// In en, this message translates to:
+  /// **'Temperature'**
+  String get temperature;
+
+  /// No description provided for @humidity.
+  ///
+  /// In en, this message translates to:
+  /// **'Humidity'**
+  String get humidity;
+
+  /// No description provided for @soilMoisture.
+  ///
+  /// In en, this message translates to:
+  /// **'Soil moisture'**
+  String get soilMoisture;
+
+  /// No description provided for @co2Label.
+  ///
+  /// In en, this message translates to:
+  /// **'CO₂'**
+  String get co2Label;
+
+  /// No description provided for @coLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'CO'**
+  String get coLabel;
+
+  /// No description provided for @alcoholLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Alcohol'**
+  String get alcoholLabel;
+
+  /// No description provided for @queuedWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting to send when you\'re back online'**
+  String get queuedWaiting;
+
+  /// No description provided for @queuedCountWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} waiting to send'**
+  String queuedCountWaiting(String count);
+
+  /// No description provided for @voiceHoldSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold to speak, release to send'**
+  String get voiceHoldSubtitle;
+
+  /// No description provided for @robiCommandsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything you can say to Robi'**
+  String get robiCommandsSubtitle;
+
+  /// No description provided for @englishLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'English'**
+  String get englishLabel;
+
+  /// No description provided for @shePlan.
+  ///
+  /// In en, this message translates to:
+  /// **'SHE {plan}'**
+  String shePlan(String plan);
+
+  /// No description provided for @googleLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Google'**
+  String get googleLabel;
+
+  /// No description provided for @appleLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Apple'**
+  String get appleLabel;
+
+  /// No description provided for @telebirr.
+  ///
+  /// In en, this message translates to:
+  /// **'Telebirr'**
+  String get telebirr;
+
+  /// No description provided for @cbeBirr.
+  ///
+  /// In en, this message translates to:
+  /// **'CBE Birr'**
+  String get cbeBirr;
+
+  /// No description provided for @cardsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cards'**
+  String get cardsLabel;
+
+  /// No description provided for @cannotLoadScene.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot load this scene'**
+  String get cannotLoadScene;
+
+  /// No description provided for @sceneNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Scene not found'**
+  String get sceneNotFound;
+
+  /// No description provided for @sceneNotFoundBody.
+  ///
+  /// In en, this message translates to:
+  /// **'It may have been deleted. Pull back to refresh the list.'**
+  String get sceneNotFoundBody;
+
+  /// No description provided for @backToScenes.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to Scenes'**
+  String get backToScenes;
+
+  /// No description provided for @scenesSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'One tap sets a whole mood'**
+  String get scenesSubtitle;
+
+  /// No description provided for @powerLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Power'**
+  String get powerLabel;
+
+  /// No description provided for @actionNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Action {n}'**
+  String actionNumber(String n);
+
+  /// No description provided for @searchDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'Search devices…'**
+  String get searchDevices;
+
+  /// No description provided for @automationWord.
+  ///
+  /// In en, this message translates to:
+  /// **'Automation'**
+  String get automationWord;
+
+  /// No description provided for @enabledCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{enabled}/{total} enabled'**
+  String enabledCount(String enabled, String total);
+
+  /// No description provided for @torch.
+  ///
+  /// In en, this message translates to:
+  /// **'Torch'**
+  String get torch;
+
+  /// No description provided for @planNoFeature.
+  ///
+  /// In en, this message translates to:
+  /// **'Your current plan doesn\'t include {name}.'**
+  String planNoFeature(String name);
+
+  /// No description provided for @planLimitReached.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ve reached your plan\'s limit for {name} ({used} of {limit}).'**
+  String planLimitReached(String name, String used, String limit);
+
+  /// No description provided for @planLimitReachedPlain.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ve reached your plan\'s limit for {name}.'**
+  String planLimitReachedPlain(String name);
+
+  /// No description provided for @featureRestricted.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is currently restricted on your account. Contact support if that looks wrong.'**
+  String featureRestricted(String name);
+
+  /// No description provided for @featureUnavailableNow.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} isn\'t available right now.'**
+  String featureUnavailableNow(String name);
+
+  /// No description provided for @cards.
+  ///
+  /// In en, this message translates to:
+  /// **'Cards'**
+  String get cards;
+
+  /// No description provided for @operatorIs.
+  ///
+  /// In en, this message translates to:
+  /// **'is'**
+  String get operatorIs;
+
+  /// No description provided for @operatorIsNot.
+  ///
+  /// In en, this message translates to:
+  /// **'is not'**
+  String get operatorIsNot;
 }
 
 class _AppLocalizationsDelegate

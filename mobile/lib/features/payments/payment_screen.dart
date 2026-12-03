@@ -359,7 +359,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
                   SizedBox(width: V3Spacing.md),
                   Icon(Icons.credit_card, size: 16, color: V3Colors.textSecondary),
                   SizedBox(width: V3Spacing.xs),
-                  Text('Cards', style: TextStyle(color: V3Colors.textSecondary, fontSize: V3Typography.captionSize)),
+                  Text(AppLocalizations.of(context)?.cards ?? 'Cards', style: TextStyle(color: V3Colors.textSecondary, fontSize: V3Typography.captionSize)),
                 ],
               ),
             ],

@@ -172,7 +172,7 @@ Future<void> showServerSettingsDialog(BuildContext context, WidgetRef ref) {
                   if (dialogContext.mounted) Navigator.pop(dialogContext);
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Server updated')),
+                      SnackBar(content: Text(AppLocalizations.of(context)?.serverUpdated ?? 'Server updated')),
                     );
                   }
                 },

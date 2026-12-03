@@ -2459,4 +2459,238 @@ class AppLocalizationsAm extends AppLocalizations {
 
   @override
   String get prefixHint => 'SHE-';
+
+  @override
+  String get gotIt => 'Got it';
+
+  @override
+  String availableOnPlan(String plan) {
+    return 'Available on the $plan plan.';
+  }
+
+  @override
+  String get boardScenes => 'Board scenes';
+
+  @override
+  String boardScenesCount(String count) {
+    return '$count · one tap, no internet needed';
+  }
+
+  @override
+  String get noBoardScenes => 'No board scenes';
+
+  @override
+  String get noBoardScenesBody =>
+      'A board scene stores channel states on the board itself and applies them with one tap — internet or not.';
+
+  @override
+  String get boardSchedules => 'Board schedules';
+
+  @override
+  String boardSchedulesCount(String count) {
+    return '$count · run on the board, no internet needed';
+  }
+
+  @override
+  String get noBoardSchedules => 'No board schedules';
+
+  @override
+  String get noBoardSchedulesBody =>
+      'Schedules you add here are stored on the board itself and keep running through internet outages.';
+
+  @override
+  String get holdToSpeakSemantics => 'Voice control — hold to speak';
+
+  @override
+  String get heard => 'Heard';
+
+  @override
+  String get trySaying => 'Try saying';
+
+  @override
+  String get trySayingBody =>
+      'turn on socket 1 · turn off light 2 · switch on socket 1 · turn on the living room';
+
+  @override
+  String get amharicNotSupported => 'Amharic may not be supported';
+
+  @override
+  String get amharicNotSupportedBody =>
+      'This phone does not list an Amharic recognizer. Robi will still try; if nothing is understood, install an Amharic speech pack or switch the app to English.';
+
+  @override
+  String get howThisWorks => 'How this works';
+
+  @override
+  String get howThisWorksBody =>
+      'Recognition runs on this phone, then the command goes to your board over the same API the app uses. So it works on every model — including the R24, which has no microphone.';
+
+  @override
+  String get allOn => 'All on';
+
+  @override
+  String get allOff => 'All off';
+
+  @override
+  String get devicesInGroup => 'Devices in this group';
+
+  @override
+  String get serverUpdated => 'Server updated';
+
+  @override
+  String get brightnessLabel => 'Brightness';
+
+  @override
+  String get speedLabel => 'Speed';
+
+  @override
+  String get onBadge => 'On';
+
+  @override
+  String get offBadge => 'Off';
+
+  @override
+  String get myDevices => 'My Devices';
+
+  @override
+  String get hide => 'Hide';
+
+  @override
+  String get viewAll => 'View all';
+
+  @override
+  String get groupsLabel => 'Groups';
+
+  @override
+  String get newLabel => 'New';
+
+  @override
+  String get checkConnection => 'Check your internet connection and try again.';
+
+  @override
+  String get temperature => 'Temperature';
+
+  @override
+  String get humidity => 'Humidity';
+
+  @override
+  String get soilMoisture => 'Soil moisture';
+
+  @override
+  String get co2Label => 'CO₂';
+
+  @override
+  String get coLabel => 'CO';
+
+  @override
+  String get alcoholLabel => 'Alcohol';
+
+  @override
+  String get queuedWaiting => 'Waiting to send when you\'re back online';
+
+  @override
+  String queuedCountWaiting(String count) {
+    return '$count waiting to send';
+  }
+
+  @override
+  String get voiceHoldSubtitle => 'Hold to speak, release to send';
+
+  @override
+  String get robiCommandsSubtitle => 'Everything you can say to Robi';
+
+  @override
+  String get englishLabel => 'English';
+
+  @override
+  String shePlan(String plan) {
+    return 'SHE $plan';
+  }
+
+  @override
+  String get googleLabel => 'Google';
+
+  @override
+  String get appleLabel => 'Apple';
+
+  @override
+  String get telebirr => 'Telebirr';
+
+  @override
+  String get cbeBirr => 'CBE Birr';
+
+  @override
+  String get cardsLabel => 'Cards';
+
+  @override
+  String get cannotLoadScene => 'Cannot load this scene';
+
+  @override
+  String get sceneNotFound => 'Scene not found';
+
+  @override
+  String get sceneNotFoundBody =>
+      'It may have been deleted. Pull back to refresh the list.';
+
+  @override
+  String get backToScenes => 'Back to Scenes';
+
+  @override
+  String get scenesSubtitle => 'One tap sets a whole mood';
+
+  @override
+  String get powerLabel => 'Power';
+
+  @override
+  String actionNumber(String n) {
+    return 'Action $n';
+  }
+
+  @override
+  String get searchDevices => 'Search devices…';
+
+  @override
+  String get automationWord => 'Automation';
+
+  @override
+  String enabledCount(String enabled, String total) {
+    return '$enabled/$total enabled';
+  }
+
+  @override
+  String get torch => 'Torch';
+
+  @override
+  String planNoFeature(String name) {
+    return 'Your current plan doesn\'t include $name.';
+  }
+
+  @override
+  String planLimitReached(String name, String used, String limit) {
+    return 'You\'ve reached your plan\'s limit for $name ($used of $limit).';
+  }
+
+  @override
+  String planLimitReachedPlain(String name) {
+    return 'You\'ve reached your plan\'s limit for $name.';
+  }
+
+  @override
+  String featureRestricted(String name) {
+    return '$name is currently restricted on your account. Contact support if that looks wrong.';
+  }
+
+  @override
+  String featureUnavailableNow(String name) {
+    return '$name isn\'t available right now.';
+  }
+
+  @override
+  String get cards => 'Cards';
+
+  @override
+  String get operatorIs => 'is';
+
+  @override
+  String get operatorIsNot => 'is not';
 }

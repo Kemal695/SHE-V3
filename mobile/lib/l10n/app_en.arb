@@ -131,7 +131,6 @@
   "invalidPhone": "Ethiopian phone format: +2519XXXXXXXX or 09XXXXXXXX",
   "donatedHaveAccount": "Already have an account? Login",
   "noAccountRegister": "Don't have an account? Register",
-
   "loading": "Loading",
   "skip": "Skip",
   "next": "Next",
@@ -171,7 +170,6 @@
   "markAllRead": "Mark all read",
   "noNotifications": "No notifications yet",
   "activate": "Activate",
-
   "otaTitle": "Firmware update",
   "otaSubtitle": "Check for and install device updates",
   "otaDevices": "Devices",
@@ -1384,5 +1382,169 @@
   "notificationsHintAll": "Device, energy and security alerts will appear here.",
   "notificationsHintFiltered": "Try a different category.",
   "allLabel": "All",
-  "prefixHint": "SHE-"
+  "prefixHint": "SHE-",
+  "gotIt": "Got it",
+  "availableOnPlan": "Available on the {plan} plan.",
+  "@availableOnPlan": {
+    "placeholders": {
+      "plan": {
+        "type": "String"
+      }
+    }
+  },
+  "boardScenes": "Board scenes",
+  "boardScenesCount": "{count} · one tap, no internet needed",
+  "@boardScenesCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "noBoardScenes": "No board scenes",
+  "noBoardScenesBody": "A board scene stores channel states on the board itself and applies them with one tap — internet or not.",
+  "boardSchedules": "Board schedules",
+  "boardSchedulesCount": "{count} · run on the board, no internet needed",
+  "@boardSchedulesCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "noBoardSchedules": "No board schedules",
+  "noBoardSchedulesBody": "Schedules you add here are stored on the board itself and keep running through internet outages.",
+  "holdToSpeakSemantics": "Voice control — hold to speak",
+  "heard": "Heard",
+  "trySaying": "Try saying",
+  "trySayingBody": "turn on socket 1 · turn off light 2 · switch on socket 1 · turn on the living room",
+  "amharicNotSupported": "Amharic may not be supported",
+  "amharicNotSupportedBody": "This phone does not list an Amharic recognizer. Robi will still try; if nothing is understood, install an Amharic speech pack or switch the app to English.",
+  "howThisWorks": "How this works",
+  "howThisWorksBody": "Recognition runs on this phone, then the command goes to your board over the same API the app uses. So it works on every model — including the R24, which has no microphone.",
+  "allOn": "All on",
+  "allOff": "All off",
+  "devicesInGroup": "Devices in this group",
+  "serverUpdated": "Server updated",
+  "brightnessLabel": "Brightness",
+  "speedLabel": "Speed",
+  "onBadge": "On",
+  "offBadge": "Off",
+  "myDevices": "My Devices",
+  "hide": "Hide",
+  "viewAll": "View all",
+  "groupsLabel": "Groups",
+  "newLabel": "New",
+  "checkConnection": "Check your internet connection and try again.",
+  "temperature": "Temperature",
+  "humidity": "Humidity",
+  "soilMoisture": "Soil moisture",
+  "co2Label": "CO₂",
+  "coLabel": "CO",
+  "alcoholLabel": "Alcohol",
+  "queuedWaiting": "Waiting to send when you're back online",
+  "queuedCountWaiting": "{count} waiting to send",
+  "@queuedCountWaiting": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "voiceHoldSubtitle": "Hold to speak, release to send",
+  "robiCommandsSubtitle": "Everything you can say to Robi",
+  "englishLabel": "English",
+  "shePlan": "SHE {plan}",
+  "@shePlan": {
+    "placeholders": {
+      "plan": {
+        "type": "String"
+      }
+    }
+  },
+  "googleLabel": "Google",
+  "appleLabel": "Apple",
+  "telebirr": "Telebirr",
+  "cbeBirr": "CBE Birr",
+  "cardsLabel": "Cards",
+  "cannotLoadScene": "Cannot load this scene",
+  "sceneNotFound": "Scene not found",
+  "sceneNotFoundBody": "It may have been deleted. Pull back to refresh the list.",
+  "backToScenes": "Back to Scenes",
+  "scenesSubtitle": "One tap sets a whole mood",
+  "powerLabel": "Power",
+  "actionNumber": "Action {n}",
+  "@actionNumber": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  },
+  "searchDevices": "Search devices…",
+  "automationWord": "Automation",
+  "enabledCount": "{enabled}/{total} enabled",
+  "@enabledCount": {
+    "placeholders": {
+      "enabled": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "torch": "Torch",
+  "planNoFeature": "Your current plan doesn't include {name}.",
+  "@planNoFeature": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "planLimitReached": "You've reached your plan's limit for {name} ({used} of {limit}).",
+  "@planLimitReached": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "used": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "planLimitReachedPlain": "You've reached your plan's limit for {name}.",
+  "@planLimitReachedPlain": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "featureRestricted": "{name} is currently restricted on your account. Contact support if that looks wrong.",
+  "@featureRestricted": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "featureUnavailableNow": "{name} isn't available right now.",
+  "@featureUnavailableNow": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "cards": "Cards",
+  "@cards": {},
+  "operatorIs": "is",
+  "@operatorIs": {},
+  "operatorIsNot": "is not",
+  "@operatorIsNot": {}
 }

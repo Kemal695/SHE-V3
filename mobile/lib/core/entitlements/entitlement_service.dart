@@ -24,6 +24,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../constants/api_constants.dart';
+import '../../l10n/app_localizations.dart';
 import '../network/dio_client.dart';
 
 /// One entitlement key, as the server sees it right now.
@@ -198,7 +199,8 @@ Future<void> showEntitlementLock(
           if (upgrade != null) ...[
             const SizedBox(height: 8),
             Text(
-              'Available on the $upgrade plan.',
+              AppLocalizations.of(ctx)?.availableOnPlan(upgrade) ??
+                  'Available on the $upgrade plan.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.primary,
               ),
@@ -209,7 +211,7 @@ Future<void> showEntitlementLock(
             width: double.infinity,
             child: FilledButton(
               onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Got it'),
+              child: Text(AppLocalizations.of(ctx)?.gotIt ?? 'Got it'),
             ),
           ),
         ],

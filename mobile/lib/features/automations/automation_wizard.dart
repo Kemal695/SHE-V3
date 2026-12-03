@@ -1159,7 +1159,7 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
         children: [
           Icon(Icons.bolt, size: 16, color: V3Colors.primary),
           const SizedBox(width: 8),
-          Text('Power',
+          Text(AppLocalizations.of(context)?.powerLabel ?? 'Power',
               style: TextStyle(color: V3Colors.ink, fontSize: 13)),
           const Spacer(),
           DropdownButton<String>(
@@ -1167,9 +1167,14 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
             dropdownColor: V3Colors.surface2,
             underline: const SizedBox.shrink(),
             style: TextStyle(color: V3Colors.dim, fontSize: 12.5),
-            items: const [
-              DropdownMenuItem(value: '==', child: Text('is')),
-              DropdownMenuItem(value: '!=', child: Text('is not')),
+            items: [
+              DropdownMenuItem(
+                  value: '==',
+                  child: Text(AppLocalizations.of(context)?.operatorIs ?? 'is')),
+              DropdownMenuItem(
+                  value: '!=',
+                  child: Text(
+                      AppLocalizations.of(context)?.operatorIsNot ?? 'is not')),
             ],
             onChanged: (v) => setState(() => _comparator = v ?? '=='),
           ),
@@ -1234,7 +1239,10 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
         children: [
           Row(
             children: [
-              Text('Action ${i + 1}',
+              Text(
+                  AppLocalizations.of(context)
+                      ?.actionNumber((i + 1).toString()) ??
+                  'Action ${i + 1}',
                   style:  TextStyle(
                       color: V3Colors.dim,
                       fontSize: 10.5,
