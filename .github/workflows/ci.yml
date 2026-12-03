@@ -260,7 +260,7 @@ jobs:
           path: backend/target/
 
       - name: Login to GHCR
-        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9  # INF-08: pinned to v3
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # INF-08: pinned to v4.8.0
         with:
           registry: ${{ env.DOCKER_REGISTRY }}
           username: ${{ github.actor }}
