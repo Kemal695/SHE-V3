@@ -29,6 +29,7 @@ import {
   CircuitBoard,
 } from 'lucide-react';
 import { devicesApi } from '@/lib/api';
+import { friendlyError } from '@/lib/api/errors';
 import { localStoreApi, type LocalStoreEntry, type LocalStoreKind } from '@/lib/api/local-store';
 import {
   formatRelative,
@@ -133,7 +134,7 @@ export default function DevicesPage() {
           {isLoading ? (
             <TableSkeleton rows={5} cols={5} />
           ) : isError ? (
-            <ErrorState message={error?.message || 'Failed to load devices'} onRetry={() => refetch()} />
+            <ErrorState message={friendlyError(error, 'Failed to load devices')} onRetry={() => refetch()} />
           ) : devices.length === 0 ? (
             <EmptyState
               icon={Smartphone}

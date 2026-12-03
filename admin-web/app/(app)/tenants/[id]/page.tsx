@@ -24,6 +24,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Palette, Key, ScrollText, CreditCard, Save, Ban, CheckCircle, XCircle, Plus, Trash2, Copy,
 } from 'lucide-react';
+import { friendlyError } from '@/lib/api/errors';
 import { billingApi } from '@/lib/api';
 import { tenantsApi } from '@/lib/api/tenants';
 import { ApiError } from '@/lib/api/client';
@@ -36,10 +37,6 @@ import {
 } from '@/lib/components/ui';
 
 const FORBIDDEN_HUES = ['#4F46E5', '#6366F1', '#7C3AED', '#8B5CF6', '#A855F7', '#9333EA'];
-
-function errMessage(e: unknown, fallback: string): string {
-  return e instanceof Error && e.message ? e.message : fallback;
-}
 
 /** A 404 means "backend kit B6 not deployed" — render a hint instead of a
  *  scary error. Anything else is a real failure. */
@@ -119,7 +116,7 @@ function StatusActions({ tenant }: { tenant: Tenant }) {
       queryClient.invalidateQueries({ queryKey: ['tenants'] });
       setError('');
     },
-    onError: (e) => setError(errMessage(e, 'Failed to update status')),
+    onError: (e) => setError(friendlyError(e, 'Failed to update status')),
   });
 
   const act = (status: string, label: string, confirmText?: string) => {
@@ -245,7 +242,7 @@ function AuditTab({ tenantId }: { tenantId: string }) {
 
   if (isLoading) return <Card><CardBody><div className="space-y-3">{[1, 2, 3].map(i => <Skeleton key={i} className="h-12" />)}</div></CardBody></Card>;
   if (isError) {
-    return <Card><CardBody><ErrorState message={errMessage(error, 'Failed to load audit log')} onRetry={() => refetch()} /></CardBody></Card>;
+    return <Card><CardBody><ErrorState message={friendlyError(error, 'Failed to load audit log')} onRetry={() => refetch()} /></CardBody></Card>;
   }
   if (entries.length === 0) {
     return <EmptyState icon={ScrollText} title="No audit events for this tenant yet" description="Admin actions, device events and payment events for this tenant will appear here" />;
@@ -300,7 +297,7 @@ function BillingTab({ tenantId }: { tenantId: string }) {
       return <EmptyState icon={CreditCard} title="Per-tenant billing needs backend kit B6"
         description="Deploy backend/TenantScopedAdminController.java (kit B5+B6) to expose GET /api/admin/tenants/{id}/billing. The repo's /api/admin/billing endpoints are caller-tenant scoped and cannot show another tenant's invoices." />;
     }
-    return <Card><CardBody><ErrorState message={errMessage(error, 'Failed to load billing')} onRetry={() => refetch()} /></CardBody></Card>;
+    return <Card><CardBody><ErrorState message={friendlyError(error, 'Failed to load billing')} onRetry={() => refetch()} /></CardBody></Card>;
   }
   if (!billing) return null;
 
@@ -414,7 +411,7 @@ function ApiKeysTab({ tenantId }: { tenantId: string }) {
       return <EmptyState icon={Key} title="Per-tenant API keys need backend kit B6"
         description="Deploy backend/TenantScopedAdminController.java (kit B5+B6) to expose /api/admin/tenants/{id}/api-keys. The repo's /api/v3/tenant/api-keys lists the CALLER's tenant keys, not this tenant's." />;
     }
-    return <Card><CardBody><ErrorState message={errMessage(error, 'Failed to load API keys')} onRetry={() => refetch()} /></CardBody></Card>;
+    return <Card><CardBody><ErrorState message={friendlyError(error, 'Failed to load API keys')} onRetry={() => refetch()} /></CardBody></Card>;
   }
 
   return (
@@ -508,7 +505,7 @@ function CreateKeyModal({ tenantId, onClose, onCreated }: {
   const mutation = useMutation({
     mutationFn: (input: CreateApiKeyInput) => tenantAdminApi.createApiKey(tenantId, input),
     onSuccess: (res) => onCreated(res.data),
-    onError: (e) => setError(errMessage(e, 'Failed to create API key')),
+    onError: (e) => setError(friendlyError(e, 'Failed to create API key')),
   });
 
   const toggleScope = (s: string) => {

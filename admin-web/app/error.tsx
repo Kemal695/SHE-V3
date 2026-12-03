@@ -1,7 +1,11 @@
 // Error boundary — catches any unhandled error in the app
 'use client';
 
-export default function Error({ error, reset }: { error: Error; reset: () => void }) {
+// ADM-15 — the boundary used to render error.message raw (which for API
+// failures is whatever the backend answered). Users get a stable friendly
+// line; the technical detail stays available behind a collapsed <details>
+// toggle instead of being the headline.
+export default function Error({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-6">
       <div className="text-center max-w-md">
@@ -11,7 +15,15 @@ export default function Error({ error, reset }: { error: Error; reset: () => voi
           </svg>
         </div>
         <h1 className="text-xl font-semibold text-error mb-2">Something went wrong</h1>
-        <p className="text-sm text-text-secondary mb-6">{error.message || 'An unexpected error occurred'}</p>
+        <p className="text-sm text-text-secondary mb-6">
+          The page failed to load. Try again — if it keeps failing, report it with the reference below.
+        </p>
+        {(error.digest || error.message) && (
+          <details className="text-left text-xs text-text-secondary bg-surface border border-white/5 rounded-lg p-3 mb-6">
+            <summary className="cursor-pointer select-none">Technical details</summary>
+            <pre className="mt-2 whitespace-pre-wrap break-all font-mono">{error.digest ? `digest: ${error.digest}\n` : ''}{error.message}</pre>
+          </details>
+        )}
         <button onClick={reset} className="bg-primary text-white px-6 py-2.5 rounded-lg text-sm font-medium hover:bg-primary/90 transition-colors">
           Try Again
         </button>

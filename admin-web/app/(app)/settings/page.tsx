@@ -23,16 +23,13 @@ import {
   User, Lock, Shield, ShieldCheck, LogOut, Mail, Phone, Save,
   Copy, CheckCircle2, KeyRound,
 } from 'lucide-react';
+import { friendlyError } from '@/lib/api/errors';
 import { authApi } from '@/lib/api/auth';
 import { accountApi, validatePassword } from '@/lib/api/account';
 import {
   Card, CardHeader, CardBody, Button, Input, Select, PageHeader, Badge,
   Skeleton, ErrorState, Modal,
 } from '@/lib/components/ui';
-
-function errMessage(e: unknown, fallback: string): string {
-  return e instanceof Error && e.message ? e.message : fallback;
-}
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -105,7 +102,7 @@ function ProfileCard() {
 
   if (isLoading) return <Card><CardBody><Skeleton className="h-48" /></CardBody></Card>;
   if (isError || !user) {
-    return <Card><CardBody><ErrorState message={errMessage(error, 'Failed to load profile')} onRetry={() => refetch()} /></CardBody></Card>;
+    return <Card><CardBody><ErrorState message={friendlyError(error, 'Failed to load profile')} onRetry={() => refetch()} /></CardBody></Card>;
   }
 
   return (
@@ -149,7 +146,7 @@ function ProfileCard() {
             </div>
           </div>
           {mutation.isError && (
-            <p className="text-sm text-error">{errMessage(mutation.error, 'Failed to save profile')}</p>
+            <p className="text-sm text-error">{friendlyError(mutation.error, 'Failed to save profile')}</p>
           )}
           <Button onClick={() => mutation.mutate()} loading={mutation.isPending}>
             <Save className="w-4 h-4" /> {saved ? 'Saved!' : 'Save Profile'}
@@ -199,7 +196,7 @@ function PasswordCard() {
       }
       setStep('confirm');
     } catch (e) {
-      setError(errMessage(e, 'Failed to request password reset'));
+      setError(friendlyError(e, 'Failed to request password reset'));
     } finally {
       setBusy(false);
     }
@@ -218,7 +215,7 @@ function PasswordCard() {
       setStep('idle');
       setNewPassword(''); setConfirm(''); setToken('');
     } catch (e) {
-      setError(errMessage(e, 'Failed to set new password (token expired? request a new one)'));
+      setError(friendlyError(e, 'Failed to set new password (token expired? request a new one)'));
     } finally {
       setBusy(false);
     }
@@ -305,7 +302,7 @@ function MfaCard() {
 
   if (isLoading) return <Card><CardBody><Skeleton className="h-36" /></CardBody></Card>;
   if (isError) {
-    return <Card><CardBody><ErrorState message={errMessage(error, 'Failed to load MFA status')} onRetry={() => refetch()} /></CardBody></Card>;
+    return <Card><CardBody><ErrorState message={friendlyError(error, 'Failed to load MFA status')} onRetry={() => refetch()} /></CardBody></Card>;
   }
 
   return (
@@ -374,7 +371,7 @@ function EnrollModal({ onClose, onDone }: { onClose: () => void; onDone: () => v
       const res = await accountApi.mfaEnroll();
       setEnroll(res.data);
     } catch (e) {
-      setError(errMessage(e, 'Failed to start enrolment'));
+      setError(friendlyError(e, 'Failed to start enrolment'));
     } finally {
       setLoading(false);
     }
@@ -392,7 +389,7 @@ function EnrollModal({ onClose, onDone }: { onClose: () => void; onDone: () => v
         onDone();
       }
     } catch (e) {
-      setError(errMessage(e, 'Invalid code — check the authenticator and retry'));
+      setError(friendlyError(e, 'Invalid code — check the authenticator and retry'));
     } finally {
       setLoading(false);
     }
@@ -474,7 +471,7 @@ function DisableModal({ onClose, onDone }: { onClose: () => void; onDone: () => 
       await accountApi.mfaDisable(password);
       onDone();
     } catch (e) {
-      setError(errMessage(e, 'Wrong password'));
+      setError(friendlyError(e, 'Wrong password'));
     } finally {
       setLoading(false);
     }

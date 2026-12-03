@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Home, Mail, Lock, ShieldCheck, AlertCircle } from 'lucide-react';
 import { authApi } from '@/lib/api/auth';
+import { friendlyError } from '@/lib/api/errors';
 import { ApiError } from '@/lib/api/client';
 import { Button, Input } from '@/lib/components/ui';
 
@@ -42,7 +43,9 @@ export default function LoginPage() {
         } else if (err.code === 'RATE_LIMIT_LOGIN') {
           setError('Too many attempts. Try again in 15 minutes');
         } else {
-          setError(err.message);
+          // ADM-15 — never render the raw backend message; friendly map +
+          // console.debug detail lives in lib/api/errors.ts.
+          setError(friendlyError(err, 'Sign-in failed — please try again'));
         }
       } else {
         setError('Cannot reach server. Check your connection.');

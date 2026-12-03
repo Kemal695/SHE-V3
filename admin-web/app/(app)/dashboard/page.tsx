@@ -25,16 +25,19 @@ import {
   Server, Wifi, WifiOff, DollarSign, AlertTriangle, Activity, Timer,
 } from 'lucide-react';
 import { auditApi, billingApi, devicesApi } from '@/lib/api';
-import { API_BASE } from '@/lib/api/config';
+import { api } from '@/lib/api/client';
 import { formatRelative } from '@/lib/local-store-format';
 import {
   Card, CardHeader, CardBody, StatCard, Skeleton, EmptyState, Badge, PageHeader,
 } from '@/lib/components/ui';
 import type { Device } from '@/lib/types';
 
-// /actuator/health is not behind the typed client (no envelope, no auth header
-// needed) — same direct fetch the repo page used, through the shared proxy base
-// (lib/api/config.ts, ADM-14 — no more hardcoded localhost fallback).
+// ADM-15 — health rides the SAME authenticated channel as every other call:
+// the typed API client (Bearer token + single-refresh-on-401 + the
+// same-origin /proxy-api rewrite), not a bare anonymous fetch of the backend's
+// public actuator endpoint. The backend keeps /actuator/health permitAll for
+// infra probes (k8s/nginx); the console simply no longer *depends* on the
+// anonymous path.
 
 interface HealthPayload {
   status?: string;
@@ -48,12 +51,13 @@ export default function DashboardPage() {
     queryKey: ['health'],
     queryFn: async (): Promise<{ payload: HealthPayload; latencyMs: number }> => {
       const t0 = Date.now();
-      const res = await fetch(`${API_BASE}/actuator/health`, { cache: 'no-store' });
-      if (!res.ok) throw new Error('Health check failed');
-      const payload = (await res.json()) as HealthPayload;
+      // /actuator/health answers bare JSON (no API envelope) — hence the
+      // direct type parameter instead of ApiSuccess<...>.
+      const payload = await api.get<HealthPayload>('/actuator/health');
       return { payload, latencyMs: Date.now() - t0 };
     },
     refetchInterval: 30_000,
+    retry: false,
   });
 
   const { data: devicesData, isLoading: devicesLoading } = useQuery({

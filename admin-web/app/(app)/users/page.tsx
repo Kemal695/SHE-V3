@@ -22,6 +22,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Search, UserCircle, Shield, Ban, Trash2, CheckCircle, KeyRound, VenetianMask, Copy,
 } from 'lucide-react';
+import { friendlyError } from '@/lib/api/errors';
 import { usersApi } from '@/lib/api';
 import { impersonationApi } from '@/lib/api/admin-ops';
 import { useImpersonation } from '@/lib/impersonation-context';
@@ -32,10 +33,6 @@ import {
 
 const PLATFORM_ROLES = ['USER', 'PLATFORM_ADMIN', 'SUPER_ADMIN'];
 const TENANT_ROLES = ['', 'TENANT_ADMIN', 'TENANT_INSTALLER', 'TENANT_VIEWER'];
-
-function errMessage(e: unknown, fallback: string): string {
-  return e instanceof Error && e.message ? e.message : fallback;
-}
 
 export default function UsersPage() {
   const [search, setSearch] = useState('');
@@ -59,26 +56,26 @@ export default function UsersPage() {
     mutationFn: ({ id, platform, tenant }: { id: string; platform: string; tenant: string }) =>
       usersApi.updateRole(id, platform, tenant || undefined),
     onSuccess: () => { invalidate(); setRoleTarget(null); setActionError(''); },
-    onError: (e) => setActionError(errMessage(e, 'Failed to change role')),
+    onError: (e) => setActionError(friendlyError(e, 'Failed to change role')),
   });
 
   const mfaMutation = useMutation({
     mutationFn: (id: string) => usersApi.resetMfa(id),
     onSuccess: () => { invalidate(); setActionError(''); },
-    onError: (e) => setActionError(errMessage(e, 'Failed to reset MFA')),
+    onError: (e) => setActionError(friendlyError(e, 'Failed to reset MFA')),
   });
 
   const statusMutation = useMutation({
     mutationFn: ({ id, disable }: { id: string; disable: boolean }) =>
       disable ? usersApi.disable(id) : usersApi.enable(id),
     onSuccess: () => { invalidate(); setActionError(''); },
-    onError: (e) => setActionError(errMessage(e, 'Failed to update account status')),
+    onError: (e) => setActionError(friendlyError(e, 'Failed to update account status')),
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => usersApi.delete(id),
     onSuccess: () => { invalidate(); setActionError(''); },
-    onError: (e) => setActionError(errMessage(e, 'Failed to delete user')),
+    onError: (e) => setActionError(friendlyError(e, 'Failed to delete user')),
   });
 
   const busy = roleMutation.isPending || mfaMutation.isPending || statusMutation.isPending || deleteMutation.isPending;
@@ -138,7 +135,7 @@ export default function UsersPage() {
       {isLoading ? (
         <Card><div className="p-5 space-y-3">{[1,2,3,4].map(i => <Skeleton key={i} className="h-12" />)}</div></Card>
       ) : isError ? (
-        <Card><ErrorState message={errMessage(error, 'Failed to load users')} onRetry={() => refetch()} /></Card>
+        <Card><ErrorState message={friendlyError(error, 'Failed to load users')} onRetry={() => refetch()} /></Card>
       ) : users.length === 0 ? (
         <Card><EmptyState icon={UserCircle} title="No users found" description={search ? "Try a different search" : "Users will appear here once they register"} /></Card>
       ) : (
@@ -215,7 +212,7 @@ export default function UsersPage() {
               <p className="text-xs text-text-secondary mt-1">TENANT_ADMIN manages users + billing. INSTALLER provisions devices. VIEWER is read-only.</p>
             </div>
             {roleMutation.isError && (
-              <p className="text-sm text-error">{errMessage(roleMutation.error, 'Failed to change role')}</p>
+              <p className="text-sm text-error">{friendlyError(roleMutation.error, 'Failed to change role')}</p>
             )}
             <div className="flex gap-3 pt-2">
               <Button type="button" variant="secondary" className="flex-1" onClick={() => setRoleTarget(null)}>Cancel</Button>
@@ -244,7 +241,7 @@ function ImpersonationModal({ user, onClose }: { user: User; onClose: () => void
   const start = useMutation({
     mutationFn: () => impersonationApi.start(user.id),
     onSuccess: (res) => startSession(res.data),
-    onError: (e) => setError(errMessage(e, 'Failed to start impersonation')),
+    onError: (e) => setError(friendlyError(e, 'Failed to start impersonation')),
   });
 
   // ADM-05 — prompt before abandoning a LIVE session; ending is the safe default
