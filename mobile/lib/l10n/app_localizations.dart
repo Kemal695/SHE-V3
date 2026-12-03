@@ -1321,6 +1321,468 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Clear'**
   String get queuedClear;
+
+  /// No description provided for @errorWidgetMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong. Restart the app if this persists.'**
+  String get errorWidgetMessage;
+
+  /// No description provided for @splashWordmark1.
+  ///
+  /// In en, this message translates to:
+  /// **'Smart Home'**
+  String get splashWordmark1;
+
+  /// No description provided for @splashWordmark2.
+  ///
+  /// In en, this message translates to:
+  /// **'Ethiopia'**
+  String get splashWordmark2;
+
+  /// No description provided for @mfaCodeInvalidApp.
+  ///
+  /// In en, this message translates to:
+  /// **'That code did not match. Check your authenticator app and try the next code.'**
+  String get mfaCodeInvalidApp;
+
+  /// No description provided for @invalidCredentials.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid email or password'**
+  String get invalidCredentials;
+
+  /// No description provided for @mfaPromptBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the 6-digit code from your authenticator app, or a 10-character recovery code if you no longer have the app.'**
+  String get mfaPromptBody;
+
+  /// No description provided for @mfaCodeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Code or recovery code'**
+  String get mfaCodeLabel;
+
+  /// No description provided for @signIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign In'**
+  String get signIn;
+
+  /// No description provided for @resetPasswordTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset your password'**
+  String get resetPasswordTitle;
+
+  /// No description provided for @resetEmailHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The email you signed up with'**
+  String get resetEmailHint;
+
+  /// No description provided for @resetLinkSent.
+  ///
+  /// In en, this message translates to:
+  /// **'If that email has an account, a reset link is on its way.'**
+  String get resetLinkSent;
+
+  /// No description provided for @passwordChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Password changed — you can sign in now.'**
+  String get passwordChanged;
+
+  /// No description provided for @chooseNewPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a new password'**
+  String get chooseNewPassword;
+
+  /// No description provided for @newPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'New password'**
+  String get newPassword;
+
+  /// No description provided for @confirmPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm password'**
+  String get confirmPassword;
+
+  /// No description provided for @passwordPolicyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'At least 12 characters, with uppercase, lowercase, a number and a symbol.'**
+  String get passwordPolicyHint;
+
+  /// No description provided for @pwRuleLength.
+  ///
+  /// In en, this message translates to:
+  /// **'Password must be at least 12 characters'**
+  String get pwRuleLength;
+
+  /// No description provided for @pwRuleUppercase.
+  ///
+  /// In en, this message translates to:
+  /// **'Password must contain an uppercase letter'**
+  String get pwRuleUppercase;
+
+  /// No description provided for @pwRuleLowercase.
+  ///
+  /// In en, this message translates to:
+  /// **'Password must contain a lowercase letter'**
+  String get pwRuleLowercase;
+
+  /// No description provided for @pwRuleNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Password must contain a number'**
+  String get pwRuleNumber;
+
+  /// No description provided for @pwRuleSymbol.
+  ///
+  /// In en, this message translates to:
+  /// **'Password must contain a symbol'**
+  String get pwRuleSymbol;
+
+  /// No description provided for @pwRuleMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'The two passwords do not match'**
+  String get pwRuleMismatch;
+
+  /// No description provided for @setPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Set password'**
+  String get setPassword;
+
+  /// No description provided for @continueLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get continueLabel;
+
+  /// No description provided for @tooManyAttempts.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many attempts. Try again later.'**
+  String get tooManyAttempts;
+
+  /// No description provided for @cannotReachServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot reach server. Check your connection.'**
+  String get cannotReachServer;
+
+  /// No description provided for @loginFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Login failed. Please try again.'**
+  String get loginFailed;
+
+  /// No description provided for @socialCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'{provider} sign-in cancelled'**
+  String socialCancelled(String provider);
+
+  /// No description provided for @socialNotAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'{provider} sign-in is not available on this server'**
+  String socialNotAvailable(String provider);
+
+  /// No description provided for @socialFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'{provider} sign-in failed. Please try again.'**
+  String socialFailed(String provider);
+
+  /// No description provided for @welcomeHome.
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome Home'**
+  String get welcomeHome;
+
+  /// No description provided for @emailAddressHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Email address'**
+  String get emailAddressHint;
+
+  /// No description provided for @passwordRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Password required'**
+  String get passwordRequired;
+
+  /// No description provided for @orContinueWith.
+  ///
+  /// In en, this message translates to:
+  /// **'or continue with'**
+  String get orContinueWith;
+
+  /// No description provided for @createAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Create account'**
+  String get createAccount;
+
+  /// No description provided for @footerBrand.
+  ///
+  /// In en, this message translates to:
+  /// **'Smart Home Ethiopia • SHE'**
+  String get footerBrand;
+
+  /// No description provided for @serverLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Server: {url}'**
+  String serverLabel(String url);
+
+  /// No description provided for @localControlNoInternet.
+  ///
+  /// In en, this message translates to:
+  /// **'Local control (no internet)'**
+  String get localControlNoInternet;
+
+  /// No description provided for @createAccountTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Create Account'**
+  String get createAccountTitle;
+
+  /// No description provided for @joinShe.
+  ///
+  /// In en, this message translates to:
+  /// **'Join Smart Home Ethiopia'**
+  String get joinShe;
+
+  /// No description provided for @registerSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Create your account to start controlling your home'**
+  String get registerSubtitle;
+
+  /// No description provided for @nameTooShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Name is too short'**
+  String get nameTooShort;
+
+  /// No description provided for @phoneOptional.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone (optional)'**
+  String get phoneOptional;
+
+  /// No description provided for @phoneHintFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'+2519XXXXXXXX or 09XXXXXXXX'**
+  String get phoneHintFormat;
+
+  /// No description provided for @passwordHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Min 12 chars: 1 upper, 1 lower, 1 digit, 1 special'**
+  String get passwordHelper;
+
+  /// No description provided for @emailAlreadyRegistered.
+  ///
+  /// In en, this message translates to:
+  /// **'Email already registered. Try logging in.'**
+  String get emailAlreadyRegistered;
+
+  /// No description provided for @registrationFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Registration failed. Please try again.'**
+  String get registrationFailed;
+
+  /// No description provided for @alreadyHaveAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Already have an account? '**
+  String get alreadyHaveAccount;
+
+  /// No description provided for @pwMinLength.
+  ///
+  /// In en, this message translates to:
+  /// **'Min 12 characters'**
+  String get pwMinLength;
+
+  /// No description provided for @pwUpper.
+  ///
+  /// In en, this message translates to:
+  /// **'Must contain 1 uppercase'**
+  String get pwUpper;
+
+  /// No description provided for @pwLower.
+  ///
+  /// In en, this message translates to:
+  /// **'Must contain 1 lowercase'**
+  String get pwLower;
+
+  /// No description provided for @pwDigit.
+  ///
+  /// In en, this message translates to:
+  /// **'Must contain 1 digit'**
+  String get pwDigit;
+
+  /// No description provided for @pwSpecial.
+  ///
+  /// In en, this message translates to:
+  /// **'Must contain 1 special char'**
+  String get pwSpecial;
+
+  /// No description provided for @mfaStatusError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read 2FA status: {error}'**
+  String mfaStatusError(String error);
+
+  /// No description provided for @mfaEnterCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the 6-digit code from your authenticator app'**
+  String get mfaEnterCode;
+
+  /// No description provided for @mfaCodeInvalidClock.
+  ///
+  /// In en, this message translates to:
+  /// **'That code did not match. Check your phone\'s clock, then try the next code.'**
+  String get mfaCodeInvalidClock;
+
+  /// No description provided for @mfaSetupExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Start the setup again — the setup key expired.'**
+  String get mfaSetupExpired;
+
+  /// No description provided for @mfaAlreadyOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Two-factor authentication is already on.'**
+  String get mfaAlreadyOn;
+
+  /// No description provided for @mfaNotOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Two-factor authentication is not on.'**
+  String get mfaNotOn;
+
+  /// No description provided for @passwordIncorrect.
+  ///
+  /// In en, this message translates to:
+  /// **'Password is incorrect.'**
+  String get passwordIncorrect;
+
+  /// No description provided for @serverError.
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong on the server. Please try again — if it keeps failing, the backend log has the reason.'**
+  String get serverError;
+
+  /// No description provided for @mfaTypePasswordFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Type your password first, then press Turn off.'**
+  String get mfaTypePasswordFirst;
+
+  /// No description provided for @mfaOffTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a second step when you sign in'**
+  String get mfaOffTitle;
+
+  /// No description provided for @mfaOffBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You will be asked for a 6-digit code from an authenticator app (Google Authenticator, Authy, Aegis or 1Password) in addition to your password.'**
+  String get mfaOffBody;
+
+  /// No description provided for @mfaSetUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up two-factor authentication'**
+  String get mfaSetUp;
+
+  /// No description provided for @mfaStep1.
+  ///
+  /// In en, this message translates to:
+  /// **'1. Add the secret to your authenticator app'**
+  String get mfaStep1;
+
+  /// No description provided for @mfaSetupKeyManual.
+  ///
+  /// In en, this message translates to:
+  /// **'Or type this setup key manually:'**
+  String get mfaSetupKeyManual;
+
+  /// No description provided for @setupKeyCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Setup key copied'**
+  String get setupKeyCopied;
+
+  /// No description provided for @copySetupKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy setup key'**
+  String get copySetupKey;
+
+  /// No description provided for @mfaStep2.
+  ///
+  /// In en, this message translates to:
+  /// **'2. Enter the 6-digit code it now shows'**
+  String get mfaStep2;
+
+  /// No description provided for @sixDigitCode.
+  ///
+  /// In en, this message translates to:
+  /// **'6-digit code'**
+  String get sixDigitCode;
+
+  /// No description provided for @verifyAndTurnOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify and turn on'**
+  String get verifyAndTurnOn;
+
+  /// No description provided for @mfaIsOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Two-factor authentication is ON'**
+  String get mfaIsOn;
+
+  /// No description provided for @saveRecoveryCodes.
+  ///
+  /// In en, this message translates to:
+  /// **'Save these recovery codes now'**
+  String get saveRecoveryCodes;
+
+  /// No description provided for @recoveryCodesBody.
+  ///
+  /// In en, this message translates to:
+  /// **'They are the only way back in if you lose your phone. They will not be shown again.'**
+  String get recoveryCodesBody;
+
+  /// No description provided for @turnOffMfa.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off two-factor authentication'**
+  String get turnOffMfa;
+
+  /// No description provided for @mfaDisableWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Your password is required, so a stolen unlocked phone cannot quietly remove the second factor.'**
+  String get mfaDisableWhy;
 }
 
 class _AppLocalizationsDelegate

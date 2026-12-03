@@ -647,4 +647,261 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get queuedClear => 'Clear';
+
+  @override
+  String get errorWidgetMessage =>
+      'Something went wrong. Restart the app if this persists.';
+
+  @override
+  String get splashWordmark1 => 'Smart Home';
+
+  @override
+  String get splashWordmark2 => 'Ethiopia';
+
+  @override
+  String get mfaCodeInvalidApp =>
+      'That code did not match. Check your authenticator app and try the next code.';
+
+  @override
+  String get invalidCredentials => 'Invalid email or password';
+
+  @override
+  String get mfaPromptBody =>
+      'Enter the 6-digit code from your authenticator app, or a 10-character recovery code if you no longer have the app.';
+
+  @override
+  String get mfaCodeLabel => 'Code or recovery code';
+
+  @override
+  String get signIn => 'Sign In';
+
+  @override
+  String get resetPasswordTitle => 'Reset your password';
+
+  @override
+  String get resetEmailHint => 'The email you signed up with';
+
+  @override
+  String get resetLinkSent =>
+      'If that email has an account, a reset link is on its way.';
+
+  @override
+  String get passwordChanged => 'Password changed — you can sign in now.';
+
+  @override
+  String get chooseNewPassword => 'Choose a new password';
+
+  @override
+  String get newPassword => 'New password';
+
+  @override
+  String get confirmPassword => 'Confirm password';
+
+  @override
+  String get passwordPolicyHint =>
+      'At least 12 characters, with uppercase, lowercase, a number and a symbol.';
+
+  @override
+  String get pwRuleLength => 'Password must be at least 12 characters';
+
+  @override
+  String get pwRuleUppercase => 'Password must contain an uppercase letter';
+
+  @override
+  String get pwRuleLowercase => 'Password must contain a lowercase letter';
+
+  @override
+  String get pwRuleNumber => 'Password must contain a number';
+
+  @override
+  String get pwRuleSymbol => 'Password must contain a symbol';
+
+  @override
+  String get pwRuleMismatch => 'The two passwords do not match';
+
+  @override
+  String get setPassword => 'Set password';
+
+  @override
+  String get continueLabel => 'Continue';
+
+  @override
+  String get tooManyAttempts => 'Too many attempts. Try again later.';
+
+  @override
+  String get cannotReachServer => 'Cannot reach server. Check your connection.';
+
+  @override
+  String get loginFailed => 'Login failed. Please try again.';
+
+  @override
+  String socialCancelled(String provider) {
+    return '$provider sign-in cancelled';
+  }
+
+  @override
+  String socialNotAvailable(String provider) {
+    return '$provider sign-in is not available on this server';
+  }
+
+  @override
+  String socialFailed(String provider) {
+    return '$provider sign-in failed. Please try again.';
+  }
+
+  @override
+  String get welcomeHome => 'Welcome Home';
+
+  @override
+  String get emailAddressHint => 'Email address';
+
+  @override
+  String get passwordRequired => 'Password required';
+
+  @override
+  String get orContinueWith => 'or continue with';
+
+  @override
+  String get createAccount => 'Create account';
+
+  @override
+  String get footerBrand => 'Smart Home Ethiopia • SHE';
+
+  @override
+  String serverLabel(String url) {
+    return 'Server: $url';
+  }
+
+  @override
+  String get localControlNoInternet => 'Local control (no internet)';
+
+  @override
+  String get createAccountTitle => 'Create Account';
+
+  @override
+  String get joinShe => 'Join Smart Home Ethiopia';
+
+  @override
+  String get registerSubtitle =>
+      'Create your account to start controlling your home';
+
+  @override
+  String get nameTooShort => 'Name is too short';
+
+  @override
+  String get phoneOptional => 'Phone (optional)';
+
+  @override
+  String get phoneHintFormat => '+2519XXXXXXXX or 09XXXXXXXX';
+
+  @override
+  String get passwordHelper =>
+      'Min 12 chars: 1 upper, 1 lower, 1 digit, 1 special';
+
+  @override
+  String get emailAlreadyRegistered =>
+      'Email already registered. Try logging in.';
+
+  @override
+  String get registrationFailed => 'Registration failed. Please try again.';
+
+  @override
+  String get alreadyHaveAccount => 'Already have an account? ';
+
+  @override
+  String get pwMinLength => 'Min 12 characters';
+
+  @override
+  String get pwUpper => 'Must contain 1 uppercase';
+
+  @override
+  String get pwLower => 'Must contain 1 lowercase';
+
+  @override
+  String get pwDigit => 'Must contain 1 digit';
+
+  @override
+  String get pwSpecial => 'Must contain 1 special char';
+
+  @override
+  String mfaStatusError(String error) {
+    return 'Could not read 2FA status: $error';
+  }
+
+  @override
+  String get mfaEnterCode =>
+      'Enter the 6-digit code from your authenticator app';
+
+  @override
+  String get mfaCodeInvalidClock =>
+      'That code did not match. Check your phone\'s clock, then try the next code.';
+
+  @override
+  String get mfaSetupExpired =>
+      'Start the setup again — the setup key expired.';
+
+  @override
+  String get mfaAlreadyOn => 'Two-factor authentication is already on.';
+
+  @override
+  String get mfaNotOn => 'Two-factor authentication is not on.';
+
+  @override
+  String get passwordIncorrect => 'Password is incorrect.';
+
+  @override
+  String get serverError =>
+      'Something went wrong on the server. Please try again — if it keeps failing, the backend log has the reason.';
+
+  @override
+  String get mfaTypePasswordFirst =>
+      'Type your password first, then press Turn off.';
+
+  @override
+  String get mfaOffTitle => 'Add a second step when you sign in';
+
+  @override
+  String get mfaOffBody =>
+      'You will be asked for a 6-digit code from an authenticator app (Google Authenticator, Authy, Aegis or 1Password) in addition to your password.';
+
+  @override
+  String get mfaSetUp => 'Set up two-factor authentication';
+
+  @override
+  String get mfaStep1 => '1. Add the secret to your authenticator app';
+
+  @override
+  String get mfaSetupKeyManual => 'Or type this setup key manually:';
+
+  @override
+  String get setupKeyCopied => 'Setup key copied';
+
+  @override
+  String get copySetupKey => 'Copy setup key';
+
+  @override
+  String get mfaStep2 => '2. Enter the 6-digit code it now shows';
+
+  @override
+  String get sixDigitCode => '6-digit code';
+
+  @override
+  String get verifyAndTurnOn => 'Verify and turn on';
+
+  @override
+  String get mfaIsOn => 'Two-factor authentication is ON';
+
+  @override
+  String get saveRecoveryCodes => 'Save these recovery codes now';
+
+  @override
+  String get recoveryCodesBody =>
+      'They are the only way back in if you lose your phone. They will not be shown again.';
+
+  @override
+  String get turnOffMfa => 'Turn off two-factor authentication';
+
+  @override
+  String get mfaDisableWhy =>
+      'Your password is required, so a stolen unlocked phone cannot quietly remove the second factor.';
 }

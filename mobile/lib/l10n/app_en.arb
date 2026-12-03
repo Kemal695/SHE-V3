@@ -273,5 +273,121 @@
   "queuedEmptyTitle": "Nothing queued",
   "queuedEmptyBody": "Commands you send while offline wait here and go out automatically.",
   "queuedSendAll": "Send all",
-  "queuedClear": "Clear"
+  "queuedClear": "Clear",
+  "errorWidgetMessage": "Something went wrong. Restart the app if this persists.",
+  "splashWordmark1": "Smart Home",
+  "splashWordmark2": "Ethiopia",
+  "mfaCodeInvalidApp": "That code did not match. Check your authenticator app and try the next code.",
+  "invalidCredentials": "Invalid email or password",
+  "mfaPromptBody": "Enter the 6-digit code from your authenticator app, or a 10-character recovery code if you no longer have the app.",
+  "mfaCodeLabel": "Code or recovery code",
+  "signIn": "Sign In",
+  "resetPasswordTitle": "Reset your password",
+  "resetEmailHint": "The email you signed up with",
+  "resetLinkSent": "If that email has an account, a reset link is on its way.",
+  "passwordChanged": "Password changed — you can sign in now.",
+  "chooseNewPassword": "Choose a new password",
+  "newPassword": "New password",
+  "confirmPassword": "Confirm password",
+  "passwordPolicyHint": "At least 12 characters, with uppercase, lowercase, a number and a symbol.",
+  "pwRuleLength": "Password must be at least 12 characters",
+  "pwRuleUppercase": "Password must contain an uppercase letter",
+  "pwRuleLowercase": "Password must contain a lowercase letter",
+  "pwRuleNumber": "Password must contain a number",
+  "pwRuleSymbol": "Password must contain a symbol",
+  "pwRuleMismatch": "The two passwords do not match",
+  "setPassword": "Set password",
+  "continueLabel": "Continue",
+  "tooManyAttempts": "Too many attempts. Try again later.",
+  "cannotReachServer": "Cannot reach server. Check your connection.",
+  "loginFailed": "Login failed. Please try again.",
+  "socialCancelled": "{provider} sign-in cancelled",
+  "@socialCancelled": {
+    "placeholders": {
+      "provider": {
+        "type": "String",
+        "example": "Google"
+      }
+    }
+  },
+  "socialNotAvailable": "{provider} sign-in is not available on this server",
+  "@socialNotAvailable": {
+    "placeholders": {
+      "provider": {
+        "type": "String",
+        "example": "Google"
+      }
+    }
+  },
+  "socialFailed": "{provider} sign-in failed. Please try again.",
+  "@socialFailed": {
+    "placeholders": {
+      "provider": {
+        "type": "String",
+        "example": "Google"
+      }
+    }
+  },
+  "welcomeHome": "Welcome Home",
+  "emailAddressHint": "Email address",
+  "passwordRequired": "Password required",
+  "orContinueWith": "or continue with",
+  "createAccount": "Create account",
+  "footerBrand": "Smart Home Ethiopia • SHE",
+  "serverLabel": "Server: {url}",
+  "@serverLabel": {
+    "placeholders": {
+      "url": {
+        "type": "String",
+        "example": "https://api.she.et"
+      }
+    }
+  },
+  "localControlNoInternet": "Local control (no internet)",
+  "createAccountTitle": "Create Account",
+  "joinShe": "Join Smart Home Ethiopia",
+  "registerSubtitle": "Create your account to start controlling your home",
+  "nameTooShort": "Name is too short",
+  "phoneOptional": "Phone (optional)",
+  "phoneHintFormat": "+2519XXXXXXXX or 09XXXXXXXX",
+  "passwordHelper": "Min 12 chars: 1 upper, 1 lower, 1 digit, 1 special",
+  "emailAlreadyRegistered": "Email already registered. Try logging in.",
+  "registrationFailed": "Registration failed. Please try again.",
+  "alreadyHaveAccount": "Already have an account? ",
+  "pwMinLength": "Min 12 characters",
+  "pwUpper": "Must contain 1 uppercase",
+  "pwLower": "Must contain 1 lowercase",
+  "pwDigit": "Must contain 1 digit",
+  "pwSpecial": "Must contain 1 special char",
+  "mfaStatusError": "Could not read 2FA status: {error}",
+  "@mfaStatusError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "mfaEnterCode": "Enter the 6-digit code from your authenticator app",
+  "mfaCodeInvalidClock": "That code did not match. Check your phone's clock, then try the next code.",
+  "mfaSetupExpired": "Start the setup again — the setup key expired.",
+  "mfaAlreadyOn": "Two-factor authentication is already on.",
+  "mfaNotOn": "Two-factor authentication is not on.",
+  "passwordIncorrect": "Password is incorrect.",
+  "serverError": "Something went wrong on the server. Please try again — if it keeps failing, the backend log has the reason.",
+  "mfaTypePasswordFirst": "Type your password first, then press Turn off.",
+  "mfaOffTitle": "Add a second step when you sign in",
+  "mfaOffBody": "You will be asked for a 6-digit code from an authenticator app (Google Authenticator, Authy, Aegis or 1Password) in addition to your password.",
+  "mfaSetUp": "Set up two-factor authentication",
+  "mfaStep1": "1. Add the secret to your authenticator app",
+  "mfaSetupKeyManual": "Or type this setup key manually:",
+  "setupKeyCopied": "Setup key copied",
+  "copySetupKey": "Copy setup key",
+  "mfaStep2": "2. Enter the 6-digit code it now shows",
+  "sixDigitCode": "6-digit code",
+  "verifyAndTurnOn": "Verify and turn on",
+  "mfaIsOn": "Two-factor authentication is ON",
+  "saveRecoveryCodes": "Save these recovery codes now",
+  "recoveryCodesBody": "They are the only way back in if you lose your phone. They will not be shown again.",
+  "turnOffMfa": "Turn off two-factor authentication",
+  "mfaDisableWhy": "Your password is required, so a stolen unlocked phone cannot quietly remove the second factor."
 }

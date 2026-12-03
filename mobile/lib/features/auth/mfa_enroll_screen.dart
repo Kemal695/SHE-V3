@@ -3,8 +3,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../../core/logging/app_logger.dart';
 import '../../core/network/api_error.dart';
 import '../../core/theme/v3_design_tokens.dart';
+import '../../l10n/app_localizations.dart';
 import 'auth_service.dart';
 
 /// Two-factor authentication (TOTP) enrolment and management.
@@ -61,9 +63,11 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
       setState(() => _stage = enabled ? _Stage.enabled : _Stage.off);
     } catch (e) {
       if (!mounted) return;
+      final l10n = AppLocalizations.of(context);
       setState(() {
         _stage = _Stage.off;
-        _error = 'Could not read 2FA status: $e';
+        _error = l10n?.mfaStatusError(e.toString()) ??
+            'Could not read 2FA status: $e';
       });
     }
   }
@@ -92,7 +96,9 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
   Future<void> _confirm() async {
     final code = _codeController.text.trim();
     if (code.length != 6) {
-      setState(() => _error = 'Enter the 6-digit code from your authenticator app');
+      final l10n = AppLocalizations.of(context);
+      setState(() => _error = l10n?.mfaEnterCode ??
+          'Enter the 6-digit code from your authenticator app');
       return;
     }
     setState(() {
@@ -111,7 +117,7 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
       // screen, and logcat is the only way to tell them apart.
       debugPrint('MfaEnrollScreen._confirm failed: $e');
       if (!mounted) return;
-      setState(() => _error = _friendlyError(e));
+      setState(() => _error = _friendlyError(e, AppLocalizations.of(context)));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -121,19 +127,23 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
   ///
   /// Branches on the error CODE, not the exception text: Dio's message carries
   /// the status code but not the response body.
-  String _friendlyError(Object e) {
+  String _friendlyError(Object e, AppLocalizations? l10n) {
     switch (apiErrorCode(e)) {
       case 'AUTH_MFA_INVALID':
-        return 'That code did not match. Check your phone\'s clock, then try '
+        return l10n?.mfaCodeInvalidClock ??
+            'That code did not match. Check your phone\'s clock, then try '
             'the next code.';
       case 'MFA_NOT_ENROLLED':
-        return 'Start the setup again — the setup key expired.';
+        return l10n?.mfaSetupExpired ??
+            'Start the setup again — the setup key expired.';
       case 'MFA_ALREADY_ENABLED':
-        return 'Two-factor authentication is already on.';
+        return l10n?.mfaAlreadyOn ??
+            'Two-factor authentication is already on.';
       case 'MFA_NOT_ENABLED':
-        return 'Two-factor authentication is not on.';
+        return l10n?.mfaNotOn ??
+            'Two-factor authentication is not on.';
       case 'AUTH_INVALID_CREDENTIALS':
-        return 'Password is incorrect.';
+        return l10n?.passwordIncorrect ?? 'Password is incorrect.';
     }
 
     final text = e.toString();
@@ -142,7 +152,8 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
     if (text.contains('status code 500') ||
         text.contains('status code 502') ||
         text.contains('status code 503')) {
-      return 'Something went wrong on the server. Please try again — if it '
+      return l10n?.serverError ??
+          'Something went wrong on the server. Please try again — if it '
           'keeps failing, the backend log has the reason.';
     }
     return apiErrorMessage(e);
@@ -150,17 +161,24 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
 
   Future<void> _disable() async {
     final password = _passwordController.text;
+    final l10n = AppLocalizations.of(context);
     // Logged at entry: without this there is no way to tell "the button was
     // never pressed" from "pressed and rejected".
-    debugPrint('MfaEnrollScreen._disable: pressed, password length=${password.length}');
+    //
+    // MOB-14: used to be a raw debugPrint that included the password LENGTH —
+    // debugPrint is NOT stripped in release builds, and password length is
+    // brute-force-relevant metadata. appLogger.d is debug-mode only and logs
+    // no password material at all.
+    appLogger.d('MfaEnrollScreen._disable: pressed');
 
     if (password.isEmpty) {
-      const message = 'Type your password first, then press Turn off.';
+      final message = l10n?.mfaTypePasswordFirst ??
+          'Type your password first, then press Turn off.';
       setState(() => _error = message);
       // SnackBar as well — the banner is at the top of the list and this button
       // is at the bottom, so the banner is off-screen on a phone.
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text(message)),
+        SnackBar(content: Text(message)),
       );
       return;
     }
@@ -180,7 +198,7 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
       // Logged as well as shown: without this a failure here is silent.
       debugPrint('MfaEnrollScreen._disable failed: ${apiErrorCode(e)} $e');
       if (!mounted) return;
-      final message = _friendlyError(e);
+      final message = _friendlyError(e, AppLocalizations.of(context));
       setState(() => _error = message);
       // Also as a SnackBar: the banner is at the TOP of this list and the
       // Turn off button is at the BOTTOM, so on a phone the error rendered
@@ -195,8 +213,10 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Two-Factor Authentication')),
+      appBar: AppBar(
+          title: Text(l10n?.twoFactorAuth ?? 'Two-Factor Authentication')),
       body: ListView(
         padding: const EdgeInsets.all(V3Spacing.lg),
         children: [
@@ -232,11 +252,12 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
   // -------------------------------------------------------------------------
 
   Widget _offBody() {
+    final l10n = AppLocalizations.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Add a second step when you sign in',
+          l10n?.mfaOffTitle ?? 'Add a second step when you sign in',
           style: TextStyle(
             color: V3Colors.ink,
             fontSize: 18,
@@ -245,9 +266,10 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
         ),
         const SizedBox(height: V3Spacing.sm),
         Text(
-          'You will be asked for a 6-digit code from an authenticator app '
-          '(Google Authenticator, Authy, Aegis or 1Password) in addition to '
-          'your password.',
+          l10n?.mfaOffBody ??
+              'You will be asked for a 6-digit code from an authenticator app '
+              '(Google Authenticator, Authy, Aegis or 1Password) in addition to '
+              'your password.',
           style: TextStyle(color: V3Colors.textSecondary, height: 1.5),
         ),
         const SizedBox(height: V3Spacing.lg),
@@ -255,7 +277,8 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
           width: double.infinity,
           child: ElevatedButton(
             onPressed: _busy ? null : _startEnroll,
-            child: const Text('Set up two-factor authentication'),
+            child: Text(l10n?.mfaSetUp ??
+                'Set up two-factor authentication'),
           ),
         ),
       ],
@@ -263,11 +286,12 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
   }
 
   Widget _enrollBody() {
+    final l10n = AppLocalizations.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '1. Add the secret to your authenticator app',
+          l10n?.mfaStep1 ?? '1. Add the secret to your authenticator app',
           style: TextStyle(
             color: V3Colors.ink,
             fontSize: 16,
@@ -308,7 +332,7 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
 
         const SizedBox(height: V3Spacing.sm),
         Text(
-          'Or type this setup key manually:',
+          l10n?.mfaSetupKeyManual ?? 'Or type this setup key manually:',
           style: TextStyle(color: V3Colors.textSecondary, height: 1.5),
         ),
         const SizedBox(height: V3Spacing.sm),
@@ -336,17 +360,19 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
               await Clipboard.setData(ClipboardData(text: _secret ?? ''));
               if (!mounted) return;
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Setup key copied')),
+                SnackBar(
+                    content: Text(l10n?.setupKeyCopied ??
+                        'Setup key copied')),
               );
             },
             icon:  Icon(Icons.copy, size: 16),
-            label: const Text('Copy setup key'),
+            label: Text(l10n?.copySetupKey ?? 'Copy setup key'),
           ),
         ),
 
         const SizedBox(height: V3Spacing.md),
         Text(
-          '2. Enter the 6-digit code it now shows',
+          l10n?.mfaStep2 ?? '2. Enter the 6-digit code it now shows',
           style: TextStyle(
             color: V3Colors.ink,
             fontSize: 16,
@@ -358,8 +384,8 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
           controller: _codeController,
           keyboardType: TextInputType.number,
           maxLength: 6,
-          decoration: const InputDecoration(
-            labelText: '6-digit code',
+          decoration: InputDecoration(
+            labelText: l10n?.sixDigitCode ?? '6-digit code',
             counterText: '',
           ),
         ),
@@ -377,7 +403,7 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
                     height: 20,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Text('Verify and turn on'),
+                : Text(l10n?.verifyAndTurnOn ?? 'Verify and turn on'),
           ),
         ),
       ],
@@ -385,6 +411,7 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
   }
 
   Widget _enabledBody() {
+    final l10n = AppLocalizations.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -393,7 +420,7 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
             Icon(Icons.verified_user, color: V3Colors.success),
             const SizedBox(width: V3Spacing.sm),
             Text(
-              'Two-factor authentication is ON',
+              l10n?.mfaIsOn ?? 'Two-factor authentication is ON',
               style: TextStyle(
                 color: V3Colors.ink,
                 fontSize: 16,
@@ -419,7 +446,7 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Save these recovery codes now',
+                  l10n?.saveRecoveryCodes ?? 'Save these recovery codes now',
                   style: TextStyle(
                     color: V3Colors.warning,
                     fontWeight: FontWeight.w700,
@@ -427,8 +454,9 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'They are the only way back in if you lose your phone. '
-                  'They will not be shown again.',
+                  l10n?.recoveryCodesBody ??
+                      'They are the only way back in if you lose your phone. '
+                      'They will not be shown again.',
                   style: TextStyle(
                     color: V3Colors.textSecondary,
                     fontSize: 13,
@@ -456,7 +484,7 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
 
         const SizedBox(height: V3Spacing.xl),
         Text(
-          'Turn off two-factor authentication',
+          l10n?.turnOffMfa ?? 'Turn off two-factor authentication',
           style: TextStyle(
             color: V3Colors.ink,
             fontSize: 16,
@@ -465,8 +493,9 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
         ),
         const SizedBox(height: V3Spacing.sm),
         Text(
-          'Your password is required, so a stolen unlocked phone cannot '
-          'quietly remove the second factor.',
+          l10n?.mfaDisableWhy ??
+              'Your password is required, so a stolen unlocked phone cannot '
+              'quietly remove the second factor.',
           style: TextStyle(color: V3Colors.textSecondary, height: 1.4),
         ),
         const SizedBox(height: V3Spacing.sm),
@@ -475,7 +504,8 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
           obscureText: true,
           // The keyboard's "done" key does the same thing as the button.
           onSubmitted: (_) => _disable(),
-          decoration: const InputDecoration(labelText: 'Password'),
+          decoration: InputDecoration(
+              labelText: l10n?.password ?? 'Password'),
         ),
         const SizedBox(height: V3Spacing.md),
         SizedBox(
@@ -494,7 +524,8 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
                     height: 20,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Text('Turn off two-factor authentication'),
+                : Text(l10n?.turnOffMfa ??
+                    'Turn off two-factor authentication'),
           ),
         ),
       ],
