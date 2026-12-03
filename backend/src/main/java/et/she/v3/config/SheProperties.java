@@ -3,7 +3,6 @@ package et.she.v3.config;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.time.Duration;
-import java.util.List;
 import java.util.Map;
 
 /**

@@ -334,7 +334,21 @@ public class NodeServiceImpl implements NodeService {
         Node node = getAuthorizedNodeOrThrow(id, "OWNER");
         node.setDeletedAt(Instant.now());
         nodeRepository.save(node);
-        // TODO: revoke cert via step-ca + disconnect from EMQX
+        // QUA-14 (was TODO "revoke cert via step-ca + disconnect from EMQX"):
+        // deliberately NOT revoking here. This delete is the OWNER's
+        // "remove from my app", and claim() REVIVES the soft-deleted row so the
+        // same board can be re-added — which only works while its factory cert
+        // is still ACTIVE (see the revive branch in claim()). Revoking here
+        // would brick every removed-then-re-added device until it goes back to
+        // the factory. Decommissioning (revoke + quarantine) is the ADMIN path:
+        // AdminDeviceController revoke-cert/quarantine.
+        // FIXME(QUA-14): a zombie session can outlive delete — a soft-deleted
+        // node's device keeps its MQTT connection (auth checks the CERT, not
+        // the node row) until it reconnects; ingest drops its data (unknown
+        // MAC). Closing that gap needs either quarantine-on-delete (breaks
+        // revive unless claim() clears it) or an EMQX management API client —
+        // a product decision plus a new dependency, tracked for the FW-08/
+        // quarantine wave.
         log.info("Node soft-deleted: {}", node.getNodeId());
     }
 

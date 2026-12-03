@@ -1,7 +1,6 @@
 package et.she.v3.config;
 
 import et.she.v3.errors.GlobalExceptionHandler;
-import et.she.v3.security.AuthenticatedUser;
 import et.she.v3.security.JwtAuthenticationFilter;
 import et.she.v3.security.JwtService;
 import et.she.v3.security.TokenBlacklistService;
@@ -17,8 +16,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.servlet.HandlerInterceptor;
-import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
-import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
  * Spring Security configuration.

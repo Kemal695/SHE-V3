@@ -1,9 +1,8 @@
 package et.she.v3.energy;
 
+import et.she.v3.audit.AuditService;
 import et.she.v3.config.SheProperties;
-import et.she.v3.entity.Node;
 import et.she.v3.repository.NodeRepository;
-import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import et.she.v3.scheduled.JobLocks;
@@ -42,14 +41,18 @@ public class EnergyService {
     private final JdbcTemplate jdbcTemplate;
     private final NodeRepository nodeRepository;
     private final SheProperties props;
+    /** QUA-14 — anomaly detection writes a hash-chained audit row (P1-19). */
+    private final AuditService auditService;
     /** QUA-01 — one firing across instances. */
     private final et.she.v3.scheduled.JobLocks jobLocks;
 
     public EnergyService(JdbcTemplate jdbcTemplate, NodeRepository nodeRepository, SheProperties props,
+                     AuditService auditService,
                      et.she.v3.scheduled.JobLocks jobLocks) {
         this.jdbcTemplate = jdbcTemplate;
         this.nodeRepository = nodeRepository;
         this.props = props;
+        this.auditService = auditService;
         this.jobLocks = jobLocks;
     }
 
@@ -359,9 +362,21 @@ public class EnergyService {
                 if (currentPower > avgPower * 3.0 && currentPower > 100.0) {
                     log.warn("ENERGY ANOMALY: node={} current={}W baseline={}W (3× spike)",
                             nodeId, currentPower, avgPower);
-                    // TODO: push notification via NotificationService (Phase 4)
-                    // TODO: insert audit_log row with action='energy.anomaly_detected'
-                    // For Phase 1: just log — notification service comes in Phase 4
+                    // QUA-14 (was TODO): persist the detection as a hash-chained audit
+                    // row (P1-19) so an anomaly is durable, tenant-visible evidence —
+                    // not just a log line that rotates away. AuditService.record opens
+                    // its own REQUIRES_NEW transaction and never throws, so a failed
+                    // write cannot roll back the sweep.
+                    auditService.record(tenantId, "SYSTEM", null,
+                            "energy.anomaly_detected", "node", nodeId,
+                            Map.of("current_power_w", currentPower,
+                                   "baseline_power_w", avgPower,
+                                   "rule", "3x-baseline-and-over-100W"),
+                            null, null, null);
+                    // FIXME(QUA-14): push a notification (NotificationService.record)
+                    // to the affected home — blocked on a recipient product decision
+                    // (OWNER only vs all home members) and the inbox kind taxonomy;
+                    // V3-ENERGY-MONITORING §4.7 says "push notification", Phase 4.
                 }
             }
         } catch (Exception e) {

@@ -3,10 +3,8 @@ package et.she.v3.controller;
 import et.she.v3.entity.Node;
 import et.she.v3.errors.SheException;
 import et.she.v3.repository.NodeRepository;
-import et.she.v3.security.AuthenticatedUser;
 import et.she.v3.security.TenantContextInterceptor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
@@ -34,15 +32,19 @@ public class AdminDeviceController {
     private final TenantContextInterceptor tenantContextInterceptor;
     private final et.she.v3.ca.StepCaClient stepCaClient;
     private final et.she.v3.repository.DeviceCertRepository deviceCertRepository;
+    /** QUA-14 — post-revocation CRL publication check (same call CaController.revoke makes). */
+    private final et.she.v3.ca.CrlVerificationService crlVerificationService;
 
     public AdminDeviceController(NodeRepository nodeRepository,
                                   TenantContextInterceptor tenantContextInterceptor,
                                   et.she.v3.ca.StepCaClient stepCaClient,
-                                  et.she.v3.repository.DeviceCertRepository deviceCertRepository) {
+                                  et.she.v3.repository.DeviceCertRepository deviceCertRepository,
+                                  et.she.v3.ca.CrlVerificationService crlVerificationService) {
         this.nodeRepository = nodeRepository;
         this.tenantContextInterceptor = tenantContextInterceptor;
         this.stepCaClient = stepCaClient;
         this.deviceCertRepository = deviceCertRepository;
+        this.crlVerificationService = crlVerificationService;
     }
 
     @GetMapping
@@ -146,7 +148,18 @@ public class AdminDeviceController {
         cert.setRevokeReason(reason);
         deviceCertRepository.save(cert);
 
-        // TODO: trigger CRL refresh + EMQX disconnect
+        // QUA-14 (was TODO "trigger CRL refresh + EMQX disconnect"):
+        // — CRL: verify the published copy right now. step-ca has already
+        //   regenerated its CRL; publication is refresh-crl.sh/cron's job, and a
+        //   stalled publisher shows up as a STALE warning immediately instead of
+        //   at the next 6-hourly cron — same call CaController.revoke() makes.
+        //   The backend never writes the CRL volume itself (root-owned).
+        // — EMQX disconnect: FIXME(QUA-14) — kicking the device's LIVE session
+        //   needs an EMQX management-API client + credentials (none exists, no
+        //   new dependencies in this wave). Until then the device is denied at
+        //   its next CONNECT: auth looks up only ACTIVE certs and EMQX caches
+        //   auth for ≤300 s (P1-11).
+        crlVerificationService.verify();
 
         return ResponseEntity.ok(Map.of("data", Map.of(
                 "id", id,
