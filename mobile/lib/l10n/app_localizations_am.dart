@@ -896,4 +896,285 @@ class AppLocalizationsAm extends AppLocalizations {
   @override
   String get mfaDisableWhy =>
       'Your password is required, so a stolen unlocked phone cannot quietly remove the second factor.';
+
+  @override
+  String get manageGroup => 'Manage group';
+
+  @override
+  String get edit => 'Edit';
+
+  @override
+  String get delete => 'Delete';
+
+  @override
+  String groupCreated(String name, int count) {
+    return '$name created · $count device(s)';
+  }
+
+  @override
+  String groupUpdated(String name) {
+    return '$name updated';
+  }
+
+  @override
+  String get deleteGroupTitle => 'Delete group?';
+
+  @override
+  String deleteGroupBody(String name) {
+    return 'This removes \"$name\". Devices are not changed.';
+  }
+
+  @override
+  String groupDeleted(String name) {
+    return '$name deleted';
+  }
+
+  @override
+  String get sceneDefaultName => 'ስኪን';
+
+  @override
+  String sceneActivated(String name, int count) {
+    return '$name on · $count device(s) updated';
+  }
+
+  @override
+  String scenePartlyApplied(
+      String name, int ok, int failedCount, String failedList) {
+    return '$name partly applied · $ok ok, $failedCount failed: $failedList';
+  }
+
+  @override
+  String sceneActivateFailed(String name, String error) {
+    return 'Could not activate $name: $error';
+  }
+
+  @override
+  String get climate => 'Climate';
+
+  @override
+  String get sensors => 'Sensors';
+
+  @override
+  String get addisAbaba => 'Addis Ababa';
+
+  @override
+  String get serverTimeout =>
+      'The server took too long to respond. Check that the backend is running and reachable.';
+
+  @override
+  String get serverUnreachable =>
+      'Could not reach the server. Check your Wi-Fi and that the backend is running.';
+
+  @override
+  String serverReturned(String status) {
+    return 'Server returned $status.';
+  }
+
+  @override
+  String deviceOfflineNotSent(String name) {
+    return '$name is offline — the command was not sent.';
+  }
+
+  @override
+  String get onLabel => 'On';
+
+  @override
+  String get offLabel => 'Off';
+
+  @override
+  String get boardUnreachable => 'board unreachable';
+
+  @override
+  String queuedLocalControlFailed(String reason) {
+    return 'Queued — local control failed: $reason';
+  }
+
+  @override
+  String couldNotReachDevice(String name, String error) {
+    return 'Could not reach $name: $error';
+  }
+
+  @override
+  String get renameDevice => 'Rename device';
+
+  @override
+  String get nameLabel => 'Name';
+
+  @override
+  String technicalName(String name) {
+    return 'Technical name: $name';
+  }
+
+  @override
+  String get nameCleared => 'Name cleared';
+
+  @override
+  String renamedTo(String name) {
+    return 'Renamed to \"$name\"';
+  }
+
+  @override
+  String couldNotRename(String error) {
+    return 'Could not rename: $error';
+  }
+
+  @override
+  String get parentDevices => 'Parent devices';
+
+  @override
+  String get noHomeLoaded => 'No home loaded yet';
+
+  @override
+  String get noHomeLoadedBody =>
+      'Open the dashboard once, then come back here.';
+
+  @override
+  String get goToDashboard => 'Go to dashboard';
+
+  @override
+  String get failedToLoadDevice => 'Failed to load device';
+
+  @override
+  String errorLabel(String error) {
+    return 'Error: $error';
+  }
+
+  @override
+  String get noDevicesInBoard => 'No devices in this board.';
+
+  @override
+  String failedToSwitch(String name) {
+    return 'Failed to switch $name';
+  }
+
+  @override
+  String get displayName => 'Display name';
+
+  @override
+  String get leaveEmptyDefault => 'Leave empty to use the default name';
+
+  @override
+  String couldNotUploadImage(String error) {
+    return 'Could not upload that image: $error';
+  }
+
+  @override
+  String get enterGroupName => 'Enter a group name';
+
+  @override
+  String get groupName => 'Group name';
+
+  @override
+  String get iconLabel => 'Icon';
+
+  @override
+  String get coverImage => 'Cover image';
+
+  @override
+  String devicesSelected(int count) {
+    return 'Devices ($count selected)';
+  }
+
+  @override
+  String get noDevicesFoundHome => 'No devices found for this home.';
+
+  @override
+  String get tickRelaysHint => 'Tick the relays you want in this group.';
+
+  @override
+  String get create => 'Create';
+
+  @override
+  String groupTurned(String name, String state) {
+    return '$name turned $state';
+  }
+
+  @override
+  String get onWord => 'on';
+
+  @override
+  String get offWord => 'off';
+
+  @override
+  String failedWith(String error) {
+    return 'Failed: $error';
+  }
+
+  @override
+  String get deleteSceneTitle => 'Delete scene?';
+
+  @override
+  String deleteSceneBody(String name) {
+    return 'This removes \"$name\". Devices are not changed.';
+  }
+
+  @override
+  String get details => 'Details';
+
+  @override
+  String get createScene => 'Create Scene';
+
+  @override
+  String get newScene => 'New scene';
+
+  @override
+  String get editScene => 'Edit scene';
+
+  @override
+  String get sceneName => 'Scene name';
+
+  @override
+  String get removeImage => 'Remove image';
+
+  @override
+  String couldNotLoadDevices(String error) {
+    return 'Could not load devices: $error';
+  }
+
+  @override
+  String couldNotLoadScenes(String error) {
+    return 'Could not load scenes: $error';
+  }
+
+  @override
+  String get pleaseNameScene => 'Please give the scene a name';
+
+  @override
+  String sceneActivatedCount(String name, int count) {
+    return '$name activated · $count device(s)';
+  }
+
+  @override
+  String sceneResultCounts(int ok, int failed) {
+    return '$ok ok · $failed failed';
+  }
+
+  @override
+  String get failedToLoadEnergy => 'Failed to load energy data';
+
+  @override
+  String get pzemSensorHint =>
+      'Make sure your device has a PZEM-004T sensor (SHE-R8/R16).';
+
+  @override
+  String energyHistoryDays(int days) {
+    return 'Energy History ($days days)';
+  }
+
+  @override
+  String get anomalySubtitle =>
+      'Alerts when consumption is 3x above 7-day baseline';
+
+  @override
+  String atCurrentRateKwh(String kwh) {
+    return 'At current rate, ~$kwh kWh this month';
+  }
+
+  @override
+  String couldNotLoadGroup(String error) {
+    return 'Could not load the group: $error';
+  }
+
+  @override
+  String get groupNoLongerExists => 'This group no longer exists.';
 }

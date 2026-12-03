@@ -390,5 +390,304 @@
   "saveRecoveryCodes": "Save these recovery codes now",
   "recoveryCodesBody": "They are the only way back in if you lose your phone. They will not be shown again.",
   "turnOffMfa": "Turn off two-factor authentication",
-  "mfaDisableWhy": "Your password is required, so a stolen unlocked phone cannot quietly remove the second factor."
+  "mfaDisableWhy": "Your password is required, so a stolen unlocked phone cannot quietly remove the second factor.",
+  "manageGroup": "Manage group",
+  "edit": "Edit",
+  "delete": "Delete",
+  "groupCreated": "{name} created · {count} device(s)",
+  "@groupCreated": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "groupUpdated": "{name} updated",
+  "@groupUpdated": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteGroupTitle": "Delete group?",
+  "deleteGroupBody": "This removes \"{name}\". Devices are not changed.",
+  "@deleteGroupBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "groupDeleted": "{name} deleted",
+  "@groupDeleted": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "sceneDefaultName": "ስኪን",
+  "sceneActivated": "{name} on · {count} device(s) updated",
+  "@sceneActivated": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "scenePartlyApplied": "{name} partly applied · {ok} ok, {failedCount} failed: {failedList}",
+  "@scenePartlyApplied": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "ok": {
+        "type": "int"
+      },
+      "failedCount": {
+        "type": "int"
+      },
+      "failedList": {
+        "type": "String"
+      }
+    }
+  },
+  "sceneActivateFailed": "Could not activate {name}: {error}",
+  "@sceneActivateFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "climate": "Climate",
+  "sensors": "Sensors",
+  "addisAbaba": "Addis Ababa",
+  "serverTimeout": "The server took too long to respond. Check that the backend is running and reachable.",
+  "serverUnreachable": "Could not reach the server. Check your Wi-Fi and that the backend is running.",
+  "serverReturned": "Server returned {status}.",
+  "@serverReturned": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "deviceOfflineNotSent": "{name} is offline — the command was not sent.",
+  "@deviceOfflineNotSent": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "onLabel": "On",
+  "offLabel": "Off",
+  "boardUnreachable": "board unreachable",
+  "queuedLocalControlFailed": "Queued — local control failed: {reason}",
+  "@queuedLocalControlFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "couldNotReachDevice": "Could not reach {name}: {error}",
+  "@couldNotReachDevice": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "renameDevice": "Rename device",
+  "nameLabel": "Name",
+  "technicalName": "Technical name: {name}",
+  "@technicalName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "nameCleared": "Name cleared",
+  "renamedTo": "Renamed to \"{name}\"",
+  "@renamedTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "couldNotRename": "Could not rename: {error}",
+  "@couldNotRename": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "parentDevices": "Parent devices",
+  "noHomeLoaded": "No home loaded yet",
+  "noHomeLoadedBody": "Open the dashboard once, then come back here.",
+  "goToDashboard": "Go to dashboard",
+  "failedToLoadDevice": "Failed to load device",
+  "errorLabel": "Error: {error}",
+  "@errorLabel": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "noDevicesInBoard": "No devices in this board.",
+  "failedToSwitch": "Failed to switch {name}",
+  "@failedToSwitch": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "displayName": "Display name",
+  "leaveEmptyDefault": "Leave empty to use the default name",
+  "couldNotUploadImage": "Could not upload that image: {error}",
+  "@couldNotUploadImage": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "enterGroupName": "Enter a group name",
+  "groupName": "Group name",
+  "iconLabel": "Icon",
+  "coverImage": "Cover image",
+  "devicesSelected": "Devices ({count} selected)",
+  "@devicesSelected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noDevicesFoundHome": "No devices found for this home.",
+  "tickRelaysHint": "Tick the relays you want in this group.",
+  "create": "Create",
+  "groupTurned": "{name} turned {state}",
+  "@groupTurned": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "onWord": "on",
+  "offWord": "off",
+  "failedWith": "Failed: {error}",
+  "@failedWith": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteSceneTitle": "Delete scene?",
+  "deleteSceneBody": "This removes \"{name}\". Devices are not changed.",
+  "@deleteSceneBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "details": "Details",
+  "createScene": "Create Scene",
+  "newScene": "New scene",
+  "editScene": "Edit scene",
+  "sceneName": "Scene name",
+  "removeImage": "Remove image",
+  "couldNotLoadDevices": "Could not load devices: {error}",
+  "@couldNotLoadDevices": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "couldNotLoadScenes": "Could not load scenes: {error}",
+  "@couldNotLoadScenes": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "pleaseNameScene": "Please give the scene a name",
+  "sceneActivatedCount": "{name} activated · {count} device(s)",
+  "@sceneActivatedCount": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sceneResultCounts": "{ok} ok · {failed} failed",
+  "@sceneResultCounts": {
+    "placeholders": {
+      "ok": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "failedToLoadEnergy": "Failed to load energy data",
+  "pzemSensorHint": "Make sure your device has a PZEM-004T sensor (SHE-R8/R16).",
+  "energyHistoryDays": "Energy History ({days} days)",
+  "@energyHistoryDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "anomalySubtitle": "Alerts when consumption is 3x above 7-day baseline",
+  "atCurrentRateKwh": "At current rate, ~{kwh} kWh this month",
+  "@atCurrentRateKwh": {
+    "placeholders": {
+      "kwh": {
+        "type": "String"
+      }
+    }
+  },
+  "couldNotLoadGroup": "Could not load the group: {error}",
+  "@couldNotLoadGroup": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "groupNoLongerExists": "This group no longer exists."
 }

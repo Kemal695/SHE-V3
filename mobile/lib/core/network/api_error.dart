@@ -12,6 +12,8 @@
 
 import 'package:dio/dio.dart';
 
+import '../../l10n/app_localizations.dart';
+
 /// The server's machine-readable error code, e.g. `AUTH_MFA_REQUIRED`.
 ///
 /// Needed because [DioException.toString] contains the status code but **not**
@@ -39,7 +41,11 @@ String? apiErrorCode(Object error) {
 ///
 /// Falls back to `toString()` when the body isn't the expected shape, so this is
 /// always safe to call.
-String apiErrorMessage(Object error) {
+///
+/// `l10n` (MOB-13): when supplied, the transport-failure fallbacks are
+/// localised; the server's own `message` is passed through verbatim either way
+/// (translating backend strings is a server-side concern).
+String apiErrorMessage(Object error, {AppLocalizations? l10n}) {
   if (error is DioException) {
     final data = error.response?.data;
 
@@ -60,11 +66,15 @@ String apiErrorMessage(Object error) {
       case DioExceptionType.connectionTimeout:
       case DioExceptionType.sendTimeout:
       case DioExceptionType.receiveTimeout:
-        return 'The server took too long to respond. Check that the backend is running and reachable.';
+        return l10n?.serverTimeout ??
+            'The server took too long to respond. Check that the backend is running and reachable.';
       case DioExceptionType.connectionError:
-        return 'Could not reach the server. Check your Wi-Fi and that the backend is running.';
+        return l10n?.serverUnreachable ??
+            'Could not reach the server. Check your Wi-Fi and that the backend is running.';
       case DioExceptionType.badResponse:
-        return 'Server returned ${error.response?.statusCode ?? 'an error'}.';
+        return l10n?.serverReturned(
+                error.response?.statusCode?.toString() ?? 'an error') ??
+            'Server returned ${error.response?.statusCode ?? 'an error'}.';
       default:
         return error.message ?? error.toString();
     }

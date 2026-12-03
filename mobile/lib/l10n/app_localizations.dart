@@ -1783,6 +1783,445 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your password is required, so a stolen unlocked phone cannot quietly remove the second factor.'**
   String get mfaDisableWhy;
+
+  /// No description provided for @manageGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage group'**
+  String get manageGroup;
+
+  /// No description provided for @edit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get edit;
+
+  /// No description provided for @delete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get delete;
+
+  /// No description provided for @groupCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} created · {count} device(s)'**
+  String groupCreated(String name, int count);
+
+  /// No description provided for @groupUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} updated'**
+  String groupUpdated(String name);
+
+  /// No description provided for @deleteGroupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete group?'**
+  String get deleteGroupTitle;
+
+  /// No description provided for @deleteGroupBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This removes \"{name}\". Devices are not changed.'**
+  String deleteGroupBody(String name);
+
+  /// No description provided for @groupDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} deleted'**
+  String groupDeleted(String name);
+
+  /// No description provided for @sceneDefaultName.
+  ///
+  /// In en, this message translates to:
+  /// **'Scene'**
+  String get sceneDefaultName;
+
+  /// No description provided for @sceneActivated.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} on · {count} device(s) updated'**
+  String sceneActivated(String name, int count);
+
+  /// No description provided for @scenePartlyApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} partly applied · {ok} ok, {failedCount} failed: {failedList}'**
+  String scenePartlyApplied(
+      String name, int ok, int failedCount, String failedList);
+
+  /// No description provided for @sceneActivateFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not activate {name}: {error}'**
+  String sceneActivateFailed(String name, String error);
+
+  /// No description provided for @climate.
+  ///
+  /// In en, this message translates to:
+  /// **'Climate'**
+  String get climate;
+
+  /// No description provided for @sensors.
+  ///
+  /// In en, this message translates to:
+  /// **'Sensors'**
+  String get sensors;
+
+  /// No description provided for @addisAbaba.
+  ///
+  /// In en, this message translates to:
+  /// **'Addis Ababa'**
+  String get addisAbaba;
+
+  /// No description provided for @serverTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'The server took too long to respond. Check that the backend is running and reachable.'**
+  String get serverTimeout;
+
+  /// No description provided for @serverUnreachable.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach the server. Check your Wi-Fi and that the backend is running.'**
+  String get serverUnreachable;
+
+  /// No description provided for @serverReturned.
+  ///
+  /// In en, this message translates to:
+  /// **'Server returned {status}.'**
+  String serverReturned(String status);
+
+  /// No description provided for @deviceOfflineNotSent.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is offline — the command was not sent.'**
+  String deviceOfflineNotSent(String name);
+
+  /// No description provided for @onLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'On'**
+  String get onLabel;
+
+  /// No description provided for @offLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get offLabel;
+
+  /// No description provided for @boardUnreachable.
+  ///
+  /// In en, this message translates to:
+  /// **'board unreachable'**
+  String get boardUnreachable;
+
+  /// No description provided for @queuedLocalControlFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued — local control failed: {reason}'**
+  String queuedLocalControlFailed(String reason);
+
+  /// No description provided for @couldNotReachDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach {name}: {error}'**
+  String couldNotReachDevice(String name, String error);
+
+  /// No description provided for @renameDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename device'**
+  String get renameDevice;
+
+  /// No description provided for @nameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get nameLabel;
+
+  /// No description provided for @technicalName.
+  ///
+  /// In en, this message translates to:
+  /// **'Technical name: {name}'**
+  String technicalName(String name);
+
+  /// No description provided for @nameCleared.
+  ///
+  /// In en, this message translates to:
+  /// **'Name cleared'**
+  String get nameCleared;
+
+  /// No description provided for @renamedTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Renamed to \"{name}\"'**
+  String renamedTo(String name);
+
+  /// No description provided for @couldNotRename.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not rename: {error}'**
+  String couldNotRename(String error);
+
+  /// No description provided for @parentDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'Parent devices'**
+  String get parentDevices;
+
+  /// No description provided for @noHomeLoaded.
+  ///
+  /// In en, this message translates to:
+  /// **'No home loaded yet'**
+  String get noHomeLoaded;
+
+  /// No description provided for @noHomeLoadedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the dashboard once, then come back here.'**
+  String get noHomeLoadedBody;
+
+  /// No description provided for @goToDashboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Go to dashboard'**
+  String get goToDashboard;
+
+  /// No description provided for @failedToLoadDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to load device'**
+  String get failedToLoadDevice;
+
+  /// No description provided for @errorLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Error: {error}'**
+  String errorLabel(String error);
+
+  /// No description provided for @noDevicesInBoard.
+  ///
+  /// In en, this message translates to:
+  /// **'No devices in this board.'**
+  String get noDevicesInBoard;
+
+  /// No description provided for @failedToSwitch.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to switch {name}'**
+  String failedToSwitch(String name);
+
+  /// No description provided for @displayName.
+  ///
+  /// In en, this message translates to:
+  /// **'Display name'**
+  String get displayName;
+
+  /// No description provided for @leaveEmptyDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave empty to use the default name'**
+  String get leaveEmptyDefault;
+
+  /// No description provided for @couldNotUploadImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not upload that image: {error}'**
+  String couldNotUploadImage(String error);
+
+  /// No description provided for @enterGroupName.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a group name'**
+  String get enterGroupName;
+
+  /// No description provided for @groupName.
+  ///
+  /// In en, this message translates to:
+  /// **'Group name'**
+  String get groupName;
+
+  /// No description provided for @iconLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Icon'**
+  String get iconLabel;
+
+  /// No description provided for @coverImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover image'**
+  String get coverImage;
+
+  /// No description provided for @devicesSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'Devices ({count} selected)'**
+  String devicesSelected(int count);
+
+  /// No description provided for @noDevicesFoundHome.
+  ///
+  /// In en, this message translates to:
+  /// **'No devices found for this home.'**
+  String get noDevicesFoundHome;
+
+  /// No description provided for @tickRelaysHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tick the relays you want in this group.'**
+  String get tickRelaysHint;
+
+  /// No description provided for @create.
+  ///
+  /// In en, this message translates to:
+  /// **'Create'**
+  String get create;
+
+  /// No description provided for @groupTurned.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} turned {state}'**
+  String groupTurned(String name, String state);
+
+  /// No description provided for @onWord.
+  ///
+  /// In en, this message translates to:
+  /// **'on'**
+  String get onWord;
+
+  /// No description provided for @offWord.
+  ///
+  /// In en, this message translates to:
+  /// **'off'**
+  String get offWord;
+
+  /// No description provided for @failedWith.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed: {error}'**
+  String failedWith(String error);
+
+  /// No description provided for @deleteSceneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete scene?'**
+  String get deleteSceneTitle;
+
+  /// No description provided for @deleteSceneBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This removes \"{name}\". Devices are not changed.'**
+  String deleteSceneBody(String name);
+
+  /// No description provided for @details.
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get details;
+
+  /// No description provided for @createScene.
+  ///
+  /// In en, this message translates to:
+  /// **'Create Scene'**
+  String get createScene;
+
+  /// No description provided for @newScene.
+  ///
+  /// In en, this message translates to:
+  /// **'New scene'**
+  String get newScene;
+
+  /// No description provided for @editScene.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit scene'**
+  String get editScene;
+
+  /// No description provided for @sceneName.
+  ///
+  /// In en, this message translates to:
+  /// **'Scene name'**
+  String get sceneName;
+
+  /// No description provided for @removeImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove image'**
+  String get removeImage;
+
+  /// No description provided for @couldNotLoadDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load devices: {error}'**
+  String couldNotLoadDevices(String error);
+
+  /// No description provided for @couldNotLoadScenes.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load scenes: {error}'**
+  String couldNotLoadScenes(String error);
+
+  /// No description provided for @pleaseNameScene.
+  ///
+  /// In en, this message translates to:
+  /// **'Please give the scene a name'**
+  String get pleaseNameScene;
+
+  /// No description provided for @sceneActivatedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} activated · {count} device(s)'**
+  String sceneActivatedCount(String name, int count);
+
+  /// No description provided for @sceneResultCounts.
+  ///
+  /// In en, this message translates to:
+  /// **'{ok} ok · {failed} failed'**
+  String sceneResultCounts(int ok, int failed);
+
+  /// No description provided for @failedToLoadEnergy.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to load energy data'**
+  String get failedToLoadEnergy;
+
+  /// No description provided for @pzemSensorHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Make sure your device has a PZEM-004T sensor (SHE-R8/R16).'**
+  String get pzemSensorHint;
+
+  /// No description provided for @energyHistoryDays.
+  ///
+  /// In en, this message translates to:
+  /// **'Energy History ({days} days)'**
+  String energyHistoryDays(int days);
+
+  /// No description provided for @anomalySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Alerts when consumption is 3x above 7-day baseline'**
+  String get anomalySubtitle;
+
+  /// No description provided for @atCurrentRateKwh.
+  ///
+  /// In en, this message translates to:
+  /// **'At current rate, ~{kwh} kWh this month'**
+  String atCurrentRateKwh(String kwh);
+
+  /// No description provided for @couldNotLoadGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the group: {error}'**
+  String couldNotLoadGroup(String error);
+
+  /// No description provided for @groupNoLongerExists.
+  ///
+  /// In en, this message translates to:
+  /// **'This group no longer exists.'**
+  String get groupNoLongerExists;
 }
 
 class _AppLocalizationsDelegate
