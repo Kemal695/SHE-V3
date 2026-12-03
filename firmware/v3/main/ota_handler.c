@@ -7,6 +7,7 @@
 #include "ota_handler.h"
 #include "she_mqtt.h"
 #include "esp_log.h"
+#include "cJSON.h"             /* explicit: parse code below is ours, not a transitive include */
 #include "esp_https_ota.h"
 #include "esp_ota_ops.h"
 #include "esp_partition.h"
@@ -18,6 +19,8 @@
 #include "tweetnacl.h"          /* vendored Ed25519 — see third_party/README.md */
 #include <stdlib.h>             /* malloc/free for the streaming hash buffer */
 #include <string.h>
+#include <strings.h>            /* strncasecmp — URL scheme comparison (RFC 3986 §3.1) */
+#include <limits.h>             /* INT_MAX bound for the size field */
 
 static const char *TAG = "she_ota";
 
@@ -50,34 +53,124 @@ static const uint8_t ota_ed25519_pubkey[32] = {
     0x25, 0x0c, 0x33, 0x7b, 0xb4, 0xf6, 0x84, 0x50,
 };
 
-/* ---- Parse OTA URL JSON payload (V3-MQTT-STANDARDS §3.8) ---- */
+/* ---- Parse OTA URL JSON payload (V3-MQTT-STANDARDS §8.8) ---- */
 typedef struct {
     char version[32];
     char url[512];
     char sig[128];            /* base64 Ed25519 signature */
     size_t size;
-    char min_hw_rev[16];
+    char min_hw_rev[16];      /* optional (§8.8) — parsed, not yet enforced (see below) */
     uint32_t secure_version;  /* anti-rollback (P0-4) */
 } ota_payload_t;
 
-static esp_err_t parse_ota_payload(const char *json, size_t len, ota_payload_t *out) {
+/* ---- Strict field readers (FW-04) -----------------------------------------
+ *
+ * The old parser read ->valuestring unconditionally: a payload with a number
+ * where a string belongs ({"version": 1}) handed strncpy() a NULL source and
+ * crashed the OTA task. cJSON only fills valuestring for JSON strings — for
+ * numbers/booleans/objects it is NULL. Every field is now type-checked, and
+ * over-long strings are REJECTED rather than silently truncated, because a
+ * truncated URL downloads from an address nobody chose. */
+static bool json_string_field(cJSON *root, const char *key, bool required,
+                              char *out, size_t out_len, const char **why)
+{
+    cJSON *f = cJSON_GetObjectItem(root, key);
+    if (f == NULL) {
+        if (!required) return true;      /* absent optional field: out stays "" */
+        *why = "missing";
+        return false;
+    }
+    if (!cJSON_IsString(f)) { *why = "not a string"; return false; }
+
+    const char *s = f->valuestring;
+    if (s == NULL || s[0] == '\0') { *why = "empty"; return false; }
+    if (strlen(s) >= out_len) { *why = "too long (would truncate)"; return false; }
+
+    memcpy(out, s, strlen(s) + 1);
+    return true;
+}
+
+static bool json_int_field(cJSON *root, const char *key, bool required,
+                           int min_v, int max_v, int *out, const char **why)
+{
+    cJSON *f = cJSON_GetObjectItem(root, key);
+    if (f == NULL) {
+        if (!required) return true;      /* absent optional field: *out untouched */
+        *why = "missing";
+        return false;
+    }
+    if (!cJSON_IsNumber(f)) { *why = "not a number"; return false; }
+
+    /* cJSON clamps out-of-int-range doubles to [INT_MIN, INT_MAX], so the
+     * range check below also rejects absurd magnitudes, not just wrong types. */
+    const int v = f->valueint;
+    if (v < min_v || v > max_v) { *why = "out of range"; return false; }
+
+    *out = v;
+    return true;
+}
+
+/* Parse + validate the ota/url payload (V3-MQTT-STANDARDS §8.8).
+ *
+ * On failure *why names the first violated rule so the caller can log the
+ * actual cause — "check what the backend published", not a bare -1. */
+static esp_err_t parse_ota_payload(const char *json, size_t len, ota_payload_t *out,
+                                   const char **why) {
+    esp_err_t ret = ESP_FAIL;
+    *why = "not valid JSON";
+
     cJSON *root = cJSON_ParseWithLength(json, len);
-    if (!root) return ESP_FAIL;
+    if (root == NULL) return ESP_FAIL;
 
-    cJSON *v = cJSON_GetObjectItem(root, "version");
-    cJSON *u = cJSON_GetObjectItem(root, "url");
-    cJSON *s = cJSON_GetObjectItem(root, "sig");
-    cJSON *sz = cJSON_GetObjectItem(root, "size");
-    cJSON *sv = cJSON_GetObjectItem(root, "secure_version");
+    do {
+        if (!cJSON_IsObject(root)) {
+            *why = "payload is not a JSON object";      /* e.g. a bare array/string */
+            break;
+        }
 
-    if (v) strncpy(out->version, v->valuestring, sizeof(out->version) - 1);
-    if (u) strncpy(out->url, u->valuestring, sizeof(out->url) - 1);
-    if (s) strncpy(out->sig, s->valuestring, sizeof(out->sig) - 1);
-    if (sz) out->size = sz->valueint;
-    if (sv) out->secure_version = sv->valueint;
+        /* Required strings per §8.8. */
+        if (!json_string_field(root, "version", true,
+                               out->version, sizeof(out->version), why)) break;
+        if (!json_string_field(root, "url", true,
+                               out->url, sizeof(out->url), why)) break;
+        if (!json_string_field(root, "sig", true,
+                               out->sig, sizeof(out->sig), why)) break;
+
+        /* https only: the http_config below pins the CA bundle and the
+         * Ed25519 signature protects the image, but a plaintext URL would
+         * let the download itself be served or intercepted by anyone. */
+        if (strncasecmp(out->url, "https://", 8) != 0) {
+            *why = "url is not https://";
+            break;
+        }
+
+        /* Optional numbers, but typed and ranged when present.
+         *
+         * secure_version is bounded by 32 because the eFuse counter has
+         * POPCOUNT semantics (P0-4): at most 32 version increments can ever
+         * exist. The old code accepted any valueint — and a NEGATIVE one
+         * cast to uint32_t as 0xFFFFFFFF, which sailed past the
+         * check_anti_rollback() comparison below. */
+        int v = 0;
+        if (!json_int_field(root, "size", false, 0, INT_MAX, &v, why)) break;
+        out->size = (size_t)v;
+
+        if (!json_int_field(root, "secure_version", false, 0, 32, &v, why)) break;
+        out->secure_version = (uint32_t)v;
+
+        /* Accepted and type-checked per §8.8, deliberately not enforced yet:
+         * comparing it against the fctry hw_rev is a compatibility-policy
+         * decision (which board revisions take which firmware) that deserves
+         * its own change, not a silent side effect of a parser fix. */
+        if (!json_string_field(root, "min_hw_rev", false,
+                               out->min_hw_rev, sizeof(out->min_hw_rev), why)) break;
+
+        *why = NULL;               /* success: no violated rule to report */
+        ret = ESP_OK;
+    } while (0);
 
     cJSON_Delete(root);
-    return ESP_OK;
+    return ret;
 }
 
 /* ---- Anti-rollback check (P0-4 — popcount semantics) ---- */
@@ -210,17 +303,22 @@ static esp_err_t verify_ed25519_signature(const esp_partition_t *part, size_t im
 
 /* ---- Start OTA ---- */
 esp_err_t ota_handler_start(const char *ota_url_json, size_t json_len) {
-    ESP_LOGI(TAG, "OTA start: payload %d bytes", json_len);
+    ESP_LOGI(TAG, "OTA start: payload %u bytes", (unsigned)json_len);
 
     ota_payload_t payload = {0};
-    if (parse_ota_payload(ota_url_json, json_len, &payload) != ESP_OK) {
-        ESP_LOGE(TAG, "Failed to parse OTA payload");
-        mqtt_publish_ota_status("failed", payload.version, "OTA_INVALID_SIGNATURE");
+    const char *why = NULL;
+    if (parse_ota_payload(ota_url_json, json_len, &payload, &why) != ESP_OK) {
+        /* NOT OTA_INVALID_SIGNATURE: nothing was verified yet — the payload
+         * could not even be read. On the bench that distinction is the
+         * difference between "check the signing key" and "check what the
+         * backend published on ota/url" (V3-MQTT-STANDARDS §8.8). */
+        ESP_LOGE(TAG, "OTA payload rejected: %s", why != NULL ? why : "unknown");
+        mqtt_publish_ota_status("failed", payload.version, "OTA_INVALID_PAYLOAD");
         return ESP_FAIL;
     }
 
-    ESP_LOGI(TAG, "OTA: version=%s size=%d secure_version=%lu",
-             payload.version, payload.size, (unsigned long)payload.secure_version);
+    ESP_LOGI(TAG, "OTA: version=%s size=%u secure_version=%lu",
+             payload.version, (unsigned)payload.size, (unsigned long)payload.secure_version);
 
     /* Anti-rollback check (P0-4) */
     if (check_anti_rollback(payload.secure_version) != ESP_OK) {

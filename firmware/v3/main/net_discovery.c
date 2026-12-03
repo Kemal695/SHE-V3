@@ -8,7 +8,13 @@
  *      A host that is not there never answers, so the probe is bounded by the
  *      timeout rather than by the network — 254 hosts ≈ 5 s worst case.
  *   2. Only the few hosts that accepted a connection get an HTTP GET
- *      /actuator/health, and only one that returns `"status":"UP"` is adopted.
+ *      /actuator/health, and only one that returns `"status":"UP"` survives.
+ *   3. The survivor must then pass the mTLS gate (FW-08): a full TLS
+ *      handshake on the broker port against the embedded SHE CA bundle,
+ *      with this device's certificate, valid for the exact address being
+ *      adopted. The health probe is plaintext and proves nothing about WHO
+ *      answered — before the gate, any host on the subnet serving the right
+ *      string was adopted and persisted to NVS.
  *
  * Deliberately /24, not the real netmask: a /16 would mean 65 000 probes, and
  * every network this product is deployed on is /24 or smaller.
@@ -20,11 +26,16 @@
 
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <errno.h>
 #include <fcntl.h>
 
 #include "esp_log.h"
 #include "esp_netif.h"
+#include "esp_tls.h"
+#include "esp_heap_caps.h"   /* heap diagnostics — the handshake is the memory-critical step */
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "lwip/sockets.h"
 #include "lwip/inet.h"
 
@@ -226,11 +237,168 @@ static bool http_is_backend(uint32_t ip_be, uint16_t port, char *why, size_t why
 }
 
 /* ---------------------------------------------------------------------------
+ * TLS gate (FW-08): the mTLS proof that a healthy host really is the SHE broker.
+ *
+ * A spoofed plaintext `{"status":"UP"}` on the subnet was all it took to have
+ * a host adopted as the backend, persisted to NVS, and then dialled by the
+ * MQTT client forever. Adoption now additionally requires the same handshake
+ * the MQTT client will perform against the adopted address: a server
+ * certificate chaining to the embedded SHE CA bundle, valid for this exact
+ * address (SAN), and acceptance of our device certificate on the broker's
+ * mTLS listener. A host that passes the gate is a host the MQTT client can
+ * actually connect to; a host that cannot, is not adopted.
+ *
+ * The handshake runs on a dedicated task, not the caller's: mbedTLS verifying
+ * the RSA-4096 CA chain needs more stack than either caller has (the main
+ * task runs the boot-time discovery with 3584 B, the heartbeat task the
+ * runtime re-discovery with 4096 B), and the MQTT client runs this very
+ * handshake on a 6144-byte task — that is the size the gate mirrors.
+ *
+ * Lifetime rule: the gate task owns its own copies of the device cert/key,
+ * so a timed-out caller may free its buffers the moment this function
+ * returns even if a straggler handshake is still running. ca_pem is
+ * borrowed and must outlive the call — the embedded bundle always does.
+ * ------------------------------------------------------------------------- */
+#define TLS_GATE_TASK_STACK   6144   /* bytes — same as the MQTT client task */
+#define TLS_GATE_TASK_PRIO    5      /* same as the MQTT client task */
+/* Per-socket timeout inside the handshake (esp-tls cfg.timeout_ms). */
+#define TLS_GATE_SOCK_MS      6000
+/* Wall-clock budget for the whole gate. The handshake is a chain of socket
+ * operations, each individually bounded by TLS_GATE_SOCK_MS; a hostile or
+ * dying peer can stretch the total, and the caller must stay bounded. On
+ * timeout the verdict is "not adopted" (fail closed); the straggler task
+ * self-deletes whenever its own handshake ends. */
+#define TLS_GATE_WAIT_MS      25000
+
+typedef struct {
+    TaskHandle_t caller;      /* notified with the verdict when the task ends */
+    char        host[16];
+    uint16_t    port;
+    char       *client_cert;  /* OWNED copy — freed by the task (see tls_gate) */
+    char       *client_key;   /* OWNED copy — freed by the task */
+    const char *ca_pem;       /* borrowed: must outlive the call (embedded bundle) */
+    size_t      ca_pem_len;
+} tls_gate_ctx_t;
+
+static void tls_gate_task(void *arg)
+{
+    tls_gate_ctx_t *ctx = (tls_gate_ctx_t *)arg;
+    const TaskHandle_t caller = ctx->caller;
+
+    esp_tls_cfg_t cfg = {
+        .cacert_buf       = (const unsigned char *)ctx->ca_pem,
+        .cacert_bytes     = (unsigned int)ctx->ca_pem_len,
+        .clientcert_buf   = (const unsigned char *)ctx->client_cert,
+        .clientcert_bytes = (unsigned int)(strlen(ctx->client_cert) + 1),
+        .clientkey_buf    = (const unsigned char *)ctx->client_key,
+        .clientkey_bytes  = (unsigned int)(strlen(ctx->client_key) + 1),
+        .timeout_ms       = TLS_GATE_SOCK_MS,
+        /* common_name left NULL and skip_common_name left false: the server
+         * certificate must be valid for the exact address we dial — the same
+         * rule the MQTT client applies moments later, so a gate pass predicts
+         * a connectable broker. bootstrap-ca.sh puts every LAN address the
+         * broker is reachable on into the SAN list; a broker that moved to
+         * an uncovered address needs scripts/reissue-server-cert.py — without
+         * it neither the gate nor the MQTT client can use that address. */
+    };
+
+    bool ok = false;
+    esp_tls_t *tls = esp_tls_init();
+    if (tls != NULL) {
+        const int rc = esp_tls_conn_new_sync(ctx->host, (int)strlen(ctx->host),
+                                             (int)ctx->port, &cfg, tls);
+        esp_tls_conn_destroy(tls);
+        ok = (rc == 1);
+    }
+
+    /* Ownership of ctx AND its cert/key copies ends here — the verdict
+     * travels in the notification value, so there is no shared state to
+     * race on after the frees. */
+    free(ctx->client_cert);
+    free(ctx->client_key);
+    free(ctx);
+    xTaskNotify(caller, ok ? 1u : 0u, eSetValueWithOverwrite);
+    vTaskDelete(NULL);
+}
+
+static bool tls_gate(const char *host, uint16_t port, const net_discovery_gate_cfg_t *gate)
+{
+    if (host == NULL || host[0] == '\0' || gate == NULL || gate->client_cert == NULL ||
+        gate->client_key == NULL || gate->ca_pem == NULL || gate->ca_pem_len == 0) {
+        return false;
+    }
+
+    tls_gate_ctx_t *ctx = malloc(sizeof(*ctx));
+    if (ctx == NULL) {
+        ESP_LOGE(TAG, "TLS gate: out of memory for the handshake context (heap=%u)",
+                 (unsigned)heap_caps_get_free_heap_size(MALLOC_CAP_8BIT));
+        return false;
+    }
+    snprintf(ctx->host, sizeof(ctx->host), "%s", host);
+    ctx->caller     = xTaskGetCurrentHandle();
+    ctx->port       = port;
+    ctx->ca_pem     = gate->ca_pem;
+    ctx->ca_pem_len = gate->ca_pem_len;
+
+    /* The task gets its OWN copies of the certificate material. If the caller
+     * times out (TLS_GATE_WAIT_MS) and returns, a straggler handshake may
+     * still be running — with caller-owned buffers that would be a
+     * use-after-free the moment the caller frees them. Owned copies make the
+     * straggler self-contained: after this function returns, nothing on any
+     * path references the caller's memory again. */
+    ctx->client_cert = strdup(gate->client_cert);
+    ctx->client_key  = strdup(gate->client_key);
+    if (ctx->client_cert == NULL || ctx->client_key == NULL) {
+        ESP_LOGE(TAG, "TLS gate: out of memory copying the device identity (heap=%u)",
+                 (unsigned)heap_caps_get_free_heap_size(MALLOC_CAP_8BIT));
+        free(ctx->client_cert);
+        free(ctx->client_key);
+        free(ctx);
+        return false;
+    }
+
+    /* Drain any stale verdict left by a previous (timed-out) gate before
+     * starting this one — nothing else in either caller task uses task
+     * notifications, so the value is exclusively ours. */
+    uint32_t stale = 0;
+    (void)xTaskNotifyWait(0, 0xFFFFFFFFUL, &stale, 0);
+
+    if (xTaskCreate(tls_gate_task, "tls_gate",
+                    TLS_GATE_TASK_STACK / sizeof(StackType_t), ctx,
+                    TLS_GATE_TASK_PRIO, NULL) != pdPASS) {
+        ESP_LOGE(TAG, "TLS gate: could not create the handshake task (heap=%u)",
+                 (unsigned)heap_caps_get_free_heap_size(MALLOC_CAP_8BIT));
+        free(ctx->client_cert);
+        free(ctx->client_key);
+        free(ctx);
+        return false;
+    }
+
+    uint32_t verdict = 0;
+    if (xTaskNotifyWait(0, 0xFFFFFFFFUL, &verdict, pdMS_TO_TICKS(TLS_GATE_WAIT_MS)) != pdTRUE) {
+        ESP_LOGW(TAG, "TLS gate: %s:%u handshake did not finish within %d ms — not adopted",
+                 host, (unsigned)port, (int)TLS_GATE_WAIT_MS);
+        return false;
+    }
+    return verdict == 1u;
+}
+
+/* ---------------------------------------------------------------------------
  * Public API
  * ------------------------------------------------------------------------- */
-esp_err_t net_discovery_find_backend(char *host_out, size_t host_len, uint16_t api_port)
+esp_err_t net_discovery_find_backend(char *host_out, size_t host_len, uint16_t api_port,
+                                     const net_discovery_gate_cfg_t *gate)
 {
     if (host_out == NULL || host_len < 16) return ESP_ERR_INVALID_ARG;
+
+    /* No ungated discovery, on purpose: without the TLS proof this function
+     * would return whoever served the right plaintext string — exactly the
+     * hole FW-08 closes. */
+    if (gate == NULL || gate->client_cert == NULL || gate->client_key == NULL ||
+        gate->ca_pem == NULL || gate->ca_pem_len == 0 || gate->tls_port == 0) {
+        ESP_LOGE(TAG, "find_backend called without TLS-gate material — refusing");
+        return ESP_ERR_INVALID_ARG;
+    }
 
     esp_netif_t *netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
     if (netif == NULL) {
@@ -316,6 +484,7 @@ esp_err_t net_discovery_find_backend(char *host_out, size_t host_len, uint16_t a
     }
 
     /* ---- Phase 2: which of them is actually the SHE backend? ---- */
+    int n_gate_rejected = 0;
     for (int k = 0; k < n_candidates; k++) {
         char why[96];
         if (!http_is_backend(candidates[k], api_port, why, sizeof(why))) {
@@ -325,10 +494,33 @@ esp_err_t net_discovery_find_backend(char *host_out, size_t host_len, uint16_t a
             continue;
         }
 
-        struct in_addr a = { .s_addr = candidates[k] };
-        snprintf(host_out, host_len, "%s", inet_ntoa(a));
-        ESP_LOGW(TAG, "Backend found at %s:%u", host_out, (unsigned)api_port);
+        /* Passed the cheap plaintext filter — now the proof (FW-08). */
+        struct in_addr cand = { .s_addr = candidates[k] };
+        const char *ip = inet_ntoa(cand);
+        if (!tls_gate(ip, gate->tls_port, gate)) {
+            n_gate_rejected++;
+            ESP_LOGW(TAG, "  %s:%u served a healthy payload but failed the mTLS gate — "
+                          "not the SHE broker, or its cert does not cover this address "
+                          "(heap=%u largest=%u)",
+                     ip, (unsigned)gate->tls_port,
+                     (unsigned)heap_caps_get_free_heap_size(MALLOC_CAP_8BIT),
+                     (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+            continue;
+        }
+
+        snprintf(host_out, host_len, "%s", ip);
+        ESP_LOGW(TAG, "Backend found at %s:%u — health probe + mTLS gate both passed",
+                 host_out, (unsigned)api_port);
         return ESP_OK;
+    }
+
+    if (n_gate_rejected > 0) {
+        ESP_LOGW(TAG, "%d host(s) served a healthy payload on :%u but NONE passed the "
+                      "mTLS gate on :%u — see the per-host reasons above. A broker that "
+                      "moved to an address outside its certificate's SAN list needs "
+                      "scripts/reissue-server-cert.py before devices can adopt it.",
+                 n_gate_rejected, (unsigned)api_port, (unsigned)gate->tls_port);
+        return ESP_ERR_NOT_FOUND;
     }
 
     ESP_LOGW(TAG, "%d host(s) answered TCP %u but none served %s with a healthy "

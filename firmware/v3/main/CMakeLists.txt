@@ -55,6 +55,9 @@ idf_component_register(
         esp_https_ota
         esp_local_ctrl
         mqtt
+        # FW-08: esp_tls_conn_new_sync() — the mTLS gate in net_discovery.c
+        # that a scan-discovered backend address must pass before adoption.
+        esp-tls
         protobuf-c
         protocomm
         wifi_provisioning

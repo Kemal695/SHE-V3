@@ -46,7 +46,7 @@ Every file header carries `**Status:** Locked`.
 | 28 | `V3-PRIVACY-COMPLIANCE.md` | Ethiopia PDPP, PII inventory, subprocessors, breach response | Locked |
 | 29 | `V3-DPIA.md` | Data Protection Impact Assessment (cross-border transfer analysis) | Locked |
 | 30 | `V3-DEVELOPER-SETUP.md` | Engineer onboarding: prerequisites, build/run, workflows | Locked |
-| 31 | `V3-ERROR-CODES.md` | Error code catalog (~100 codes) with HTTP status + debugging | Locked |
+| 31 | `V3-ERROR-CODES.md` | Error code catalog (~100 codes) with HTTP status + debugging. Amended (FW-04, 2026-12): added the device-originated `OTA_INVALID_PAYLOAD` to §8 — an addition, not a rename, so the §12.1 stability policy (codes are never renamed, only deprecated) holds | Locked |
 | 32 | `V3-INTEGRATION-TEST-PLAN.md` | Test strategy, load test, chaos test, device testing | Locked |
 | 33 | `V3-SUCCESS-METRICS.md` | KPIs: reliability, performance, adoption, security | Locked |
 
