@@ -868,8 +868,12 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base,
         ESP_LOGI(TAG, "MQTT connected — publishing status=online + config");
         mqtt_publish_status(true);
         if (g_node) mqtt_publish_config(g_node);
-        mqtt_publish_status(true);
-        if (g_node) mqtt_publish_config(g_node);
+        /* The full-state sync below covers params/clock/store data. Publishing
+         * status+config a second time here duplicated an ~8 KB cJSON payload
+         * on every reconnect; on the R24 profile that pushed free heap from
+         * ~21 KB to 412 bytes and broke the OTA health window (serial-captured
+         * 2026-12-03). One config publish per connect is sufficient — the
+         * backend treats /config as current state, not an append-only log. */
 
         /* FULL-STATE SYNC ON RECONNECT (local-first kit).
          *
