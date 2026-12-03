@@ -63,6 +63,7 @@ import '../../core/theme/she_theme.dart';
 import '../device_detail/node_service.dart';
 import 'qr_scan_screen.dart';
 import '../../l10n/app_localizations.dart';
+import '../../core/logging/app_logger.dart';
 
 /// Which wizard screen is showing.
 enum _Phase { scan, pop, details, wifi, progress }
@@ -694,7 +695,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
       });
     } catch (e) {
       if (!mounted) return;
-      debugPrint('scanWifiNetworks failed: $e');
+      appLogger.d('scanWifiNetworks failed: $e');
       final msg = e.toString().toLowerCase();
       // (e2,) is a GATT connect failure; a rejected session is the PoP.
       final connectFailure = msg.contains('(e2,');
@@ -793,7 +794,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
 
     final unreachable = await _backendUnreachableReason(apiBase);
     if (unreachable != null) {
-      debugPrint('server address NOT sent — $unreachable');
+      appLogger.d('server address NOT sent — $unreachable');
       return unreachable;
     }
 
@@ -808,10 +809,10 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
           .provisionCustomData(
               device, _popCtrl.text.trim(), payload, 'she-net')
           .timeout(const Duration(seconds: 20));
-      debugPrint('server address sent to device: $payload');
+      appLogger.d('server address sent to device: $payload');
     } on Object catch (e) {
       // Expected on older firmware. Not worth failing provisioning over.
-      debugPrint('provisionCustomData failed (non-fatal): $e');
+      appLogger.d('provisionCustomData failed (non-fatal): $e');
     }
     return null;
   }
@@ -957,7 +958,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
       if (!mounted) return;
       // The raw exception stays out of the UI: it means nothing to the user, and
       // a stack-trace-shaped wall of text reads as a crash. Logged instead.
-      debugPrint('provisioning threw: $e');
+      appLogger.d('provisioning threw: $e');
       setState(() {
         _isLoading = false;
         _status = null;
@@ -1029,7 +1030,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
     // rejection rides along in `_wifiError` and is only mentioned by step 4,
     // which is the real verdict.
     if (outcome == _SendOutcome.rejected) {
-      debugPrint('provisionWifi rejected: $_wifiError');
+      appLogger.d('provisionWifi rejected: $_wifiError');
     }
 
     // ---- Step 2: confirming Wi-Fi connection ----
@@ -1106,12 +1107,12 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
         // there is nothing to key it under and local control will stay off.
         // Rare (the DTO always returns node_db_id), but silent data loss is the
         // exact failure this feature exists to avoid — say so instead.
-        debugPrint('claim: no node id in the response — PoP not stored, '
+        appLogger.d('claim: no node id in the response — PoP not stored, '
             'local control will need to be configured by hand');
       }
     } catch (e) {
       if (!mounted) return;
-      debugPrint('claim failed: $e');
+      appLogger.d('claim failed: $e');
       _setStep(_ProvStep.configureNode, _StepState.failed);
       setState(() => _error = l10n?.couldNotAddDevice ??
           'Could not add the device to your account. Please try again.');
@@ -1655,7 +1656,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
             : null;
       });
     } catch (e) {
-      debugPrint('Wi-Fi rescan failed: $e');
+      appLogger.d('Wi-Fi rescan failed: $e');
       if (!mounted) return;
       setState(() {
         _refreshingNetworks = false;

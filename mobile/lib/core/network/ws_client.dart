@@ -19,6 +19,7 @@ import '../../features/dashboard/dashboard_screen.dart' show homeNodesProvider;
 import '../../features/notifications/notification_store.dart';
 import '../../features/payments/subscription_provider.dart';
 import '../../core/entitlements/entitlement_service.dart';
+import '../../core/logging/app_logger.dart';
 
 final wsClientProvider = Provider<WsClient>((ref) {
   final client = WsClient(ref);
@@ -313,7 +314,7 @@ class WsClient {
           break;
       }
     } catch (e) {
-      debugPrint('WS message parse error: $e');
+      appLogger.d('WS message parse error: $e');
     }
   }
 
@@ -360,7 +361,7 @@ class WsClient {
   }
 
   void _onError(dynamic error, int generation) {
-    debugPrint('WS error: $error');
+    appLogger.d('WS error: $error');
     _connected = false;
     _scheduleReconnect(generation);
   }

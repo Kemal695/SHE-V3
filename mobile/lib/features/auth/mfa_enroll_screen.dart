@@ -115,7 +115,7 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
     } catch (e) {
       // Logged as well as shown: a hang and a rejection look identical on
       // screen, and logcat is the only way to tell them apart.
-      debugPrint('MfaEnrollScreen._confirm failed: $e');
+      appLogger.d('MfaEnrollScreen._confirm failed: $e');
       if (!mounted) return;
       setState(() => _error = _friendlyError(e, AppLocalizations.of(context)));
     } finally {
@@ -196,7 +196,7 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
       });
     } catch (e) {
       // Logged as well as shown: without this a failure here is silent.
-      debugPrint('MfaEnrollScreen._disable failed: ${apiErrorCode(e)} $e');
+      appLogger.d('MfaEnrollScreen._disable failed: ${apiErrorCode(e)} $e');
       if (!mounted) return;
       final message = _friendlyError(e, AppLocalizations.of(context));
       setState(() => _error = message);

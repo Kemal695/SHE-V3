@@ -21,7 +21,6 @@ import '../../core/network/api_error.dart';
 import '../../core/offline/offline_automations.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import '../../core/widgets/she_kit.dart';
-import '../../core/widgets/she_toggle.dart';
 import '../device_detail/node_service.dart' show nodeServiceProvider;
 import '../scenes/scene_service.dart'
     show SceneDeviceOption, homeDevicesProvider;
@@ -81,7 +80,6 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
   bool _savingLocation = false;
 
   // --- If (optional) ---
-  bool _hasCondition = false;
   SceneDeviceOption? _sourceDevice;
   String _comparator = '==';
   bool _triggerValue = true;
@@ -135,7 +133,6 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
           isSolar ? AutomationTriggerType.schedule : e.triggerType;
       _sunrise = isSolar;
       _solarEvent = (e.trigger['event'] as String?) ?? 'sunrise';
-      _hasCondition = e.trigger['type'] == 'NODE_STATE';
       final cron = e.trigger['cron'] as String?;
       if (cron != null) {
         final parts = cron.split(RegExp(r'\s+'));
@@ -294,9 +291,6 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
     return '$_minute $_hour * * $dayField';
   }
 
-  String _timeLabel() =>
-      '${_hour.toString().padLeft(2, '0')}:${_minute.toString().padLeft(2, '0')}';
-
   /// Sunrise / Sunset picker — the mockup's "At sunrise or sunset" option.
   Widget _solarCard() {
     return Container(
@@ -360,12 +354,6 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
       ),
     );
   }
-
-  String get _repeatLabel => switch (_repeat) {
-        'weekdays' => (AppLocalizations.of(context)?.weekdays ?? 'Weekdays'),
-        'weekends' => (AppLocalizations.of(context)?.weekends ?? 'Weekends'),
-        _ => (AppLocalizations.of(context)?.everyDay ?? 'Every day'),
-      };
 
   bool get _canAdvance {
     switch (_step) {
