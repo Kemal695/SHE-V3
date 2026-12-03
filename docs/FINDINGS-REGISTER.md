@@ -1,0 +1,134 @@
+# SHE V3 — Findings Register (90 findings, Production Readiness Review 2026-12-01)
+
+Source: `SHE-V3-Production-Readiness-Review.pdf` (Z.ai audit engagement,
+master `6c95ddf`, 2026-12-01). This file was created 2026-12-03 (round 4 of
+the keep-going cadence) so the scoreboard is auditable in-repo instead of
+living only in closeout READMEs.
+
+**Effort rubric (from the review):** S ≤ 1 day · M = 2–5 days · L > 1 week,
+for one focused developer. **Phases:** P0 before the deploy gate opens, P1
+during the staging week, P2 before public traffic, P3 continuous hygiene.
+
+**Status vocabulary:** `CLOSED` (closed on evidence — merged fix and, where
+hardware was involved, bench/run proof), `PARTIAL` (part of the finding is
+closed; the remainder is named), `OPEN`.
+
+**Status sources:** per-wave closeouts (Waves 5–13) merged as PRs #10–#55;
+bench transcripts in `docs/FIX-REPORT.md`; the Wave-13 closeout's
+"remaining open" list (FW-07 remainder, MOB-02, MOB-04, FW-01, SEC-06,
+QUA-02 tranches, P3 hygiene set). Wave 8–11 per-row evidence lives in that
+closeout's README, which was not committed to the repo — rows closed there
+are cited as `Wave 8–11 (PR #22)`.
+
+**Scoreboard reconciliation:** this register counts **63 CLOSED + 3 PARTIAL
+= 66 closed-or-partial**, vs **64** in the Wave-13 closeout scoreboard
+(63 at its ship, +1 for FW-04's bench closure, then QUA-02's ratchet
+tranche). The 2-row delta is most likely in the Wave 8–11 closeout's
+per-row statuses (its README was not committed); the two rows most worth
+re-confirming are SEC-01 and SEC-02 (marked ⚠︎). A closeout-README
+reconciliation is the follow-up audit task.
+
+## Register
+
+| ID | Sev | Area | Finding (abridged) | Phase | Effort | Status | Evidence / note |
+|---|---|---|---|---|---|---|---|
+| SEC-02 | Critical | Security | JWT type claim never enforced; refresh/access/impersonation interchangeable; revocation bypassed | P1 | S | CLOSED ⚠︎ | Wave 8–11 (PR #22); not in Wave-13 remaining list |
+| SEC-01 | High | Security | Unauthenticated /internal/** mints and revokes device certs | P0 | S | CLOSED ⚠︎ | Wave 8–11 (PR #22); internal-token pattern; not in Wave-13 remaining list |
+| ADM-01 | High | Console | Password-reset card accepts any email, shows token when echo on | P1 | S | CLOSED | Wave 5 backend echo gate (PR #10) + Wave 8–11 console UX |
+| FW-01 | High | Firmware | Device key generated on workstation, plaintext NVS; ADR-014 says on-chip | P2 | L | OPEN | Blocked on decision D4 (DECISION-MEMO); L: firmware + factory tooling + re-provisioning |
+| FW-02 | High | Firmware | No firmware CI/tests; toolchain unpinned; fresh clone can't build | P2 | M | CLOSED | Wave 8–11 toolchain work + `Firmware host checks` CI job (PR #55) |
+| FW-03 | High | Firmware | Acknowledged heap leak degrades LAN/TLS after 35–50 min | P2 | M | CLOSED | Instrumentation (PRs #15/#16), 30-min flat curve + OTA-era health (PR #17, docs/FIX-REPORT.md) |
+| INF-01 | High | Infra/CI | No CI for admin console, mobile, firmware | P1 | S | CLOSED | Admin + Mobile jobs (Wave 8–11); firmware host checks (PR #55) |
+| INF-02 | High | Infra/CI | Stock infra/.env.example defeats the P0-5 RLS guard | P1 | S | CLOSED | PR #11 env-example hardening |
+| INF-04 | High | Infra/CI | README quickstart cannot be followed on a fresh clone | P1 | S | CLOSED | Wave 8–11 (PR #22) |
+| MOB-01 | High | Mobile | Release builds debug-signed and unoptimised | P2 | S | CLOSED | Wave 8–11 (PR #22) |
+| MOB-02 | High | Mobile | LAN discovery sends device PoP with TLS verification disabled | P2 | M | OPEN | Blocked on decision D2 (pin device cert, TOFU grandfather); `local_control_service.dart:296/339` |
+| MOB-03 | High | Mobile | Wi-Fi passphrase/PoP logged to logcat in release; speech transcripts logged | P2 | S | CLOSED | PR #13 (`79c9867` RobiSpeech behind BuildConfig.DEBUG) + Wave 8–11 |
+| MOB-04 | High | Mobile | Phone speech goes to cloud recognizer; privacy spec says on-device | P2 | M | OPEN | Blocked on decision D3 (hybrid recommended); `robi-phase4-wake-word.md` §1.4 |
+| MOB-05 | High | Mobile | iOS not shippable: no permission strings, no Podfile | P2 | S | CLOSED | Wave 8–11 (PR #22) |
+| QUA-01 | High | Backend | Scheduled jobs unsafe on the declared two-instance deployment | P2 | M | CLOSED | Wave 8–11 (PR #22) |
+| QUA-02 | High | Backend | Critical services lack behavioural tests; no repository/RLS tests | P2 | L | PARTIAL | Tranche 1 (PR #34), CI ratchet for firmware harness (PR #55); remaining tranches = test-writing L |
+| SEC-06 | Medium | Security | Entitlements shadow-only, fail open; payment completion unaudited | P1 | S | OPEN | ENFORCE flip after staging + 1 clean shadow week (SEC06-GRADUATION-CARD) |
+| ADM-03 | Medium | Console | Refresh cookie JS-readable, not Secure, 30 days | P2 | S | CLOSED | Wave 8–11 (PR #22) |
+| ADM-04 | Medium | Console | Open redirect via ?redirect= | P1 | S | CLOSED | Wave 8–11 (PR #22) |
+| ADM-05 | Medium | Console | Impersonation lifecycle untracked; curl hint prints proxy path | P2 | S | CLOSED | Wave 9 (`d55aaef`) |
+| ADM-06 | Medium | Console | Feature-flag toggle: no confirm, swallows errors | P2 | S | CLOSED | Wave 9 (`d55aaef`) |
+| ADM-07 | Medium | Console | Missing confirmations/reasons for suspend, cancel, OTA approve, quarantine | P2 | S | CLOSED | Wave 9 (`d55aaef`) |
+| ADM-08 | Medium | Console | No pagination; audit log lacks filters and actor/target columns | P2 | M | CLOSED | Wave 8–11 (PR #22) |
+| ADM-09 | Medium | Console | No console Dockerfile/CI; nginx limits static; no CSP | P2 | M | CLOSED | Wave 8–11 (PR #22) |
+| ADM-10 | Medium | Console | No lint config, no typecheck, zero tests | P1 | S | CLOSED | PR #18 (lint, rules to error) + CI lint/typecheck/vitest |
+| FW-04 | Medium | Firmware | OTA robustness gaps around the signature path | P2 | S | CLOSED | PR #52 (strict payload validation) + bench battery 44/44 + real OTA (PR #54 evidence) |
+| FW-05 | Medium | Firmware | relay_test cycles every load, leaves all relays OFF | P2 | S | CLOSED | Wave 8–11 (PR #22) |
+| FW-06 | Medium | Firmware | Relay/scene/rule/schedule state mutated from multiple tasks unlocked | P2 | M | CLOSED | PR #13 (`b9d07f7` mutex) + 48-toggle bench proof (PR #17) |
+| FW-07 | Medium | Firmware | PoP in retained config; no LAN brute-force throttle; weak defaults | P2 | M | PARTIAL | Firmware half live via OTA 2026-12-03 (Wave-11 image); remainder = LAN 401 backoff + D1 decision |
+| FW-08 | Medium | Firmware | Broker hijack via unauthenticated LAN discovery persisted to NVS | P2 | M | PARTIAL | TLS gate landed (PRs #52/#53); bench pending rogue-host session (FW08-BENCH-CARD) → 65/90 |
+| FW-09 | Medium | Firmware | Remote factory_reset and reboot lack a confirmation step | P2 | S | CLOSED | Wave 11 (two-step reboot/factory_reset); firmware live via OTA 2026-12-03 |
+| INF-03 | Medium | Infra/CI | EMQX_KEY_PASSWORD missing from .env.example | P1 | S | CLOSED | Wave 8–11 (PR #22) |
+| INF-05 | Medium | Infra/CI | V3-DEVELOPER-SETUP.md describes a different repository | P1 | M | CLOSED | Wave 8–11 (PR #22) |
+| INF-06 | Medium | Infra/CI | Ops runbook deploy/rollback describe a topology that was never real | P1 | S | CLOSED | Wave 2b rewrite + runbook corrections (v2 runbook, Dec 1) |
+| INF-07 | Medium | Infra/CI | Staging acceptance runbook unversioned; nightly chaos job unscheduled | P1 | S | CLOSED | Wave 8–11 (PR #22) |
+| INF-08 | Medium | Infra/CI | Actions tag-pinned not SHA-pinned; shellcheck no checksum | P2 | S | CLOSED | Wave 9 (`19b6b57`) + dependabot.yml (dynamic pinning PRs since) |
+| INF-09 | Medium | Infra/CI | Deploy job failure modes (cancel-in-progress, permissions, split versions) | P1 | M | CLOSED | INF-09 fix in ci.yml (concurrency, rollback steps) — Wave 8–11 |
+| INF-10 | Medium | Infra/CI | CA scripts prod guard unreachable; backup contradicts offline intent | P2 | M | CLOSED | Wave 12 (PR #34) |
+| INF-11 | Medium | Infra/CI | Compose binds all ports on all interfaces; default creds; MinIO root | P2 | M | CLOSED | Wave 9 127.0.0.1 binds; EMQX containers recreated on new compose 2026-12-02 |
+| INF-12 | Medium | Infra/CI | 19/58 env vars undocumented; staging migration creds have no default | P0 | S | CLOSED | Wave 12 closeout; full env manifest re-verified against application.yml in STAGING-DEPLOY-KIT (Round 3) |
+| INF-14 | Medium | Infra/CI | Spec drift: API paths and eleven undocumented error codes | P2 | M | CLOSED | Wave 8–11; V3-ERROR-CODES §14 curated to 0 undocumented (PR #14) |
+| MOB-06 | Medium | Mobile | Device PoPs stored in plaintext Hive; 'encrypted cache' claim false | P2 | S | CLOSED | Wave 8–11 (PR #22) |
+| MOB-07 | Medium | Mobile | Logout does not clear PoPs, queued commands, board registry | P2 | S | CLOSED | PR #12 (`39da1b3` SecureStorage.clearSession) |
+| MOB-08 | Medium | Mobile | No env/flavour mechanism; dev cleartext URL is the release default | P2 | S | CLOSED | Wave 8–11 (PR #22) |
+| MOB-09 | Medium | Mobile | No global error handling or crash reporting | P2 | S | CLOSED | Wave 8–11 (PR #22) |
+| MOB-10 | Medium | Mobile | firebase_messaging declared, never used; push not implemented | P2 | S | CLOSED | Wave 8–11 (PR #22) |
+| MOB-11 | Medium | Mobile | Local-store sync client unauthenticated, swallows 401s | P2 | S | CLOSED | Wave 8–11 (PR #22) |
+| MOB-12 | Medium | Mobile | Tests cover only voice NLU and payments; security paths untested | P2 | M | CLOSED | Wave 8–11 (PR #22) |
+| QUA-03 | Medium | Backend | OTA events for unknown MACs may broadcast to every WebSocket tenant | P1 | S | CLOSED | Wave 8–11 (PR #22) |
+| QUA-04 | Medium | Backend | Error contract drift: 29 undocumented codes, 400 vs 422, catch-all 500s | P2 | M | CLOSED | PR #13 (`78aaa38` 422 alignment) + §14 curation (PR #14) |
+| QUA-05 | Medium | Backend | Blocking MQTT/HTTP calls inside request threads and transactions | P2 | M | CLOSED | Wave 8–11 (PR #22) |
+| QUA-06 | Medium | Backend | Single long transaction around sweeps with per-item catch | P2 | M | CLOSED | Wave 8–11 (PR #22) |
+| QUA-07 | Medium | Backend | MQTT ingest robustness gaps | P1 | M | CLOSED | Wave 8–11 (PR #22) |
+| QUA-08 | Medium | Backend | WebSocket sends not thread-safe | P1 | S | CLOSED | Wave 8–11 (PR #22) |
+| QUA-09 | Medium | Backend | Insecure defaults reach staging and prod; dead settings | P1 | S | CLOSED | Wave 8–11 (PR #22) |
+| QUA-10 | Medium | Backend | Destructive migration V28 without guards; referenced runner missing | P2 | S | CLOSED | Wave 9 (`d55aaef` V28 guards); local dev DB checksum repaired 2026-12-03 |
+| QUA-11 | Medium | Backend | Payment path: no audit row; retry loads all tenant payments | P2 | S | CLOSED | Wave 8–11 (PR #22) |
+| SEC-03 | Medium | Security | Password reset/disable don't revoke sessions; reset-token use non-atomic | P1 | S | CLOSED | Wave 8–11 (PR #22) |
+| SEC-04 | Medium | Security | PLATFORM_ADMIN bypasses RLS in user management incl. SUPER_ADMIN | P2 | M | CLOSED | Wave 8–11 (PR #22) |
+| SEC-05 | Medium | Security | KEK bound but never used; TOTP secrets plaintext | P2 | M | CLOSED | Wave 8–11 (PR #22) |
+| SEC-07 | Medium | Security | Actuator exposure: loggers/metrics reachable by any authenticated user | P1 | S | CLOSED | Wave 8–11 (PR #22) |
+| SEC-08 | Medium | Security | Audit coverage/integrity gaps in privileged paths | P2 | M | CLOSED | Wave 8–11 (PR #22) |
+| SEC-09 | Medium | Security | Login throttling keyed on spoofable X-Forwarded-For; lockout inconsistent | P1 | S | CLOSED | Wave 8–11 (PR #22) |
+| SEC-15 | Medium | Security | Unsupported Spring Boot line; no SCA in CI | P2 | M | CLOSED | PR #33 Boot 3.5.16 + dependabot maven/npm ecosystems + registry triage |
+| SEC-11 | Low | Security | MQTT ACL does not verify tenant/home topic segments | P2 | M | CLOSED | Wave 9 (`d55aaef`) |
+| SEC-10 | Low | Security | Insecure credential defaults in base yml; non-constant-time internal compare | P1 | S | CLOSED | Wave 8–11 (PR #22) |
+| SEC-12 | Low | Security | Payment webhook hardening gaps | P2 | S | CLOSED | Wave 8–11 (PR #22) |
+| SEC-13 | Low | Security | OAuth account linking ignores email_verified | P2 | S | CLOSED | Wave 8–11 (PR #22) |
+| SEC-14 | Low | Security | Error and log leakage | P2 | S | CLOSED | Wave 8–11 (PR #22) |
+| ADM-11 | Low | Console | Middleware gate is cookie-presence only | P3 | S | OPEN | P3 hygiene wave candidate |
+| ADM-12 | Low | Console | Accessibility basics missing on forms and modals | P3 | M | OPEN | P3 hygiene wave candidate |
+| ADM-13 | Low | Console | href built from API data | P3 | S | OPEN | P3 hygiene wave candidate |
+| ADM-14 | Low | Console | Hardcoded localhost fallbacks and dead code | P3 | S | OPEN | P3 hygiene wave candidate |
+| ADM-15 | Info | Console | Raw backend errors displayed; dashboard reads public actuator health | P3 | S | OPEN | P3 hygiene wave candidate |
+| FW-10 | Low | Firmware | Wi-Fi event loop blocked; reconnect cap never resets | P3 | S | OPEN | P3 hygiene wave candidate |
+| FW-11 | Low | Firmware | Small leaks and NULL-log sites | P3 | S | OPEN | P3 hygiene wave candidate |
+| FW-12 | Low | Firmware | Stray artifacts and ignore-rule traps | P3 | S | OPEN | P3 hygiene wave candidate |
+| FW-13 | Info | Firmware | Documentation and code drift | P3 | S | OPEN | P3 hygiene wave candidate |
+| INF-13 | Medium | Infra/CI | ~35 bench/diagnostic dumps tracked; machine-specific files at root | P3 | S | OPEN | P3 hygiene wave candidate |
+| INF-15 | Low | Infra/CI | Lock manifest and phase sign-offs are stale | P3 | S | OPEN | P3 hygiene wave candidate (LOCK-MANIFEST rows are being amended per wave) |
+| INF-16 | Low | Infra/CI | Shell posture and wrong-host hazards | P3 | S | OPEN | P3 hygiene wave candidate |
+| MOB-13 | Low | Mobile | i18n framework exists but UI ~93% hardcoded English | P3 | M | OPEN | P3 hygiene wave candidate |
+| MOB-14 | Low | Mobile | Static credentials handled loosely | P3 | S | OPEN | P3 hygiene wave candidate |
+| MOB-15 | Info | Mobile | Code hotspots: 2095-line dashboard, 267 untyped maps, 99 swallow-alls | P3 | L | OPEN | L-sized refactor; own tranche |
+| QUA-12 | Low | Backend | Layering drift: five controllers inject repositories; role guard in controller | P3 | M | OPEN | P3 hygiene wave candidate |
+| QUA-13 | Low | Backend | Hand-built response maps and a 16-dependency service | P3 | M | OPEN | P3 hygiene wave candidate |
+| QUA-14 | Low | Backend | 17 TODOs (some security-relevant), unused imports, split test config | P3 | S | OPEN | P3 hygiene wave candidate |
+| QUA-15 | Info | Backend | @Scheduled scattered across five types incl. a controller; unbounded map | P3 | S | OPEN | P3 hygiene wave candidate |
+| SEC-16 | Info | Security | Configuration and comments that do not match behaviour | P3 | S | OPEN | P3 hygiene wave candidate |
+
+## Count
+
+- **CLOSED:** 63 · **PARTIAL:** 3 (FW-07, FW-08, QUA-02) · **OPEN:** 24
+  (4 decision/bench-blocked + 20 P3 hygiene)
+- Scoreboard convention (closeouts): CLOSED + PARTIAL = **66 closed-or-partial
+  here vs 64 in the Wave-13 closeout** — reconcile the 2-row delta against the
+  Wave 8–11 closeout README (⚠︎ rows: SEC-01, SEC-02) before relying on the
+  exact number.
+- Path to 90/90: FW-08 bench (+1) → decisions D1–D4 unblock FW-07 remainder,
+  MOB-02, MOB-04, FW-01 → SEC-06 graduation → QUA-02 tranches → P3 hygiene waves.
