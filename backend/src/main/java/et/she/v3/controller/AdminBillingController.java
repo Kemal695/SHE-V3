@@ -1,10 +1,10 @@
 package et.she.v3.controller;
 
+import et.she.v3.billing.BillingService;
+import et.she.v3.dto.AdminBillingDtos;
 import et.she.v3.entity.Payment;
 import et.she.v3.entity.Subscription;
 import et.she.v3.errors.SheException;
-import et.she.v3.repository.PaymentRepository;
-import et.she.v3.repository.SubscriptionRepository;
 import et.she.v3.security.AuthenticatedUser;
 import et.she.v3.security.TenantContextInterceptor;
 import org.springframework.http.ResponseEntity;
@@ -33,23 +33,20 @@ import java.util.UUID;
 @RequestMapping("/api/admin/billing")
 public class AdminBillingController {
 
-    private final PaymentRepository paymentRepository;
-    private final SubscriptionRepository subscriptionRepository;
+    private final BillingService billingService;
     private final TenantContextInterceptor tenantContextInterceptor;
     private final et.she.v3.billing.SubscriptionLifecycleService lifecycle;
     private final et.she.v3.billing.ManualActivationService manualActivation;
     private final et.she.v3.payment.PaymentService paymentService;
     private final et.she.v3.billing.PlanPricingService planPricing;
 
-    public AdminBillingController(PaymentRepository paymentRepository,
-                                    SubscriptionRepository subscriptionRepository,
+    public AdminBillingController(BillingService billingService,
                                     TenantContextInterceptor tenantContextInterceptor,
                                     et.she.v3.billing.SubscriptionLifecycleService lifecycle,
                                     et.she.v3.billing.ManualActivationService manualActivation,
                                     et.she.v3.payment.PaymentService paymentService,
                                     et.she.v3.billing.PlanPricingService planPricing) {
-        this.paymentRepository = paymentRepository;
-        this.subscriptionRepository = subscriptionRepository;
+        this.billingService = billingService;
         this.tenantContextInterceptor = tenantContextInterceptor;
         this.lifecycle = lifecycle;
         this.manualActivation = manualActivation;
@@ -112,8 +109,8 @@ public class AdminBillingController {
             return ResponseEntity.ok(Map.of("data", Map.of("message", "B2C user — no billing overview")));
         }
 
-        List<Payment> allPayments = paymentRepository.findAllByTenantId(tenantId);
-        List<Subscription> subs = subscriptionRepository.findAllByTenantId(tenantId);
+        List<Payment> allPayments = billingService.paymentsForTenant(tenantId);
+        List<Subscription> subs = billingService.subscriptionsForTenant(tenantId);
 
         // Calculate MRR (monthly recurring revenue) — from the PUBLISHED plan
         // prices (B-04, Wave 1). This switch used to hardcode B2C_PREMIUM=150
@@ -140,62 +137,53 @@ public class AdminBillingController {
                 .plusSeconds(30 * 86400L)
                 .truncatedTo(java.time.temporal.ChronoUnit.DAYS);
 
-        // NOTE: this must NOT be Map.of(...). `Map.of` rejects null values and
-        // throws NullPointerException, and `active_subscription` is legitimately
-        // null when the tenant has no active subscription — which turned the
-        // whole endpoint into a 500 (the admin console's billing screen broke).
-        // Use a HashMap, which permits nulls, matching the documented contract
-        // (`active_subscription` is `{plan, expires_at} | null`).
-        Map<String, Object> body = new java.util.HashMap<>();
-        body.put("mrr_etb", mrr.toPlainString());
-        body.put("outstanding_etb", outstanding.toPlainString());
-        body.put("next_invoice_date", nextInvoice.toString());
-        body.put("total_payments", allPayments.size());
-        body.put("active_subscription", subs.stream()
+        // NOTE: `active_subscription` is legitimately null when the tenant has
+        // no active subscription — the DTO record keeps it an explicit null on
+        // the wire (matching the documented contract `{plan, expires_at} | null`;
+        // the old Map.of(...) here used to NPE on it and break the console).
+        var activeSub = subs.stream()
                 .filter(s -> "ACTIVE".equals(s.getStatus()))
                 .findFirst()
-                .map(s -> Map.of("plan", s.getPlan(), "expires_at",
+                .map(s -> new AdminBillingDtos.ActiveSubscription(
+                        s.getPlan(),
                         s.getExpiresAt() != null ? s.getExpiresAt().toString() : ""))
-                .orElse(null));
+                .orElse(null);
 
-        return ResponseEntity.ok(Map.of("data", body));
+        return ResponseEntity.ok(Map.of("data", new AdminBillingDtos.OverviewOut(
+                mrr.toPlainString(),
+                outstanding.toPlainString(),
+                nextInvoice.toString(),
+                allPayments.size(),
+                activeSub
+        )));
     }
 
     @GetMapping("/invoices")
     public ResponseEntity<Map<String, Object>> listInvoices() {
         AuthenticatedUser admin = currentUser();
-        List<Payment> payments = paymentRepository.findAllByTenantId(admin.tenantId());
+        List<Payment> payments = billingService.paymentsForTenant(admin.tenantId());
         var data = payments.stream()
-                .map(p -> Map.of(
-                        "id", p.getId(),
-                        "amount_etb", p.getAmountEtb().toPlainString(),
-                        "plan", p.getPlan(),
-                        "status", p.getStatus(),
-                        "created_at", p.getCreatedAt().toString(),
-                        "paid_at", p.getPaidAt() != null ? p.getPaidAt().toString() : "",
-                        "chapa_ref", p.getChapaRef() != null ? p.getChapaRef() : ""
-                ))
+                .map(this::toInvoice)
                 .toList();
         return ResponseEntity.ok(Map.of("data", data));
     }
 
     @GetMapping("/invoices/{id}")
     public ResponseEntity<Map<String, Object>> getInvoice(@PathVariable UUID id) {
-        Payment payment = paymentRepository.findById(id)
-                .orElseThrow(() -> new SheException("INVOICE_NOT_FOUND", "Invoice not found", 404));
+        Payment payment = billingService.paymentById(id);
         AuthenticatedUser admin = currentUser();
         if (!admin.isSuperAdmin() && !payment.getTenantId().equals(admin.tenantId())) {
             throw new SheException("RBAC_FORBIDDEN", "Cannot view invoice from another tenant", 403);
         }
-        return ResponseEntity.ok(Map.of("data", Map.of(
-                "id", payment.getId(),
-                "amount_etb", payment.getAmountEtb().toPlainString(),
-                "plan", payment.getPlan(),
-                "status", payment.getStatus(),
-                "created_at", payment.getCreatedAt().toString(),
-                "paid_at", payment.getPaidAt() != null ? payment.getPaidAt().toString() : "",
-                "chapa_ref", payment.getChapaRef() != null ? payment.getChapaRef() : "",
-                "checkout_url", payment.getCheckoutUrl() != null ? payment.getCheckoutUrl() : ""
+        return ResponseEntity.ok(Map.of("data", new AdminBillingDtos.InvoiceDetailOut(
+                payment.getId(),
+                payment.getAmountEtb().toPlainString(),
+                payment.getPlan(),
+                payment.getStatus(),
+                payment.getCreatedAt().toString(),
+                payment.getPaidAt() != null ? payment.getPaidAt().toString() : "",
+                payment.getChapaRef() != null ? payment.getChapaRef() : "",
+                payment.getCheckoutUrl() != null ? payment.getCheckoutUrl() : ""
         )));
     }
 
@@ -205,13 +193,10 @@ public class AdminBillingController {
     public ResponseEntity<Map<String, Object>> markPaid(@PathVariable UUID id,
                                                          @RequestBody MarkPaidRequest req) {
         AuthenticatedUser admin = currentUser();
-        if (!admin.isSuperAdmin()) {
-            throw new SheException("RBAC_SUPER_ADMIN_REQUIRED",
-                    "Only SUPER_ADMIN can manually mark invoices as paid", 403);
-        }
+        // SUPER_ADMIN gate lives in SecurityConfig (QUA-12) — this handler is
+        // unreachable for lesser roles.
 
-        Payment payment = paymentRepository.findById(id)
-                .orElseThrow(() -> new SheException("INVOICE_NOT_FOUND", "Invoice not found", 404));
+        Payment payment = billingService.paymentById(id);
 
         // Marking an invoice paid is how a bank transfer gets recorded, so it has
         // to grant the period — otherwise the money is in and the customer is
@@ -225,14 +210,14 @@ public class AdminBillingController {
 
         boolean granted = paymentService.completeManuallyMarkedPayment(id, chapaRef);
 
-        payment = paymentRepository.findById(id).orElseThrow();
+        payment = billingService.paymentById(id);
 
-        return ResponseEntity.ok(Map.of("data", Map.of(
-                "id", payment.getId(),
-                "status", "SUCCESS",
-                "paid_at", payment.getPaidAt() != null ? payment.getPaidAt().toString() : "",
-                "marked_by", admin.email(),
-                "granted", granted
+        return ResponseEntity.ok(Map.of("data", new AdminBillingDtos.MarkPaidOut(
+                payment.getId(),
+                "SUCCESS",
+                payment.getPaidAt() != null ? payment.getPaidAt().toString() : "",
+                admin.email(),
+                granted
         )));
     }
 
@@ -245,6 +230,17 @@ public class AdminBillingController {
         // JSON detail endpoint, which renders the same invoice-of-record row.
         throw new SheException("NOT_IMPLEMENTED",
                 "PDF generation not yet implemented — use GET /api/admin/billing/invoices/{id} for JSON", 501);
+    }
+
+    private AdminBillingDtos.InvoiceOut toInvoice(Payment p) {
+        return new AdminBillingDtos.InvoiceOut(
+                p.getId(),
+                p.getAmountEtb().toPlainString(),
+                p.getPlan(),
+                p.getStatus(),
+                p.getCreatedAt().toString(),
+                p.getPaidAt() != null ? p.getPaidAt().toString() : "",
+                p.getChapaRef() != null ? p.getChapaRef() : "");
     }
 
     private AuthenticatedUser currentUser() {

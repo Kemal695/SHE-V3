@@ -1,5 +1,6 @@
 package et.she.v3.controller;
 
+import et.she.v3.audit.AuditService;
 import et.she.v3.tenant.TenantService;
 import et.she.v3.entity.Tenant;
 import jakarta.validation.Valid;
@@ -28,12 +29,12 @@ import java.util.UUID;
 public class TenantController {
 
     private final TenantService tenantService;
-    private final et.she.v3.repository.AuditLogRepository auditLogRepository;
+    private final AuditService auditService;
 
     public TenantController(TenantService tenantService,
-                             et.she.v3.repository.AuditLogRepository auditLogRepository) {
+                             AuditService auditService) {
         this.tenantService = tenantService;
-        this.auditLogRepository = auditLogRepository;
+        this.auditService = auditService;
     }
 
     // ─── Admin endpoints (SUPER_ADMIN only) ────────────────────────────────────
@@ -82,9 +83,9 @@ public class TenantController {
             @RequestParam(defaultValue = "20") int size) {
         // Verify tenant exists
         tenantService.getTenant(id);
-        // Delegate to audit log repository with tenant filter
+        // Delegate to audit log service with tenant filter
         // For SUPER_ADMIN: cross-tenant; for TENANT_ADMIN: RLS enforces own tenant
-        var logs = auditLogRepository.findFiltered(id, null, null,
+        var logs = auditService.findFiltered(id, null, null,
                 org.springframework.data.domain.PageRequest.of(page, Math.min(size, 100)));
         var data = logs.getContent().stream().toList();
         return ResponseEntity.ok(Map.of("data", data, "meta", Map.of(

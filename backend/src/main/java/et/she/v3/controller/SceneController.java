@@ -1,10 +1,7 @@
 package et.she.v3.controller;
 
-import et.she.v3.errors.SheException;
-import et.she.v3.security.AuthenticatedUser;
 import et.she.v3.service.SceneService;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -60,17 +57,14 @@ public class SceneController {
         return ResponseEntity.ok(Map.of("data", sceneService.update(id, req)));
     }
 
-    /** DELETE /api/v3/scenes/{id} — 204, soft delete */
+    /** DELETE /api/v3/scenes/{id} — 204, soft delete
+     *  V3-API-SPECIFICATION §8.1 — DELETE is ADMIN+. The role gate itself
+     *  lives in SecurityConfig (QUA-12): DELETE /api/v3/scenes/* requires
+     *  PLATFORM_ADMIN or SUPER_ADMIN, like every other privileged route in
+     *  this codebase. Mobile MEMBERs can still manage their own scenes via
+     *  the API at create/update time; only deletion is privileged. */
     @DeleteMapping("/scenes/{id}")
     public ResponseEntity<Void> delete(@PathVariable UUID id) {
-        // V3-API-SPECIFICATION §8.1 — DELETE is ADMIN+. Mobile MEMBERs can still
-        // manage their own scenes via the API at create/update time; only deletion
-        // is privileged. isBypassCapable() covers PLATFORM_ADMIN + SUPER_ADMIN.
-        AuthenticatedUser u = currentUser();
-        if (!u.isBypassCapable()) {
-            throw new SheException("AUTH_FORBIDDEN",
-                    "Only platform admins can delete scenes", 403);
-        }
         sceneService.delete(id);
         return ResponseEntity.noContent().build();
     }
@@ -84,13 +78,5 @@ public class SceneController {
     public ResponseEntity<Map<String, Object>> activate(@PathVariable UUID id) {
         SceneService.ActivationResult result = sceneService.activate(id);
         return ResponseEntity.ok(Map.of("data", result));
-    }
-
-    private AuthenticatedUser currentUser() {
-        Object principal = SecurityContextHolder.getContext().getAuthentication() != null
-                ? SecurityContextHolder.getContext().getAuthentication().getPrincipal()
-                : null;
-        if (principal instanceof AuthenticatedUser u) return u;
-        throw new SheException("AUTH_TOKEN_INVALID", "No authenticated user", 401);
     }
 }

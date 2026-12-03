@@ -1,8 +1,12 @@
 package et.she.v3.audit;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import et.she.v3.entity.AuditLog;
+import et.she.v3.repository.AuditLogRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -10,6 +14,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -56,12 +62,33 @@ public class AuditService {
 
     private final JdbcTemplate jdbcTemplate;
     private final TransactionTemplate txTemplate;
+    private final AuditLogRepository auditLogRepository;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    public AuditService(JdbcTemplate jdbcTemplate, PlatformTransactionManager txManager) {
+    public AuditService(JdbcTemplate jdbcTemplate, AuditLogRepository auditLogRepository,
+                        PlatformTransactionManager txManager) {
         this.jdbcTemplate = jdbcTemplate;
+        this.auditLogRepository = auditLogRepository;
         this.txTemplate = new TransactionTemplate(txManager);
         this.txTemplate.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
+    }
+
+    // =========================================================================
+    // Reads (QUA-12 — moved behind the service layer from the controllers)
+    // =========================================================================
+
+    /**
+     * Paginated, filterable audit log read. {@code tenantId == null} means
+     * "all tenants" (SUPER_ADMIN); RLS still scopes non-admin callers.
+     */
+    public Page<AuditLog> findFiltered(UUID tenantId, String action, String actorType,
+                                       Pageable pageable) {
+        return auditLogRepository.findFiltered(tenantId, action, actorType, pageable);
+    }
+
+    /** Export window (CSV) — max 100k rows, ordered oldest-first. */
+    public List<AuditLog> findForExport(UUID tenantId, Instant from, Instant to) {
+        return auditLogRepository.findForExport(tenantId, from, to);
     }
 
     /**
