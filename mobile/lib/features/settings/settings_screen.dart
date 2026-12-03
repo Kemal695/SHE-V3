@@ -14,6 +14,7 @@ import '../../core/storage/secure_storage.dart';
 import '../../core/network/base_url_provider.dart';
 import '../auth/auth_service.dart';
 import 'server_settings_dialog.dart';
+import '../../l10n/app_localizations.dart';
 
 /// Voice recognition language: null = auto (follow the UI locale), 'en', 'am'.
 /// Separate from the UI locale so someone can read Amharic but speak English.
@@ -33,7 +34,7 @@ class SettingsScreen extends ConsumerWidget {
             icon:  Icon(Icons.arrow_back, color: V3Colors.textPrimary),
             onPressed: () => context.go('/dashboard'),
           ),
-          title: const Text('Settings'),
+          title: Text(AppLocalizations.of(context)?.settings ?? 'Settings'),
         ),
         body: SafeArea(
           child: ListView(
@@ -41,7 +42,7 @@ class SettingsScreen extends ConsumerWidget {
               const SizedBox(height: V3Spacing.sm),
 
               // ---- Account section ----
-              _sectionHeader(context, 'Account'),
+              _sectionHeader(context, AppLocalizations.of(context)?.account ?? 'Account'),
               ListTile(
                 leading: Container(
                   width: 40, height: 40,
@@ -51,8 +52,9 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                   child:  Icon(Icons.person, color: V3Colors.primary, size: 20),
                 ),
-                title: const Text('Profile'),
-                subtitle: const Text('View and edit your account info'),
+                title: Text(AppLocalizations.of(context)?.profile ?? 'Profile'),
+                subtitle: Text(AppLocalizations.of(context)?.profileSubtitle ??
+                    'View and edit your account info'),
                 trailing:  Icon(Icons.chevron_right, color: V3Colors.textSecondary),
                 onTap: () => context.push('/profile'),
               ),
@@ -65,15 +67,16 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                   child:  Icon(Icons.workspace_premium, color: V3Colors.warning, size: 20),
                 ),
-                title: const Text('Subscription'),
-                subtitle: const Text('Free plan — upgrade to Premium'),
+                title: Text(AppLocalizations.of(context)?.subscription ?? 'Subscription'),
+                subtitle: Text(AppLocalizations.of(context)?.freePlanUpgrade ??
+                    'Free plan — upgrade to Premium'),
                 trailing:  Icon(Icons.chevron_right, color: V3Colors.textSecondary),
                 onTap: () => context.push('/plans'),
               ),
               const Divider(indent: 16, endIndent: 16),
 
               // ---- Preferences section ----
-              _sectionHeader(context, 'Preferences'),
+              _sectionHeader(context, AppLocalizations.of(context)?.preferences ?? 'Preferences'),
               ListTile(
                 leading: Container(
                   width: 40, height: 40,
@@ -83,16 +86,18 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                   child:  Icon(Icons.record_voice_over, color: V3Colors.primary, size: 20),
                 ),
-                title: const Text('Voice language'),
+                title: Text(AppLocalizations.of(context)?.voiceLanguage ?? 'Voice language'),
                 subtitle: ref.watch(_voiceLocaleProvider).when(
                       loading: () => const Text('…'),
                       error: (_, __) =>
-                          const Text('Auto (follow app language)'),
+                          Text(AppLocalizations.of(context)?.autoFollowLanguage ??
+                              'Auto (follow app language)'),
                       data: (v) => Text(v == 'en'
-                          ? 'English'
+                          ? (AppLocalizations.of(context)?.english ?? 'English')
                           : v == 'am'
-                              ? 'አማርኛ (Amharic)'
-                              : 'Auto (follow app language)'),
+                              ? (AppLocalizations.of(context)?.amharic ?? 'አማርኛ (Amharic)')
+                              : (AppLocalizations.of(context)?.autoFollowLanguage ??
+                                  'Auto (follow app language)')),
                     ),
                 trailing:  Icon(Icons.chevron_right, color: V3Colors.textSecondary),
                 onTap: () => _showVoiceLanguageDialog(context, ref),
@@ -109,7 +114,7 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                   child:  Icon(Icons.dns, color: V3Colors.secondary, size: 20),
                 ),
-                title: const Text('Server'),
+                title: Text(AppLocalizations.of(context)?.server ?? 'Server'),
                 subtitle: Text(
                   ref.watch(apiBaseUrlProvider),
                   overflow: TextOverflow.ellipsis,
@@ -124,7 +129,7 @@ class SettingsScreen extends ConsumerWidget {
               const Divider(indent: 16, endIndent: 16),
 
               // ---- About section ----
-              _sectionHeader(context, 'About'),
+              _sectionHeader(context, AppLocalizations.of(context)?.about ?? 'About'),
               ListTile(
                 leading: Container(
                   width: 40, height: 40,
@@ -134,8 +139,8 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                   child:  Icon(Icons.info_outline, color: V3Colors.textSecondary, size: 20),
                 ),
-                title: const Text('Version'),
-                subtitle: const Text('SHE V3 — 3.0.0'),
+                title: Text(AppLocalizations.of(context)?.version ?? 'Version'),
+                subtitle: Text(AppLocalizations.of(context)?.versionSubtitle ?? 'SHE V3 — 3.0.0'),
                 trailing:  Icon(Icons.chevron_right, color: V3Colors.textSecondary),
                 onTap: () {},
               ),
@@ -154,7 +159,7 @@ class SettingsScreen extends ConsumerWidget {
                     backgroundColor: V3Colors.error.withValues(alpha: 0.15),
                     foregroundColor: V3Colors.error,
                   ),
-                  child: const Text('Logout'),
+                  child: Text(AppLocalizations.of(context)?.logout ?? 'Logout'),
                 ),
               ),
               const SizedBox(height: V3Spacing.xl),
@@ -196,22 +201,27 @@ class SettingsScreen extends ConsumerWidget {
         }
 
         return AlertDialog(
-          title: const Text('Voice language'),
+          title: Text(AppLocalizations.of(dialogContext)?.voiceLanguage ??
+              'Voice language'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
-                title: const Text('Auto (follow app language)'),
+                title: Text(AppLocalizations.of(dialogContext)?.autoFollowLanguage ??
+                    'Auto (follow app language)'),
                 leading: check(current == null),
                 onTap: () => choose(null),
               ),
               ListTile(
-                title: const Text('English'),
+                title: Text(
+                    AppLocalizations.of(dialogContext)?.english ?? 'English'),
                 leading: check(current == 'en'),
                 onTap: () => choose('en'),
               ),
               ListTile(
-                title: const Text('አማርኛ (Amharic)'),
+                title: Text(
+                    AppLocalizations.of(dialogContext)?.amharic ??
+                        'አማርኛ (Amharic)'),
                 leading: check(current == 'am'),
                 onTap: () => choose('am'),
               ),

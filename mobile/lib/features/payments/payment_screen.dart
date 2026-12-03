@@ -16,6 +16,7 @@ import '../../core/entitlements/entitlement_service.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import 'payment_service.dart';
 import 'subscription_provider.dart';
+import '../../l10n/app_localizations.dart';
 
 class PaymentScreen extends ConsumerStatefulWidget {
   final String plan;
@@ -82,19 +83,25 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
         ref.invalidate(entitlementsProvider);
         ref.invalidate(currentSubscriptionProvider);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Payment confirmed — your plan is active')),
+          SnackBar(
+              content: Text(AppLocalizations.of(context)?.paymentConfirmed ??
+                  'Payment confirmed — your plan is active')),
         );
         context.go('/dashboard');
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Chapa says: $status')),
+          SnackBar(
+              content: Text(
+                  AppLocalizations.of(context)?.chapaSays(status) ?? 'Chapa says: $status')),
         );
       }
     } catch (e) {
       if (!mounted) return;
       setState(() => _checking = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not verify: $e')),
+        SnackBar(
+            content: Text(AppLocalizations.of(context)?.couldNotVerify(e.toString()) ??
+                'Could not verify: $e')),
       );
     }
   }
@@ -217,7 +224,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
             icon:  Icon(Icons.arrow_back, color: V3Colors.textPrimary),
             onPressed: () => context.go('/dashboard'),
           ),
-          title: Text('Upgrade to $planName'),
+          title: Text(AppLocalizations.of(context)?.upgradeTo(planName) ?? 'Upgrade to $planName'),
         ),
         body: SafeArea(
           child: ListView(
@@ -276,7 +283,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
                       children: [
                         CircularProgressIndicator(color: V3Colors.primary, strokeWidth: 3),
                         SizedBox(height: V3Spacing.md),
-                        Text('Initiating payment...'),
+                        Text(AppLocalizations.of(context)?.initiatingPayment ?? 'Initiating payment...'),
                       ],
                     ),
                   ),
@@ -326,13 +333,14 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
                   onPressed: _checking ? null : _checkPayment,
                   child: Text(_checking
                       ? 'Checking…'
-                      : "I've paid — check my subscription"),
+                      : (AppLocalizations.of(context)?.ivePaidCheck ??
+                          "I've paid — check my subscription")),
                 ),
 
               if (_errorMessage != null)
                 ElevatedButton(
                   onPressed: _initiatePayment,
-                  child: const Text('Retry'),
+                  child: Text(AppLocalizations.of(context)?.retry ?? 'Retry'),
                 ),
 
               const SizedBox(height: V3Spacing.md),

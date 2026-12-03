@@ -13,6 +13,7 @@ import '../../core/entitlements/entitlement_service.dart';
 import 'automation_service.dart';
 import '../scenes/scene_service.dart'
     show homeDevicesProvider, SceneDeviceOption;
+import '../../l10n/app_localizations.dart';
 
 /// Result handed back to the screen.
 class AutomationEditorResult {
@@ -109,18 +110,42 @@ class _AutomationEditorDialogState
         _ => 'every day',
       };
 
+  /// Localised label for a trigger type (the model's `label` getter is
+  /// English-only; MOB-13 maps it here where a BuildContext exists).
+  String _triggerLabel(AutomationTriggerType t) {
+    final l10n = AppLocalizations.of(context);
+    return switch (t) {
+      AutomationTriggerType.manual =>
+        l10n?.triggerManual ?? 'Manual (tap to run)',
+      AutomationTriggerType.schedule => l10n?.scheduleLabel ?? 'Schedule',
+      AutomationTriggerType.nodeState =>
+        l10n?.triggerDeviceChange ?? 'When a device changes',
+      AutomationTriggerType.location => l10n?.location ?? 'Location',
+    };
+  }
+
   /// The whole rule in one plain sentence, so the user can confirm what they built
   /// before saving rather than decoding a cron expression afterwards.
   String _summary() {
+    final l10n = AppLocalizations.of(context);
     final when = _trigger == AutomationTriggerType.schedule
         ? 'At $_timeLabel ${_repeatLabel}'.trim()
         : _trigger == AutomationTriggerType.manual
-            ? 'When you tap Run'
-            : 'When ${_sourceDevice?.shownName ?? 'a device'} changes';
+            ? (l10n?.whenYouTapRun ?? 'When you tap Run')
+            : (l10n?.whenDeviceChanges(
+                    _sourceDevice?.shownName ??
+                        l10n?.aDevice ??
+                        'a device') ??
+                'When ${_sourceDevice?.shownName ?? 'a device'} changes');
 
     final action = _actionDevice == null
-        ? 'do nothing'
-        : 'turn ${_actionDevice!.shownName} ${_actionPower ? 'on' : 'off'}';
+        ? (l10n?.doNothing ?? 'do nothing')
+        : (l10n?.turnDevice(
+                _actionDevice!.shownName,
+                _actionPower
+                    ? (l10n?.onWord ?? 'on')
+                    : (l10n?.offWord ?? 'off')) ??
+            'turn ${_actionDevice!.shownName} ${_actionPower ? 'on' : 'off'}');
 
     return '$when → $action';
   }
@@ -211,7 +236,9 @@ class _AutomationEditorDialogState
     final name = _nameCtrl.text.trim();
     if (name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please give the automation a name')),
+        SnackBar(
+            content: Text(AppLocalizations.of(context)?.pleaseNameAutomation ??
+                'Please give the automation a name')),
       );
       return;
     }
@@ -220,10 +247,11 @@ class _AutomationEditorDialogState
     // — this just gives instant feedback instead of a failed round-trip.
     if (_trigger == AutomationTriggerType.schedule && !_cronIsValid) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Cron needs 5 fields — minute hour day-of-month month day-of-week, '
-            'e.g. "0 6 * * *" for daily at 06:00',
+            AppLocalizations.of(context)?.cronNeedsFiveFields ??
+                'Cron needs 5 fields — minute hour day-of-month month day-of-week, '
+                'e.g. "0 6 * * *" for daily at 06:00',
           ),
         ),
       );
@@ -322,7 +350,9 @@ class _AutomationEditorDialogState
     return AlertDialog(
       backgroundColor: V3Colors.surface,
       title: Text(
-        widget.existing == null ? 'New automation' : 'Edit automation',
+        widget.existing == null
+            ? (AppLocalizations.of(context)?.newAutomation ?? 'New automation')
+            : (AppLocalizations.of(context)?.editAutomation ?? 'Edit automation'),
         style:  TextStyle(color: V3Colors.textPrimary),
       ),
       content: SizedBox(
@@ -336,13 +366,13 @@ class _AutomationEditorDialogState
                 controller: _nameCtrl,
                 style:  TextStyle(color: V3Colors.textPrimary),
                 decoration:  InputDecoration(
-                  labelText: 'Name',
+                  labelText: AppLocalizations.of(context)?.nameLabel ?? 'Name',
                   labelStyle: TextStyle(color: V3Colors.textSecondary),
                 ),
               ),
               const SizedBox(height: V3Spacing.md),
-               Text(
-                'When',
+              Text(
+                AppLocalizations.of(context)?.whenWord ?? 'When',
                 style: TextStyle(color: V3Colors.textSecondary, fontSize: 12),
               ),
               DropdownButton<AutomationTriggerType>(
@@ -353,7 +383,7 @@ class _AutomationEditorDialogState
                     .map(
                       (t) => DropdownMenuItem<AutomationTriggerType>(
                         value: t,
-                        child: Text(t.label),
+                        child: Text(_triggerLabel(t)),
                       ),
                     )
                     .toList(),
@@ -370,8 +400,9 @@ class _AutomationEditorDialogState
                           child: OutlinedButton.icon(
                             icon:  Icon(Icons.schedule,
                                 size: 16, color: V3Colors.primary),
-                            label: Text('At $_timeLabel',
-                                style:  TextStyle(
+                            label: Text(
+                                AppLocalizations.of(context)?.atTime(_timeLabel) ?? 'At $_timeLabel',
+                                style: TextStyle(
                                     color: V3Colors.textPrimary)),
                             onPressed: () async {
                               final picked = await showTimePicker(
@@ -395,15 +426,23 @@ class _AutomationEditorDialogState
                           value: _repeat,
                           dropdownColor: V3Colors.surface,
                           style:  TextStyle(color: V3Colors.textPrimary),
-                          items: const [
+                          items: [
                             DropdownMenuItem(
-                                value: 'everyDay', child: Text('Every day')),
+                                value: 'everyDay',
+                                child: Text(
+                                    AppLocalizations.of(context)?.everyDay ?? 'Every day')),
                             DropdownMenuItem(
-                                value: 'weekdays', child: Text('Weekdays')),
+                                value: 'weekdays',
+                                child: Text(
+                                    AppLocalizations.of(context)?.weekdays ?? 'Weekdays')),
                             DropdownMenuItem(
-                                value: 'weekends', child: Text('Weekends')),
+                                value: 'weekends',
+                                child: Text(
+                                    AppLocalizations.of(context)?.weekends ?? 'Weekends')),
                             DropdownMenuItem(
-                                value: 'custom', child: Text('Custom cron')),
+                                value: 'custom',
+                                child: Text(
+                                    AppLocalizations.of(context)?.customCron ?? 'Custom cron')),
                           ],
                           onChanged: (v) => setState(() {
                             _repeat = v ?? 'everyDay';
@@ -421,7 +460,8 @@ class _AutomationEditorDialogState
                         controller: _cronCtrl,
                         style:  TextStyle(color: V3Colors.textPrimary),
                         decoration: InputDecoration(
-                          labelText: 'Cron (min hour day month weekday)',
+                          labelText: AppLocalizations.of(context)?.cronLabel ??
+                              'Cron (min hour day month weekday)',
                           hintText: '0 6 * * *',
                           labelStyle:
                                TextStyle(color: V3Colors.textSecondary),
@@ -429,7 +469,8 @@ class _AutomationEditorDialogState
                                TextStyle(color: V3Colors.textSecondary),
                           errorText: _cronIsValid
                               ? null
-                              : 'Needs 5 fields, e.g. "0 6 * * *"',
+                              : (AppLocalizations.of(context)?.cronNeedsFiveFieldsShort ??
+                                  'Needs 5 fields, e.g. "0 6 * * *"'),
                           errorStyle:  TextStyle(
                               color: V3Colors.error, fontSize: 11),
                         ),
@@ -442,13 +483,15 @@ class _AutomationEditorDialogState
                   loading: () =>
                        CircularProgressIndicator(color: V3Colors.primary),
                   error: (e, _) => Text(
-                    'Devices unavailable: $e',
+                    AppLocalizations.of(context)?.devicesUnavailable(e.toString()) ??
+                        'Devices unavailable: $e',
                     style:  TextStyle(color: V3Colors.error),
                   ),
                   data: (devices) {
                     if (devices.isEmpty) {
                       return  Text(
-                        'No devices found in this home.',
+                        AppLocalizations.of(context)?.noDevicesFoundHome ??
+                            'No devices found in this home.',
                         style: TextStyle(color: V3Colors.textSecondary),
                       );
                     }
@@ -478,7 +521,7 @@ class _AutomationEditorDialogState
                                 style:  TextStyle(
                                     color: V3Colors.textPrimary),
                                 decoration:  InputDecoration(
-                                  labelText: 'Param',
+                                  labelText: AppLocalizations.of(context)?.paramLabel ?? 'Param',
                                   labelStyle: TextStyle(
                                       color: V3Colors.textSecondary),
                                 ),
@@ -506,7 +549,7 @@ class _AutomationEditorDialogState
                         ),
                         Row(
                           children: [
-                             Text('matches',
+                             Text(AppLocalizations.of(context)?.matchesWord ?? 'matches',
                                 style: TextStyle(
                                     color: V3Colors.textSecondary)),
                             const SizedBox(width: V3Spacing.sm),
@@ -517,7 +560,10 @@ class _AutomationEditorDialogState
                               onChanged: (v) =>
                                   setState(() => _triggerValue = v),
                             ),
-                            Text(_triggerValue ? 'On' : 'Off',
+                            Text(
+                                _triggerValue
+                                    ? (AppLocalizations.of(context)?.onLabel ?? 'On')
+                                    : (AppLocalizations.of(context)?.offLabel ?? 'Off'),
                                 style:  TextStyle(
                                     color: V3Colors.textPrimary)),
                           ],
@@ -529,7 +575,7 @@ class _AutomationEditorDialogState
               Divider(color: V3Colors.border),
               const SizedBox(height: V3Spacing.sm),
                Text(
-                'Then switch',
+                AppLocalizations.of(context)?.thenSwitch ?? 'Then switch',
                 style: TextStyle(color: V3Colors.textSecondary, fontSize: 12),
               ),
               devicesAsync.when(
@@ -595,8 +641,8 @@ class _AutomationEditorDialogState
       actions: [
         TextButton(
           onPressed: _saving ? null : () => Navigator.pop(context),
-          child:  Text(
-            'Cancel',
+          child: Text(
+            AppLocalizations.of(context)?.cancel ?? 'Cancel',
             style: TextStyle(color: V3Colors.textSecondary),
           ),
         ),
@@ -619,7 +665,8 @@ class _AutomationEditorDialogState
                     color: Colors.white,
                   ),
                 )
-              : const Text('Save', style: TextStyle(color: Colors.white)),
+              : Text(AppLocalizations.of(context)?.save ?? 'Save',
+                  style: const TextStyle(color: Colors.white)),
         ),
       ],
     );

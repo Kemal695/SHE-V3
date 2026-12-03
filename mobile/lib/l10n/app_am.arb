@@ -689,5 +689,456 @@
       }
     }
   },
-  "groupNoLongerExists": "This group no longer exists."
+  "groupNoLongerExists": "This group no longer exists.",
+  "about": "About",
+  "account": "Account",
+  "accountDetailsManaged": "Account details are managed by your home administrator and cannot ",
+  "activateScene": "Activate scene",
+  "add": "Add",
+  "addAnotherDevice": "Add another device",
+  "addAtLeastOneAction": "Add at least one action.",
+  "alerts": "Alerts",
+  "alertsSubtitle": "Offline, firmware & health notices",
+  "apiBaseUrl": "API base URL",
+  "apiBaseUrlHint": "http://<server-ip>:8080",
+  "arriveHome": "Arrive home",
+  "arriveOrLeave": "Arrive or leave?",
+  "atEventEveryDay": "At {event}, every day",
+  "@atEventEveryDay": {
+    "placeholders": {
+      "event": {
+        "type": "String"
+      }
+    }
+  },
+  "atTime": "At {time}",
+  "@atTime": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "atTimeDay": "At {time}, {day}",
+  "@atTimeDay": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "autoFollowLanguage": "Auto (follow app language)",
+  "automationLabel": "Automation",
+  "automationName": "Automation name",
+  "automationWillStop": "\"{name}\" will stop running.",
+  "@automationWillStop": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "availableLater": "Available in a later release",
+  "avatarColour": "Avatar colour",
+  "back": "Back",
+  "boardDidNotConfirm": "Board did not confirm.",
+  "boardIp": "Board IP",
+  "boardIpHelper": "Only needed if the board is not auto-discovered (mDNS). Usually leave blank.",
+  "boardIpHelperShort": "Only if the board is not discovered automatically.",
+  "boardIpHint": "192.168.1.50",
+  "boardIpOptional": "Board IP (optional)",
+  "boardNotReachable": "Board not reachable",
+  "boardRefusedScene": "Board refused the scene: {error}",
+  "@boardRefusedScene": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "boardRefusedSchedule": "Board refused the schedule: {error}",
+  "@boardRefusedSchedule": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "boardReportsOff": "The board reports OFF — no load detected on this circuit.",
+  "boardSettings": "Board settings",
+  "businessPlans": "Business plans",
+  "businessPlansBody": "Business tiers are quoted per property. Contact the SHE team and we ",
+  "cannotReachCloud": "Cannot reach SHE cloud",
+  "changePassword": "Change password",
+  "changePin": "Change PIN",
+  "channelsInScene": "Channels in the scene (leave off to skip):",
+  "chapaSays": "Chapa says: {status}",
+  "@chapaSays": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "chooseAPlan": "Choose a Plan",
+  "chooseFromGallery": "Choose from gallery",
+  "chooseWatchDevice": "Choose the device this automation watches.",
+  "close": "Close",
+  "confirmItsYou": "Confirm it is you",
+  "confirmNewPassword": "Confirm new password",
+  "connect": "Connect",
+  "contactSales": "Contact Sales",
+  "continuousHeyRobi": "Continuous \"Hey Robi\"",
+  "control": "Control",
+  "createAutomation": "Create Automation",
+  "cronLabel": "Cron (min hour day month weekday)",
+  "cronNeedsFiveFields": "Cron needs 5 fields — minute hour day-of-month month day-of-week, ",
+  "cronNeedsFiveFieldsShort": "Needs 5 fields, e.g. \"0 6 * * *\"",
+  "crossesHomeFence": "Runs when your phone crosses the home fence.",
+  "currentPassword": "Current password",
+  "customCron": "Custom cron",
+  "deleteAutomationBody": "Deleting a rule does not change devices.",
+  "deleteAutomationTitle": "Delete automation?",
+  "devices": "Devices",
+  "devicesCouldNotLoad": "Devices could not be loaded — tap Retry above.",
+  "devicesLoadFailedBody": "Could not load your devices, so nothing can be picked yet. ",
+  "disable": "Disable",
+  "disabled": "Disabled",
+  "distanceLabel": "Distance: {meters} m",
+  "@distanceLabel": {
+    "placeholders": {
+      "meters": {
+        "type": "int"
+      }
+    }
+  },
+  "doNothing": "Do nothing",
+  "doThis": "Do this",
+  "duplicate": "Duplicate",
+  "duplicated": "Duplicated.",
+  "editAutomation": "Edit automation",
+  "enable": "Enable",
+  "enableRobi": "Enable Robi?",
+  "enabled": "Enabled",
+  "enterCurrentPassword": "Enter your current password",
+  "enterPasswordResetPin": "Enter your account password to reset the PIN. A wrong password ",
+  "everyActionNeedsDevice": "Every action needs a device — tap it to choose one.",
+  "everyDay": "Every day",
+  "everyDayLower": "every day",
+  "exampleCommands": "Example Commands",
+  "firmware": "Firmware",
+  "firmwareSubtitle": "OTA rollouts & board updates",
+  "forgotPinReset": "Forgot PIN? Reset",
+  "freePlanUpgrade": "Free plan — upgrade to Premium",
+  "groupLabel": "Group",
+  "hiddenNotShown": "Hidden (not shown in the list)",
+  "hideFromList": "Hide from list",
+  "homeLocationSaved": "Home location saved",
+  "hour": "Hour",
+  "httpsOnly": "This build only accepts https:// and wss:// URLs",
+  "included": "Included",
+  "initiatingPayment": "Initiating payment...",
+  "ivePaidCheck": "I've paid — check my subscription",
+  "lastRun": "Last run: {value}",
+  "@lastRun": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "leaveHome": "Leave home",
+  "loadingDevices": "Loading your devices…",
+  "loadingProfile": "Loading your profile...",
+  "localAdminIntro": "These let the app reach your backend and control ",
+  "localAdminSaved": "Local admin settings saved",
+  "localAdminSubtitle": "Server & local Wi-Fi control",
+  "localAdminTitle": "Local admin",
+  "localControl": "Local control",
+  "localControlSection": "Local control (offline Wi-Fi)",
+  "localControlSubtitle": "Control the board directly over Wi-Fi",
+  "localPopDigits": "Local control PoP (9 digits)",
+  "localPopLabel": "Local control PoP (9-digit)",
+  "location": "Location",
+  "locationPermissionRequired": "Location permission is required",
+  "lockCommand": "Lock command",
+  "lockedConfirm": "Locked (confirm before running)",
+  "lockedLabel": "Locked",
+  "manualNothingHint": "A manual automation has nothing to configure — it only runs when ",
+  "matchesWord": "matches",
+  "memberSince": "Member since",
+  "membersMoreSubtitle": "People with access to this home",
+  "mfaSubtitle": "Add a 6-digit code when you sign in",
+  "minute": "Minute",
+  "myCommands": "My commands",
+  "neverRunYet": "Never run yet",
+  "newAutomation": "New automation",
+  "newBoardScene": "New board scene",
+  "newBoardSchedule": "New board schedule",
+  "noActions": "No actions",
+  "noAutomationsHint": "Create one and it runs on its own — no taps needed.",
+  "noAutomationsYet": "No automations yet",
+  "noDaysOneShot": "No days selected = one-shot (fires once).",
+  "noPlansAvailable": "No plans are available right now",
+  "notSetOnAccount": "Not set on this account",
+  "nothingToSetUp": "Nothing to set up",
+  "onASchedule": "On a schedule",
+  "onWeekdays": "on weekdays",
+  "onWeekends": "on weekends",
+  "onlyOnOffSupported": "Only turn on / off is supported yet",
+  "organisation": "Organisation",
+  "paramLabel": "Param",
+  "parentDevicesSubtitle": "Every board provisioned in this home",
+  "passwordChangedSnack": "Password changed",
+  "paymentConfirmed": "Payment confirmed — your plan is active",
+  "phoneNumber": "Phone number",
+  "pickTimeItRuns": "Pick the time it runs",
+  "pinLabel": "PIN",
+  "plan": "Plan",
+  "pleaseNameAutomation": "Please give the automation a name",
+  "popHelper": "On the device label. Lets the app control devices over Wi-Fi when the internet is down.",
+  "popHint": "123456789",
+  "positionPhoto": "Position photo",
+  "preferences": "Preferences",
+  "preferredLanguage": "Preferred language",
+  "profile": "Profile",
+  "profileMoreSubtitle": "Your account, password & details",
+  "profileSubtitle": "View and edit your account info",
+  "recentRuns": "Recent runs",
+  "removePhoto": "Remove photo",
+  "repeat": "Repeat",
+  "reset": "Reset",
+  "resetToDefaults": "Reset to defaults",
+  "resetToDefaultsMsg": "Reset to build defaults",
+  "robi": "Robi",
+  "robiContinuousBody": "Robi will listen continuously for \"Hey Robi\". Audio is analysed ",
+  "robiContinuousFailed": "Could not start continuous listening — microphone ",
+  "robiDownloading": "Downloading speech model… {percent}%",
+  "@robiDownloading": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "robiExperimentalMic": "Experimental: takes the mic and breaks voice commands",
+  "robiHoldingMic": "Holding the microphone — in-app voice is blocked",
+  "robiListening": "Robi is listening for \"Hey Robi\".",
+  "robiNotificationBody": "Robi will show a notification you can tap to open the microphone ",
+  "robiPermissionsRequired": "Microphone and notification permissions are required for the ",
+  "robiReady": "Robi is ready. Tap the Robi notification to speak, or turn on ",
+  "robiSubtitleArmed": "Tap the Robi notification to speak",
+  "robiSubtitleListening": "Listening for \"Hey Robi\" — in-app voice is blocked while this is on",
+  "robiSubtitleOff": "Add a notification you can tap to speak",
+  "runNow": "Run now",
+  "runningLabel": "Running…",
+  "runsWhileOpen": "Runs while the app is open. Stand at home when you set this.",
+  "savingLabel": "Saving…",
+  "sayAnotherCommand": "Say another command",
+  "sayHint": "e.g. goodnight",
+  "sayLabel": "Say",
+  "sceneLabel": "Scene",
+  "sceneNameExample": "Name (e.g. Load shed, Movie)",
+  "scenes": "Scenes",
+  "schedules": "Schedules",
+  "scopeLabel": "Scope",
+  "security": "Security",
+  "selectDevice": "Select device",
+  "selectTime": "Select time",
+  "server": "Server",
+  "serverEndpoints": "Server endpoints",
+  "serverEndpointsHint": "Change these when the backend moves to a new address, ",
+  "setBrightness": "Set brightness",
+  "setColor": "Set color",
+  "setConditionHint": "Set the condition that triggers this automation.",
+  "setDistanceHint": "Set the distance and capture the home point on the previous step. ",
+  "setHomeLocation": "Set home location to my current position",
+  "setPin": "Set PIN",
+  "showHidden": "Show hidden",
+  "showInList": "Show in list",
+  "soon": "Soon",
+  "startingLabel": "Starting…",
+  "stepperDetails": "Details",
+  "stepperThen": "Then",
+  "stepperWhen": "When",
+  "stopListening": "Stop listening",
+  "subscription": "Subscription",
+  "subscriptionSubtitle": "Plan, billing & Premium",
+  "sunrise": "Sunrise",
+  "sunriseOrSunset": "Sunrise or sunset",
+  "sunriseOrSunsetQuestion": "Sunrise or sunset?",
+  "sunset": "Sunset",
+  "takePhoto": "Take photo",
+  "telemetryBoardsSubtitle": "Sensor & energy history for your boards",
+  "telemetryPickSubtitle": "Pick a device to view its history",
+  "tenant": "Tenant",
+  "tenantStatus": "Tenant status",
+  "theme": "Theme",
+  "thenCaps": "THEN",
+  "thenSwitch": "Then switch",
+  "triggerDeviceChange": "When a device changes",
+  "triggerDeviceChangeSubtitle": "e.g. lights turn on, motion detected",
+  "triggerLocationSubtitle": "When you arrive or leave home",
+  "triggerManual": "Manual (tap to run)",
+  "triggerManualSubtitle": "Only runs when you press Run now",
+  "triggerSpecificTime": "At a specific time",
+  "triggerSunrise": "At sunrise or sunset",
+  "triggerSunriseSubtitle": "Runs at a fixed sunrise/sunset time",
+  "triggerTimeSubtitle": "Choose a time and repeat",
+  "triggerWhenI": "Trigger when I…",
+  "turnOff": "Turn OFF",
+  "turnOn": "Turn ON",
+  "turnOnOffSwitch": "Turn ON (off = switch off)",
+  "unknownError": "unknown error",
+  "unlock": "Unlock",
+  "unlockCommand": "Unlock command",
+  "update": "Update",
+  "updatePasswordSubtitle": "Update the password used to sign in",
+  "upgradeTo": "Upgrade to {plan}",
+  "@upgradeTo": {
+    "placeholders": {
+      "plan": {
+        "type": "String"
+      }
+    }
+  },
+  "urlsNeedScheme": "Both URLs must include a scheme (http:// or ws://)",
+  "userId": "User ID",
+  "username": "Username",
+  "verifyingLabel": "Verifying…",
+  "versionSubtitle": "SHE V3 — 3.0.0",
+  "voiceAndRobi": "Voice & Robi",
+  "voiceCommands": "Voice commands",
+  "voiceLanguage": "Voice language",
+  "weekdays": "Weekdays",
+  "weekdaysMonFri": "Weekdays (Mon–Fri)",
+  "weekends": "Weekends",
+  "weekendsSatSun": "Weekends (Sat–Sun)",
+  "whatTime": "What time?",
+  "whenCaps": "WHEN",
+  "whenParamValue": "When {name}.{param} {comparator} {value}",
+  "@whenParamValue": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "param": {
+        "type": "String"
+      },
+      "comparator": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "whenWord": "When",
+  "whenYouTapRunNow": "When you tap Run now",
+  "whichDevice": "Which device?",
+  "wizardStepThen": "What should happen?",
+  "wizardStepWhen": "When does this automation start?",
+  "wsBaseUrl": "WebSocket base URL",
+  "wsBaseUrlHint": "ws://<server-ip>:8080",
+  "yourRole": "Your role",
+  "choosePlan": "Choose {plan}",
+  "@choosePlan": {
+    "placeholders": {
+      "plan": {
+        "type": "String"
+      }
+    }
+  },
+  "couldNotSave": "Could not save: {error}",
+  "@couldNotSave": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "couldNotSetHomeLocation": "Could not set home location: {error}",
+  "@couldNotSetHomeLocation": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "couldNotVerify": "Could not verify: {error}",
+  "@couldNotVerify": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "devicesUnavailable": "Devices unavailable: {error}",
+  "@devicesUnavailable": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "robiSubtitleError": "Not listening: {error}",
+  "@robiSubtitleError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "whenDeviceTurns": "When {name} turns {state}",
+  "@whenDeviceTurns": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "aDevice": "a device",
+  "ccDisableAutomation": "Disable an automation",
+  "ccEnableAutomation": "Enable an automation",
+  "ccRunAutomation": "Run an automation",
+  "ccRunScene": "Run a scene",
+  "ccTurnAllOff": "Turn OFF all",
+  "ccTurnAllOn": "Turn ON all",
+  "ccTurnOffDevice": "Turn OFF a device",
+  "ccTurnOffGroup": "Turn OFF a group",
+  "ccTurnOnDevice": "Turn ON a device",
+  "ccTurnOnGroup": "Turn ON a group",
+  "everything": "Everything",
+  "lights": "Lights",
+  "ok": "OK",
+  "scheduleLabel": "Schedule",
+  "sockets": "Sockets",
+  "turnDevice": "turn {name} {state}",
+  "@turnDevice": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "verifyReset": "Verify & reset",
+  "version": "Version",
+  "whenDeviceChanges": "When {name} changes",
+  "@whenDeviceChanges": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "whenYouTapRun": "When you tap Run"
 }

@@ -2222,6 +2222,1723 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This group no longer exists.'**
   String get groupNoLongerExists;
+
+  /// No description provided for @about.
+  ///
+  /// In en, this message translates to:
+  /// **'About'**
+  String get about;
+
+  /// No description provided for @account.
+  ///
+  /// In en, this message translates to:
+  /// **'Account'**
+  String get account;
+
+  /// No description provided for @accountDetailsManaged.
+  ///
+  /// In en, this message translates to:
+  /// **'Account details are managed by your home administrator and cannot '**
+  String get accountDetailsManaged;
+
+  /// No description provided for @activateScene.
+  ///
+  /// In en, this message translates to:
+  /// **'Activate scene'**
+  String get activateScene;
+
+  /// No description provided for @add.
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get add;
+
+  /// No description provided for @addAnotherDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Add another device'**
+  String get addAnotherDevice;
+
+  /// No description provided for @addAtLeastOneAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Add at least one action.'**
+  String get addAtLeastOneAction;
+
+  /// No description provided for @alerts.
+  ///
+  /// In en, this message translates to:
+  /// **'Alerts'**
+  String get alerts;
+
+  /// No description provided for @alertsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline, firmware & health notices'**
+  String get alertsSubtitle;
+
+  /// No description provided for @apiBaseUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'API base URL'**
+  String get apiBaseUrl;
+
+  /// No description provided for @apiBaseUrlHint.
+  ///
+  /// In en, this message translates to:
+  /// **'http://<server-ip>:8080'**
+  String get apiBaseUrlHint;
+
+  /// No description provided for @arriveHome.
+  ///
+  /// In en, this message translates to:
+  /// **'Arrive home'**
+  String get arriveHome;
+
+  /// No description provided for @arriveOrLeave.
+  ///
+  /// In en, this message translates to:
+  /// **'Arrive or leave?'**
+  String get arriveOrLeave;
+
+  /// No description provided for @atEventEveryDay.
+  ///
+  /// In en, this message translates to:
+  /// **'At {event}, every day'**
+  String atEventEveryDay(String event);
+
+  /// No description provided for @atTime.
+  ///
+  /// In en, this message translates to:
+  /// **'At {time}'**
+  String atTime(String time);
+
+  /// No description provided for @atTimeDay.
+  ///
+  /// In en, this message translates to:
+  /// **'At {time}, {day}'**
+  String atTimeDay(String time, String day);
+
+  /// No description provided for @autoFollowLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto (follow app language)'**
+  String get autoFollowLanguage;
+
+  /// No description provided for @automationLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Automation'**
+  String get automationLabel;
+
+  /// No description provided for @automationName.
+  ///
+  /// In en, this message translates to:
+  /// **'Automation name'**
+  String get automationName;
+
+  /// No description provided for @automationWillStop.
+  ///
+  /// In en, this message translates to:
+  /// **'\"{name}\" will stop running.'**
+  String automationWillStop(String name);
+
+  /// No description provided for @availableLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Available in a later release'**
+  String get availableLater;
+
+  /// No description provided for @avatarColour.
+  ///
+  /// In en, this message translates to:
+  /// **'Avatar colour'**
+  String get avatarColour;
+
+  /// No description provided for @back.
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get back;
+
+  /// No description provided for @boardDidNotConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Board did not confirm.'**
+  String get boardDidNotConfirm;
+
+  /// No description provided for @boardIp.
+  ///
+  /// In en, this message translates to:
+  /// **'Board IP'**
+  String get boardIp;
+
+  /// No description provided for @boardIpHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Only needed if the board is not auto-discovered (mDNS). Usually leave blank.'**
+  String get boardIpHelper;
+
+  /// No description provided for @boardIpHelperShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Only if the board is not discovered automatically.'**
+  String get boardIpHelperShort;
+
+  /// No description provided for @boardIpHint.
+  ///
+  /// In en, this message translates to:
+  /// **'192.168.1.50'**
+  String get boardIpHint;
+
+  /// No description provided for @boardIpOptional.
+  ///
+  /// In en, this message translates to:
+  /// **'Board IP (optional)'**
+  String get boardIpOptional;
+
+  /// No description provided for @boardNotReachable.
+  ///
+  /// In en, this message translates to:
+  /// **'Board not reachable'**
+  String get boardNotReachable;
+
+  /// No description provided for @boardRefusedScene.
+  ///
+  /// In en, this message translates to:
+  /// **'Board refused the scene: {error}'**
+  String boardRefusedScene(String error);
+
+  /// No description provided for @boardRefusedSchedule.
+  ///
+  /// In en, this message translates to:
+  /// **'Board refused the schedule: {error}'**
+  String boardRefusedSchedule(String error);
+
+  /// No description provided for @boardReportsOff.
+  ///
+  /// In en, this message translates to:
+  /// **'The board reports OFF — no load detected on this circuit.'**
+  String get boardReportsOff;
+
+  /// No description provided for @boardSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Board settings'**
+  String get boardSettings;
+
+  /// No description provided for @businessPlans.
+  ///
+  /// In en, this message translates to:
+  /// **'Business plans'**
+  String get businessPlans;
+
+  /// No description provided for @businessPlansBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Business tiers are quoted per property. Contact the SHE team and we '**
+  String get businessPlansBody;
+
+  /// No description provided for @cannotReachCloud.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot reach SHE cloud'**
+  String get cannotReachCloud;
+
+  /// No description provided for @changePassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Change password'**
+  String get changePassword;
+
+  /// No description provided for @changePin.
+  ///
+  /// In en, this message translates to:
+  /// **'Change PIN'**
+  String get changePin;
+
+  /// No description provided for @channelsInScene.
+  ///
+  /// In en, this message translates to:
+  /// **'Channels in the scene (leave off to skip):'**
+  String get channelsInScene;
+
+  /// No description provided for @chapaSays.
+  ///
+  /// In en, this message translates to:
+  /// **'Chapa says: {status}'**
+  String chapaSays(String status);
+
+  /// No description provided for @chooseAPlan.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a Plan'**
+  String get chooseAPlan;
+
+  /// No description provided for @chooseFromGallery.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose from gallery'**
+  String get chooseFromGallery;
+
+  /// No description provided for @chooseWatchDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the device this automation watches.'**
+  String get chooseWatchDevice;
+
+  /// No description provided for @close.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get close;
+
+  /// No description provided for @confirmItsYou.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm it is you'**
+  String get confirmItsYou;
+
+  /// No description provided for @confirmNewPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm new password'**
+  String get confirmNewPassword;
+
+  /// No description provided for @connect.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect'**
+  String get connect;
+
+  /// No description provided for @contactSales.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact Sales'**
+  String get contactSales;
+
+  /// No description provided for @continuousHeyRobi.
+  ///
+  /// In en, this message translates to:
+  /// **'Continuous \"Hey Robi\"'**
+  String get continuousHeyRobi;
+
+  /// No description provided for @control.
+  ///
+  /// In en, this message translates to:
+  /// **'Control'**
+  String get control;
+
+  /// No description provided for @createAutomation.
+  ///
+  /// In en, this message translates to:
+  /// **'Create Automation'**
+  String get createAutomation;
+
+  /// No description provided for @cronLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cron (min hour day month weekday)'**
+  String get cronLabel;
+
+  /// No description provided for @cronNeedsFiveFields.
+  ///
+  /// In en, this message translates to:
+  /// **'Cron needs 5 fields — minute hour day-of-month month day-of-week, '**
+  String get cronNeedsFiveFields;
+
+  /// No description provided for @cronNeedsFiveFieldsShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs 5 fields, e.g. \"0 6 * * *\"'**
+  String get cronNeedsFiveFieldsShort;
+
+  /// No description provided for @crossesHomeFence.
+  ///
+  /// In en, this message translates to:
+  /// **'Runs when your phone crosses the home fence.'**
+  String get crossesHomeFence;
+
+  /// No description provided for @currentPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Current password'**
+  String get currentPassword;
+
+  /// No description provided for @customCron.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom cron'**
+  String get customCron;
+
+  /// No description provided for @deleteAutomationBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleting a rule does not change devices.'**
+  String get deleteAutomationBody;
+
+  /// No description provided for @deleteAutomationTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete automation?'**
+  String get deleteAutomationTitle;
+
+  /// No description provided for @devices.
+  ///
+  /// In en, this message translates to:
+  /// **'Devices'**
+  String get devices;
+
+  /// No description provided for @devicesCouldNotLoad.
+  ///
+  /// In en, this message translates to:
+  /// **'Devices could not be loaded — tap Retry above.'**
+  String get devicesCouldNotLoad;
+
+  /// No description provided for @devicesLoadFailedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load your devices, so nothing can be picked yet. '**
+  String get devicesLoadFailedBody;
+
+  /// No description provided for @disable.
+  ///
+  /// In en, this message translates to:
+  /// **'Disable'**
+  String get disable;
+
+  /// No description provided for @disabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Disabled'**
+  String get disabled;
+
+  /// No description provided for @distanceLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Distance: {meters} m'**
+  String distanceLabel(int meters);
+
+  /// No description provided for @doNothing.
+  ///
+  /// In en, this message translates to:
+  /// **'Do nothing'**
+  String get doNothing;
+
+  /// No description provided for @doThis.
+  ///
+  /// In en, this message translates to:
+  /// **'Do this'**
+  String get doThis;
+
+  /// No description provided for @duplicate.
+  ///
+  /// In en, this message translates to:
+  /// **'Duplicate'**
+  String get duplicate;
+
+  /// No description provided for @duplicated.
+  ///
+  /// In en, this message translates to:
+  /// **'Duplicated.'**
+  String get duplicated;
+
+  /// No description provided for @editAutomation.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit automation'**
+  String get editAutomation;
+
+  /// No description provided for @enable.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable'**
+  String get enable;
+
+  /// No description provided for @enableRobi.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable Robi?'**
+  String get enableRobi;
+
+  /// No description provided for @enabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Enabled'**
+  String get enabled;
+
+  /// No description provided for @enterCurrentPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your current password'**
+  String get enterCurrentPassword;
+
+  /// No description provided for @enterPasswordResetPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your account password to reset the PIN. A wrong password '**
+  String get enterPasswordResetPin;
+
+  /// No description provided for @everyActionNeedsDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Every action needs a device — tap it to choose one.'**
+  String get everyActionNeedsDevice;
+
+  /// No description provided for @everyDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Every day'**
+  String get everyDay;
+
+  /// No description provided for @everyDayLower.
+  ///
+  /// In en, this message translates to:
+  /// **'every day'**
+  String get everyDayLower;
+
+  /// No description provided for @exampleCommands.
+  ///
+  /// In en, this message translates to:
+  /// **'Example Commands'**
+  String get exampleCommands;
+
+  /// No description provided for @firmware.
+  ///
+  /// In en, this message translates to:
+  /// **'Firmware'**
+  String get firmware;
+
+  /// No description provided for @firmwareSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'OTA rollouts & board updates'**
+  String get firmwareSubtitle;
+
+  /// No description provided for @forgotPinReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Forgot PIN? Reset'**
+  String get forgotPinReset;
+
+  /// No description provided for @freePlanUpgrade.
+  ///
+  /// In en, this message translates to:
+  /// **'Free plan — upgrade to Premium'**
+  String get freePlanUpgrade;
+
+  /// No description provided for @groupLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Group'**
+  String get groupLabel;
+
+  /// No description provided for @hiddenNotShown.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden (not shown in the list)'**
+  String get hiddenNotShown;
+
+  /// No description provided for @hideFromList.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide from list'**
+  String get hideFromList;
+
+  /// No description provided for @homeLocationSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Home location saved'**
+  String get homeLocationSaved;
+
+  /// No description provided for @hour.
+  ///
+  /// In en, this message translates to:
+  /// **'Hour'**
+  String get hour;
+
+  /// No description provided for @httpsOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'This build only accepts https:// and wss:// URLs'**
+  String get httpsOnly;
+
+  /// No description provided for @included.
+  ///
+  /// In en, this message translates to:
+  /// **'Included'**
+  String get included;
+
+  /// No description provided for @initiatingPayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Initiating payment...'**
+  String get initiatingPayment;
+
+  /// No description provided for @ivePaidCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'I\'ve paid — check my subscription'**
+  String get ivePaidCheck;
+
+  /// No description provided for @lastRun.
+  ///
+  /// In en, this message translates to:
+  /// **'Last run: {value}'**
+  String lastRun(String value);
+
+  /// No description provided for @leaveHome.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave home'**
+  String get leaveHome;
+
+  /// No description provided for @loadingDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading your devices…'**
+  String get loadingDevices;
+
+  /// No description provided for @loadingProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading your profile...'**
+  String get loadingProfile;
+
+  /// No description provided for @localAdminIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'These let the app reach your backend and control '**
+  String get localAdminIntro;
+
+  /// No description provided for @localAdminSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Local admin settings saved'**
+  String get localAdminSaved;
+
+  /// No description provided for @localAdminSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Server & local Wi-Fi control'**
+  String get localAdminSubtitle;
+
+  /// No description provided for @localAdminTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Local admin'**
+  String get localAdminTitle;
+
+  /// No description provided for @localControl.
+  ///
+  /// In en, this message translates to:
+  /// **'Local control'**
+  String get localControl;
+
+  /// No description provided for @localControlSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Local control (offline Wi-Fi)'**
+  String get localControlSection;
+
+  /// No description provided for @localControlSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Control the board directly over Wi-Fi'**
+  String get localControlSubtitle;
+
+  /// No description provided for @localPopDigits.
+  ///
+  /// In en, this message translates to:
+  /// **'Local control PoP (9 digits)'**
+  String get localPopDigits;
+
+  /// No description provided for @localPopLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Local control PoP (9-digit)'**
+  String get localPopLabel;
+
+  /// No description provided for @location.
+  ///
+  /// In en, this message translates to:
+  /// **'Location'**
+  String get location;
+
+  /// No description provided for @locationPermissionRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Location permission is required'**
+  String get locationPermissionRequired;
+
+  /// No description provided for @lockCommand.
+  ///
+  /// In en, this message translates to:
+  /// **'Lock command'**
+  String get lockCommand;
+
+  /// No description provided for @lockedConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Locked (confirm before running)'**
+  String get lockedConfirm;
+
+  /// No description provided for @lockedLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Locked'**
+  String get lockedLabel;
+
+  /// No description provided for @manualNothingHint.
+  ///
+  /// In en, this message translates to:
+  /// **'A manual automation has nothing to configure — it only runs when '**
+  String get manualNothingHint;
+
+  /// No description provided for @matchesWord.
+  ///
+  /// In en, this message translates to:
+  /// **'matches'**
+  String get matchesWord;
+
+  /// No description provided for @memberSince.
+  ///
+  /// In en, this message translates to:
+  /// **'Member since'**
+  String get memberSince;
+
+  /// No description provided for @membersMoreSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'People with access to this home'**
+  String get membersMoreSubtitle;
+
+  /// No description provided for @mfaSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a 6-digit code when you sign in'**
+  String get mfaSubtitle;
+
+  /// No description provided for @minute.
+  ///
+  /// In en, this message translates to:
+  /// **'Minute'**
+  String get minute;
+
+  /// No description provided for @myCommands.
+  ///
+  /// In en, this message translates to:
+  /// **'My commands'**
+  String get myCommands;
+
+  /// No description provided for @neverRunYet.
+  ///
+  /// In en, this message translates to:
+  /// **'Never run yet'**
+  String get neverRunYet;
+
+  /// No description provided for @newAutomation.
+  ///
+  /// In en, this message translates to:
+  /// **'New automation'**
+  String get newAutomation;
+
+  /// No description provided for @newBoardScene.
+  ///
+  /// In en, this message translates to:
+  /// **'New board scene'**
+  String get newBoardScene;
+
+  /// No description provided for @newBoardSchedule.
+  ///
+  /// In en, this message translates to:
+  /// **'New board schedule'**
+  String get newBoardSchedule;
+
+  /// No description provided for @noActions.
+  ///
+  /// In en, this message translates to:
+  /// **'No actions'**
+  String get noActions;
+
+  /// No description provided for @noAutomationsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Create one and it runs on its own — no taps needed.'**
+  String get noAutomationsHint;
+
+  /// No description provided for @noAutomationsYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No automations yet'**
+  String get noAutomationsYet;
+
+  /// No description provided for @noDaysOneShot.
+  ///
+  /// In en, this message translates to:
+  /// **'No days selected = one-shot (fires once).'**
+  String get noDaysOneShot;
+
+  /// No description provided for @noPlansAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'No plans are available right now'**
+  String get noPlansAvailable;
+
+  /// No description provided for @notSetOnAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Not set on this account'**
+  String get notSetOnAccount;
+
+  /// No description provided for @nothingToSetUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to set up'**
+  String get nothingToSetUp;
+
+  /// No description provided for @onASchedule.
+  ///
+  /// In en, this message translates to:
+  /// **'On a schedule'**
+  String get onASchedule;
+
+  /// No description provided for @onWeekdays.
+  ///
+  /// In en, this message translates to:
+  /// **'on weekdays'**
+  String get onWeekdays;
+
+  /// No description provided for @onWeekends.
+  ///
+  /// In en, this message translates to:
+  /// **'on weekends'**
+  String get onWeekends;
+
+  /// No description provided for @onlyOnOffSupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Only turn on / off is supported yet'**
+  String get onlyOnOffSupported;
+
+  /// No description provided for @organisation.
+  ///
+  /// In en, this message translates to:
+  /// **'Organisation'**
+  String get organisation;
+
+  /// No description provided for @paramLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Param'**
+  String get paramLabel;
+
+  /// No description provided for @parentDevicesSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Every board provisioned in this home'**
+  String get parentDevicesSubtitle;
+
+  /// No description provided for @passwordChangedSnack.
+  ///
+  /// In en, this message translates to:
+  /// **'Password changed'**
+  String get passwordChangedSnack;
+
+  /// No description provided for @paymentConfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment confirmed — your plan is active'**
+  String get paymentConfirmed;
+
+  /// No description provided for @phoneNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone number'**
+  String get phoneNumber;
+
+  /// No description provided for @pickTimeItRuns.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick the time it runs'**
+  String get pickTimeItRuns;
+
+  /// No description provided for @pinLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'PIN'**
+  String get pinLabel;
+
+  /// No description provided for @plan.
+  ///
+  /// In en, this message translates to:
+  /// **'Plan'**
+  String get plan;
+
+  /// No description provided for @pleaseNameAutomation.
+  ///
+  /// In en, this message translates to:
+  /// **'Please give the automation a name'**
+  String get pleaseNameAutomation;
+
+  /// No description provided for @popHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'On the device label. Lets the app control devices over Wi-Fi when the internet is down.'**
+  String get popHelper;
+
+  /// No description provided for @popHint.
+  ///
+  /// In en, this message translates to:
+  /// **'123456789'**
+  String get popHint;
+
+  /// No description provided for @positionPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Position photo'**
+  String get positionPhoto;
+
+  /// No description provided for @preferences.
+  ///
+  /// In en, this message translates to:
+  /// **'Preferences'**
+  String get preferences;
+
+  /// No description provided for @preferredLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Preferred language'**
+  String get preferredLanguage;
+
+  /// No description provided for @profile.
+  ///
+  /// In en, this message translates to:
+  /// **'Profile'**
+  String get profile;
+
+  /// No description provided for @profileMoreSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account, password & details'**
+  String get profileMoreSubtitle;
+
+  /// No description provided for @profileSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'View and edit your account info'**
+  String get profileSubtitle;
+
+  /// No description provided for @recentRuns.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent runs'**
+  String get recentRuns;
+
+  /// No description provided for @removePhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove photo'**
+  String get removePhoto;
+
+  /// No description provided for @repeat.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeat'**
+  String get repeat;
+
+  /// No description provided for @reset.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get reset;
+
+  /// No description provided for @resetToDefaults.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset to defaults'**
+  String get resetToDefaults;
+
+  /// No description provided for @resetToDefaultsMsg.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset to build defaults'**
+  String get resetToDefaultsMsg;
+
+  /// No description provided for @robi.
+  ///
+  /// In en, this message translates to:
+  /// **'Robi'**
+  String get robi;
+
+  /// No description provided for @robiContinuousBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Robi will listen continuously for \"Hey Robi\". Audio is analysed '**
+  String get robiContinuousBody;
+
+  /// No description provided for @robiContinuousFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not start continuous listening — microphone '**
+  String get robiContinuousFailed;
+
+  /// No description provided for @robiDownloading.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading speech model… {percent}%'**
+  String robiDownloading(String percent);
+
+  /// No description provided for @robiExperimentalMic.
+  ///
+  /// In en, this message translates to:
+  /// **'Experimental: takes the mic and breaks voice commands'**
+  String get robiExperimentalMic;
+
+  /// No description provided for @robiHoldingMic.
+  ///
+  /// In en, this message translates to:
+  /// **'Holding the microphone — in-app voice is blocked'**
+  String get robiHoldingMic;
+
+  /// No description provided for @robiListening.
+  ///
+  /// In en, this message translates to:
+  /// **'Robi is listening for \"Hey Robi\".'**
+  String get robiListening;
+
+  /// No description provided for @robiNotificationBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Robi will show a notification you can tap to open the microphone '**
+  String get robiNotificationBody;
+
+  /// No description provided for @robiPermissionsRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Microphone and notification permissions are required for the '**
+  String get robiPermissionsRequired;
+
+  /// No description provided for @robiReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Robi is ready. Tap the Robi notification to speak, or turn on '**
+  String get robiReady;
+
+  /// No description provided for @robiSubtitleArmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap the Robi notification to speak'**
+  String get robiSubtitleArmed;
+
+  /// No description provided for @robiSubtitleListening.
+  ///
+  /// In en, this message translates to:
+  /// **'Listening for \"Hey Robi\" — in-app voice is blocked while this is on'**
+  String get robiSubtitleListening;
+
+  /// No description provided for @robiSubtitleOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a notification you can tap to speak'**
+  String get robiSubtitleOff;
+
+  /// No description provided for @runNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Run now'**
+  String get runNow;
+
+  /// No description provided for @runningLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Running…'**
+  String get runningLabel;
+
+  /// No description provided for @runsWhileOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Runs while the app is open. Stand at home when you set this.'**
+  String get runsWhileOpen;
+
+  /// No description provided for @savingLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving…'**
+  String get savingLabel;
+
+  /// No description provided for @sayAnotherCommand.
+  ///
+  /// In en, this message translates to:
+  /// **'Say another command'**
+  String get sayAnotherCommand;
+
+  /// No description provided for @sayHint.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. goodnight'**
+  String get sayHint;
+
+  /// No description provided for @sayLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Say'**
+  String get sayLabel;
+
+  /// No description provided for @sceneLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Scene'**
+  String get sceneLabel;
+
+  /// No description provided for @sceneNameExample.
+  ///
+  /// In en, this message translates to:
+  /// **'Name (e.g. Load shed, Movie)'**
+  String get sceneNameExample;
+
+  /// No description provided for @scenes.
+  ///
+  /// In en, this message translates to:
+  /// **'Scenes'**
+  String get scenes;
+
+  /// No description provided for @schedules.
+  ///
+  /// In en, this message translates to:
+  /// **'Schedules'**
+  String get schedules;
+
+  /// No description provided for @scopeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Scope'**
+  String get scopeLabel;
+
+  /// No description provided for @security.
+  ///
+  /// In en, this message translates to:
+  /// **'Security'**
+  String get security;
+
+  /// No description provided for @selectDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Select device'**
+  String get selectDevice;
+
+  /// No description provided for @selectTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Select time'**
+  String get selectTime;
+
+  /// No description provided for @server.
+  ///
+  /// In en, this message translates to:
+  /// **'Server'**
+  String get server;
+
+  /// No description provided for @serverEndpoints.
+  ///
+  /// In en, this message translates to:
+  /// **'Server endpoints'**
+  String get serverEndpoints;
+
+  /// No description provided for @serverEndpointsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Change these when the backend moves to a new address, '**
+  String get serverEndpointsHint;
+
+  /// No description provided for @setBrightness.
+  ///
+  /// In en, this message translates to:
+  /// **'Set brightness'**
+  String get setBrightness;
+
+  /// No description provided for @setColor.
+  ///
+  /// In en, this message translates to:
+  /// **'Set color'**
+  String get setColor;
+
+  /// No description provided for @setConditionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Set the condition that triggers this automation.'**
+  String get setConditionHint;
+
+  /// No description provided for @setDistanceHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Set the distance and capture the home point on the previous step. '**
+  String get setDistanceHint;
+
+  /// No description provided for @setHomeLocation.
+  ///
+  /// In en, this message translates to:
+  /// **'Set home location to my current position'**
+  String get setHomeLocation;
+
+  /// No description provided for @setPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Set PIN'**
+  String get setPin;
+
+  /// No description provided for @showHidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Show hidden'**
+  String get showHidden;
+
+  /// No description provided for @showInList.
+  ///
+  /// In en, this message translates to:
+  /// **'Show in list'**
+  String get showInList;
+
+  /// No description provided for @soon.
+  ///
+  /// In en, this message translates to:
+  /// **'Soon'**
+  String get soon;
+
+  /// No description provided for @startingLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting…'**
+  String get startingLabel;
+
+  /// No description provided for @stepperDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get stepperDetails;
+
+  /// No description provided for @stepperThen.
+  ///
+  /// In en, this message translates to:
+  /// **'Then'**
+  String get stepperThen;
+
+  /// No description provided for @stepperWhen.
+  ///
+  /// In en, this message translates to:
+  /// **'When'**
+  String get stepperWhen;
+
+  /// No description provided for @stopListening.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop listening'**
+  String get stopListening;
+
+  /// No description provided for @subscription.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscription'**
+  String get subscription;
+
+  /// No description provided for @subscriptionSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Plan, billing & Premium'**
+  String get subscriptionSubtitle;
+
+  /// No description provided for @sunrise.
+  ///
+  /// In en, this message translates to:
+  /// **'Sunrise'**
+  String get sunrise;
+
+  /// No description provided for @sunriseOrSunset.
+  ///
+  /// In en, this message translates to:
+  /// **'Sunrise or sunset'**
+  String get sunriseOrSunset;
+
+  /// No description provided for @sunriseOrSunsetQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Sunrise or sunset?'**
+  String get sunriseOrSunsetQuestion;
+
+  /// No description provided for @sunset.
+  ///
+  /// In en, this message translates to:
+  /// **'Sunset'**
+  String get sunset;
+
+  /// No description provided for @takePhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Take photo'**
+  String get takePhoto;
+
+  /// No description provided for @telemetryBoardsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sensor & energy history for your boards'**
+  String get telemetryBoardsSubtitle;
+
+  /// No description provided for @telemetryPickSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a device to view its history'**
+  String get telemetryPickSubtitle;
+
+  /// No description provided for @tenant.
+  ///
+  /// In en, this message translates to:
+  /// **'Tenant'**
+  String get tenant;
+
+  /// No description provided for @tenantStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Tenant status'**
+  String get tenantStatus;
+
+  /// No description provided for @theme.
+  ///
+  /// In en, this message translates to:
+  /// **'Theme'**
+  String get theme;
+
+  /// No description provided for @thenCaps.
+  ///
+  /// In en, this message translates to:
+  /// **'THEN'**
+  String get thenCaps;
+
+  /// No description provided for @thenSwitch.
+  ///
+  /// In en, this message translates to:
+  /// **'Then switch'**
+  String get thenSwitch;
+
+  /// No description provided for @triggerDeviceChange.
+  ///
+  /// In en, this message translates to:
+  /// **'When a device changes'**
+  String get triggerDeviceChange;
+
+  /// No description provided for @triggerDeviceChangeSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. lights turn on, motion detected'**
+  String get triggerDeviceChangeSubtitle;
+
+  /// No description provided for @triggerLocationSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'When you arrive or leave home'**
+  String get triggerLocationSubtitle;
+
+  /// No description provided for @triggerManual.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual (tap to run)'**
+  String get triggerManual;
+
+  /// No description provided for @triggerManualSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Only runs when you press Run now'**
+  String get triggerManualSubtitle;
+
+  /// No description provided for @triggerSpecificTime.
+  ///
+  /// In en, this message translates to:
+  /// **'At a specific time'**
+  String get triggerSpecificTime;
+
+  /// No description provided for @triggerSunrise.
+  ///
+  /// In en, this message translates to:
+  /// **'At sunrise or sunset'**
+  String get triggerSunrise;
+
+  /// No description provided for @triggerSunriseSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Runs at a fixed sunrise/sunset time'**
+  String get triggerSunriseSubtitle;
+
+  /// No description provided for @triggerTimeSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a time and repeat'**
+  String get triggerTimeSubtitle;
+
+  /// No description provided for @triggerWhenI.
+  ///
+  /// In en, this message translates to:
+  /// **'Trigger when I…'**
+  String get triggerWhenI;
+
+  /// No description provided for @turnOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn OFF'**
+  String get turnOff;
+
+  /// No description provided for @turnOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn ON'**
+  String get turnOn;
+
+  /// No description provided for @turnOnOffSwitch.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn ON (off = switch off)'**
+  String get turnOnOffSwitch;
+
+  /// No description provided for @unknownError.
+  ///
+  /// In en, this message translates to:
+  /// **'unknown error'**
+  String get unknownError;
+
+  /// No description provided for @unlock.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock'**
+  String get unlock;
+
+  /// No description provided for @unlockCommand.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock command'**
+  String get unlockCommand;
+
+  /// No description provided for @update.
+  ///
+  /// In en, this message translates to:
+  /// **'Update'**
+  String get update;
+
+  /// No description provided for @updatePasswordSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Update the password used to sign in'**
+  String get updatePasswordSubtitle;
+
+  /// No description provided for @upgradeTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Upgrade to {plan}'**
+  String upgradeTo(String plan);
+
+  /// No description provided for @urlsNeedScheme.
+  ///
+  /// In en, this message translates to:
+  /// **'Both URLs must include a scheme (http:// or ws://)'**
+  String get urlsNeedScheme;
+
+  /// No description provided for @userId.
+  ///
+  /// In en, this message translates to:
+  /// **'User ID'**
+  String get userId;
+
+  /// No description provided for @username.
+  ///
+  /// In en, this message translates to:
+  /// **'Username'**
+  String get username;
+
+  /// No description provided for @verifyingLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Verifying…'**
+  String get verifyingLabel;
+
+  /// No description provided for @versionSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'SHE V3 — 3.0.0'**
+  String get versionSubtitle;
+
+  /// No description provided for @voiceAndRobi.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice & Robi'**
+  String get voiceAndRobi;
+
+  /// No description provided for @voiceCommands.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice commands'**
+  String get voiceCommands;
+
+  /// No description provided for @voiceLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice language'**
+  String get voiceLanguage;
+
+  /// No description provided for @weekdays.
+  ///
+  /// In en, this message translates to:
+  /// **'Weekdays'**
+  String get weekdays;
+
+  /// No description provided for @weekdaysMonFri.
+  ///
+  /// In en, this message translates to:
+  /// **'Weekdays (Mon–Fri)'**
+  String get weekdaysMonFri;
+
+  /// No description provided for @weekends.
+  ///
+  /// In en, this message translates to:
+  /// **'Weekends'**
+  String get weekends;
+
+  /// No description provided for @weekendsSatSun.
+  ///
+  /// In en, this message translates to:
+  /// **'Weekends (Sat–Sun)'**
+  String get weekendsSatSun;
+
+  /// No description provided for @whatTime.
+  ///
+  /// In en, this message translates to:
+  /// **'What time?'**
+  String get whatTime;
+
+  /// No description provided for @whenCaps.
+  ///
+  /// In en, this message translates to:
+  /// **'WHEN'**
+  String get whenCaps;
+
+  /// No description provided for @whenParamValue.
+  ///
+  /// In en, this message translates to:
+  /// **'When {name}.{param} {comparator} {value}'**
+  String whenParamValue(
+      String name, String param, String comparator, String value);
+
+  /// No description provided for @whenWord.
+  ///
+  /// In en, this message translates to:
+  /// **'When'**
+  String get whenWord;
+
+  /// No description provided for @whenYouTapRunNow.
+  ///
+  /// In en, this message translates to:
+  /// **'When you tap Run now'**
+  String get whenYouTapRunNow;
+
+  /// No description provided for @whichDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Which device?'**
+  String get whichDevice;
+
+  /// No description provided for @wizardStepThen.
+  ///
+  /// In en, this message translates to:
+  /// **'What should happen?'**
+  String get wizardStepThen;
+
+  /// No description provided for @wizardStepWhen.
+  ///
+  /// In en, this message translates to:
+  /// **'When does this automation start?'**
+  String get wizardStepWhen;
+
+  /// No description provided for @wsBaseUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'WebSocket base URL'**
+  String get wsBaseUrl;
+
+  /// No description provided for @wsBaseUrlHint.
+  ///
+  /// In en, this message translates to:
+  /// **'ws://<server-ip>:8080'**
+  String get wsBaseUrlHint;
+
+  /// No description provided for @yourRole.
+  ///
+  /// In en, this message translates to:
+  /// **'Your role'**
+  String get yourRole;
+
+  /// No description provided for @choosePlan.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose {plan}'**
+  String choosePlan(String plan);
+
+  /// No description provided for @couldNotSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save: {error}'**
+  String couldNotSave(String error);
+
+  /// No description provided for @couldNotSetHomeLocation.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not set home location: {error}'**
+  String couldNotSetHomeLocation(String error);
+
+  /// No description provided for @couldNotVerify.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not verify: {error}'**
+  String couldNotVerify(String error);
+
+  /// No description provided for @devicesUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Devices unavailable: {error}'**
+  String devicesUnavailable(String error);
+
+  /// No description provided for @robiSubtitleError.
+  ///
+  /// In en, this message translates to:
+  /// **'Not listening: {error}'**
+  String robiSubtitleError(String error);
+
+  /// No description provided for @whenDeviceTurns.
+  ///
+  /// In en, this message translates to:
+  /// **'When {name} turns {state}'**
+  String whenDeviceTurns(String name, String state);
+
+  /// No description provided for @aDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'a device'**
+  String get aDevice;
+
+  /// No description provided for @ccDisableAutomation.
+  ///
+  /// In en, this message translates to:
+  /// **'Disable an automation'**
+  String get ccDisableAutomation;
+
+  /// No description provided for @ccEnableAutomation.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable an automation'**
+  String get ccEnableAutomation;
+
+  /// No description provided for @ccRunAutomation.
+  ///
+  /// In en, this message translates to:
+  /// **'Run an automation'**
+  String get ccRunAutomation;
+
+  /// No description provided for @ccRunScene.
+  ///
+  /// In en, this message translates to:
+  /// **'Run a scene'**
+  String get ccRunScene;
+
+  /// No description provided for @ccTurnAllOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn OFF all'**
+  String get ccTurnAllOff;
+
+  /// No description provided for @ccTurnAllOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn ON all'**
+  String get ccTurnAllOn;
+
+  /// No description provided for @ccTurnOffDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn OFF a device'**
+  String get ccTurnOffDevice;
+
+  /// No description provided for @ccTurnOffGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn OFF a group'**
+  String get ccTurnOffGroup;
+
+  /// No description provided for @ccTurnOnDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn ON a device'**
+  String get ccTurnOnDevice;
+
+  /// No description provided for @ccTurnOnGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn ON a group'**
+  String get ccTurnOnGroup;
+
+  /// No description provided for @everything.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything'**
+  String get everything;
+
+  /// No description provided for @lights.
+  ///
+  /// In en, this message translates to:
+  /// **'Lights'**
+  String get lights;
+
+  /// No description provided for @ok.
+  ///
+  /// In en, this message translates to:
+  /// **'OK'**
+  String get ok;
+
+  /// No description provided for @scheduleLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule'**
+  String get scheduleLabel;
+
+  /// No description provided for @sockets.
+  ///
+  /// In en, this message translates to:
+  /// **'Sockets'**
+  String get sockets;
+
+  /// No description provided for @turnDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'turn {name} {state}'**
+  String turnDevice(String name, String state);
+
+  /// No description provided for @verifyReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify & reset'**
+  String get verifyReset;
+
+  /// No description provided for @version.
+  ///
+  /// In en, this message translates to:
+  /// **'Version'**
+  String get version;
+
+  /// No description provided for @whenDeviceChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'When {name} changes'**
+  String whenDeviceChanges(String name);
+
+  /// No description provided for @whenYouTapRun.
+  ///
+  /// In en, this message translates to:
+  /// **'When you tap Run'**
+  String get whenYouTapRun;
 }
 
 class _AppLocalizationsDelegate

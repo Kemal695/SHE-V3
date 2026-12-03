@@ -1177,4 +1177,934 @@ class AppLocalizationsAm extends AppLocalizations {
 
   @override
   String get groupNoLongerExists => 'This group no longer exists.';
+
+  @override
+  String get about => 'About';
+
+  @override
+  String get account => 'Account';
+
+  @override
+  String get accountDetailsManaged =>
+      'Account details are managed by your home administrator and cannot ';
+
+  @override
+  String get activateScene => 'Activate scene';
+
+  @override
+  String get add => 'Add';
+
+  @override
+  String get addAnotherDevice => 'Add another device';
+
+  @override
+  String get addAtLeastOneAction => 'Add at least one action.';
+
+  @override
+  String get alerts => 'Alerts';
+
+  @override
+  String get alertsSubtitle => 'Offline, firmware & health notices';
+
+  @override
+  String get apiBaseUrl => 'API base URL';
+
+  @override
+  String get apiBaseUrlHint => 'http://<server-ip>:8080';
+
+  @override
+  String get arriveHome => 'Arrive home';
+
+  @override
+  String get arriveOrLeave => 'Arrive or leave?';
+
+  @override
+  String atEventEveryDay(String event) {
+    return 'At $event, every day';
+  }
+
+  @override
+  String atTime(String time) {
+    return 'At $time';
+  }
+
+  @override
+  String atTimeDay(String time, String day) {
+    return 'At $time, $day';
+  }
+
+  @override
+  String get autoFollowLanguage => 'Auto (follow app language)';
+
+  @override
+  String get automationLabel => 'Automation';
+
+  @override
+  String get automationName => 'Automation name';
+
+  @override
+  String automationWillStop(String name) {
+    return '\"$name\" will stop running.';
+  }
+
+  @override
+  String get availableLater => 'Available in a later release';
+
+  @override
+  String get avatarColour => 'Avatar colour';
+
+  @override
+  String get back => 'Back';
+
+  @override
+  String get boardDidNotConfirm => 'Board did not confirm.';
+
+  @override
+  String get boardIp => 'Board IP';
+
+  @override
+  String get boardIpHelper =>
+      'Only needed if the board is not auto-discovered (mDNS). Usually leave blank.';
+
+  @override
+  String get boardIpHelperShort =>
+      'Only if the board is not discovered automatically.';
+
+  @override
+  String get boardIpHint => '192.168.1.50';
+
+  @override
+  String get boardIpOptional => 'Board IP (optional)';
+
+  @override
+  String get boardNotReachable => 'Board not reachable';
+
+  @override
+  String boardRefusedScene(String error) {
+    return 'Board refused the scene: $error';
+  }
+
+  @override
+  String boardRefusedSchedule(String error) {
+    return 'Board refused the schedule: $error';
+  }
+
+  @override
+  String get boardReportsOff =>
+      'The board reports OFF — no load detected on this circuit.';
+
+  @override
+  String get boardSettings => 'Board settings';
+
+  @override
+  String get businessPlans => 'Business plans';
+
+  @override
+  String get businessPlansBody =>
+      'Business tiers are quoted per property. Contact the SHE team and we ';
+
+  @override
+  String get cannotReachCloud => 'Cannot reach SHE cloud';
+
+  @override
+  String get changePassword => 'Change password';
+
+  @override
+  String get changePin => 'Change PIN';
+
+  @override
+  String get channelsInScene => 'Channels in the scene (leave off to skip):';
+
+  @override
+  String chapaSays(String status) {
+    return 'Chapa says: $status';
+  }
+
+  @override
+  String get chooseAPlan => 'Choose a Plan';
+
+  @override
+  String get chooseFromGallery => 'Choose from gallery';
+
+  @override
+  String get chooseWatchDevice => 'Choose the device this automation watches.';
+
+  @override
+  String get close => 'Close';
+
+  @override
+  String get confirmItsYou => 'Confirm it is you';
+
+  @override
+  String get confirmNewPassword => 'Confirm new password';
+
+  @override
+  String get connect => 'Connect';
+
+  @override
+  String get contactSales => 'Contact Sales';
+
+  @override
+  String get continuousHeyRobi => 'Continuous \"Hey Robi\"';
+
+  @override
+  String get control => 'Control';
+
+  @override
+  String get createAutomation => 'Create Automation';
+
+  @override
+  String get cronLabel => 'Cron (min hour day month weekday)';
+
+  @override
+  String get cronNeedsFiveFields =>
+      'Cron needs 5 fields — minute hour day-of-month month day-of-week, ';
+
+  @override
+  String get cronNeedsFiveFieldsShort => 'Needs 5 fields, e.g. \"0 6 * * *\"';
+
+  @override
+  String get crossesHomeFence => 'Runs when your phone crosses the home fence.';
+
+  @override
+  String get currentPassword => 'Current password';
+
+  @override
+  String get customCron => 'Custom cron';
+
+  @override
+  String get deleteAutomationBody => 'Deleting a rule does not change devices.';
+
+  @override
+  String get deleteAutomationTitle => 'Delete automation?';
+
+  @override
+  String get devices => 'Devices';
+
+  @override
+  String get devicesCouldNotLoad =>
+      'Devices could not be loaded — tap Retry above.';
+
+  @override
+  String get devicesLoadFailedBody =>
+      'Could not load your devices, so nothing can be picked yet. ';
+
+  @override
+  String get disable => 'Disable';
+
+  @override
+  String get disabled => 'Disabled';
+
+  @override
+  String distanceLabel(int meters) {
+    return 'Distance: $meters m';
+  }
+
+  @override
+  String get doNothing => 'Do nothing';
+
+  @override
+  String get doThis => 'Do this';
+
+  @override
+  String get duplicate => 'Duplicate';
+
+  @override
+  String get duplicated => 'Duplicated.';
+
+  @override
+  String get editAutomation => 'Edit automation';
+
+  @override
+  String get enable => 'Enable';
+
+  @override
+  String get enableRobi => 'Enable Robi?';
+
+  @override
+  String get enabled => 'Enabled';
+
+  @override
+  String get enterCurrentPassword => 'Enter your current password';
+
+  @override
+  String get enterPasswordResetPin =>
+      'Enter your account password to reset the PIN. A wrong password ';
+
+  @override
+  String get everyActionNeedsDevice =>
+      'Every action needs a device — tap it to choose one.';
+
+  @override
+  String get everyDay => 'Every day';
+
+  @override
+  String get everyDayLower => 'every day';
+
+  @override
+  String get exampleCommands => 'Example Commands';
+
+  @override
+  String get firmware => 'Firmware';
+
+  @override
+  String get firmwareSubtitle => 'OTA rollouts & board updates';
+
+  @override
+  String get forgotPinReset => 'Forgot PIN? Reset';
+
+  @override
+  String get freePlanUpgrade => 'Free plan — upgrade to Premium';
+
+  @override
+  String get groupLabel => 'Group';
+
+  @override
+  String get hiddenNotShown => 'Hidden (not shown in the list)';
+
+  @override
+  String get hideFromList => 'Hide from list';
+
+  @override
+  String get homeLocationSaved => 'Home location saved';
+
+  @override
+  String get hour => 'Hour';
+
+  @override
+  String get httpsOnly => 'This build only accepts https:// and wss:// URLs';
+
+  @override
+  String get included => 'Included';
+
+  @override
+  String get initiatingPayment => 'Initiating payment...';
+
+  @override
+  String get ivePaidCheck => 'I\'ve paid — check my subscription';
+
+  @override
+  String lastRun(String value) {
+    return 'Last run: $value';
+  }
+
+  @override
+  String get leaveHome => 'Leave home';
+
+  @override
+  String get loadingDevices => 'Loading your devices…';
+
+  @override
+  String get loadingProfile => 'Loading your profile...';
+
+  @override
+  String get localAdminIntro =>
+      'These let the app reach your backend and control ';
+
+  @override
+  String get localAdminSaved => 'Local admin settings saved';
+
+  @override
+  String get localAdminSubtitle => 'Server & local Wi-Fi control';
+
+  @override
+  String get localAdminTitle => 'Local admin';
+
+  @override
+  String get localControl => 'Local control';
+
+  @override
+  String get localControlSection => 'Local control (offline Wi-Fi)';
+
+  @override
+  String get localControlSubtitle => 'Control the board directly over Wi-Fi';
+
+  @override
+  String get localPopDigits => 'Local control PoP (9 digits)';
+
+  @override
+  String get localPopLabel => 'Local control PoP (9-digit)';
+
+  @override
+  String get location => 'Location';
+
+  @override
+  String get locationPermissionRequired => 'Location permission is required';
+
+  @override
+  String get lockCommand => 'Lock command';
+
+  @override
+  String get lockedConfirm => 'Locked (confirm before running)';
+
+  @override
+  String get lockedLabel => 'Locked';
+
+  @override
+  String get manualNothingHint =>
+      'A manual automation has nothing to configure — it only runs when ';
+
+  @override
+  String get matchesWord => 'matches';
+
+  @override
+  String get memberSince => 'Member since';
+
+  @override
+  String get membersMoreSubtitle => 'People with access to this home';
+
+  @override
+  String get mfaSubtitle => 'Add a 6-digit code when you sign in';
+
+  @override
+  String get minute => 'Minute';
+
+  @override
+  String get myCommands => 'My commands';
+
+  @override
+  String get neverRunYet => 'Never run yet';
+
+  @override
+  String get newAutomation => 'New automation';
+
+  @override
+  String get newBoardScene => 'New board scene';
+
+  @override
+  String get newBoardSchedule => 'New board schedule';
+
+  @override
+  String get noActions => 'No actions';
+
+  @override
+  String get noAutomationsHint =>
+      'Create one and it runs on its own — no taps needed.';
+
+  @override
+  String get noAutomationsYet => 'No automations yet';
+
+  @override
+  String get noDaysOneShot => 'No days selected = one-shot (fires once).';
+
+  @override
+  String get noPlansAvailable => 'No plans are available right now';
+
+  @override
+  String get notSetOnAccount => 'Not set on this account';
+
+  @override
+  String get nothingToSetUp => 'Nothing to set up';
+
+  @override
+  String get onASchedule => 'On a schedule';
+
+  @override
+  String get onWeekdays => 'on weekdays';
+
+  @override
+  String get onWeekends => 'on weekends';
+
+  @override
+  String get onlyOnOffSupported => 'Only turn on / off is supported yet';
+
+  @override
+  String get organisation => 'Organisation';
+
+  @override
+  String get paramLabel => 'Param';
+
+  @override
+  String get parentDevicesSubtitle => 'Every board provisioned in this home';
+
+  @override
+  String get passwordChangedSnack => 'Password changed';
+
+  @override
+  String get paymentConfirmed => 'Payment confirmed — your plan is active';
+
+  @override
+  String get phoneNumber => 'Phone number';
+
+  @override
+  String get pickTimeItRuns => 'Pick the time it runs';
+
+  @override
+  String get pinLabel => 'PIN';
+
+  @override
+  String get plan => 'Plan';
+
+  @override
+  String get pleaseNameAutomation => 'Please give the automation a name';
+
+  @override
+  String get popHelper =>
+      'On the device label. Lets the app control devices over Wi-Fi when the internet is down.';
+
+  @override
+  String get popHint => '123456789';
+
+  @override
+  String get positionPhoto => 'Position photo';
+
+  @override
+  String get preferences => 'Preferences';
+
+  @override
+  String get preferredLanguage => 'Preferred language';
+
+  @override
+  String get profile => 'Profile';
+
+  @override
+  String get profileMoreSubtitle => 'Your account, password & details';
+
+  @override
+  String get profileSubtitle => 'View and edit your account info';
+
+  @override
+  String get recentRuns => 'Recent runs';
+
+  @override
+  String get removePhoto => 'Remove photo';
+
+  @override
+  String get repeat => 'Repeat';
+
+  @override
+  String get reset => 'Reset';
+
+  @override
+  String get resetToDefaults => 'Reset to defaults';
+
+  @override
+  String get resetToDefaultsMsg => 'Reset to build defaults';
+
+  @override
+  String get robi => 'Robi';
+
+  @override
+  String get robiContinuousBody =>
+      'Robi will listen continuously for \"Hey Robi\". Audio is analysed ';
+
+  @override
+  String get robiContinuousFailed =>
+      'Could not start continuous listening — microphone ';
+
+  @override
+  String robiDownloading(String percent) {
+    return 'Downloading speech model… $percent%';
+  }
+
+  @override
+  String get robiExperimentalMic =>
+      'Experimental: takes the mic and breaks voice commands';
+
+  @override
+  String get robiHoldingMic =>
+      'Holding the microphone — in-app voice is blocked';
+
+  @override
+  String get robiListening => 'Robi is listening for \"Hey Robi\".';
+
+  @override
+  String get robiNotificationBody =>
+      'Robi will show a notification you can tap to open the microphone ';
+
+  @override
+  String get robiPermissionsRequired =>
+      'Microphone and notification permissions are required for the ';
+
+  @override
+  String get robiReady =>
+      'Robi is ready. Tap the Robi notification to speak, or turn on ';
+
+  @override
+  String get robiSubtitleArmed => 'Tap the Robi notification to speak';
+
+  @override
+  String get robiSubtitleListening =>
+      'Listening for \"Hey Robi\" — in-app voice is blocked while this is on';
+
+  @override
+  String get robiSubtitleOff => 'Add a notification you can tap to speak';
+
+  @override
+  String get runNow => 'Run now';
+
+  @override
+  String get runningLabel => 'Running…';
+
+  @override
+  String get runsWhileOpen =>
+      'Runs while the app is open. Stand at home when you set this.';
+
+  @override
+  String get savingLabel => 'Saving…';
+
+  @override
+  String get sayAnotherCommand => 'Say another command';
+
+  @override
+  String get sayHint => 'e.g. goodnight';
+
+  @override
+  String get sayLabel => 'Say';
+
+  @override
+  String get sceneLabel => 'Scene';
+
+  @override
+  String get sceneNameExample => 'Name (e.g. Load shed, Movie)';
+
+  @override
+  String get scenes => 'Scenes';
+
+  @override
+  String get schedules => 'Schedules';
+
+  @override
+  String get scopeLabel => 'Scope';
+
+  @override
+  String get security => 'Security';
+
+  @override
+  String get selectDevice => 'Select device';
+
+  @override
+  String get selectTime => 'Select time';
+
+  @override
+  String get server => 'Server';
+
+  @override
+  String get serverEndpoints => 'Server endpoints';
+
+  @override
+  String get serverEndpointsHint =>
+      'Change these when the backend moves to a new address, ';
+
+  @override
+  String get setBrightness => 'Set brightness';
+
+  @override
+  String get setColor => 'Set color';
+
+  @override
+  String get setConditionHint =>
+      'Set the condition that triggers this automation.';
+
+  @override
+  String get setDistanceHint =>
+      'Set the distance and capture the home point on the previous step. ';
+
+  @override
+  String get setHomeLocation => 'Set home location to my current position';
+
+  @override
+  String get setPin => 'Set PIN';
+
+  @override
+  String get showHidden => 'Show hidden';
+
+  @override
+  String get showInList => 'Show in list';
+
+  @override
+  String get soon => 'Soon';
+
+  @override
+  String get startingLabel => 'Starting…';
+
+  @override
+  String get stepperDetails => 'Details';
+
+  @override
+  String get stepperThen => 'Then';
+
+  @override
+  String get stepperWhen => 'When';
+
+  @override
+  String get stopListening => 'Stop listening';
+
+  @override
+  String get subscription => 'Subscription';
+
+  @override
+  String get subscriptionSubtitle => 'Plan, billing & Premium';
+
+  @override
+  String get sunrise => 'Sunrise';
+
+  @override
+  String get sunriseOrSunset => 'Sunrise or sunset';
+
+  @override
+  String get sunriseOrSunsetQuestion => 'Sunrise or sunset?';
+
+  @override
+  String get sunset => 'Sunset';
+
+  @override
+  String get takePhoto => 'Take photo';
+
+  @override
+  String get telemetryBoardsSubtitle =>
+      'Sensor & energy history for your boards';
+
+  @override
+  String get telemetryPickSubtitle => 'Pick a device to view its history';
+
+  @override
+  String get tenant => 'Tenant';
+
+  @override
+  String get tenantStatus => 'Tenant status';
+
+  @override
+  String get theme => 'Theme';
+
+  @override
+  String get thenCaps => 'THEN';
+
+  @override
+  String get thenSwitch => 'Then switch';
+
+  @override
+  String get triggerDeviceChange => 'When a device changes';
+
+  @override
+  String get triggerDeviceChangeSubtitle =>
+      'e.g. lights turn on, motion detected';
+
+  @override
+  String get triggerLocationSubtitle => 'When you arrive or leave home';
+
+  @override
+  String get triggerManual => 'Manual (tap to run)';
+
+  @override
+  String get triggerManualSubtitle => 'Only runs when you press Run now';
+
+  @override
+  String get triggerSpecificTime => 'At a specific time';
+
+  @override
+  String get triggerSunrise => 'At sunrise or sunset';
+
+  @override
+  String get triggerSunriseSubtitle => 'Runs at a fixed sunrise/sunset time';
+
+  @override
+  String get triggerTimeSubtitle => 'Choose a time and repeat';
+
+  @override
+  String get triggerWhenI => 'Trigger when I…';
+
+  @override
+  String get turnOff => 'Turn OFF';
+
+  @override
+  String get turnOn => 'Turn ON';
+
+  @override
+  String get turnOnOffSwitch => 'Turn ON (off = switch off)';
+
+  @override
+  String get unknownError => 'unknown error';
+
+  @override
+  String get unlock => 'Unlock';
+
+  @override
+  String get unlockCommand => 'Unlock command';
+
+  @override
+  String get update => 'Update';
+
+  @override
+  String get updatePasswordSubtitle => 'Update the password used to sign in';
+
+  @override
+  String upgradeTo(String plan) {
+    return 'Upgrade to $plan';
+  }
+
+  @override
+  String get urlsNeedScheme =>
+      'Both URLs must include a scheme (http:// or ws://)';
+
+  @override
+  String get userId => 'User ID';
+
+  @override
+  String get username => 'Username';
+
+  @override
+  String get verifyingLabel => 'Verifying…';
+
+  @override
+  String get versionSubtitle => 'SHE V3 — 3.0.0';
+
+  @override
+  String get voiceAndRobi => 'Voice & Robi';
+
+  @override
+  String get voiceCommands => 'Voice commands';
+
+  @override
+  String get voiceLanguage => 'Voice language';
+
+  @override
+  String get weekdays => 'Weekdays';
+
+  @override
+  String get weekdaysMonFri => 'Weekdays (Mon–Fri)';
+
+  @override
+  String get weekends => 'Weekends';
+
+  @override
+  String get weekendsSatSun => 'Weekends (Sat–Sun)';
+
+  @override
+  String get whatTime => 'What time?';
+
+  @override
+  String get whenCaps => 'WHEN';
+
+  @override
+  String whenParamValue(
+      String name, String param, String comparator, String value) {
+    return 'When $name.$param $comparator $value';
+  }
+
+  @override
+  String get whenWord => 'When';
+
+  @override
+  String get whenYouTapRunNow => 'When you tap Run now';
+
+  @override
+  String get whichDevice => 'Which device?';
+
+  @override
+  String get wizardStepThen => 'What should happen?';
+
+  @override
+  String get wizardStepWhen => 'When does this automation start?';
+
+  @override
+  String get wsBaseUrl => 'WebSocket base URL';
+
+  @override
+  String get wsBaseUrlHint => 'ws://<server-ip>:8080';
+
+  @override
+  String get yourRole => 'Your role';
+
+  @override
+  String choosePlan(String plan) {
+    return 'Choose $plan';
+  }
+
+  @override
+  String couldNotSave(String error) {
+    return 'Could not save: $error';
+  }
+
+  @override
+  String couldNotSetHomeLocation(String error) {
+    return 'Could not set home location: $error';
+  }
+
+  @override
+  String couldNotVerify(String error) {
+    return 'Could not verify: $error';
+  }
+
+  @override
+  String devicesUnavailable(String error) {
+    return 'Devices unavailable: $error';
+  }
+
+  @override
+  String robiSubtitleError(String error) {
+    return 'Not listening: $error';
+  }
+
+  @override
+  String whenDeviceTurns(String name, String state) {
+    return 'When $name turns $state';
+  }
+
+  @override
+  String get aDevice => 'a device';
+
+  @override
+  String get ccDisableAutomation => 'Disable an automation';
+
+  @override
+  String get ccEnableAutomation => 'Enable an automation';
+
+  @override
+  String get ccRunAutomation => 'Run an automation';
+
+  @override
+  String get ccRunScene => 'Run a scene';
+
+  @override
+  String get ccTurnAllOff => 'Turn OFF all';
+
+  @override
+  String get ccTurnAllOn => 'Turn ON all';
+
+  @override
+  String get ccTurnOffDevice => 'Turn OFF a device';
+
+  @override
+  String get ccTurnOffGroup => 'Turn OFF a group';
+
+  @override
+  String get ccTurnOnDevice => 'Turn ON a device';
+
+  @override
+  String get ccTurnOnGroup => 'Turn ON a group';
+
+  @override
+  String get everything => 'Everything';
+
+  @override
+  String get lights => 'Lights';
+
+  @override
+  String get ok => 'OK';
+
+  @override
+  String get scheduleLabel => 'Schedule';
+
+  @override
+  String get sockets => 'Sockets';
+
+  @override
+  String turnDevice(String name, String state) {
+    return 'turn $name $state';
+  }
+
+  @override
+  String get verifyReset => 'Verify & reset';
+
+  @override
+  String get version => 'Version';
+
+  @override
+  String whenDeviceChanges(String name) {
+    return 'When $name changes';
+  }
+
+  @override
+  String get whenYouTapRun => 'When you tap Run';
 }

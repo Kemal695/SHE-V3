@@ -24,6 +24,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/local/local_control_service.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import '../../core/widgets/she_kit.dart';
+import '../../l10n/app_localizations.dart';
 
 class LocalSchedulesScreen extends ConsumerStatefulWidget {
   const LocalSchedulesScreen({super.key});
@@ -101,7 +102,9 @@ class _LocalSchedulesScreenState extends ConsumerState<LocalSchedulesScreen> {
     if (!mounted) return;
     if (idx == null) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Board refused the schedule: ${_svc.lastError ?? '?'}'),
+        content: Text(
+            AppLocalizations.of(context)?.boardRefusedSchedule(_svc.lastError ?? '?') ??
+                'Board refused the schedule: ${_svc.lastError ?? '?'}'),
       ));
       return;
     }
@@ -113,7 +116,9 @@ class _LocalSchedulesScreenState extends ConsumerState<LocalSchedulesScreen> {
     if (!mounted) return;
     if (!ok) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Board did not confirm.')));
+          .showSnackBar(SnackBar(
+              content: Text(AppLocalizations.of(context)?.boardDidNotConfirm ??
+                  'Board did not confirm.')));
       return;
     }
     await _load();
@@ -284,7 +289,7 @@ class _ScheduleEditorDialogState extends State<_ScheduleEditorDialog> {
 
     return AlertDialog(
       backgroundColor: V3Colors.surface,
-      title: const Text('New board schedule'),
+      title: Text(AppLocalizations.of(context)?.newBoardSchedule ?? 'New board schedule'),
       content: SizedBox(
         width: 340,
         child: SingleChildScrollView(
@@ -297,7 +302,8 @@ class _ScheduleEditorDialogState extends State<_ScheduleEditorDialog> {
                   Expanded(
                     child: DropdownButtonFormField<int>(
                       value: _hour,
-                      decoration: const InputDecoration(labelText: 'Hour'),
+                      decoration: InputDecoration(
+                          labelText: AppLocalizations.of(context)?.hour ?? 'Hour'),
                       items: [
                         for (var h = 0; h < 24; h++)
                           DropdownMenuItem(value: h, child: Text('$h')),
@@ -309,7 +315,8 @@ class _ScheduleEditorDialogState extends State<_ScheduleEditorDialog> {
                   Expanded(
                     child: DropdownButtonFormField<int>(
                       value: _minute,
-                      decoration: const InputDecoration(labelText: 'Minute'),
+                      decoration: InputDecoration(
+                          labelText: AppLocalizations.of(context)?.minute ?? 'Minute'),
                       items: [
                         for (var m = 0; m < 60; m += 5)
                           DropdownMenuItem(value: m, child: Text('$m')),
@@ -322,7 +329,8 @@ class _ScheduleEditorDialogState extends State<_ScheduleEditorDialog> {
               const SizedBox(height: 12),
               DropdownButtonFormField<int>(
                 value: _relay,
-                decoration: const InputDecoration(labelText: 'Device'),
+                decoration: InputDecoration(
+                    labelText: AppLocalizations.of(context)?.device ?? 'Device'),
                 items: [
                   for (final d in schedulable)
                     DropdownMenuItem(
@@ -335,12 +343,13 @@ class _ScheduleEditorDialogState extends State<_ScheduleEditorDialog> {
               const SizedBox(height: 12),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Turn ON (off = switch off)'),
+                title: Text(AppLocalizations.of(context)?.turnOnOffSwitch ??
+                    'Turn ON (off = switch off)'),
                 value: _on,
                 onChanged: (v) => setState(() => _on = v),
               ),
               const SizedBox(height: 4),
-              const Text('Repeat'),
+              Text(AppLocalizations.of(context)?.repeat ?? 'Repeat'),
               const SizedBox(height: 4),
               Wrap(
                 spacing: 6,
@@ -356,9 +365,11 @@ class _ScheduleEditorDialogState extends State<_ScheduleEditorDialog> {
                 ],
               ),
               if (_mask == 0)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.only(top: 8),
-                  child: Text('No days selected = one-shot (fires once).',
+                  child: Text(
+                      AppLocalizations.of(context)?.noDaysOneShot ??
+                          'No days selected = one-shot (fires once).',
                       style: TextStyle(fontSize: 12)),
                 ),
             ],
@@ -368,7 +379,7 @@ class _ScheduleEditorDialogState extends State<_ScheduleEditorDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel'),
         ),
         FilledButton(
           onPressed: () => Navigator.of(context).pop({
@@ -378,7 +389,7 @@ class _ScheduleEditorDialogState extends State<_ScheduleEditorDialog> {
             'relay': _relay,
             'on': _on,
           }),
-          child: const Text('Add'),
+          child: Text(AppLocalizations.of(context)?.add ?? 'Add'),
         ),
       ],
     );
@@ -403,7 +414,9 @@ class _ErrorView extends StatelessWidget {
             const SizedBox(height: 12),
             Text(message, textAlign: TextAlign.center),
             const SizedBox(height: 12),
-            FilledButton(onPressed: onRetry, child: const Text('Retry')),
+            FilledButton(
+                onPressed: onRetry,
+                child: Text(AppLocalizations.of(context)?.retry ?? 'Retry')),
           ],
         ),
       ),

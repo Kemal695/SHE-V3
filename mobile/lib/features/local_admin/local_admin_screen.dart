@@ -18,6 +18,7 @@ import '../../core/network/base_url_provider.dart';
 import '../../core/storage/settings_store.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import '../settings/server_settings_dialog.dart' show reconnectWs;
+import '../../l10n/app_localizations.dart';
 
 class LocalAdminScreen extends ConsumerStatefulWidget {
   const LocalAdminScreen({super.key});
@@ -57,7 +58,7 @@ class _LocalAdminScreenState extends ConsumerState<LocalAdminScreen> {
     final apiOk = Uri.tryParse(api)?.hasScheme == true;
     final wsOk = Uri.tryParse(ws)?.hasScheme == true;
     if (!apiOk || !wsOk) {
-      setState(() => _errorText =
+      setState(() => _errorText = AppLocalizations.of(context)?.urlsNeedScheme ??
           'Both URLs must include a scheme (http:// or ws://)');
       return;
     }
@@ -71,7 +72,9 @@ class _LocalAdminScreenState extends ConsumerState<LocalAdminScreen> {
     if (!mounted) return;
     setState(() => _errorText = null);
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Local admin settings saved')),
+      SnackBar(
+          content: Text(AppLocalizations.of(context)?.localAdminSaved ??
+              'Local admin settings saved')),
     );
   }
 
@@ -91,7 +94,9 @@ class _LocalAdminScreenState extends ConsumerState<LocalAdminScreen> {
       _errorText = null;
     });
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Reset to build defaults')),
+      SnackBar(
+          content: Text(AppLocalizations.of(context)?.resetToDefaultsMsg ??
+              'Reset to build defaults')),
     );
   }
 
@@ -104,7 +109,7 @@ class _LocalAdminScreenState extends ConsumerState<LocalAdminScreen> {
           icon: Icon(Icons.arrow_back, color: V3Colors.ink),
           onPressed: () => context.pop(),
         ),
-        title: const Text('Local admin'),
+        title: Text(AppLocalizations.of(context)?.localAdminTitle ?? 'Local admin'),
       ),
       body: SafeArea(
         child: ListView(
@@ -122,8 +127,9 @@ class _LocalAdminScreenState extends ConsumerState<LocalAdminScreen> {
                   const SizedBox(width: V3Spacing.sm),
                   Expanded(
                     child: Text(
-                      'These let the app reach your backend and control '
-                      'devices over Wi-Fi when the internet is down.',
+                      AppLocalizations.of(context)?.localAdminIntro ??
+                          'These let the app reach your backend and control '
+                          'devices over Wi-Fi when the internet is down.',
                       style: TextStyle(
                         color: V3Colors.text2,
                         fontSize: V3Typography.meta,
@@ -135,37 +141,40 @@ class _LocalAdminScreenState extends ConsumerState<LocalAdminScreen> {
               ),
             ),
             const SizedBox(height: V3Spacing.lg),
-            _sectionHeader('Server'),
+            _sectionHeader(AppLocalizations.of(context)?.server ?? 'Server'),
             _field(
               controller: _apiCtrl,
-              label: 'API base URL',
-              hint: 'http://<server-ip>:8080',
+              label: AppLocalizations.of(context)?.apiBaseUrl ?? 'API base URL',
+              hint: AppLocalizations.of(context)?.apiBaseUrlHint ?? 'http://<server-ip>:8080',
               keyboardType: TextInputType.url,
             ),
             const SizedBox(height: V3Spacing.md),
             _field(
               controller: _wsCtrl,
-              label: 'WebSocket base URL',
-              hint: 'ws://<server-ip>:8080',
+              label: AppLocalizations.of(context)?.wsBaseUrl ?? 'WebSocket base URL',
+              hint: AppLocalizations.of(context)?.wsBaseUrlHint ?? 'ws://<server-ip>:8080',
               keyboardType: TextInputType.url,
             ),
             const SizedBox(height: V3Spacing.lg),
-            _sectionHeader('Local control (offline Wi-Fi)'),
+            _sectionHeader(AppLocalizations.of(context)?.localControlSection ??
+                'Local control (offline Wi-Fi)'),
             _field(
               controller: _popCtrl,
-              label: 'Local control PoP (9-digit)',
-              hint: '123456789',
+              label: AppLocalizations.of(context)?.localPopLabel ?? 'Local control PoP (9-digit)',
+              hint: AppLocalizations.of(context)?.popHint ?? '123456789',
               keyboardType: TextInputType.number,
-              helper: 'On the device label. Lets the app control devices over '
+              helper: AppLocalizations.of(context)?.popHelper ??
+                  'On the device label. Lets the app control devices over '
                   'Wi-Fi when the internet is down.',
             ),
             const SizedBox(height: V3Spacing.md),
             _field(
               controller: _hostCtrl,
-              label: 'Board IP (optional)',
-              hint: '192.168.1.50',
+              label: AppLocalizations.of(context)?.boardIpOptional ?? 'Board IP (optional)',
+              hint: AppLocalizations.of(context)?.boardIpHint ?? '192.168.1.50',
               keyboardType: TextInputType.url,
-              helper: 'Only needed if the board is not auto-discovered '
+              helper: AppLocalizations.of(context)?.boardIpHelper ??
+                  'Only needed if the board is not auto-discovered '
                   '(mDNS). Usually leave blank.',
             ),
             if (_errorText != null) ...[
@@ -182,7 +191,7 @@ class _LocalAdminScreenState extends ConsumerState<LocalAdminScreen> {
             FilledButton.icon(
               onPressed: _save,
               icon: const Icon(Icons.save_outlined),
-              label: const Text('Save'),
+              label: Text(AppLocalizations.of(context)?.save ?? 'Save'),
               style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(48),
                 backgroundColor: V3Colors.primary,
@@ -193,7 +202,7 @@ class _LocalAdminScreenState extends ConsumerState<LocalAdminScreen> {
             OutlinedButton.icon(
               onPressed: _reset,
               icon: const Icon(Icons.restart_alt),
-              label: const Text('Reset to defaults'),
+              label: Text(AppLocalizations.of(context)?.resetToDefaults ?? 'Reset to defaults'),
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size.fromHeight(48),
                 foregroundColor: V3Colors.textSecondary,

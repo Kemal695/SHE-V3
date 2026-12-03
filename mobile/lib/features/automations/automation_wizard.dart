@@ -27,6 +27,7 @@ import '../scenes/scene_service.dart'
     show SceneDeviceOption, homeDevicesProvider;
 import 'automation_service.dart';
 import 'automation_time_wheels.dart' show AutomationTimeWheels;
+import '../../l10n/app_localizations.dart';
 
 /// One "Then" entry being authored: a device + what to do to it.
 class _ActionEntry {
@@ -258,6 +259,7 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
           const SizedBox(width: 10),
            Expanded(
             child: Text(
+              AppLocalizations.of(context)?.devicesLoadFailedBody ??
               'Could not load your devices, so nothing can be picked yet. '
               'Check the connection and try again.',
               style: TextStyle(
@@ -269,7 +271,7 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
           ),
           TextButton(
             onPressed: _devicesLoading ? null : _loadDevices,
-            child: const Text('Retry'),
+            child: Text(AppLocalizations.of(context)?.retry ?? 'Retry'),
           ),
         ],
       ),
@@ -338,7 +340,10 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
                                 ? V3Colors.primary
                                 : V3Colors.dim),
                         const SizedBox(width: 6),
-                        Text(e == 'sunrise' ? 'Sunrise' : 'Sunset',
+                        Text(
+                            e == 'sunrise'
+                                ? (AppLocalizations.of(context)?.sunrise ?? 'Sunrise')
+                                : (AppLocalizations.of(context)?.sunset ?? 'Sunset'),
                             style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w600,
@@ -357,9 +362,9 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
   }
 
   String get _repeatLabel => switch (_repeat) {
-        'weekdays' => 'Weekdays',
-        'weekends' => 'Weekends',
-        _ => 'Every day',
+        'weekdays' => (AppLocalizations.of(context)?.weekdays ?? 'Weekdays'),
+        'weekends' => (AppLocalizations.of(context)?.weekends ?? 'Weekends'),
+        _ => (AppLocalizations.of(context)?.everyDay ?? 'Every day'),
       };
 
   bool get _canAdvance {
@@ -399,16 +404,23 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
         if (_trigger == AutomationTriggerType.nodeState &&
             !(_sourceDevice?.deviceId.isNotEmpty == true)) {
           if (_devicesFailed) {
-            return 'Devices could not be loaded — tap Retry above.';
+            return AppLocalizations.of(context)?.devicesCouldNotLoad ??
+                'Devices could not be loaded — tap Retry above.';
           }
-          if (_devicesLoading) return 'Loading your devices…';
-          return 'Choose the device this automation watches.';
+          if (_devicesLoading) {
+            return AppLocalizations.of(context)?.loadingDevices ?? 'Loading your devices…';
+          }
+          return AppLocalizations.of(context)?.chooseWatchDevice ??
+              'Choose the device this automation watches.';
         }
         return null;
       case 2:
-        if (_actions.isEmpty) return 'Add at least one action.';
+        if (_actions.isEmpty) {
+          return AppLocalizations.of(context)?.addAtLeastOneAction ?? 'Add at least one action.';
+        }
         if (_actions.any((a) => !(a.device?.deviceId.isNotEmpty == true))) {
-          return 'Every action needs a device — tap it to choose one.';
+          return AppLocalizations.of(context)?.everyActionNeedsDevice ??
+              'Every action needs a device — tap it to choose one.';
         }
         return null;
       default:
@@ -420,7 +432,9 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
     final name = _nameCtrl.text.trim();
     if (name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please give the automation a name')),
+        SnackBar(
+            content: Text(AppLocalizations.of(context)?.pleaseNameAutomation ??
+                'Please give the automation a name')),
       );
       return;
     }
@@ -545,7 +559,10 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
           backgroundColor: V3Colors.errorAlt,
           // Never dump a raw DioException at the user — that is how "Could not
           // save: DioException [connection timeout]…" reached the screen.
-          content: Text('Could not save: ${apiErrorMessage(err)}'),
+          content: Text(
+              AppLocalizations.of(context)?.couldNotSave(
+                  apiErrorMessage(err, l10n: AppLocalizations.of(context))) ??
+                  'Could not save: ${apiErrorMessage(err)}'),
         ),
       );
     }
@@ -560,7 +577,9 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
         child: Column(
           children: [
             SHEAppBar(
-              title: widget.existing == null ? 'Create Automation' : 'Edit',
+              title: widget.existing == null
+                  ? (AppLocalizations.of(context)?.createAutomation ?? 'Create Automation')
+                  : (AppLocalizations.of(context)?.edit ?? 'Edit'),
               onBack: () => Navigator.of(context).pop(),
             ),
             _stepper(),
@@ -572,9 +591,10 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
                 children: [
                   Text(
                     switch (_step) {
-                      0 => 'When does this automation start?',
+                      0 => (AppLocalizations.of(context)?.wizardStepWhen ??
+                          'When does this automation start?'),
                       1 => _detailsTitle(),
-                      _ => 'What should happen?',
+                      _ => (AppLocalizations.of(context)?.wizardStepThen ?? 'What should happen?'),
                     },
                     style:  TextStyle(
                         color: V3Colors.ink,
@@ -610,7 +630,11 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
   Widget _stepper() {
     // Step 2 holds the DETAILS of whatever step 1 chose (the time wheels, the
     // sunrise/sunset picker, or the device + condition).
-    const labels = ['When', 'Details', 'Then'];
+    final labels = [
+      AppLocalizations.of(context)?.stepperWhen ?? 'When',
+      AppLocalizations.of(context)?.stepperDetails ?? 'Details',
+      AppLocalizations.of(context)?.stepperThen ?? 'Then',
+    ];
 
     Widget node(int i) {
       final active = i == _step;
@@ -688,8 +712,8 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
   List<Widget> _whenStep() => [
         _option(
           icon: Icons.schedule,
-          title: 'At a specific time',
-          subtitle: 'Choose a time and repeat',
+          title: AppLocalizations.of(context)?.triggerSpecificTime ?? 'At a specific time',
+          subtitle: AppLocalizations.of(context)?.triggerTimeSubtitle ?? 'Choose a time and repeat',
           selected:
               _trigger == AutomationTriggerType.schedule && !_sunrise,
           onTap: () => setState(() {
@@ -699,8 +723,9 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
         ),
         _option(
           icon: Icons.sensors,
-          title: 'When a device changes',
-          subtitle: 'e.g. lights turn on, motion detected',
+          title: AppLocalizations.of(context)?.triggerDeviceChange ?? 'When a device changes',
+          subtitle: AppLocalizations.of(context)?.triggerDeviceChangeSubtitle ??
+              'e.g. lights turn on, motion detected',
           selected: _trigger == AutomationTriggerType.nodeState,
           onTap: () => setState(() {
             _sunrise = false;
@@ -709,8 +734,9 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
         ),
         _option(
           icon: Icons.wb_twilight,
-          title: 'At sunrise or sunset',
-          subtitle: 'Runs at a fixed sunrise/sunset time',
+          title: AppLocalizations.of(context)?.triggerSunrise ?? 'At sunrise or sunset',
+          subtitle:
+              AppLocalizations.of(context)?.triggerSunriseSubtitle ?? 'Runs at a fixed sunrise/sunset time',
           selected: _sunrise,
           onTap: () => setState(() {
             _sunrise = true;
@@ -721,8 +747,9 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
         ),
         _option(
           icon: Icons.place_outlined,
-          title: 'Location',
-          subtitle: 'When you arrive or leave home',
+          title: AppLocalizations.of(context)?.location ?? 'Location',
+          subtitle: AppLocalizations.of(context)?.triggerLocationSubtitle ??
+              'When you arrive or leave home',
           selected: _trigger == AutomationTriggerType.location,
           onTap: () => setState(() {
             _sunrise = false;
@@ -731,8 +758,9 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
         ),
         _option(
           icon: Icons.touch_app,
-          title: 'Manual (tap to run)',
-          subtitle: 'Only runs when you press Run now',
+          title: AppLocalizations.of(context)?.triggerManual ?? 'Manual (tap to run)',
+          subtitle: AppLocalizations.of(context)?.triggerManualSubtitle ??
+              'Only runs when you press Run now',
           selected: _trigger == AutomationTriggerType.manual,
           onTap: () => setState(() {
             _sunrise = false;
@@ -762,7 +790,7 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Trigger when I…',
+              Text(AppLocalizations.of(context)?.triggerWhenI ?? 'Trigger when I…',
                   style: TextStyle(
                       color: V3Colors.textSecondary, fontSize: 12)),
               const SizedBox(height: V3Spacing.xs),
@@ -770,7 +798,7 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
                 children: [
                   Expanded(
                     child: _choiceChip(
-                      label: 'Arrive home',
+                      label: AppLocalizations.of(context)?.arriveHome ?? 'Arrive home',
                       selected: _locationMode == 'arrive',
                       onTap: () => setState(() => _locationMode = 'arrive'),
                     ),
@@ -778,7 +806,7 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
                   const SizedBox(width: V3Spacing.xs),
                   Expanded(
                     child: _choiceChip(
-                      label: 'Leave home',
+                      label: AppLocalizations.of(context)?.leaveHome ?? 'Leave home',
                       selected: _locationMode == 'leave',
                       onTap: () => setState(() => _locationMode = 'leave'),
                     ),
@@ -786,7 +814,7 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
                 ],
               ),
               const SizedBox(height: V3Spacing.md),
-              Text('Distance: $_radiusM m',
+              Text(AppLocalizations.of(context)?.distanceLabel(_radiusM) ?? 'Distance: $_radiusM m',
                   style: TextStyle(
                       color: V3Colors.textSecondary, fontSize: 12)),
               Slider(
@@ -810,12 +838,14 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
                       )
                     : const Icon(Icons.my_location, size: 18),
                 label: Text(_savingLocation
-                    ? 'Saving…'
-                    : 'Set home location to my current position'),
+                    ? (AppLocalizations.of(context)?.savingLabel ?? 'Saving…')
+                    : (AppLocalizations.of(context)?.setHomeLocation ??
+                        'Set home location to my current position')),
               ),
               const SizedBox(height: 4),
               Text(
-                'Runs while the app is open. Stand at home when you set this.',
+                AppLocalizations.of(context)?.runsWhileOpen ??
+                    'Runs while the app is open. Stand at home when you set this.',
                 style: TextStyle(color: V3Colors.dim, fontSize: 11),
               ),
             ],
@@ -867,7 +897,8 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
       }
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
-        throw 'Location permission is required';
+        throw AppLocalizations.of(context)?.locationPermissionRequired ??
+            'Location permission is required';
       }
       final pos = await Geolocator.getCurrentPosition();
       await ref.read(nodeServiceProvider).updateHomeLocation(
@@ -877,12 +908,16 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
           );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Home location saved')),
+        SnackBar(
+            content: Text(AppLocalizations.of(context)?.homeLocationSaved ??
+                'Home location saved')),
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not set home location: $e')),
+        SnackBar(
+            content: Text(AppLocalizations.of(context)?.couldNotSetHomeLocation(e.toString()) ??
+                'Could not set home location: $e')),
       );
     } finally {
       if (mounted) setState(() => _savingLocation = false);
@@ -893,10 +928,13 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
 
   String _detailsTitle() => switch (_trigger) {
         AutomationTriggerType.schedule =>
-          _sunrise ? 'Sunrise or sunset' : 'What time?',
-        AutomationTriggerType.nodeState => 'Which device?',
-        AutomationTriggerType.location => 'Arrive or leave?',
-        AutomationTriggerType.manual => 'Nothing to set up',
+          _sunrise ? (AppLocalizations.of(context)?.sunriseOrSunset ?? 'Sunrise or sunset') : (AppLocalizations.of(context)?.whatTime ?? 'What time?'),
+        AutomationTriggerType.nodeState =>
+          AppLocalizations.of(context)?.whichDevice ?? 'Which device?',
+        AutomationTriggerType.location =>
+          AppLocalizations.of(context)?.arriveOrLeave ?? 'Arrive or leave?',
+        AutomationTriggerType.manual =>
+          AppLocalizations.of(context)?.nothingToSetUp ?? 'Nothing to set up',
       };
 
   /// Step 2 — the DETAILS of whatever step 1 chose. A time trigger shows the
@@ -907,14 +945,14 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
       case AutomationTriggerType.schedule:
         if (_sunrise) {
           return [
-             Text('Sunrise or sunset?',
+             Text(AppLocalizations.of(context)?.sunriseOrSunsetQuestion ?? 'Sunrise or sunset?',
                 style: TextStyle(color: V3Colors.text2, fontSize: 12.5)),
             const SizedBox(height: V3Spacing.md),
             _solarCard(),
           ];
         }
         return [
-           Text('Pick the time it runs',
+           Text(AppLocalizations.of(context)?.pickTimeItRuns ?? 'Pick the time it runs',
               style: TextStyle(color: V3Colors.text2, fontSize: 12.5)),
           const SizedBox(height: V3Spacing.md),
           Container(
@@ -938,11 +976,12 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
         ];
       case AutomationTriggerType.nodeState:
         return [
-           Text('Set the condition that triggers this automation.',
+           Text(AppLocalizations.of(context)?.setConditionHint ??
+              'Set the condition that triggers this automation.',
               style: TextStyle(color: V3Colors.text2, fontSize: 12.5)),
           const SizedBox(height: V3Spacing.md),
           _devicePicker(
-            label: 'Select device',
+            label: AppLocalizations.of(context)?.selectDevice ?? 'Select device',
             value: _sourceDevice,
             onPick: (d) => setState(() {
               _sourceDevice = d;
@@ -961,12 +1000,14 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
         // The fence is configured on the "When" step, so there is nothing left
         // to pick here — step 2 only confirms the choice.
         return [
-           Text('Runs when your phone crosses the home fence.',
+           Text(AppLocalizations.of(context)?.crossesHomeFence ??
+              'Runs when your phone crosses the home fence.',
               style: TextStyle(color: V3Colors.text2, fontSize: 12.5)),
           const SizedBox(height: V3Spacing.sm),
            Text(
-            'Set the distance and capture the home point on the previous step. '
-            'This works while the app is open.',
+            AppLocalizations.of(context)?.setDistanceHint ??
+                'Set the distance and capture the home point on the previous step. '
+                'This works while the app is open.',
             style: TextStyle(color: V3Colors.dim, fontSize: 11.5),
           ),
         ];
@@ -979,8 +1020,9 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
               borderRadius: BorderRadius.circular(V3Radius.xl),              border: Border.all(color: V3Colors.border),
             ),
             child:  Text(
-              'A manual automation has nothing to configure — it only runs when '
-              'you tap Run now. Continue to choose what it does.',
+              AppLocalizations.of(context)?.manualNothingHint ??
+                  'A manual automation has nothing to configure — it only runs when '
+                  'you tap Run now. Continue to choose what it does.',
               style: TextStyle(color: V3Colors.text2, fontSize: 12.5),
             ),
           ),
@@ -1164,7 +1206,7 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
           controller: _nameCtrl,
           style:  TextStyle(color: V3Colors.ink, fontSize: 14),
           decoration: InputDecoration(
-            labelText: 'Automation name',
+            labelText: AppLocalizations.of(context)?.automationName ?? 'Automation name',
             labelStyle:  TextStyle(color: V3Colors.dim),
             filled: true,
             fillColor: V3Colors.surface,
@@ -1208,7 +1250,7 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
           ),
           const SizedBox(height: V3Spacing.sm),
           _devicePicker(
-            label: 'Select device',
+            label: AppLocalizations.of(context)?.selectDevice ?? 'Select device',
             value: a.device,
             onPick: (d) => setState(() => a.device = d),
           ),
@@ -1218,7 +1260,7 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
               Expanded(
                 child: _actionRow(
                   icon: Icons.power_settings_new,
-                  label: 'Turn ON',
+                  label: AppLocalizations.of(context)?.turnOn ?? 'Turn ON',
                   selected: a.power,
                   onTap: () => setState(() => a.power = true),
                 ),
@@ -1227,7 +1269,7 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
               Expanded(
                 child: _actionRow(
                   icon: Icons.power_off,
-                  label: 'Turn OFF',
+                  label: AppLocalizations.of(context)?.turnOff ?? 'Turn OFF',
                   selected: !a.power,
                   onTap: () => setState(() => a.power = false),
                 ),
@@ -1236,14 +1278,14 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
           ),
           _actionRow(
             icon: Icons.brightness_6_outlined,
-            label: 'Set brightness',
+            label: AppLocalizations.of(context)?.setBrightness ?? 'Set brightness',
             selected: false,
             disabled: true,
             onTap: () {},
           ),
           _actionRow(
             icon: Icons.palette_outlined,
-            label: 'Set color',
+            label: AppLocalizations.of(context)?.setColor ?? 'Set color',
             selected: false,
             disabled: true,
             onTap: () {},
@@ -1263,7 +1305,7 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
               device: _devices.isNotEmpty ? _devices.first : null,
             ))),
         icon: const Icon(Icons.add, size: 18),
-        label: const Text('Add another device'),
+        label: Text(AppLocalizations.of(context)?.addAnotherDevice ?? 'Add another device'),
         style: ElevatedButton.styleFrom(
           backgroundColor: V3Colors.primary.withValues(alpha: 0.15),
           foregroundColor: V3Colors.primary,
@@ -1290,8 +1332,9 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
       child: GestureDetector(
         onTap: disabled
             ? () => ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Only turn on / off is supported yet'),
+                  SnackBar(
+                    content: Text(AppLocalizations.of(context)?.onlyOnOffSupported ??
+                        'Only turn on / off is supported yet'),
                   ),
                 )
             : onTap,
@@ -1323,7 +1366,7 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
                         fontWeight: FontWeight.w600)),
               ),
               if (disabled)
-                 Text('Soon',
+                 Text(AppLocalizations.of(context)?.soon ?? 'Soon',
                     style: TextStyle(color: V3Colors.dim, fontSize: 10.5)),
               if (selected)
                  Icon(Icons.check_circle,
@@ -1489,7 +1532,7 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(V3Radius.lg)),
                     ),
-                    child: const Text('Back'),
+                    child: Text(AppLocalizations.of(context)?.back ?? 'Back'),
                   ),
                 ),
               if (_step > 0) const SizedBox(width: V3Spacing.sm),
@@ -1522,7 +1565,9 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
                           height: 18,
                           child: CircularProgressIndicator(
                               strokeWidth: 2, color: V3Colors.night))
-                      : Text(_step == 2 ? 'Save' : 'Next'),
+                      : Text(_step == 2
+                          ? (AppLocalizations.of(context)?.save ?? 'Save')
+                          : (AppLocalizations.of(context)?.next ?? 'Next')),
                 ),
               ),
             ],
