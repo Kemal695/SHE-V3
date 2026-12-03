@@ -2115,4 +2115,356 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get whenYouTapRun => 'When you tap Run';
+
+  @override
+  String deviceColon(String name) {
+    return 'Device: $name';
+  }
+
+  @override
+  String addingDeviceName(String name) {
+    return 'Adding $name';
+  }
+
+  @override
+  String networkColon(String ssid) {
+    return 'Network: $ssid';
+  }
+
+  @override
+  String sendingWifiDetails(String ssid, String elapsed, String total) {
+    return 'Sending Wi-Fi details to \"$ssid\"… ${elapsed}s / ${total}s';
+  }
+
+  @override
+  String bluetoothErrorCode(String code) {
+    return 'Bluetooth error $code';
+  }
+
+  @override
+  String noAnswerBle(String device, String seconds) {
+    return 'No answer from $device over Bluetooth (${seconds}s). Check that the device is powered on and not still connected to another phone, then scan again.';
+  }
+
+  @override
+  String couldNotConnectBle(String device) {
+    return 'Could not connect to $device. Make sure it is powered on, nearby, and not already connected to another phone.';
+  }
+
+  @override
+  String macSuffixMismatch(String suffix, String device, String advertised) {
+    return 'This MAC ends in $suffix but $device advertises …$advertised. Check the label — adding the wrong MAC binds a different device to your home.';
+  }
+
+  @override
+  String serverUnhealthy(String url, String code) {
+    return 'The server at $url is not healthy (HTTP $code).\n\nThe device would be told to use an address that is not working, so it would join your Wi-Fi and then never appear.';
+  }
+
+  @override
+  String phoneCannotReachServer(String url) {
+    return 'This phone cannot reach $url.\n\nThe device is about to be told where the server lives. If that address is wrong it will join your Wi-Fi and then never appear, with no way to recover except re-provisioning.\n\nCheck Settings → Server, and that this phone is on the same network as the server.';
+  }
+
+  @override
+  String nodeAddedNotCheckedIn(String node, String home) {
+    return '$node was added to your account, but it has not checked in yet.\n\nCheck the Wi-Fi password and try again. If it still does not appear, make sure the device belongs to \"$home\".';
+  }
+
+  @override
+  String lookingForNode(String attempt, String total) {
+    return 'Looking for the node in your home… ($attempt/$total)';
+  }
+
+  @override
+  String waitingForDevice(String attempt, String total) {
+    return 'Waiting for the device to report in… ($attempt/$total)';
+  }
+
+  @override
+  String devicesFoundCount(String count) {
+    return '$count device(s) found — tap one to continue';
+  }
+
+  @override
+  String noDevicesLocationOff(String prefix) {
+    return 'No devices found, and Location is switched off.\n\nAndroid can hide Bluetooth scan results while Location is off — on Android 11 and older it always does. Turn Location on and scan again.\n\nIf Location is already on, check that the board is powered and that its name starts with \"$prefix\".';
+  }
+
+  @override
+  String scanFailedBluetooth(String error) {
+    return 'Scan failed. Check that Bluetooth is on and the Nearby devices permission is granted.\n\n$error';
+  }
+
+  @override
+  String advertisesSuffixHelper(String suffix) {
+    return 'This device advertises …$suffix — type the full MAC from the label (the first 3 bytes are the manufacturer prefix and are not broadcast)';
+  }
+
+  @override
+  String get provStepSendCreds => 'Sending Wi-Fi credentials';
+
+  @override
+  String get provStepConfirmWifi => 'Confirming Wi-Fi connection';
+
+  @override
+  String get provStepConfigureNode => 'Configuring node association';
+
+  @override
+  String get provStepConfirmNode => 'Confirming node association';
+
+  @override
+  String get provStepSetupNode => 'Setting up the node';
+
+  @override
+  String get preparingBluetooth => 'Preparing Bluetooth…';
+
+  @override
+  String get preparingCamera => 'Preparing the camera…';
+
+  @override
+  String get scanningDevices => 'Scanning devices…';
+
+  @override
+  String get noDevicesFound => 'No devices found.';
+
+  @override
+  String get deviceNamePrefix => 'Device name prefix';
+
+  @override
+  String get stopWaitingAndContinue => 'Stop waiting and continue';
+
+  @override
+  String get continueToDashboard => 'Continue to dashboard';
+
+  @override
+  String get openAndroidSettings => 'Open Android settings';
+
+  @override
+  String get deviceAddedSuccessfully => 'Device Added Successfully!!';
+
+  @override
+  String get openingDashboard => 'Opening dashboard…';
+
+  @override
+  String get scanQrCodeShort => 'Scan QR code';
+
+  @override
+  String get qrOrBluetooth =>
+      'The QR on the device label adds it in one step. Otherwise pair over Bluetooth:';
+
+  @override
+  String get changePrefix => 'Change prefix';
+
+  @override
+  String get scanningDots => 'Scanning…';
+
+  @override
+  String get scanButton => 'Scan';
+
+  @override
+  String get popIntro =>
+      'Enter the proof of possession (PoP) for this device. It is the 9-digit code printed on the device label or QR code.';
+
+  @override
+  String get proofOfPossession => 'Proof of possession';
+
+  @override
+  String get macNextHint =>
+      'Next you will be asked for the device MAC address. Have the label handy, or scan the QR code instead.';
+
+  @override
+  String get scanQrInstead => 'Scan QR code instead';
+
+  @override
+  String get macFromQrHelper => 'Read from the QR code on the device label.';
+
+  @override
+  String get enterDifferentMac => 'Enter a different MAC';
+
+  @override
+  String get typeFullMac =>
+      'Type the full 12-digit MAC printed on the device label';
+
+  @override
+  String get needsAll12Hex => 'Needs all 12 hex digits';
+
+  @override
+  String get noQrMacNote =>
+      'No QR code was scanned, so SHE cannot read the address off the device — this is the only way to bind the right board to your home.';
+
+  @override
+  String get modelLabel => 'Model';
+
+  @override
+  String get homeNameFallback => 'Home';
+
+  @override
+  String get homeHelper =>
+      'Add the device to the home it was factory-registered to — the backend addresses it by home, so a mismatch means commands never reach it.';
+
+  @override
+  String get networkNameSsid => 'Network name (SSID)';
+
+  @override
+  String get ssidTapHint => 'Tap a network below, or type a hidden one';
+
+  @override
+  String get refreshNetworks => 'Refresh the network list';
+
+  @override
+  String get noNetworksYet =>
+      'No networks found. If yours is hidden, type its name above — otherwise tap refresh.';
+
+  @override
+  String get couldNotRefreshNetworks =>
+      'Could not refresh the list. Tap the button to try again.';
+
+  @override
+  String get noNetworksFoundYet =>
+      'No networks found yet — try again in a moment.';
+
+  @override
+  String get provisionButton => 'Provision';
+
+  @override
+  String get unnamedNetwork => '(unnamed)';
+
+  @override
+  String get openingCamera => 'Opening the camera…';
+
+  @override
+  String get cameraPermissionNeeded =>
+      'SHE needs the camera permission to read the QR code on the device label. Allow the camera for this app in Android Settings, then try again.';
+
+  @override
+  String get qrNoPop =>
+      'That QR code has no proof of possession — enter the 9-digit code printed on the label.';
+
+  @override
+  String get qrNoName =>
+      'That QR code has no device name. Scan for Bluetooth devices below and pick yours — the proof of possession you scanned has been filled in.';
+
+  @override
+  String get qrNotProvCode =>
+      'That QR code is not a device provisioning code. Scan the sticker on the device enclosure.';
+
+  @override
+  String get popMustBe9Digits =>
+      'PoP must be the 9-digit code printed on the device label or QR.';
+
+  @override
+  String get verifyingPop => 'Verifying proof of possession…';
+
+  @override
+  String get incorrectPop =>
+      'Incorrect proof of possession. Check the 9-digit code on the device label and try again.';
+
+  @override
+  String get fullMacNeeded =>
+      'Enter the full 12-digit MAC (AA:BB:CC:DD:EE:FF) from the device label. The last 3 bytes alone are not enough.';
+
+  @override
+  String get selectWifiHint =>
+      'Select a Wi-Fi network, or type the name of your hidden network.';
+
+  @override
+  String get checkingServer => 'Checking the server address…';
+
+  @override
+  String get couldNotAddDevice =>
+      'Could not add the device to your account. Please try again.';
+
+  @override
+  String get somethingWentWrong =>
+      'Something went wrong while adding the device. Please try again.';
+
+  @override
+  String get proofOfPossessionTitle => 'Proof of Possession';
+
+  @override
+  String get deviceDetailsTitle => 'Device Details';
+
+  @override
+  String get addingDeviceTitle => 'Adding Device';
+
+  @override
+  String get theSelectedHome => 'the selected home';
+
+  @override
+  String get tryAgain => 'Try again';
+
+  @override
+  String get scanDeviceQr => 'Scan device QR';
+
+  @override
+  String get popHint9 => '123456789';
+
+  @override
+  String get macHintExample => 'AA:BB:CC:DD:EE:FF';
+
+  @override
+  String get passwordDots => '••••••••';
+
+  @override
+  String get energyTodayAggregated => 'Today · aggregated across boards';
+
+  @override
+  String get energyToday => 'Energy today';
+
+  @override
+  String get thisWeek => 'This week';
+
+  @override
+  String get boardsCount => 'Boards';
+
+  @override
+  String get noBoardReadingsYet =>
+      'No per-board readings yet. Tap a board to see its own energy history.';
+
+  @override
+  String get last7Days => 'Last 7 days';
+
+  @override
+  String get perBoard => 'Per board';
+
+  @override
+  String get noBoardsYet => 'No boards yet.';
+
+  @override
+  String get energyUnavailable => 'Energy unavailable';
+
+  @override
+  String get energyLoading => 'Loading…';
+
+  @override
+  String get energyPhase4Live => 'Live metrics available — Phase 4';
+
+  @override
+  String get energyPhase4Soon => 'Phase 4 — per-home aggregation coming soon';
+
+  @override
+  String get filterSystem => 'System';
+
+  @override
+  String get filterDevices => 'Devices';
+
+  @override
+  String get filterSecurity => 'Security';
+
+  @override
+  String get nothingInFilter => 'Nothing in this filter';
+
+  @override
+  String get notificationsHintAll =>
+      'Device, energy and security alerts will appear here.';
+
+  @override
+  String get notificationsHintFiltered => 'Try a different category.';
+
+  @override
+  String get allLabel => 'All';
+
+  @override
+  String get prefixHint => 'SHE-';
 }

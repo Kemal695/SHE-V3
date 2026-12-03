@@ -22,6 +22,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import '../../core/widgets/she_kit.dart';
 import '../../core/utils/etb_formatter.dart';
+import '../../l10n/app_localizations.dart';
 import '../dashboard/dashboard_screen.dart' show homeNodesProvider;
 import '../device_detail/node_service.dart';
 
@@ -157,23 +158,23 @@ class _HomeEnergyScreenState extends ConsumerState<HomeEnergyScreen> {
           onRefresh: () => ref.refresh(_homeEnergyProvider(_homeId).future),
           child: async.when(
             loading: () => ListView(
-              children: const [
-                SHEAppBar(title: 'Energy', large: true),
+              children: [
+                SHEAppBar(title: AppLocalizations.of(context)?.energy ?? 'Energy', large: true),
                 Padding(
-                  padding: EdgeInsets.all(V3Spacing.md),
+                  padding: const EdgeInsets.all(V3Spacing.md),
                   child: SHESkeleton(height: 200),
                 ),
               ],
             ),
             error: (e, _) => ListView(
               children: [
-                const SHEAppBar(title: 'Energy', large: true),
+                SHEAppBar(title: AppLocalizations.of(context)?.energy ?? 'Energy', large: true),
                 SHEEmptyState(
                   icon: Icons.bolt_outlined,
                   tone: V3Colors.warningAlt,
-                  title: 'Energy unavailable',
+                  title: AppLocalizations.of(context)?.energyUnavailable ?? 'Energy unavailable',
                   body: '$e',
-                  actionLabel: 'Retry',
+                  actionLabel: AppLocalizations.of(context)?.retry ?? 'Retry',
                   // [_homeEnergyProvider] awaits `homeNodesProvider`, and Riverpod
                   // CACHES a provider's failure — invalidating only the downstream
                   // one re-throws that same cached error, so Retry never worked.
@@ -199,9 +200,10 @@ class _HomeEnergyScreenState extends ConsumerState<HomeEnergyScreen> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.only(bottom: V3Spacing.xxl),
       children: [
-        const SHEAppBar(
-          title: 'Energy',
-          subtitle: 'Today · aggregated across boards',
+        SHEAppBar(
+          title: AppLocalizations.of(context)?.energy ?? 'Energy',
+          subtitle: AppLocalizations.of(context)?.energyTodayAggregated ??
+              'Today · aggregated across boards',
           large: true,
         ),
 
@@ -227,7 +229,7 @@ class _HomeEnergyScreenState extends ConsumerState<HomeEnergyScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const SHEOverline('Energy today'),
+                SHEOverline(AppLocalizations.of(context)?.energyToday ?? 'Energy today'),
                 const SizedBox(height: 6),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -266,12 +268,12 @@ class _HomeEnergyScreenState extends ConsumerState<HomeEnergyScreen> {
                 Row(
                   children: [
                     _Stat(
-                      label: 'This week',
+                      label: AppLocalizations.of(context)?.thisWeek ?? 'This week',
                       value: '${energy.weekKwh.toStringAsFixed(1)} kWh',
                     ),
                     const SizedBox(width: V3Spacing.lg),
                     _Stat(
-                      label: 'Boards',
+                      label: AppLocalizations.of(context)?.boardsCount ?? 'Boards',
                       value: '${energy.nodeCount}',
                     ),
                   ],
@@ -294,7 +296,7 @@ class _HomeEnergyScreenState extends ConsumerState<HomeEnergyScreen> {
                       size: 18, color: V3Colors.warningAlt),
                   const SizedBox(width: 10),
                    Expanded(
-                    child: Text(
+                    child: Text(AppLocalizations.of(context)?.noBoardReadingsYet ??
                       'No per-board readings yet. Tap a board to see its own '
                       'energy history.',
                       style: TextStyle(
@@ -313,11 +315,11 @@ class _HomeEnergyScreenState extends ConsumerState<HomeEnergyScreen> {
         if (energy.days.isNotEmpty) ...[
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: V3Spacing.md),
-            child: SHEAppBar(title: '', transparent: true, large: false),
+            child: const SHEAppBar(title: '', transparent: true, large: false),
           ),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(V3Spacing.md, 0, V3Spacing.md, V3Spacing.sm),
-            child: SHEOverline('Last 7 days'),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(V3Spacing.md, 0, V3Spacing.md, V3Spacing.sm),
+            child: SHEOverline(AppLocalizations.of(context)?.last7Days ?? 'Last 7 days'),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: V3Spacing.md),
@@ -331,9 +333,9 @@ class _HomeEnergyScreenState extends ConsumerState<HomeEnergyScreen> {
         const SizedBox(height: V3Spacing.lg),
 
         // ---- per-board breakdown ----
-        const Padding(
-          padding: EdgeInsets.fromLTRB(V3Spacing.md, 0, V3Spacing.md, V3Spacing.sm),
-          child: SHEOverline('Per board'),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(V3Spacing.md, 0, V3Spacing.md, V3Spacing.sm),
+          child: SHEOverline(AppLocalizations.of(context)?.perBoard ?? 'Per board'),
         ),
         _PerBoardList(homeId: _homeId),
       ],
@@ -477,11 +479,13 @@ class _PerBoardList extends ConsumerWidget {
       error: (_, __) => const SizedBox.shrink(),
       data: (nodes) {
         if (nodes.isEmpty) {
-          return  Padding(
-            padding: EdgeInsets.symmetric(horizontal: V3Spacing.md),
+          return Padding(
+            padding:
+                const EdgeInsets.symmetric(horizontal: V3Spacing.md),
             child: Text(
-              'No boards yet.',
-              style: TextStyle(color: V3Colors.dim, fontSize: V3Typography.body),
+              AppLocalizations.of(context)?.noBoardsYet ?? 'No boards yet.',
+              style: TextStyle(
+                  color: V3Colors.dim, fontSize: V3Typography.body),
             ),
           );
         }

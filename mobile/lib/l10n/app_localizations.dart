@@ -3939,6 +3939,600 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'When you tap Run'**
   String get whenYouTapRun;
+
+  /// No description provided for @deviceColon.
+  ///
+  /// In en, this message translates to:
+  /// **'Device: {name}'**
+  String deviceColon(String name);
+
+  /// No description provided for @addingDeviceName.
+  ///
+  /// In en, this message translates to:
+  /// **'Adding {name}'**
+  String addingDeviceName(String name);
+
+  /// No description provided for @networkColon.
+  ///
+  /// In en, this message translates to:
+  /// **'Network: {ssid}'**
+  String networkColon(String ssid);
+
+  /// No description provided for @sendingWifiDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending Wi-Fi details to \"{ssid}\"… {elapsed}s / {total}s'**
+  String sendingWifiDetails(String ssid, String elapsed, String total);
+
+  /// No description provided for @bluetoothErrorCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Bluetooth error {code}'**
+  String bluetoothErrorCode(String code);
+
+  /// No description provided for @noAnswerBle.
+  ///
+  /// In en, this message translates to:
+  /// **'No answer from {device} over Bluetooth ({seconds}s). Check that the device is powered on and not still connected to another phone, then scan again.'**
+  String noAnswerBle(String device, String seconds);
+
+  /// No description provided for @couldNotConnectBle.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not connect to {device}. Make sure it is powered on, nearby, and not already connected to another phone.'**
+  String couldNotConnectBle(String device);
+
+  /// No description provided for @macSuffixMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'This MAC ends in {suffix} but {device} advertises …{advertised}. Check the label — adding the wrong MAC binds a different device to your home.'**
+  String macSuffixMismatch(String suffix, String device, String advertised);
+
+  /// No description provided for @serverUnhealthy.
+  ///
+  /// In en, this message translates to:
+  /// **'The server at {url} is not healthy (HTTP {code}).\n\nThe device would be told to use an address that is not working, so it would join your Wi-Fi and then never appear.'**
+  String serverUnhealthy(String url, String code);
+
+  /// No description provided for @phoneCannotReachServer.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone cannot reach {url}.\n\nThe device is about to be told where the server lives. If that address is wrong it will join your Wi-Fi and then never appear, with no way to recover except re-provisioning.\n\nCheck Settings → Server, and that this phone is on the same network as the server.'**
+  String phoneCannotReachServer(String url);
+
+  /// No description provided for @nodeAddedNotCheckedIn.
+  ///
+  /// In en, this message translates to:
+  /// **'{node} was added to your account, but it has not checked in yet.\n\nCheck the Wi-Fi password and try again. If it still does not appear, make sure the device belongs to \"{home}\".'**
+  String nodeAddedNotCheckedIn(String node, String home);
+
+  /// No description provided for @lookingForNode.
+  ///
+  /// In en, this message translates to:
+  /// **'Looking for the node in your home… ({attempt}/{total})'**
+  String lookingForNode(String attempt, String total);
+
+  /// No description provided for @waitingForDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the device to report in… ({attempt}/{total})'**
+  String waitingForDevice(String attempt, String total);
+
+  /// No description provided for @devicesFoundCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} device(s) found — tap one to continue'**
+  String devicesFoundCount(String count);
+
+  /// No description provided for @noDevicesLocationOff.
+  ///
+  /// In en, this message translates to:
+  /// **'No devices found, and Location is switched off.\n\nAndroid can hide Bluetooth scan results while Location is off — on Android 11 and older it always does. Turn Location on and scan again.\n\nIf Location is already on, check that the board is powered and that its name starts with \"{prefix}\".'**
+  String noDevicesLocationOff(String prefix);
+
+  /// No description provided for @scanFailedBluetooth.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan failed. Check that Bluetooth is on and the Nearby devices permission is granted.\n\n{error}'**
+  String scanFailedBluetooth(String error);
+
+  /// No description provided for @advertisesSuffixHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'This device advertises …{suffix} — type the full MAC from the label (the first 3 bytes are the manufacturer prefix and are not broadcast)'**
+  String advertisesSuffixHelper(String suffix);
+
+  /// No description provided for @provStepSendCreds.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending Wi-Fi credentials'**
+  String get provStepSendCreds;
+
+  /// No description provided for @provStepConfirmWifi.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirming Wi-Fi connection'**
+  String get provStepConfirmWifi;
+
+  /// No description provided for @provStepConfigureNode.
+  ///
+  /// In en, this message translates to:
+  /// **'Configuring node association'**
+  String get provStepConfigureNode;
+
+  /// No description provided for @provStepConfirmNode.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirming node association'**
+  String get provStepConfirmNode;
+
+  /// No description provided for @provStepSetupNode.
+  ///
+  /// In en, this message translates to:
+  /// **'Setting up the node'**
+  String get provStepSetupNode;
+
+  /// No description provided for @preparingBluetooth.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing Bluetooth…'**
+  String get preparingBluetooth;
+
+  /// No description provided for @preparingCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing the camera…'**
+  String get preparingCamera;
+
+  /// No description provided for @scanningDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanning devices…'**
+  String get scanningDevices;
+
+  /// No description provided for @noDevicesFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No devices found.'**
+  String get noDevicesFound;
+
+  /// No description provided for @deviceNamePrefix.
+  ///
+  /// In en, this message translates to:
+  /// **'Device name prefix'**
+  String get deviceNamePrefix;
+
+  /// No description provided for @stopWaitingAndContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop waiting and continue'**
+  String get stopWaitingAndContinue;
+
+  /// No description provided for @continueToDashboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue to dashboard'**
+  String get continueToDashboard;
+
+  /// No description provided for @openAndroidSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Android settings'**
+  String get openAndroidSettings;
+
+  /// No description provided for @deviceAddedSuccessfully.
+  ///
+  /// In en, this message translates to:
+  /// **'Device Added Successfully!!'**
+  String get deviceAddedSuccessfully;
+
+  /// No description provided for @openingDashboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening dashboard…'**
+  String get openingDashboard;
+
+  /// No description provided for @scanQrCodeShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan QR code'**
+  String get scanQrCodeShort;
+
+  /// No description provided for @qrOrBluetooth.
+  ///
+  /// In en, this message translates to:
+  /// **'The QR on the device label adds it in one step. Otherwise pair over Bluetooth:'**
+  String get qrOrBluetooth;
+
+  /// No description provided for @changePrefix.
+  ///
+  /// In en, this message translates to:
+  /// **'Change prefix'**
+  String get changePrefix;
+
+  /// No description provided for @scanningDots.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanning…'**
+  String get scanningDots;
+
+  /// No description provided for @scanButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan'**
+  String get scanButton;
+
+  /// No description provided for @popIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the proof of possession (PoP) for this device. It is the 9-digit code printed on the device label or QR code.'**
+  String get popIntro;
+
+  /// No description provided for @proofOfPossession.
+  ///
+  /// In en, this message translates to:
+  /// **'Proof of possession'**
+  String get proofOfPossession;
+
+  /// No description provided for @macNextHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Next you will be asked for the device MAC address. Have the label handy, or scan the QR code instead.'**
+  String get macNextHint;
+
+  /// No description provided for @scanQrInstead.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan QR code instead'**
+  String get scanQrInstead;
+
+  /// No description provided for @macFromQrHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Read from the QR code on the device label.'**
+  String get macFromQrHelper;
+
+  /// No description provided for @enterDifferentMac.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a different MAC'**
+  String get enterDifferentMac;
+
+  /// No description provided for @typeFullMac.
+  ///
+  /// In en, this message translates to:
+  /// **'Type the full 12-digit MAC printed on the device label'**
+  String get typeFullMac;
+
+  /// No description provided for @needsAll12Hex.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs all 12 hex digits'**
+  String get needsAll12Hex;
+
+  /// No description provided for @noQrMacNote.
+  ///
+  /// In en, this message translates to:
+  /// **'No QR code was scanned, so SHE cannot read the address off the device — this is the only way to bind the right board to your home.'**
+  String get noQrMacNote;
+
+  /// No description provided for @modelLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Model'**
+  String get modelLabel;
+
+  /// No description provided for @homeNameFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'Home'**
+  String get homeNameFallback;
+
+  /// No description provided for @homeHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Add the device to the home it was factory-registered to — the backend addresses it by home, so a mismatch means commands never reach it.'**
+  String get homeHelper;
+
+  /// No description provided for @networkNameSsid.
+  ///
+  /// In en, this message translates to:
+  /// **'Network name (SSID)'**
+  String get networkNameSsid;
+
+  /// No description provided for @ssidTapHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a network below, or type a hidden one'**
+  String get ssidTapHint;
+
+  /// No description provided for @refreshNetworks.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh the network list'**
+  String get refreshNetworks;
+
+  /// No description provided for @noNetworksYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No networks found. If yours is hidden, type its name above — otherwise tap refresh.'**
+  String get noNetworksYet;
+
+  /// No description provided for @couldNotRefreshNetworks.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not refresh the list. Tap the button to try again.'**
+  String get couldNotRefreshNetworks;
+
+  /// No description provided for @noNetworksFoundYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No networks found yet — try again in a moment.'**
+  String get noNetworksFoundYet;
+
+  /// No description provided for @provisionButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Provision'**
+  String get provisionButton;
+
+  /// No description provided for @unnamedNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'(unnamed)'**
+  String get unnamedNetwork;
+
+  /// No description provided for @openingCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening the camera…'**
+  String get openingCamera;
+
+  /// No description provided for @cameraPermissionNeeded.
+  ///
+  /// In en, this message translates to:
+  /// **'SHE needs the camera permission to read the QR code on the device label. Allow the camera for this app in Android Settings, then try again.'**
+  String get cameraPermissionNeeded;
+
+  /// No description provided for @qrNoPop.
+  ///
+  /// In en, this message translates to:
+  /// **'That QR code has no proof of possession — enter the 9-digit code printed on the label.'**
+  String get qrNoPop;
+
+  /// No description provided for @qrNoName.
+  ///
+  /// In en, this message translates to:
+  /// **'That QR code has no device name. Scan for Bluetooth devices below and pick yours — the proof of possession you scanned has been filled in.'**
+  String get qrNoName;
+
+  /// No description provided for @qrNotProvCode.
+  ///
+  /// In en, this message translates to:
+  /// **'That QR code is not a device provisioning code. Scan the sticker on the device enclosure.'**
+  String get qrNotProvCode;
+
+  /// No description provided for @popMustBe9Digits.
+  ///
+  /// In en, this message translates to:
+  /// **'PoP must be the 9-digit code printed on the device label or QR.'**
+  String get popMustBe9Digits;
+
+  /// No description provided for @verifyingPop.
+  ///
+  /// In en, this message translates to:
+  /// **'Verifying proof of possession…'**
+  String get verifyingPop;
+
+  /// No description provided for @incorrectPop.
+  ///
+  /// In en, this message translates to:
+  /// **'Incorrect proof of possession. Check the 9-digit code on the device label and try again.'**
+  String get incorrectPop;
+
+  /// No description provided for @fullMacNeeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the full 12-digit MAC (AA:BB:CC:DD:EE:FF) from the device label. The last 3 bytes alone are not enough.'**
+  String get fullMacNeeded;
+
+  /// No description provided for @selectWifiHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a Wi-Fi network, or type the name of your hidden network.'**
+  String get selectWifiHint;
+
+  /// No description provided for @checkingServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking the server address…'**
+  String get checkingServer;
+
+  /// No description provided for @couldNotAddDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not add the device to your account. Please try again.'**
+  String get couldNotAddDevice;
+
+  /// No description provided for @somethingWentWrong.
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong while adding the device. Please try again.'**
+  String get somethingWentWrong;
+
+  /// No description provided for @proofOfPossessionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Proof of Possession'**
+  String get proofOfPossessionTitle;
+
+  /// No description provided for @deviceDetailsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Device Details'**
+  String get deviceDetailsTitle;
+
+  /// No description provided for @addingDeviceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Adding Device'**
+  String get addingDeviceTitle;
+
+  /// No description provided for @theSelectedHome.
+  ///
+  /// In en, this message translates to:
+  /// **'the selected home'**
+  String get theSelectedHome;
+
+  /// No description provided for @tryAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get tryAgain;
+
+  /// No description provided for @scanDeviceQr.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan device QR'**
+  String get scanDeviceQr;
+
+  /// No description provided for @popHint9.
+  ///
+  /// In en, this message translates to:
+  /// **'123456789'**
+  String get popHint9;
+
+  /// No description provided for @macHintExample.
+  ///
+  /// In en, this message translates to:
+  /// **'AA:BB:CC:DD:EE:FF'**
+  String get macHintExample;
+
+  /// No description provided for @passwordDots.
+  ///
+  /// In en, this message translates to:
+  /// **'••••••••'**
+  String get passwordDots;
+
+  /// No description provided for @energyTodayAggregated.
+  ///
+  /// In en, this message translates to:
+  /// **'Today · aggregated across boards'**
+  String get energyTodayAggregated;
+
+  /// No description provided for @energyToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Energy today'**
+  String get energyToday;
+
+  /// No description provided for @thisWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'This week'**
+  String get thisWeek;
+
+  /// No description provided for @boardsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Boards'**
+  String get boardsCount;
+
+  /// No description provided for @noBoardReadingsYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No per-board readings yet. Tap a board to see its own energy history.'**
+  String get noBoardReadingsYet;
+
+  /// No description provided for @last7Days.
+  ///
+  /// In en, this message translates to:
+  /// **'Last 7 days'**
+  String get last7Days;
+
+  /// No description provided for @perBoard.
+  ///
+  /// In en, this message translates to:
+  /// **'Per board'**
+  String get perBoard;
+
+  /// No description provided for @noBoardsYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No boards yet.'**
+  String get noBoardsYet;
+
+  /// No description provided for @energyUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Energy unavailable'**
+  String get energyUnavailable;
+
+  /// No description provided for @energyLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading…'**
+  String get energyLoading;
+
+  /// No description provided for @energyPhase4Live.
+  ///
+  /// In en, this message translates to:
+  /// **'Live metrics available — Phase 4'**
+  String get energyPhase4Live;
+
+  /// No description provided for @energyPhase4Soon.
+  ///
+  /// In en, this message translates to:
+  /// **'Phase 4 — per-home aggregation coming soon'**
+  String get energyPhase4Soon;
+
+  /// No description provided for @filterSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get filterSystem;
+
+  /// No description provided for @filterDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'Devices'**
+  String get filterDevices;
+
+  /// No description provided for @filterSecurity.
+  ///
+  /// In en, this message translates to:
+  /// **'Security'**
+  String get filterSecurity;
+
+  /// No description provided for @nothingInFilter.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing in this filter'**
+  String get nothingInFilter;
+
+  /// No description provided for @notificationsHintAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Device, energy and security alerts will appear here.'**
+  String get notificationsHintAll;
+
+  /// No description provided for @notificationsHintFiltered.
+  ///
+  /// In en, this message translates to:
+  /// **'Try a different category.'**
+  String get notificationsHintFiltered;
+
+  /// No description provided for @allLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get allLabel;
+
+  /// No description provided for @prefixHint.
+  ///
+  /// In en, this message translates to:
+  /// **'SHE-'**
+  String get prefixHint;
 }
 
 class _AppLocalizationsDelegate

@@ -1139,5 +1139,250 @@
       }
     }
   },
-  "whenYouTapRun": "When you tap Run"
+  "whenYouTapRun": "When you tap Run",
+  "deviceColon": "Device: {name}",
+  "@deviceColon": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "addingDeviceName": "Adding {name}",
+  "@addingDeviceName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "networkColon": "Network: {ssid}",
+  "@networkColon": {
+    "placeholders": {
+      "ssid": {
+        "type": "String"
+      }
+    }
+  },
+  "sendingWifiDetails": "Sending Wi-Fi details to \"{ssid}\"… {elapsed}s / {total}s",
+  "@sendingWifiDetails": {
+    "placeholders": {
+      "ssid": {
+        "type": "String"
+      },
+      "elapsed": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "bluetoothErrorCode": "Bluetooth error {code}",
+  "@bluetoothErrorCode": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "noAnswerBle": "No answer from {device} over Bluetooth ({seconds}s). Check that the device is powered on and not still connected to another phone, then scan again.",
+  "@noAnswerBle": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      },
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
+  "couldNotConnectBle": "Could not connect to {device}. Make sure it is powered on, nearby, and not already connected to another phone.",
+  "@couldNotConnectBle": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "macSuffixMismatch": "This MAC ends in {suffix} but {device} advertises …{advertised}. Check the label — adding the wrong MAC binds a different device to your home.",
+  "@macSuffixMismatch": {
+    "placeholders": {
+      "suffix": {
+        "type": "String"
+      },
+      "device": {
+        "type": "String"
+      },
+      "advertised": {
+        "type": "String"
+      }
+    }
+  },
+  "serverUnhealthy": "The server at {url} is not healthy (HTTP {code}).\n\nThe device would be told to use an address that is not working, so it would join your Wi-Fi and then never appear.",
+  "@serverUnhealthy": {
+    "placeholders": {
+      "url": {
+        "type": "String"
+      },
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "phoneCannotReachServer": "This phone cannot reach {url}.\n\nThe device is about to be told where the server lives. If that address is wrong it will join your Wi-Fi and then never appear, with no way to recover except re-provisioning.\n\nCheck Settings → Server, and that this phone is on the same network as the server.",
+  "@phoneCannotReachServer": {
+    "placeholders": {
+      "url": {
+        "type": "String"
+      }
+    }
+  },
+  "nodeAddedNotCheckedIn": "{node} was added to your account, but it has not checked in yet.\n\nCheck the Wi-Fi password and try again. If it still does not appear, make sure the device belongs to \"{home}\".",
+  "@nodeAddedNotCheckedIn": {
+    "placeholders": {
+      "node": {
+        "type": "String"
+      },
+      "home": {
+        "type": "String"
+      }
+    }
+  },
+  "lookingForNode": "Looking for the node in your home… ({attempt}/{total})",
+  "@lookingForNode": {
+    "placeholders": {
+      "attempt": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "waitingForDevice": "Waiting for the device to report in… ({attempt}/{total})",
+  "@waitingForDevice": {
+    "placeholders": {
+      "attempt": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "devicesFoundCount": "{count} device(s) found — tap one to continue",
+  "@devicesFoundCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "noDevicesLocationOff": "No devices found, and Location is switched off.\n\nAndroid can hide Bluetooth scan results while Location is off — on Android 11 and older it always does. Turn Location on and scan again.\n\nIf Location is already on, check that the board is powered and that its name starts with \"{prefix}\".",
+  "@noDevicesLocationOff": {
+    "placeholders": {
+      "prefix": {
+        "type": "String"
+      }
+    }
+  },
+  "scanFailedBluetooth": "Scan failed. Check that Bluetooth is on and the Nearby devices permission is granted.\n\n{error}",
+  "@scanFailedBluetooth": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "advertisesSuffixHelper": "This device advertises …{suffix} — type the full MAC from the label (the first 3 bytes are the manufacturer prefix and are not broadcast)",
+  "@advertisesSuffixHelper": {
+    "placeholders": {
+      "suffix": {
+        "type": "String"
+      }
+    }
+  },
+  "provStepSendCreds": "Sending Wi-Fi credentials",
+  "provStepConfirmWifi": "Confirming Wi-Fi connection",
+  "provStepConfigureNode": "Configuring node association",
+  "provStepConfirmNode": "Confirming node association",
+  "provStepSetupNode": "Setting up the node",
+  "preparingBluetooth": "Preparing Bluetooth…",
+  "preparingCamera": "Preparing the camera…",
+  "scanningDevices": "Scanning devices…",
+  "noDevicesFound": "No devices found.",
+  "deviceNamePrefix": "Device name prefix",
+  "stopWaitingAndContinue": "Stop waiting and continue",
+  "continueToDashboard": "Continue to dashboard",
+  "openAndroidSettings": "Open Android settings",
+  "deviceAddedSuccessfully": "Device Added Successfully!!",
+  "openingDashboard": "Opening dashboard…",
+  "scanQrCodeShort": "Scan QR code",
+  "qrOrBluetooth": "The QR on the device label adds it in one step. Otherwise pair over Bluetooth:",
+  "changePrefix": "Change prefix",
+  "scanningDots": "Scanning…",
+  "scanButton": "Scan",
+  "popIntro": "Enter the proof of possession (PoP) for this device. It is the 9-digit code printed on the device label or QR code.",
+  "proofOfPossession": "Proof of possession",
+  "macNextHint": "Next you will be asked for the device MAC address. Have the label handy, or scan the QR code instead.",
+  "scanQrInstead": "Scan QR code instead",
+  "macFromQrHelper": "Read from the QR code on the device label.",
+  "enterDifferentMac": "Enter a different MAC",
+  "typeFullMac": "Type the full 12-digit MAC printed on the device label",
+  "needsAll12Hex": "Needs all 12 hex digits",
+  "noQrMacNote": "No QR code was scanned, so SHE cannot read the address off the device — this is the only way to bind the right board to your home.",
+  "modelLabel": "Model",
+  "homeNameFallback": "Home",
+  "homeHelper": "Add the device to the home it was factory-registered to — the backend addresses it by home, so a mismatch means commands never reach it.",
+  "networkNameSsid": "Network name (SSID)",
+  "ssidTapHint": "Tap a network below, or type a hidden one",
+  "refreshNetworks": "Refresh the network list",
+  "noNetworksYet": "No networks found. If yours is hidden, type its name above — otherwise tap refresh.",
+  "couldNotRefreshNetworks": "Could not refresh the list. Tap the button to try again.",
+  "noNetworksFoundYet": "No networks found yet — try again in a moment.",
+  "provisionButton": "Provision",
+  "unnamedNetwork": "(unnamed)",
+  "openingCamera": "Opening the camera…",
+  "cameraPermissionNeeded": "SHE needs the camera permission to read the QR code on the device label. Allow the camera for this app in Android Settings, then try again.",
+  "qrNoPop": "That QR code has no proof of possession — enter the 9-digit code printed on the label.",
+  "qrNoName": "That QR code has no device name. Scan for Bluetooth devices below and pick yours — the proof of possession you scanned has been filled in.",
+  "qrNotProvCode": "That QR code is not a device provisioning code. Scan the sticker on the device enclosure.",
+  "popMustBe9Digits": "PoP must be the 9-digit code printed on the device label or QR.",
+  "verifyingPop": "Verifying proof of possession…",
+  "incorrectPop": "Incorrect proof of possession. Check the 9-digit code on the device label and try again.",
+  "fullMacNeeded": "Enter the full 12-digit MAC (AA:BB:CC:DD:EE:FF) from the device label. The last 3 bytes alone are not enough.",
+  "selectWifiHint": "Select a Wi-Fi network, or type the name of your hidden network.",
+  "checkingServer": "Checking the server address…",
+  "couldNotAddDevice": "Could not add the device to your account. Please try again.",
+  "somethingWentWrong": "Something went wrong while adding the device. Please try again.",
+  "proofOfPossessionTitle": "Proof of Possession",
+  "deviceDetailsTitle": "Device Details",
+  "addingDeviceTitle": "Adding Device",
+  "theSelectedHome": "the selected home",
+  "tryAgain": "Try again",
+  "scanDeviceQr": "Scan device QR",
+  "popHint9": "123456789",
+  "macHintExample": "AA:BB:CC:DD:EE:FF",
+  "passwordDots": "••••••••",
+  "energyTodayAggregated": "Today · aggregated across boards",
+  "energyToday": "Energy today",
+  "thisWeek": "This week",
+  "boardsCount": "Boards",
+  "noBoardReadingsYet": "No per-board readings yet. Tap a board to see its own energy history.",
+  "last7Days": "Last 7 days",
+  "perBoard": "Per board",
+  "noBoardsYet": "No boards yet.",
+  "energyUnavailable": "Energy unavailable",
+  "energyLoading": "Loading…",
+  "energyPhase4Live": "Live metrics available — Phase 4",
+  "energyPhase4Soon": "Phase 4 — per-home aggregation coming soon",
+  "filterSystem": "System",
+  "filterDevices": "Devices",
+  "filterSecurity": "Security",
+  "nothingInFilter": "Nothing in this filter",
+  "notificationsHintAll": "Device, energy and security alerts will appear here.",
+  "notificationsHintFiltered": "Try a different category.",
+  "allLabel": "All",
+  "prefixHint": "SHE-"
 }

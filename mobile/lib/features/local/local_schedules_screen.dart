@@ -366,11 +366,11 @@ class _ScheduleEditorDialogState extends State<_ScheduleEditorDialog> {
               ),
               if (_mask == 0)
                 Padding(
-                  padding: EdgeInsets.only(top: 8),
+                  padding: const EdgeInsets.only(top: 8),
                   child: Text(
                       AppLocalizations.of(context)?.noDaysOneShot ??
                           'No days selected = one-shot (fires once).',
-                      style: TextStyle(fontSize: 12)),
+                      style: const TextStyle(fontSize: 12)),
                 ),
             ],
           ),

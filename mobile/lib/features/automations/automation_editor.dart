@@ -133,18 +133,13 @@ class _AutomationEditorDialogState
         : _trigger == AutomationTriggerType.manual
             ? (l10n?.whenYouTapRun ?? 'When you tap Run')
             : (l10n?.whenDeviceChanges(
-                    _sourceDevice?.shownName ??
-                        l10n?.aDevice ??
-                        'a device') ??
+                    _sourceDevice?.shownName ?? l10n.aDevice) ??
                 'When ${_sourceDevice?.shownName ?? 'a device'} changes');
 
     final action = _actionDevice == null
         ? (l10n?.doNothing ?? 'do nothing')
-        : (l10n?.turnDevice(
-                _actionDevice!.shownName,
-                _actionPower
-                    ? (l10n?.onWord ?? 'on')
-                    : (l10n?.offWord ?? 'off')) ??
+        : (l10n?.turnDevice(_actionDevice!.shownName,
+                _actionPower ? l10n.onWord : l10n.offWord) ??
             'turn ${_actionDevice!.shownName} ${_actionPower ? 'on' : 'off'}');
 
     return '$when → $action';

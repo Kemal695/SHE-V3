@@ -291,7 +291,7 @@ class _SceneEditorDialogState extends State<_SceneEditorDialog> {
             const SizedBox(height: 4),
             Text(AppLocalizations.of(context)?.channelsInScene ??
                 'Channels in the scene (leave off to skip):',
-                style: TextStyle(fontSize: 12)),
+                style: const TextStyle(fontSize: 12)),
             const SizedBox(height: 4),
             Flexible(
               child: SingleChildScrollView(

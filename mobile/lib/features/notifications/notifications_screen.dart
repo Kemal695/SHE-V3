@@ -151,11 +151,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                 padding: const EdgeInsets.symmetric(
                     horizontal: V3Spacing.md, vertical: 4),
                 children: [
-                  for (final f in const [
-                    ('all', 'All'),
-                    ('system', 'System'),
-                    ('devices', 'Devices'),
-                    ('security', 'Security'),
+                  for (final f in [
+                    ('all', AppLocalizations.of(context)?.allLabel ?? 'All'),
+                    ('system', AppLocalizations.of(context)?.filterSystem ?? 'System'),
+                    ('devices', AppLocalizations.of(context)?.filterDevices ?? 'Devices'),
+                    ('security', AppLocalizations.of(context)?.filterSecurity ?? 'Security'),
                   ])
                     Padding(
                       padding: const EdgeInsets.only(right: V3Spacing.sm),
@@ -179,10 +179,13 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                           tone: V3Colors.dim,
                           title: all.isEmpty
                               ? (l?.noNotifications ?? 'No notifications yet')
-                              : 'Nothing in this filter',
+                              : (AppLocalizations.of(context)?.nothingInFilter ?? 'Nothing in this filter'),
                           body: all.isEmpty
-                              ? 'Device, energy and security alerts will appear here.'
-                              : 'Try a different category.',
+                              ? (AppLocalizations.of(context)?.notificationsHintAll ??
+                                  'Device, energy and security alerts will '
+                                  'appear here.')
+                              : (AppLocalizations.of(context)?.notificationsHintFiltered ??
+                                  'Try a different category.'),
                         ),
                       ],
                     )

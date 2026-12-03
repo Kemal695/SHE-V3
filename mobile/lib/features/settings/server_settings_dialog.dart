@@ -48,7 +48,7 @@ Future<void> showServerSettingsDialog(BuildContext context, WidgetRef ref) {
                       AppLocalizations.of(context)?.serverEndpointsHint ??
                           'Change these when the backend moves to a new address, '
                           'instead of rebuilding the app.',
-                      style: TextStyle(fontSize: 12, color: Colors.grey),
+                      style: const TextStyle(fontSize: 12, color: Colors.grey),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -58,7 +58,7 @@ Future<void> showServerSettingsDialog(BuildContext context, WidgetRef ref) {
                       labelText: AppLocalizations.of(context)?.apiBaseUrl ?? 'API base URL',
                       hintText: AppLocalizations.of(context)?.apiBaseUrlHint ??
                           'http://<server-ip>:8080',
-                      border: OutlineInputBorder(),
+                      border: const OutlineInputBorder(),
                     ),
                     keyboardType: TextInputType.url,
                     autocorrect: false,
@@ -70,7 +70,7 @@ Future<void> showServerSettingsDialog(BuildContext context, WidgetRef ref) {
                       labelText: AppLocalizations.of(context)?.wsBaseUrl ?? 'WebSocket base URL',
                       hintText: AppLocalizations.of(context)?.wsBaseUrlHint ??
                           'ws://<server-ip>:8080',
-                      border: OutlineInputBorder(),
+                      border: const OutlineInputBorder(),
                     ),
                     keyboardType: TextInputType.url,
                     autocorrect: false,
@@ -85,7 +85,7 @@ Future<void> showServerSettingsDialog(BuildContext context, WidgetRef ref) {
                       helperText: AppLocalizations.of(context)?.popHelper ??
                           'On the device label. Lets the app control '
                           'devices over Wi-Fi when the internet is down.',
-                      border: OutlineInputBorder(),
+                      border: const OutlineInputBorder(),
                     ),
                     keyboardType: TextInputType.number,
                     autocorrect: false,
@@ -100,7 +100,7 @@ Future<void> showServerSettingsDialog(BuildContext context, WidgetRef ref) {
                       helperText: AppLocalizations.of(context)?.boardIpHelper ??
                           'Only needed if the board is not '
                           'auto-discovered (mDNS). Usually leave blank.',
-                      border: OutlineInputBorder(),
+                      border: const OutlineInputBorder(),
                     ),
                     keyboardType: TextInputType.url,
                     autocorrect: false,

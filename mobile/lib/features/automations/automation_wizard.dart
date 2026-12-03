@@ -889,6 +889,7 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
 
   /// Ask for location permission and PATCH the home with the current point.
   Future<void> _captureHomeLocation() async {
+    final l10n = AppLocalizations.of(context);
     setState(() => _savingLocation = true);
     try {
       var permission = await Geolocator.checkPermission();
@@ -897,7 +898,7 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
       }
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
-        throw AppLocalizations.of(context)?.locationPermissionRequired ??
+        throw l10n?.locationPermissionRequired ??
             'Location permission is required';
       }
       final pos = await Geolocator.getCurrentPosition();
