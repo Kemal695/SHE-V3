@@ -10,7 +10,6 @@ import et.she.v3.security.TenantContextInterceptor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import et.she.v3.scheduled.JobLocks;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,12 +28,14 @@ import java.util.UUID;
  *
  * V3-PAYMENTS §5-9.
  *
- * Scheduled jobs:
+ * Scheduled sweeps (triggers live in ScheduledJobs since QUA-15; each method
+ * keeps its own QUA-01 advisory-lock guard so direct calls stay single-instance):
  *   - B2B invoice generation: monthly on 25th at 09:00 Addis
  *   - Failed payment retry: daily at 09:00 Addis (Day 1, 3, 7 retry schedule)
- *   - Subscription suspension: daily at 09:00 Addis (7-day grace → SUSPENDED)
  *   - Daily reconciliation: 02:00 UTC (verify Chapa settlements)
- *   - Monthly reconciliation: 1st of month
+ * Subscription suspension/expiry on the failed-payment path is handled here;
+ * the time-driven subscription state machine (lapse/grace/cancel) is
+ * SubscriptionLifecycleService, swept at 02:15 UTC.
  */
 @Service
 @Transactional
@@ -74,7 +75,7 @@ public class BillingService {
     // V3-PAYMENTS §5: "monthly, auto-invoiced on the 25th of each month"
     // =========================================================================
 
-    @Scheduled(cron = "0 0 9 25 * *", zone = "Africa/Addis_Ababa")
+    // Triggered monthly by ScheduledJobs.generateB2BInvoices() (QUA-15).
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void generateB2BInvoices() {
         // QUA-01 — with two instances this sweep double-invoiced every B2B tenant.
@@ -174,7 +175,7 @@ public class BillingService {
     // V3-PAYMENTS §5: 3 retries over 7 days (Day 1, 3, 7), then SUSPENDED
     // =========================================================================
 
-    @Scheduled(cron = "0 0 9 * * *", zone = "Africa/Addis_Ababa")
+    // Triggered daily by ScheduledJobs.processFailedPayments() (QUA-15).
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void processFailedPayments() {
         if (!jobLocks.tryAcquire("failed-payment-retry")) return;
@@ -263,7 +264,7 @@ public class BillingService {
     // V3-PAYMENTS §9: verify all SUCCESS payments against Chapa
     // =========================================================================
 
-    @Scheduled(cron = "0 0 2 * * *", zone = "UTC")
+    // Triggered daily by ScheduledJobs.dailyReconciliation() (QUA-15).
     public void dailyReconciliation() {
         if (!jobLocks.tryAcquire("daily-reconciliation")) return;
         log.info("=== Daily reconciliation started ===");

@@ -8,7 +8,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import et.she.v3.scheduled.JobLocks;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -307,7 +306,9 @@ public class EnergyService {
     // 3× power spike vs 7-day baseline AND absolute > 100W → push notification
     // =========================================================================
 
-    @Scheduled(fixedRate = 5 * 60 * 1000)    // every 5 minutes
+    // Triggered every 5 minutes by ScheduledJobs.detectEnergyAnomalies() (QUA-15) — the
+    // @Scheduled lives there; this method keeps the QUA-01 lock so direct calls
+    // stay single-instance too.
     @Transactional
     public void detectAnomalies() {
         if (!jobLocks.tryAcquire("energy-rollup")) return;

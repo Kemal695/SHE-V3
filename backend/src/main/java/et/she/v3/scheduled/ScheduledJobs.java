@@ -1,7 +1,11 @@
 package et.she.v3.scheduled;
 
 import et.she.v3.audit.AuditService;
+import et.she.v3.billing.BillingService;
+import et.she.v3.billing.SubscriptionLifecycleService;
+import et.she.v3.ca.CrlVerificationService;
 import et.she.v3.config.SheProperties;
+import et.she.v3.energy.EnergyService;
 import et.she.v3.ota.OtaRollupService;
 import et.she.v3.service.AutomationService;
 import org.slf4j.Logger;
@@ -16,7 +20,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Scheduled jobs — retention, compression stats, audit-log hash chain verification.
+ * Scheduled jobs — retention, compression stats, audit-log hash chain verification,
+ * plus the triggers for the billing/subscription/energy/CRL sweeps whose bodies
+ * live in their owning services (QUA-15: this class is the ONLY @Scheduled owner —
+ * triggers used to be scattered over five types, one of them a controller).
  *
  * V3-DATABASE-DESIGN §5.10 + §10 (drop_chunks).
  * V3-OPS-RUNBOOK §8 (retention schedule).
@@ -34,18 +41,33 @@ public class ScheduledJobs {
     private final SheProperties props;
     /** QUA-01 fix — pg advisory locks: one firing per job across app-1 + app-2. */
     private final JobLocks jobLocks;
+    // QUA-15 — services whose scheduled entry points moved here. Each keeps its
+    // own jobLocks.tryAcquire inside the method, so direct/test/operator calls
+    // are guarded exactly as before; the wrappers below add nothing.
+    private final BillingService billingService;
+    private final SubscriptionLifecycleService subscriptionLifecycleService;
+    private final EnergyService energyService;
+    private final CrlVerificationService crlVerificationService;
 
     public ScheduledJobs(JdbcTemplate jdbcTemplate, AuditService auditService,
                          OtaRollupService otaRollupService,
                          AutomationService automationService,
                          SheProperties props,
-                         JobLocks jobLocks) {
+                         JobLocks jobLocks,
+                         BillingService billingService,
+                         SubscriptionLifecycleService subscriptionLifecycleService,
+                         EnergyService energyService,
+                         CrlVerificationService crlVerificationService) {
         this.jdbcTemplate = jdbcTemplate;
         this.auditService = auditService;
         this.otaRollupService = otaRollupService;
         this.automationService = automationService;
         this.props = props;
         this.jobLocks = jobLocks;
+        this.billingService = billingService;
+        this.subscriptionLifecycleService = subscriptionLifecycleService;
+        this.energyService = energyService;
+        this.crlVerificationService = crlVerificationService;
     }
 
     // =========================================================================
@@ -152,6 +174,19 @@ public class ScheduledJobs {
         } catch (Exception e) {
             log.error("OTA rollout sweep failed: {}", e.getMessage());
         }
+    }
+
+    // =========================================================================
+    // CRL publication verification — top of every 6th hour (P1-22)
+    // =========================================================================
+
+    // The QUA-01 lock lives HERE (not inside CrlVerificationService.verify()) so
+    // the in-request calls after a revocation always run — that split used to be
+    // the IN_DIRECT_CALL ThreadLocal in CaController.
+    @Scheduled(cron = "${she.ca.crl-verify-cron:0 0 */6 * * *}")    // top of every 6th hour
+    public void verifyCrlPublication() {
+        if (!jobLocks.tryAcquire("crl-verify")) return;
+        crlVerificationService.verify();
     }
 
     // =========================================================================
@@ -318,10 +353,49 @@ public class ScheduledJobs {
                 log.info("Audit log hash chain verified: {} tenants, 0 mismatches", tenants.size());
             } else {
                 log.error("Audit log hash chain VERIFICATION FAILED: {} mismatches (SECURITY_ALERT)", mismatches);
-                // TODO: PagerDuty page (Phase 5B — alerting)
+                // FIXME(QUA-14): page on-call (P1-29 PagerDuty) on chain-verification
+                // failure — needs the PagerDuty integration + routing key (Phase 5B
+                // alerting); today the SECURITY_ALERT log line is the alarm.
             }
         } catch (Exception e) {
             log.error("Audit hash chain verification failed: {}", e.getMessage(), e);
         }
+    }
+
+    // =========================================================================
+    // Service-owned sweeps (QUA-15) — trigger-only entry points. The cron/zone
+    // values are exactly what the services carried before the move; each body
+    // retains its own RLS handling, per-unit transactions (QUA-06) and
+    // jobLocks guard (QUA-01), so direct calls behave identically.
+    // =========================================================================
+
+    /** B2B invoice generation — monthly on the 25th at 09:00 Addis (V3-PAYMENTS §5). */
+    @Scheduled(cron = "0 0 9 25 * *", zone = "Africa/Addis_Ababa")
+    public void generateB2BInvoices() {
+        billingService.generateB2BInvoices();
+    }
+
+    /** Failed-payment dunning — daily at 09:00 Addis (Day 1/3/7 retry, then suspension). */
+    @Scheduled(cron = "0 0 9 * * *", zone = "Africa/Addis_Ababa")
+    public void processFailedPayments() {
+        billingService.processFailedPayments();
+    }
+
+    /** Daily Chapa reconciliation — 02:00 UTC (V3-PAYMENTS §9). */
+    @Scheduled(cron = "0 0 2 * * *", zone = "UTC")
+    public void dailyReconciliation() {
+        billingService.dailyReconciliation();
+    }
+
+    /** Subscription state machine sweep — 02:15 UTC, after the billing jobs. */
+    @Scheduled(cron = "0 15 2 * * *", zone = "UTC")
+    public void subscriptionLifecycleSweep() {
+        subscriptionLifecycleService.scheduledSweep();
+    }
+
+    /** Energy anomaly detection — every 5 minutes (V3-ENERGY-MONITORING §4.7). */
+    @Scheduled(fixedRate = 5 * 60 * 1000)    // every 5 minutes
+    public void detectEnergyAnomalies() {
+        energyService.detectAnomalies();
     }
 }

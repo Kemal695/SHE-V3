@@ -24,7 +24,9 @@ import org.springframework.stereotype.Component;
  * execute). Session-scoped advisory locks, so a crashed instance releases
  * them at disconnect — no TTL to tune, no stuck lock after an OOM kill.
  *
- * Usage pattern inside each @Scheduled method:
+ * Usage pattern for each @Scheduled entry point (in ScheduledJobs itself, or in
+ * the service method it delegates to — QUA-15 moved some triggers into
+ * ScheduledJobs while the guards stayed with the bodies):
  *   if (!jobLocks.tryAcquire("billing-invoice-sweep")) return;
  *   try { ...job body... } finally { jobLocks.release("billing-invoice-sweep"); }
  */

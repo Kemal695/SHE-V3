@@ -12,7 +12,6 @@ import jakarta.validation.constraints.NotBlank;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -20,11 +19,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.security.MessageDigest;
 import java.time.Instant;
-import java.util.Base64;
 import java.util.Map;
 import java.util.UUID;
 
@@ -43,7 +38,9 @@ import java.util.UUID;
  *   4. Cert returned, stored in device_certs table
  *   5. Factory workstation writes cert to ESP32 fctry NVS partition
  *
- * CRL refresh runs on a cron every 6 hours per P1-22.
+ * Publication is owned by refresh-crl.sh/cron (P1-22, 6-hourly SLA); the backend
+ * only VERIFIES it — see {@link CrlVerificationService}, triggered 6-hourly from
+ * ScheduledJobs and invoked directly after every revocation below.
  */
 @RestController
 @RequestMapping("/internal")
@@ -56,21 +53,21 @@ public class CaController {
     private final SheProperties props;
     private final TenantContextInterceptor tenantContextInterceptor;
     private final AuditService auditService;
-    /** QUA-01 — one CRL verification across instances. */
-    private final et.she.v3.scheduled.JobLocks jobLocks;
+    /** QUA-15 — verification logic lives here, shared with ScheduledJobs. */
+    private final CrlVerificationService crlVerificationService;
 
     public CaController(StepCaClient stepCaClient,
                         DeviceCertRepository deviceCertRepository,
                         SheProperties props,
                         TenantContextInterceptor tenantContextInterceptor,
                         AuditService auditService,
-                        et.she.v3.scheduled.JobLocks jobLocks) {
+                        CrlVerificationService crlVerificationService) {
         this.stepCaClient = stepCaClient;
         this.deviceCertRepository = deviceCertRepository;
         this.props = props;
         this.tenantContextInterceptor = tenantContextInterceptor;
         this.auditService = auditService;
-        this.jobLocks = jobLocks;
+        this.crlVerificationService = crlVerificationService;
     }
 
     // =========================================================================
@@ -182,14 +179,10 @@ public class CaController {
 
         log.info("Device cert revoked — serial={}, reason={}", req.serial(), req.reason());
 
-        // Trigger an immediate CRL refresh (so revocation takes effect ASAP, not 6h later).
-        // Direct call on the request thread — bypasses the scheduled-firing lock.
-        IN_DIRECT_CALL.set(true);
-        try {
-            refreshCrl();
-        } finally {
-            IN_DIRECT_CALL.set(false);
-        }
+        // Verify the published CRL immediately (so revocation takes effect ASAP,
+        // not 6h later). Direct call on the request thread — the QUA-01 lock guards
+        // only the scheduled firing in ScheduledJobs, this must always run.
+        crlVerificationService.verify();
 
         return ResponseEntity.ok(Map.of("data", Map.of("status", "revoked", "serial", req.serial())));
     }
@@ -211,69 +204,8 @@ public class CaController {
     }
 
     // =========================================================================
-    // CRL refresh — every 6 hours per P1-22 (revocation SLA < 6 hours)
+    // CRL verification — see CrlVerificationService (QUA-15)
     // =========================================================================
-
-    /**
-     * Verify that the published CRL still matches the CA's current one.
-     *
-     * This used to *publish* the CRL by stripping the scheme+host off
-     * {@code ca.crl-publish-base-url} and treating the remainder as a filesystem
-     * directory — conflating a URL with a path. With the default
-     * {@code http://localhost:8088/ca} it wrote to {@code \ca\default\crl.pem}
-     * and logged {@code INFO CRL refreshed}, a false success: no topology mounts
-     * the ca-certs volume into the backend, so the target is unreachable
-     * everywhere. ({@code default} came from {@link #readIntermediateId()} falling
-     * back to that literal.)
-     *
-     * Publication is owned by {@code refresh-crl.sh}/cron, the only component that
-     * can write the root-owned volume. This job now verifies instead, so a stalled
-     * publisher is an alarm rather than a silent revocation-SLA breach.
-     */
-    @Scheduled(cron = "${she.ca.crl-verify-cron:0 0 */6 * * *}")    // top of every 6th hour
-    public void refreshCrl() {
-        // QUA-01 — guard applies to the scheduled firing only; the manual call
-        // from revoke() is a direct invocation and must always run.
-        if (IN_DIRECT_CALL.get()) {
-            runCrlVerification();
-            return;
-        }
-        if (!jobLocks.tryAcquire("crl-verify")) return;
-        runCrlVerification();
-    }
-
-    /** Distinguishes the @Scheduled firing from a direct in-request call. */
-    private static final ThreadLocal<Boolean> IN_DIRECT_CALL = ThreadLocal.withInitial(() -> false);
-
-    private void runCrlVerification() {
-        try {
-            String intermediateId = readIntermediateId();
-            byte[] crl = stepCaClient.fetchCrl(intermediateId);
-
-            String base = props.ca().crlPublishBaseUrl();
-            if (base == null || base.isBlank()) {
-                log.warn("CRL publish base URL is not configured — cannot verify publication");
-                return;
-            }
-            String publishedUrl = base.replaceAll("/+$", "") + "/" + intermediateId + "/crl.pem";
-            byte[] published;
-            try (java.io.InputStream in = java.net.URI.create(publishedUrl).toURL().openStream()) {
-                published = in.readAllBytes();
-            }
-
-            if (java.util.Arrays.equals(crl, published)) {
-                log.info("CRL verified — published copy matches step-ca ({} bytes, url={})",
-                        crl.length, publishedUrl);
-            } else {
-                log.warn("CRL publication is STALE — step-ca has {} bytes, {} has {} bytes. "
-                        + "Run refresh-crl.sh; revocation may be delayed beyond the 6h SLA.",
-                        crl.length, publishedUrl, published.length);
-            }
-        } catch (Exception e) {
-            log.error("CRL verification FAILED — revocation may be delayed beyond 6h SLA", e);
-        }
-    }
-
 
     /** Best-effort client IP for audit rows (honours X-Forwarded-For behind nginx). */
     private static String clientIp(HttpServletRequest req) {
@@ -283,40 +215,5 @@ public class CaController {
             return xff.split(",")[0].trim();
         }
         return req.getRemoteAddr();
-    }
-
-    private String readIntermediateId() throws Exception {
-        Path idFile = Path.of(props.ca().intermediateCertPath()).getParent().resolve("intermediate_id.txt");
-        if (Files.exists(idFile)) {
-            String id = Files.readString(idFile).trim();
-            if (!id.isBlank()) {
-                return id;
-            }
-        }
-        // Derive it from the certificate. step-ca names the intermediate directory
-        // after the first 16 hex chars of the SHA-256 fingerprint of the DER-encoded
-        // intermediate cert (verified against the live CA: 4746eb60a64abb7e).
-        // The previous fallback was the literal "default", which produced bogus
-        // paths and made every CRL refresh look successful.
-        Path cert = Path.of(props.ca().intermediateCertPath());
-        if (!Files.exists(cert)) {
-            throw new IllegalStateException("Cannot determine intermediate id — no intermediate_id.txt "
-                    + "and no intermediate certificate at " + cert);
-        }
-        return fingerprintPrefix(Files.readAllBytes(cert));
-    }
-
-    /** First 16 hex chars of the SHA-256 of the DER-encoded certificate. */
-    private static String fingerprintPrefix(byte[] pem) throws Exception {
-        String base64 = new String(pem, java.nio.charset.StandardCharsets.US_ASCII)
-                .replaceAll("-----[A-Z ]+-----", "")
-                .replaceAll("\\s", "");
-        byte[] der = Base64.getDecoder().decode(base64);
-        byte[] digest = MessageDigest.getInstance("SHA-256").digest(der);
-        StringBuilder sb = new StringBuilder(16);
-        for (int i = 0; i < 8; i++) {
-            sb.append(String.format("%02x", digest[i]));
-        }
-        return sb.toString();
     }
 }
