@@ -312,6 +312,18 @@ public class NodeServiceImpl implements NodeService {
         getAuthorizedNodeOrThrow(nodeId, minRole);
     }
 
+    @Override
+    @Transactional
+    public Node requireActiveNode(UUID nodeId, String minRole) {
+        // Same lookup+check sequence the energy endpoints used to run straight
+        // against nodeRepository in the controller (QUA-12). Transactional so
+        // the RLS GUCs apply to the lookup (see TenantContextAspect).
+        Node node = nodeRepository.findActiveById(nodeId)
+                .orElseThrow(() -> new SheException("NODE_NOT_FOUND", "Node " + nodeId + " not found", 404));
+        requireNodeAccess(nodeId, minRole);
+        return node;
+    }
+
     // =========================================================================
     // PATCH /api/v3/nodes/{id}
     // =========================================================================

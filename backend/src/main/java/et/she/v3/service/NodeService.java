@@ -36,6 +36,14 @@ public interface NodeService {
      void requireNodeAccess(java.util.UUID nodeId, String minRole);
 
     /**
+     * Resolve an ACTIVE node and enforce home access in one call — the
+     * lookup-then-check sequence controllers used to run straight against the
+     * repository (QUA-12). Throws NODE_NOT_FOUND (404) or the same
+     * access-denied errors as {@link #requireNodeAccess}.
+     */
+    Node requireActiveNode(java.util.UUID nodeId, String minRole);
+
+    /**
      * GET /api/v3/homes/{homeId}/nodes
      */
     List<NodeDtos.NodeResponse> listByHome(UUID homeId);

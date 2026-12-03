@@ -70,6 +70,28 @@ public class BillingService {
     }
 
     // =========================================================================
+    // Queries for the admin console (QUA-12 — the billing controllers used to
+    // hit these repositories directly; RLS still scopes every read).
+    // =========================================================================
+
+    /** All payments recorded for a tenant (caller-scoped or target tenant). */
+    public List<Payment> paymentsForTenant(UUID tenantId) {
+        return paymentRepository.findAllByTenantId(tenantId);
+    }
+
+    /** All subscriptions for a tenant. */
+    public List<Subscription> subscriptionsForTenant(UUID tenantId) {
+        return subscriptionRepository.findAllByTenantId(tenantId);
+    }
+
+    /** One payment (invoice) by id. */
+    public Payment paymentById(UUID id) {
+        return paymentRepository.findById(id)
+                .orElseThrow(() -> new et.she.v3.errors.SheException(
+                        "INVOICE_NOT_FOUND", "Invoice not found", 404));
+    }
+
+    // =========================================================================
     // B2B invoice generation — monthly on 25th at 09:00 Addis
     // V3-PAYMENTS §5: "monthly, auto-invoiced on the 25th of each month"
     // =========================================================================

@@ -184,6 +184,17 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         writeErrorStatic(resp, req, "RBAC_FORBIDDEN", "Insufficient role for this action", 403);
     }
 
+    /**
+     * QUA-12 — 403 envelope for a role guard that moved from a controller into
+     * SecurityConfig: same canonical envelope, but with the exact code+message
+     * the old in-controller SheException produced, so clients see byte-identical
+     * denials after the move.
+     */
+    public static void forbiddenAs(HttpServletResponse resp, HttpServletRequest req,
+                                   String code, String message) throws IOException {
+        writeErrorStatic(resp, req, code, message, 403);
+    }
+
     @ExceptionHandler(AccessDeniedException.class)
     public void accessDenied(AccessDeniedException ex, HttpServletRequest req, HttpServletResponse resp) throws IOException {
         writeError(resp, req, "RBAC_FORBIDDEN", "Insufficient role for this action", 403, null);
