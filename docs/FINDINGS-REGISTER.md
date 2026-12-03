@@ -35,16 +35,16 @@ reconciliation is the follow-up audit task.
 | SEC-02 | Critical | Security | JWT type claim never enforced; refresh/access/impersonation interchangeable; revocation bypassed | P1 | S | CLOSED ⚠︎ | Wave 8–11 (PR #22); not in Wave-13 remaining list |
 | SEC-01 | High | Security | Unauthenticated /internal/** mints and revokes device certs | P0 | S | CLOSED ⚠︎ | Wave 8–11 (PR #22); internal-token pattern; not in Wave-13 remaining list |
 | ADM-01 | High | Console | Password-reset card accepts any email, shows token when echo on | P1 | S | CLOSED | Wave 5 backend echo gate (PR #10) + Wave 8–11 console UX |
-| FW-01 | High | Firmware | Device key generated on workstation, plaintext NVS; ADR-014 says on-chip | P2 | L | OPEN | Blocked on decision D4 (DECISION-MEMO); L: firmware + factory tooling + re-provisioning |
+| FW-01 | High | Firmware | Device key generated on workstation, plaintext NVS; ADR-014 says on-chip | P2 | L | OPEN | D4 decided 2026-12-03: implement canonical flow (ADR in V3-FACTORY-OPS §3), sequenced post-FW-08; L: firmware + factory tooling + re-provisioning |
 | FW-02 | High | Firmware | No firmware CI/tests; toolchain unpinned; fresh clone can't build | P2 | M | CLOSED | Wave 8–11 toolchain work + `Firmware host checks` CI job (PR #55) |
 | FW-03 | High | Firmware | Acknowledged heap leak degrades LAN/TLS after 35–50 min | P2 | M | CLOSED | Instrumentation (PRs #15/#16), 30-min flat curve + OTA-era health (PR #17, docs/FIX-REPORT.md) |
 | INF-01 | High | Infra/CI | No CI for admin console, mobile, firmware | P1 | S | CLOSED | Admin + Mobile jobs (Wave 8–11); firmware host checks (PR #55) |
 | INF-02 | High | Infra/CI | Stock infra/.env.example defeats the P0-5 RLS guard | P1 | S | CLOSED | PR #11 env-example hardening |
 | INF-04 | High | Infra/CI | README quickstart cannot be followed on a fresh clone | P1 | S | CLOSED | Wave 8–11 (PR #22) |
 | MOB-01 | High | Mobile | Release builds debug-signed and unoptimised | P2 | S | CLOSED | Wave 8–11 (PR #22) |
-| MOB-02 | High | Mobile | LAN discovery sends device PoP with TLS verification disabled | P2 | M | OPEN | Blocked on decision D2 (pin device cert, TOFU grandfather); `local_control_service.dart:296/339` |
+| MOB-02 | High | Mobile | LAN discovery sends device PoP with TLS verification disabled | P2 | M | OPEN | D2 decided 2026-12-03: pin device cert + TOFU grandfather; `local_control_service.dart:296/339` — implementation M, unblocked |
 | MOB-03 | High | Mobile | Wi-Fi passphrase/PoP logged to logcat in release; speech transcripts logged | P2 | S | CLOSED | PR #13 (`79c9867` RobiSpeech behind BuildConfig.DEBUG) + Wave 8–11 |
-| MOB-04 | High | Mobile | Phone speech goes to cloud recognizer; privacy spec says on-device | P2 | M | OPEN | Blocked on decision D3 (hybrid recommended); `robi-phase4-wake-word.md` §1.4 |
+| MOB-04 | High | Mobile | Phone speech goes to cloud recognizer; privacy spec says on-device | P2 | M | CLOSED | D3 decided 2026-12-03: hybrid voice — on-device default, opt-in cloud for hold-to-talk only, never continuous (`docs/DECISIONS-2026-12-03.md`); closes as a product decision |
 | MOB-05 | High | Mobile | iOS not shippable: no permission strings, no Podfile | P2 | S | CLOSED | Wave 8–11 (PR #22) |
 | QUA-01 | High | Backend | Scheduled jobs unsafe on the declared two-instance deployment | P2 | M | CLOSED | Wave 8–11 (PR #22) |
 | QUA-02 | High | Backend | Critical services lack behavioural tests; no repository/RLS tests | P2 | L | PARTIAL | Tranche 1 (PR #34), CI ratchet for firmware harness (PR #55); remaining tranches = test-writing L |
@@ -60,7 +60,7 @@ reconciliation is the follow-up audit task.
 | FW-04 | Medium | Firmware | OTA robustness gaps around the signature path | P2 | S | CLOSED | PR #52 (strict payload validation) + bench battery 44/44 + real OTA (PR #54 evidence) |
 | FW-05 | Medium | Firmware | relay_test cycles every load, leaves all relays OFF | P2 | S | CLOSED | Wave 8–11 (PR #22) |
 | FW-06 | Medium | Firmware | Relay/scene/rule/schedule state mutated from multiple tasks unlocked | P2 | M | CLOSED | PR #13 (`b9d07f7` mutex) + 48-toggle bench proof (PR #17) |
-| FW-07 | Medium | Firmware | PoP in retained config; no LAN brute-force throttle; weak defaults | P2 | M | PARTIAL | Firmware half live via OTA 2026-12-03 (Wave-11 image); remainder = LAN 401 backoff + D1 decision |
+| FW-07 | Medium | Firmware | PoP in retained config; no LAN brute-force throttle; weak defaults | P2 | M | PARTIAL | Firmware half live via OTA 2026-12-03; D1 decided 2026-12-03 (ADR-015: PoP persists in fctry NVS) — remainder is the per-source 401 backoff patch, unblocked |
 | FW-08 | Medium | Firmware | Broker hijack via unauthenticated LAN discovery persisted to NVS | P2 | M | PARTIAL | TLS gate landed (PRs #52/#53); bench pending rogue-host session (FW08-BENCH-CARD) → 65/90 |
 | FW-09 | Medium | Firmware | Remote factory_reset and reboot lack a confirmation step | P2 | S | CLOSED | Wave 11 (two-step reboot/factory_reset); firmware live via OTA 2026-12-03 |
 | INF-03 | Medium | Infra/CI | EMQX_KEY_PASSWORD missing from .env.example | P1 | S | CLOSED | Wave 8–11 (PR #22) |
@@ -124,11 +124,14 @@ reconciliation is the follow-up audit task.
 
 ## Count
 
-- **CLOSED:** 63 · **PARTIAL:** 3 (FW-07, FW-08, QUA-02) · **OPEN:** 24
-  (4 decision/bench-blocked + 20 P3 hygiene)
-- Scoreboard convention (closeouts): CLOSED + PARTIAL = **66 closed-or-partial
-  here vs 64 in the Wave-13 closeout** — reconcile the 2-row delta against the
+- **CLOSED:** 64 · **PARTIAL:** 3 (FW-07, FW-08, QUA-02) · **OPEN:** 23
+  (3 bench/schedule-blocked + 20 P3 hygiene)
+- D1–D4 decided 2026-12-03 (`docs/DECISIONS-2026-12-03.md`): MOB-04 CLOSED
+  (product decision) → scoreboard **65/90** closed-or-partial; FW-07
+  remainder and MOB-02 are unblocked code work; FW-01 scheduled post-FW-08.
+- Scoreboard convention (closeouts): CLOSED + PARTIAL = **67 closed-or-partial
+  here vs 64 in the Wave-13 closeout** — reconcile the 3-row delta against the
   Wave 8–11 closeout README (⚠︎ rows: SEC-01, SEC-02) before relying on the
   exact number.
-- Path to 90/90: FW-08 bench (+1) → decisions D1–D4 unblock FW-07 remainder,
-  MOB-02, MOB-04, FW-01 → SEC-06 graduation → QUA-02 tranches → P3 hygiene waves.
+- Path to 90/90: FW-08 bench (+1) → FW-07 backoff wave, MOB-02, FW-01 →
+  SEC-06 graduation → QUA-02 tranches → P3 hygiene waves.
