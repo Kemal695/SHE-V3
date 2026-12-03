@@ -16,6 +16,7 @@ import '../../core/constants/api_constants.dart';
 import '../../core/network/base_url_provider.dart';
 import '../../core/network/ws_client.dart';
 import '../../core/storage/settings_store.dart';
+import '../../l10n/app_localizations.dart';
 
 /// Show the API / WebSocket endpoint editor.
 Future<void> showServerSettingsDialog(BuildContext context, WidgetRef ref) {
@@ -36,26 +37,28 @@ Future<void> showServerSettingsDialog(BuildContext context, WidgetRef ref) {
       return StatefulBuilder(
         builder: (context, setState) {
           return AlertDialog(
-            title: const Text('Server endpoints'),
+            title: Text(AppLocalizations.of(context)?.serverEndpoints ?? 'Server endpoints'),
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Align(
+                  Align(
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      'Change these when the backend moves to a new address, '
-                      'instead of rebuilding the app.',
-                      style: TextStyle(fontSize: 12, color: Colors.grey),
+                      AppLocalizations.of(context)?.serverEndpointsHint ??
+                          'Change these when the backend moves to a new address, '
+                          'instead of rebuilding the app.',
+                      style: const TextStyle(fontSize: 12, color: Colors.grey),
                     ),
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: apiController,
-                    decoration: const InputDecoration(
-                      labelText: 'API base URL',
-                      hintText: 'http://<server-ip>:8080',
-                      border: OutlineInputBorder(),
+                    decoration: InputDecoration(
+                      labelText: AppLocalizations.of(context)?.apiBaseUrl ?? 'API base URL',
+                      hintText: AppLocalizations.of(context)?.apiBaseUrlHint ??
+                          'http://<server-ip>:8080',
+                      border: const OutlineInputBorder(),
                     ),
                     keyboardType: TextInputType.url,
                     autocorrect: false,
@@ -63,10 +66,11 @@ Future<void> showServerSettingsDialog(BuildContext context, WidgetRef ref) {
                   const SizedBox(height: 12),
                   TextField(
                     controller: wsController,
-                    decoration: const InputDecoration(
-                      labelText: 'WebSocket base URL',
-                      hintText: 'ws://<server-ip>:8080',
-                      border: OutlineInputBorder(),
+                    decoration: InputDecoration(
+                      labelText: AppLocalizations.of(context)?.wsBaseUrl ?? 'WebSocket base URL',
+                      hintText: AppLocalizations.of(context)?.wsBaseUrlHint ??
+                          'ws://<server-ip>:8080',
+                      border: const OutlineInputBorder(),
                     ),
                     keyboardType: TextInputType.url,
                     autocorrect: false,
@@ -74,12 +78,14 @@ Future<void> showServerSettingsDialog(BuildContext context, WidgetRef ref) {
                   const SizedBox(height: 12),
                   TextField(
                     controller: popController,
-                    decoration: const InputDecoration(
-                      labelText: 'Local control PoP (9-digit)',
-                      hintText: '123456789',
-                      helperText: 'On the device label. Lets the app control '
+                    decoration: InputDecoration(
+                      labelText: AppLocalizations.of(context)?.localPopLabel ??
+                          'Local control PoP (9-digit)',
+                      hintText: AppLocalizations.of(context)?.popHint ?? '123456789',
+                      helperText: AppLocalizations.of(context)?.popHelper ??
+                          'On the device label. Lets the app control '
                           'devices over Wi-Fi when the internet is down.',
-                      border: OutlineInputBorder(),
+                      border: const OutlineInputBorder(),
                     ),
                     keyboardType: TextInputType.number,
                     autocorrect: false,
@@ -87,12 +93,14 @@ Future<void> showServerSettingsDialog(BuildContext context, WidgetRef ref) {
                   const SizedBox(height: 12),
                   TextField(
                     controller: hostController,
-                    decoration: const InputDecoration(
-                      labelText: 'Board IP (optional)',
-                      hintText: '192.168.1.50',
-                      helperText: 'Only needed if the board is not '
+                    decoration: InputDecoration(
+                      labelText: AppLocalizations.of(context)?.boardIpOptional ??
+                          'Board IP (optional)',
+                      hintText: AppLocalizations.of(context)?.boardIpHint ?? '192.168.1.50',
+                      helperText: AppLocalizations.of(context)?.boardIpHelper ??
+                          'Only needed if the board is not '
                           'auto-discovered (mDNS). Usually leave blank.',
-                      border: OutlineInputBorder(),
+                      border: const OutlineInputBorder(),
                     ),
                     keyboardType: TextInputType.url,
                     autocorrect: false,
@@ -121,11 +129,13 @@ Future<void> showServerSettingsDialog(BuildContext context, WidgetRef ref) {
                   if (dialogContext.mounted) Navigator.pop(dialogContext);
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Reset to build defaults')),
+                      SnackBar(
+                          content: Text(AppLocalizations.of(context)?.resetToDefaultsMsg ??
+                              'Reset to build defaults')),
                     );
                   }
                 },
-                child: const Text('Reset'),
+                child: Text(AppLocalizations.of(context)?.reset ?? 'Reset'),
               ),
               FilledButton(
                 onPressed: () async {
@@ -135,7 +145,7 @@ Future<void> showServerSettingsDialog(BuildContext context, WidgetRef ref) {
                   final apiOk = Uri.tryParse(api)?.hasScheme == true;
                   final wsOk = Uri.tryParse(ws)?.hasScheme == true;
                   if (!apiOk || !wsOk) {
-                    setState(() => errorText =
+                    setState(() => errorText = AppLocalizations.of(context)?.urlsNeedScheme ??
                         'Both URLs must include a scheme (http:// or ws://)');
                     return;
                   }
@@ -145,7 +155,7 @@ Future<void> showServerSettingsDialog(BuildContext context, WidgetRef ref) {
                     final apiSecure = api.startsWith('https://');
                     final wsSecure = ws.startsWith('wss://');
                     if (!apiSecure || !wsSecure) {
-                      setState(() => errorText =
+                      setState(() => errorText = AppLocalizations.of(context)?.httpsOnly ??
                           'This build only accepts https:// and wss:// URLs');
                       return;
                     }
@@ -162,11 +172,12 @@ Future<void> showServerSettingsDialog(BuildContext context, WidgetRef ref) {
                   if (dialogContext.mounted) Navigator.pop(dialogContext);
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Server updated')),
+                      SnackBar(content: Text(AppLocalizations.of(context)?.serverUpdated ?? 'Server updated')),
                     );
                   }
                 },
-                child: const Text('Save'),
+                child: Text(
+                    AppLocalizations.of(context)?.save ?? 'Save'),
               ),
             ],
           );

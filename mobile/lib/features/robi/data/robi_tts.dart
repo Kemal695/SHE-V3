@@ -28,6 +28,7 @@
 
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_tts/flutter_tts.dart';
+import '../../../core/logging/app_logger.dart';
 
 class RobiTts {
   RobiTts._();
@@ -65,7 +66,7 @@ class RobiTts {
       // rather than going silent.
       final ok = await _tts.setLanguage('en-US');
       if (ok != 1) {
-        debugPrint('RobiTts: en-US unavailable — using the device default voice');
+        appLogger.d('RobiTts: en-US unavailable — using the device default voice');
       }
       // 0.5 was painfully slow: "Yes?" took over a second, so the cue was still
       // playing when the microphone opened and it got transcribed as the command.
@@ -82,7 +83,7 @@ class RobiTts {
       await _tts.setVolume(1.0);
     } catch (e) {
       // No TTS engine / unsupported language: stay silent, never throw.
-      debugPrint('RobiTts: init failed — $e');
+      appLogger.d('RobiTts: init failed — $e');
     }
   }
 
@@ -105,10 +106,10 @@ class RobiTts {
       final ms = (3000 + t.length * 60).clamp(3000, 15000).toInt();
       // Logged so "the user heard nothing" is diagnosable: no line here means the
       // call never ran, a line with no audio means the engine dropped it.
-      debugPrint('RobiTts: speak "$t"');
+      appLogger.d('RobiTts: speak "$t"');
       await _tts.speak(t).timeout(Duration(milliseconds: ms));
     } catch (e) {
-      debugPrint('RobiTts: speak failed — $e');
+      appLogger.d('RobiTts: speak failed — $e');
     }
   }
 

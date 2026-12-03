@@ -16,6 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/dio_client.dart';
 import '../../../core/theme/v3_design_tokens.dart';
+import '../../../l10n/app_localizations.dart';
 
 final homeEnergySummaryProvider =
     FutureProvider.family<EnergySummary, String>(
@@ -64,28 +65,30 @@ class EnergySummaryCard extends ConsumerWidget {
         child: Padding(
           padding: const EdgeInsets.all(V3Spacing.md),
           child: async.when(
-            loading: () => const _Row(
+            loading: () => _Row(
               icon: Icons.bolt,
-              title: 'Energy',
-              subtitle: 'Loading…',
+              title: AppLocalizations.of(context)?.energy ?? 'Energy',
+              subtitle: AppLocalizations.of(context)?.loading ?? 'Loading…',
             ),
-            error: (e, _) => const _Row(
+            error: (e, _) => _Row(
               icon: Icons.bolt,
-              title: 'Energy',
-              subtitle: 'Unavailable',
+              title: AppLocalizations.of(context)?.energy ?? 'Energy',
+              subtitle: AppLocalizations.of(context)?.energyUnavailable ?? 'Unavailable',
             ),
             data: (s) {
               if (s.isReal) {
-                return const _Row(
+                return _Row(
                   icon: Icons.bolt,
-                  title: 'Energy',
-                  subtitle: 'Live metrics available — Phase 4',
+                  title: AppLocalizations.of(context)?.energy ?? 'Energy',
+                  subtitle: AppLocalizations.of(context)?.energyPhase4Live ??
+                      'Live metrics available — Phase 4',
                 );
               }
-              return const _Row(
+              return _Row(
                 icon: Icons.bolt,
-                title: 'Energy',
-                subtitle: 'Phase 4 — per-home aggregation coming soon',
+                title: AppLocalizations.of(context)?.energy ?? 'Energy',
+                subtitle: AppLocalizations.of(context)?.energyPhase4Soon ??
+                    'Phase 4 — per-home aggregation coming soon',
               );
             },
           ),

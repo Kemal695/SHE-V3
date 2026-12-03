@@ -35,6 +35,7 @@ import 'package:flutter_esp_ble_prov/flutter_esp_ble_prov.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../core/theme/she_theme.dart';
+import '../../l10n/app_localizations.dart';
 
 /// Parsed contents of a device provisioning QR code (V3-FACTORY-OPS §4).
 class ProvisionQrPayload {
@@ -465,7 +466,7 @@ class _QrScanScreenState extends State<QrScanScreen>
         backgroundColor: Colors.black,
         foregroundColor: SheTheme.textPrimary,
         elevation: 0,
-        title: const Text('Scan device QR'),
+        title: Text(AppLocalizations.of(context)?.scanDeviceQr ?? 'Scan device QR'),
         actions: [
           ValueListenableBuilder<MobileScannerState>(
             valueListenable: _controller,
@@ -615,14 +616,14 @@ class _QrScanScreenState extends State<QrScanScreen>
                 Expanded(
                   child: OutlinedButton(
                     onPressed: _starting ? null : _retry,
-                    child: const Text('Try again'),
+                    child: Text(AppLocalizations.of(context)?.tryAgain ?? 'Try again'),
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: TextButton(
                     onPressed: _close,
-                    child: const Text('Cancel'),
+                    child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel'),
                   ),
                 ),
               ],
@@ -634,7 +635,7 @@ class _QrScanScreenState extends State<QrScanScreen>
               OutlinedButton.icon(
                 onPressed: _openSettings,
                 icon: Icon(Icons.settings),
-                label: const Text('Open Android settings'),
+                label: Text(AppLocalizations.of(context)?.openAndroidSettings ?? 'Open Android settings'),
               ),
             ],
           ],
@@ -670,7 +671,7 @@ class _QrScanScreenState extends State<QrScanScreen>
                 OutlinedButton.icon(
                   onPressed: _openSettings,
                   icon: Icon(Icons.settings),
-                  label: const Text('Open Android settings'),
+                  label: Text(AppLocalizations.of(context)?.openAndroidSettings ?? 'Open Android settings'),
                 ),
               ],
             ],

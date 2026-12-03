@@ -62,6 +62,8 @@ import '../../core/theme/she_theme.dart';
 // page keeps rendering the list it fetched before provisioning.
 import '../device_detail/node_service.dart';
 import 'qr_scan_screen.dart';
+import '../../l10n/app_localizations.dart';
+import '../../core/logging/app_logger.dart';
 
 /// Which wizard screen is showing.
 enum _Phase { scan, pop, details, wifi, progress }
@@ -80,13 +82,18 @@ enum _StepState { pending, active, done, failed }
 /// working" is what made a successful provision look like a frozen screen.
 enum _SendOutcome { confirmed, noAnswer, rejected }
 
-const Map<_ProvStep, String> _stepLabels = <_ProvStep, String>{
-  _ProvStep.sendCreds: 'Sending Wi-Fi credentials',
-  _ProvStep.confirmWifi: 'Confirming Wi-Fi connection',
-  _ProvStep.configureNode: 'Configuring node association',
-  _ProvStep.confirmNode: 'Confirming node association',
-  _ProvStep.setupNode: 'Setting up the node',
-};
+/// Localised labels for the five-step indicator (built per build, not const).
+String _stepLabel(AppLocalizations? l10n, _ProvStep step) => switch (step) {
+      _ProvStep.sendCreds =>
+        l10n?.provStepSendCreds ?? 'Sending Wi-Fi credentials',
+      _ProvStep.confirmWifi =>
+        l10n?.provStepConfirmWifi ?? 'Confirming Wi-Fi connection',
+      _ProvStep.configureNode =>
+        l10n?.provStepConfigureNode ?? 'Configuring node association',
+      _ProvStep.confirmNode =>
+        l10n?.provStepConfirmNode ?? 'Confirming node association',
+      _ProvStep.setupNode => l10n?.provStepSetupNode ?? 'Setting up the node',
+    };
 
 class ProvisioningScreen extends ConsumerStatefulWidget {
   const ProvisioningScreen({super.key});
@@ -384,11 +391,14 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
   }
 
   String _homeLabel(String? id) {
+    final l10n = AppLocalizations.of(context);
     for (final h in _homes) {
       final hid = (h['id'] ?? h['home_id'])?.toString();
-      if (hid == id) return (h['name'] ?? 'Home').toString();
+      if (hid == id) {
+        return (h['name'] ?? l10n?.homeNameFallback ?? 'Home').toString();
+      }
     }
-    return 'the selected home';
+    return l10n?.theSelectedHome ?? 'the selected home';
   }
 
   // ═══ Phase 1 — select device (RainMaker BLEProvisionLanding) ═══════════════
@@ -414,13 +424,14 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
   /// one permission dialog at a time, and because a camera refusal must not
   /// block the Bluetooth flow — it is passed on the first (automatic) run only.
   Future<void> _scan({bool requestCamera = false}) async {
+    final l10n = AppLocalizations.of(context);
     if (_isLoading) return;
     setState(() {
       _isScanning = true;
       _isLoading = true;
       _error = null;
       _warning = null;
-      _status = 'Preparing Bluetooth…';
+      _status = l10n?.preparingBluetooth ?? 'Preparing Bluetooth…';
       _devices = [];
       _selectedDevice = null;
       _macSuffix = null;
@@ -445,14 +456,14 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
     }
 
     if (requestCamera) {
-      if (mounted) setState(() => _status = 'Preparing the camera…');
+      if (mounted) setState(() => _status = l10n?.preparingCamera ?? 'Preparing the camera…');
       // The answer is deliberately ignored: _scanQr() re-checks it and shows
       // the message on the screen that actually needs the camera.
       await _ensureCamera();
       if (!mounted) return;
     }
 
-    if (mounted) setState(() => _status = 'Scanning devices…');
+    if (mounted) setState(() => _status = l10n?.scanningDevices ?? 'Scanning devices…');
     try {
       final devices = await _prov.scanBleDevices(_prefixCtrl.text.trim());
       if (!mounted) return;
@@ -461,8 +472,9 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
         _isScanning = false;
         _isLoading = false;
         _status = devices.isNotEmpty
-            ? '${devices.length} device(s) found — tap one to continue'
-            : 'No devices found.';
+            ? (l10n?.devicesFoundCount(devices.length.toString()) ??
+                '${devices.length} device(s) found — tap one to continue')
+            : (l10n?.noDevicesFound ?? 'No devices found.');
 
         // An empty scan has one dominant cause that is invisible to the user:
         // Location being off. It is not a hard requirement on Android 12+ (see
@@ -470,12 +482,14 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
         // here rather than blocking the scan — but when nothing was found, it is
         // the first thing worth ruling out.
         if (devices.isEmpty && pre.locationServicesOff) {
-          _error = 'No devices found, and Location is switched off.\n\n'
-              'Android can hide Bluetooth scan results while Location is off — '
-              'on Android 11 and older it always does. Turn Location on and '
-              'scan again.\n\n'
-              'If Location is already on, check that the board is powered and '
-              'that its name starts with "${_prefixCtrl.text.trim()}".';
+          _error = l10n?.noDevicesLocationOff(_prefixCtrl.text.trim()) ??
+              'No devices found, and Location is switched off.\n\n'
+                  'Android can hide Bluetooth scan results while Location is '
+                  'off — on Android 11 and older it always does. Turn Location '
+                  'on and scan again.\n\n'
+                  'If Location is already on, check that the board is powered '
+                  'and that its name starts with '
+                  '"${_prefixCtrl.text.trim()}".';
           _preflightFix = PreflightFix.locationSettings;
           _showSettingsAction = true;
         }
@@ -483,7 +497,8 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _isScanning = false);
-      _fail('Scan failed. Check that Bluetooth is on and the Nearby devices '
+      _fail(l10n?.scanFailedBluetooth(e.toString()) ??
+          'Scan failed. Check that Bluetooth is on and the Nearby devices '
           'permission is granted.\n\n$e');
     }
   }
@@ -493,18 +508,18 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
     final v = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Device name prefix'),
+        title: Text(AppLocalizations.of(context)?.deviceNamePrefix ?? 'Device name prefix'),
         content: TextField(
           controller: ctrl,
           autofocus: true,
-          decoration: const InputDecoration(hintText: 'SHE-'),
+          decoration: InputDecoration(hintText: AppLocalizations.of(context)?.prefixHint ?? 'SHE-'),
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+              onPressed: () => Navigator.pop(ctx), child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel')),
           TextButton(
               onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-              child: const Text('OK')),
+              child: Text(AppLocalizations.of(context)?.ok ?? 'OK')),
         ],
       ),
     );
@@ -541,11 +556,12 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
   /// MAC, SKU and PoP — then the secure session is opened straight away, so
   /// the wizard lands on "Device Details" with everything filled in.
   Future<void> _scanQr() async {
+    final l10n = AppLocalizations.of(context);
     if (_isLoading) return;
 
     // The camera is a runtime permission of its own. Ask for it before opening
     // the scanner so a refusal produces a message instead of a black preview.
-    _setBusy('Opening the camera…');
+    _setBusy(l10n?.openingCamera ?? 'Opening the camera…');
     final cameraOk = await _ensureCamera();
     if (!mounted) return;
     setState(() {
@@ -554,7 +570,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
     });
     if (!cameraOk) {
       setState(() {
-        _error =
+        _error = l10n?.cameraPermissionNeeded ??
             'SHE needs the camera permission to read the QR code on the device '
             'label. Allow the camera for this app in Android Settings, then try '
             'again.';
@@ -612,14 +628,17 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
     setState(() {
       if (payload.hasName && !payload.hasPop) {
         _phase = _Phase.pop;
-        _error = 'That QR code has no proof of possession — enter the '
+        _error = l10n?.qrNoPop ??
+            'That QR code has no proof of possession — enter the '
             '9-digit code printed on the label.';
       } else if (payload.hasPop) {
-        _error = 'That QR code has no device name. Scan for Bluetooth devices '
+        _error = l10n?.qrNoName ??
+            'That QR code has no device name. Scan for Bluetooth devices '
             'below and pick yours — the proof of possession you scanned has '
             'been filled in.';
       } else {
-        _error = 'That QR code is not a device provisioning code. Scan the '
+        _error = l10n?.qrNotProvCode ??
+            'That QR code is not a device provisioning code. Scan the '
             'sticker on the device enclosure.';
       }
     });
@@ -637,13 +656,14 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
   /// only for a well-formed 12-hex QR MAC, so this can never skip a MAC that
   /// still has to be typed.
   Future<void> _verifyPopAndScanWifi({bool skipDetails = false}) async {
+    final l10n = AppLocalizations.of(context);
     final pop = _popCtrl.text.trim();
     if (pop.length != 9 || int.tryParse(pop) == null) {
-      setState(() => _error =
+      setState(() => _error = l10n?.popMustBe9Digits ??
           'PoP must be the 9-digit code printed on the device label or QR.');
       return;
     }
-    _setBusy('Verifying proof of possession…');
+    _setBusy(l10n?.verifyingPop ?? 'Verifying proof of possession…');
     try {
       // ⚠ Bounded on purpose. The native handler answers this call by looking
       // the device up by name in its own map of scanned BLE devices and returns
@@ -667,13 +687,15 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
       setState(() {
         _isLoading = false;
         _status = null;
-        _error = 'No answer from $_selectedDevice over Bluetooth '
+        _error = l10n?.noAnswerBle(_selectedDevice ?? '',
+                _wifiScanTimeout.inSeconds.toString()) ??
+            'No answer from $_selectedDevice over Bluetooth '
             '(${_wifiScanTimeout.inSeconds}s). Check that the device is powered '
             'on and not still connected to another phone, then scan again.';
       });
     } catch (e) {
       if (!mounted) return;
-      debugPrint('scanWifiNetworks failed: $e');
+      appLogger.d('scanWifiNetworks failed: $e');
       final msg = e.toString().toLowerCase();
       // (e2,) is a GATT connect failure; a rejected session is the PoP.
       final connectFailure = msg.contains('(e2,');
@@ -684,10 +706,13 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
         // tell the user nothing they can act on, and both cases already have a
         // plain-language fix.
         _error = connectFailure
-            ? 'Could not connect to $_selectedDevice. Make sure it is powered '
-                'on, nearby, and not already connected to another phone.'
-            : 'Incorrect proof of possession. Check the 9-digit code on the '
-                'device label and try again.';
+            ? (l10n?.couldNotConnectBle(_selectedDevice ?? '') ??
+                'Could not connect to $_selectedDevice. Make sure it is '
+                'powered on, nearby, and not already connected to another '
+                'phone.')
+            : (l10n?.incorrectPop ??
+                'Incorrect proof of possession. Check the 9-digit code on the '
+                'device label and try again.');
       });
     }
   }
@@ -696,14 +721,16 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
   void _detailsNext() {
     final mac = _macCtrl.text.trim();
     if (!_macValid) {
-      setState(() => _error =
+      setState(() => _error = AppLocalizations.of(context)?.fullMacNeeded ??
           'Enter the full 12-digit MAC (AA:BB:CC:DD:EE:FF) from the device '
           'label. The last 3 bytes alone are not enough.');
       return;
     }
     final suffix = _stripMac(mac).substring(6).toUpperCase();
     if (_macSuffix != null && suffix != _macSuffix) {
-      setState(() => _error =
+      setState(() => _error = AppLocalizations.of(context)
+              ?.macSuffixMismatch(suffix, _selectedDevice ?? '',
+                  _macSuffix ?? '') ??
           'This MAC ends in $suffix but $_selectedDevice advertises '
           '…$_macSuffix. Check the label — adding the wrong MAC binds a '
           'different device to your home.');
@@ -767,7 +794,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
 
     final unreachable = await _backendUnreachableReason(apiBase);
     if (unreachable != null) {
-      debugPrint('server address NOT sent — $unreachable');
+      appLogger.d('server address NOT sent — $unreachable');
       return unreachable;
     }
 
@@ -782,10 +809,10 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
           .provisionCustomData(
               device, _popCtrl.text.trim(), payload, 'she-net')
           .timeout(const Duration(seconds: 20));
-      debugPrint('server address sent to device: $payload');
+      appLogger.d('server address sent to device: $payload');
     } on Object catch (e) {
       // Expected on older firmware. Not worth failing provisioning over.
-      debugPrint('provisionCustomData failed (non-fatal): $e');
+      appLogger.d('provisionCustomData failed (non-fatal): $e');
     }
     return null;
   }
@@ -797,6 +824,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
   /// question only — "can this phone talk to the server right now?" — and must not
   /// be confused by an expired token or a 401.
   Future<String?> _backendUnreachableReason(String apiBase) async {
+    final l10n = AppLocalizations.of(context);
     final probe = Dio(BaseOptions(
       connectTimeout: const Duration(seconds: 4),
       receiveTimeout: const Duration(seconds: 4),
@@ -807,11 +835,14 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
     try {
       final resp = await probe.get('$apiBase/actuator/health');
       if (resp.statusCode == 200) return null;
-      return 'The server at $apiBase is not healthy (HTTP ${resp.statusCode}).\n\n'
+      return l10n?.serverUnhealthy(apiBase, resp.statusCode.toString()) ??
+          'The server at $apiBase is not healthy (HTTP ${resp.statusCode}).'
+          '\n\n'
           'The device would be told to use an address that is not working, so '
           'it would join your Wi-Fi and then never appear.';
     } on Object {
-      return 'This phone cannot reach $apiBase.\n\n'
+      return l10n?.phoneCannotReachServer(apiBase) ??
+          'This phone cannot reach $apiBase.\n\n'
           'The device is about to be told where the server lives. If that '
           'address is wrong it will join your Wi-Fi and then never appear, with '
           'no way to recover except re-provisioning.\n\n'
@@ -878,7 +909,9 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
   /// board reboots and therefore "usually never answers", which reads as a
   /// defect to someone adding their first device. That behaviour is expected and
   /// the wizard already handles it, so it is not the user's problem to know.
-  String _sendStatus() =>
+  String _sendStatus(AppLocalizations? l10n) =>
+      l10n?.sendingWifiDetails(_ssid, _elapsed.toString(),
+              _provisionAnswerWindow.inSeconds.toString()) ??
       'Sending Wi-Fi details to "$_ssid"… ${_elapsed}s / '
       '${_provisionAnswerWindow.inSeconds}s';
 
@@ -889,7 +922,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
       if (!mounted) return;
       setState(() {
         _elapsed++;
-        _status = _sendStatus();
+        _status = _sendStatus(AppLocalizations.of(context));
       });
     });
   }
@@ -905,7 +938,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
     if (e is PlatformException) {
       final message = e.message?.trim();
       if (message != null && message.isNotEmpty) return message;
-      return 'Bluetooth error ${e.code}';
+      return AppLocalizations.of(context)?.bluetoothErrorCode(e.code) ?? 'Bluetooth error ${e.code}';
     }
     return e.toString();
   }
@@ -918,28 +951,30 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
   /// visible error with a way back instead of an unhandled async error and a
   /// permanently "active" step.
   Future<void> _startProvisioning() async {
+    final l10n = AppLocalizations.of(context);
     try {
       await _runProvisioning();
     } on Object catch (e) {
       if (!mounted) return;
       // The raw exception stays out of the UI: it means nothing to the user, and
       // a stack-trace-shaped wall of text reads as a crash. Logged instead.
-      debugPrint('provisioning threw: $e');
+      appLogger.d('provisioning threw: $e');
       setState(() {
         _isLoading = false;
         _status = null;
         _waitingForNode = false;
-        _error =
+        _error = l10n?.somethingWentWrong ??
             'Something went wrong while adding the device. Please try again.';
       });
     }
   }
 
   Future<void> _runProvisioning() async {
+    final l10n = AppLocalizations.of(context);
     final manual = _manualSsidCtrl.text.trim();
     final ssid = manual.isNotEmpty ? manual : _selectedSsid;
     if (ssid == null || ssid.isEmpty) {
-      setState(() => _error =
+      setState(() => _error = l10n?.selectWifiHint ??
           'Select a Wi-Fi network, or type the name of your hidden network.');
       return;
     }
@@ -961,7 +996,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
     // ---- Step 0: hand the device its server address ----
     // Separate from the Wi-Fi step on purpose, and before it: the firmware
     // reboots ~2 s after it gets an IP, so this is the only window.
-    setState(() => _status = 'Checking the server address…');
+    setState(() => _status = l10n?.checkingServer ?? 'Checking the server address…');
     final serverConfigError = await _sendServerConfig();
     if (!mounted) return;
     if (serverConfigError != null) {
@@ -984,7 +1019,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
     // [_provisionAnswerWindow] and then carries on — step 4 is the verdict.
     _setStep(_ProvStep.sendCreds, _StepState.active);
     _wifiError = null;
-    setState(() => _status = _sendStatus());
+    setState(() => _status = _sendStatus(AppLocalizations.of(context)));
     final outcome = await _sendWifiCredentials(ssid);
     if (!mounted) return;
     _setStep(_ProvStep.sendCreds, _StepState.done);
@@ -995,7 +1030,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
     // rejection rides along in `_wifiError` and is only mentioned by step 4,
     // which is the real verdict.
     if (outcome == _SendOutcome.rejected) {
-      debugPrint('provisionWifi rejected: $_wifiError');
+      appLogger.d('provisionWifi rejected: $_wifiError');
     }
 
     // ---- Step 2: confirming Wi-Fi connection ----
@@ -1072,14 +1107,14 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
         // there is nothing to key it under and local control will stay off.
         // Rare (the DTO always returns node_db_id), but silent data loss is the
         // exact failure this feature exists to avoid — say so instead.
-        debugPrint('claim: no node id in the response — PoP not stored, '
+        appLogger.d('claim: no node id in the response — PoP not stored, '
             'local control will need to be configured by hand');
       }
     } catch (e) {
       if (!mounted) return;
-      debugPrint('claim failed: $e');
+      appLogger.d('claim failed: $e');
       _setStep(_ProvStep.configureNode, _StepState.failed);
-      setState(() => _error =
+      setState(() => _error = l10n?.couldNotAddDevice ??
           'Could not add the device to your account. Please try again.');
       return;
     }
@@ -1125,7 +1160,9 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
         // where something genuinely did not finish, so it has to say so — but it
         // should read as "check the password", not as a diagnosis. The device's
         // own rejection text still goes to the log.
-        _warning = '$nodeId was added to your account, but it has not checked '
+        _warning = l10n?.nodeAddedNotCheckedIn(nodeId,
+                _homeLabel(_selectedHomeId)) ??
+            '$nodeId was added to your account, but it has not checked '
             'in yet.\n\n'
             'Check the Wi-Fi password and try again. If it still does not '
             'appear, make sure the device belongs to '
@@ -1182,6 +1219,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
     String? homeId,
     String? baselineSeen,
   ) async {
+    final l10n = AppLocalizations.of(context);
     const int attempts = 24;
     final svc = ref.read(nodeServiceProvider);
     final want = _stripMac(mac).toLowerCase();
@@ -1211,8 +1249,10 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
           // The claim is not visible yet; keep looking.
           if (id.isEmpty) {
             if (mounted) {
-              setState(() => _status = 'Looking for the node in your home… '
-                  '($attempt/$attempts)');
+              setState(() => _status =
+                  l10n?.lookingForNode(attempt.toString(), attempts.toString()) ??
+                      'Looking for the node in your home… '
+                      '($attempt/$attempts)');
             }
             continue;
           }
@@ -1225,8 +1265,10 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
         // Transient — keep polling.
       }
       if (mounted) {
-        setState(() => _status = 'Waiting for the device to report in… '
-            '($attempt/$attempts)');
+        setState(() => _status =
+            l10n?.waitingForDevice(attempt.toString(), attempts.toString()) ??
+                'Waiting for the device to report in… '
+                '($attempt/$attempts)');
       }
     }
     return false;
@@ -1234,11 +1276,11 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
 
   // ═══ UI ════════════════════════════════════════════════════════════════════
   String get _title => switch (_phase) {
-        _Phase.scan => 'Add Device',
-        _Phase.pop => 'Proof of Possession',
-        _Phase.details => 'Device Details',
-        _Phase.wifi => 'Wi-Fi Network',
-        _Phase.progress => 'Adding Device',
+        _Phase.scan => AppLocalizations.of(context)?.provisioning ?? 'Add Device',
+        _Phase.pop => AppLocalizations.of(context)?.proofOfPossessionTitle ?? 'Proof of Possession',
+        _Phase.details => AppLocalizations.of(context)?.deviceDetailsTitle ?? 'Device Details',
+        _Phase.wifi => AppLocalizations.of(context)?.wifiNetwork ?? 'Wi-Fi Network',
+        _Phase.progress => AppLocalizations.of(context)?.addingDeviceTitle ?? 'Adding Device',
       };
 
   @override
@@ -1288,14 +1330,14 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
                 const SizedBox(height: 12),
                 OutlinedButton(
                   onPressed: () => setState(() => _skipWait = true),
-                  child: const Text('Stop waiting and continue'),
+                  child: Text(AppLocalizations.of(context)?.stopWaitingAndContinue ?? 'Stop waiting and continue'),
                 ),
               ],
               if (_partial) ...[
                 const SizedBox(height: 12),
                 OutlinedButton(
                   onPressed: () => context.go('/dashboard'),
-                  child: const Text('Continue to dashboard'),
+                  child: Text(AppLocalizations.of(context)?.continueToDashboard ?? 'Continue to dashboard'),
                 ),
               ],
               if (_error != null) ...[
@@ -1309,14 +1351,16 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
                   onPressed: _isLoading
                       ? null
                       : (_phase == _Phase.scan ? () => _scan() : _back),
-                  child: Text(_phase == _Phase.scan ? 'Try again' : 'Back'),
+                  child: Text(_phase == _Phase.scan
+                      ? (AppLocalizations.of(context)?.tryAgain ?? 'Try again')
+                      : (AppLocalizations.of(context)?.back ?? 'Back')),
                 ),
                 if (_showSettingsAction) ...[
                   const SizedBox(height: 8),
                   OutlinedButton.icon(
                     onPressed: _openSettings,
                     icon: Icon(Icons.settings),
-                    label: const Text('Open Android settings'),
+                    label: Text(AppLocalizations.of(context)?.openAndroidSettings ?? 'Open Android settings'),
                   ),
                 ],
               ],
@@ -1328,10 +1372,10 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
                       Icon(Icons.check_circle,
                           size: 72, color: Colors.green),
                       const SizedBox(height: 12),
-                      Text('Device Added Successfully!!',
+                      Text(AppLocalizations.of(context)?.deviceAddedSuccessfully ?? 'Device Added Successfully!!',
                           style: Theme.of(context).textTheme.titleMedium),
                       const SizedBox(height: 4),
-                      Text('Opening dashboard…',
+                      Text(AppLocalizations.of(context)?.openingDashboard ?? 'Opening dashboard…',
                           style: Theme.of(context).textTheme.bodySmall),
                     ],
                   ),
@@ -1362,12 +1406,11 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
           ElevatedButton.icon(
             onPressed: _isLoading ? null : _scanQr,
             icon: Icon(Icons.qr_code_scanner),
-            label: const Text('Scan QR code'),
+            label: Text(AppLocalizations.of(context)?.scanQrCodeShort ?? 'Scan QR code'),
           ),
           const SizedBox(height: 8),
           Text(
-            'The QR on the device label adds it in one step. Otherwise pair '
-            'over Bluetooth:',
+            AppLocalizations.of(context)?.qrOrBluetooth ?? 'The QR on the device label adds it in one step. Otherwise pair over Bluetooth:',
             style: Theme.of(context).textTheme.bodySmall,
             textAlign: TextAlign.center,
           ),
@@ -1377,14 +1420,14 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
             children: [
               Expanded(
                 child: InputDecorator(
-                  decoration: const InputDecoration(
-                      labelText: 'Device name prefix', isDense: true),
+                  decoration: InputDecoration(
+                      labelText: AppLocalizations.of(context)?.deviceNamePrefix ?? 'Device name prefix', isDense: true),
                   child: Text(_prefixCtrl.text),
                 ),
               ),
               const SizedBox(width: 8),
               IconButton(
-                tooltip: 'Change prefix',
+                tooltip: AppLocalizations.of(context)?.changePrefix ?? 'Change prefix',
                 icon: Icon(Icons.edit),
                 onPressed: _isLoading ? null : _editPrefix,
               ),
@@ -1394,7 +1437,9 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
           ElevatedButton.icon(
             onPressed: _isLoading ? null : _scan,
             icon: Icon(_isScanning ? Icons.hourglass_top : Icons.refresh),
-            label: Text(_isScanning ? 'Scanning…' : 'Scan'),
+            label: Text(_isScanning
+                ? (AppLocalizations.of(context)?.scanningDots ?? 'Scanning…')
+                : (AppLocalizations.of(context)?.scanButton ?? 'Scan')),
           ),
           const SizedBox(height: 16),
           ..._devices.map((d) => Card(
@@ -1412,10 +1457,11 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
   Widget _buildPop() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Device: ${_selectedDevice ?? ''}',
+          Text(AppLocalizations.of(context)?.deviceColon(_selectedDevice ?? '') ??
+              'Device: ${_selectedDevice ?? ''}',
               style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: 16),
-          const Text(
+          Text(AppLocalizations.of(context)?.popIntro ??
               'Enter the proof of possession (PoP) for this device. It is the '
               '9-digit code printed on the device label or QR code.'),
           const SizedBox(height: 16),
@@ -1424,16 +1470,16 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
             keyboardType: TextInputType.number,
             maxLength: 9,
             autofocus: true,
-            decoration: const InputDecoration(
-              labelText: 'Proof of possession',
-              hintText: '123456789',
+            decoration: InputDecoration(
+              labelText: AppLocalizations.of(context)?.proofOfPossession ?? 'Proof of possession',
+              hintText: AppLocalizations.of(context)?.popHint9 ?? '123456789',
             ),
           ),
           const SizedBox(height: 8),
           // Reaching the PoP screen without a QR means the MAC step is still
           // ahead — say so, so the label is at hand.
           if (!_macFromQr) ...[
-            Text(
+            Text(AppLocalizations.of(context)?.macNextHint ??
               'Next you will be asked for the device MAC address. Have the '
               'label handy, or scan the QR code instead.',
               style: Theme.of(context).textTheme.bodySmall,
@@ -1442,13 +1488,13 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
           ],
           ElevatedButton(
             onPressed: _isLoading ? null : _verifyPopAndScanWifi,
-            child: const Text('Next'),
+            child: Text(AppLocalizations.of(context)?.next ?? 'Next'),
           ),
           const SizedBox(height: 12),
           OutlinedButton.icon(
             onPressed: _isLoading ? null : _scanQr,
             icon: Icon(Icons.qr_code_scanner),
-            label: const Text('Scan QR code instead'),
+            label: Text(AppLocalizations.of(context)?.scanQrInstead ?? 'Scan QR code instead'),
           ),
         ],
       );
@@ -1458,10 +1504,11 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
   /// a fact with a way to correct it, rather than asking for it again.
   Widget _buildMacFromQr() => InputDecorator(
         decoration: InputDecoration(
-          labelText: 'MAC address',
-          helperText: 'Read from the QR code on the device label.',
+          labelText: AppLocalizations.of(context)?.macAddress ?? 'MAC address',
+          helperText: AppLocalizations.of(context)?.macFromQrHelper ??
+              'Read from the QR code on the device label.',
           suffixIcon: IconButton(
-            tooltip: 'Enter a different MAC',
+            tooltip: AppLocalizations.of(context)?.enterDifferentMac ?? 'Enter a different MAC',
             icon: Icon(Icons.edit,
                 size: 18, color: SheTheme.textSecondary),
             onPressed: () => setState(() => _macFromQr = false),
@@ -1491,24 +1538,26 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
             controller: _macCtrl,
             autofocus: true,
             decoration: InputDecoration(
-              labelText: 'MAC address',
-              hintText: 'AA:BB:CC:DD:EE:FF',
+              labelText: AppLocalizations.of(context)?.macAddress ?? 'MAC address',
+              hintText: AppLocalizations.of(context)?.macHintExample ?? 'AA:BB:CC:DD:EE:FF',
               helperText: _macSuffix == null
-                  ? 'Type the full 12-digit MAC printed on the device label'
-                  : 'This device advertises …$_macSuffix — type the full MAC '
+                  ? (AppLocalizations.of(context)?.typeFullMac ??
+                      'Type the full 12-digit MAC printed on the device label')
+                  : (AppLocalizations.of(context)?.advertisesSuffixHelper(_macSuffix ?? '') ??
+                      'This device advertises …$_macSuffix — type the full MAC '
                       'from the label (the first 3 bytes are the manufacturer '
-                      'prefix and are not broadcast)',
+                      'prefix and are not broadcast)'),
               helperMaxLines: 3,
               errorText: _macCtrl.text.trim().isEmpty || _macValid
                   ? null
-                  : 'Needs all 12 hex digits',
+                  : (AppLocalizations.of(context)?.needsAll12Hex ?? 'Needs all 12 hex digits'),
               suffixIcon: _macValid
                   ? Icon(Icons.check, color: SheTheme.brightSkyBlue)
                   : null,
             ),
           ),
           const SizedBox(height: 8),
-          Text(
+          Text(AppLocalizations.of(context)?.noQrMacNote ??
             'No QR code was scanned, so SHE cannot read the address off the '
             'device — this is the only way to bind the right board to your home.',
             style: Theme.of(context)
@@ -1526,7 +1575,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
       if (id == null || id.isEmpty) continue;
       homeItems.add(DropdownMenuItem(
         value: id,
-        child: Text((h['name'] ?? 'Home').toString()),
+        child: Text((h['name'] ?? AppLocalizations.of(context)?.homeNameFallback ?? 'Home').toString()),
       ));
     }
     final homeValue =
@@ -1535,7 +1584,8 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Device: ${_selectedDevice ?? ''}',
+        Text(AppLocalizations.of(context)?.deviceColon(_selectedDevice ?? '') ??
+            'Device: ${_selectedDevice ?? ''}',
             style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 16),
         // QR path: the MAC is already known, so it is shown as answered.
@@ -1546,7 +1596,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
         DropdownButtonFormField<String>(
           key: ValueKey('sku-$_selectedSku'),
           initialValue: _selectedSku,
-          decoration: const InputDecoration(labelText: 'Model'),
+          decoration: InputDecoration(labelText: AppLocalizations.of(context)?.modelLabel ?? 'Model'),
           items: _skus
               .map((s) => DropdownMenuItem(value: s, child: Text(s)))
               .toList(),
@@ -1556,12 +1606,12 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
         DropdownButtonFormField<String>(
           key: ValueKey('home-$homeValue'),
           initialValue: homeValue,
-          decoration: const InputDecoration(labelText: 'Home'),
+          decoration: InputDecoration(labelText: AppLocalizations.of(context)?.homeNameFallback ?? 'Home'),
           items: homeItems,
           onChanged: (v) => setState(() => _selectedHomeId = v),
         ),
         const SizedBox(height: 8),
-        Text(
+        Text(AppLocalizations.of(context)?.homeHelper ??
           'Add the device to the home it was factory-registered to — the '
           'backend addresses it by home, so a mismatch means commands never '
           'reach it.',
@@ -1570,7 +1620,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
         const SizedBox(height: 20),
         ElevatedButton(
           onPressed: _isLoading ? null : _detailsNext,
-          child: const Text('Next'),
+          child: Text(AppLocalizations.of(context)?.next ?? 'Next'),
         ),
       ],
     );
@@ -1585,6 +1635,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
   /// says so. A refresh is a convenience, and a red error block for it would read
   /// as though the whole setup had failed.
   Future<void> _refreshWifiNetworks() async {
+    final l10n = AppLocalizations.of(context);
     final device = _selectedDevice;
     if (device == null || device.isEmpty || _refreshingNetworks) return;
     setState(() {
@@ -1601,15 +1652,16 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
         _networks = networks;
         _refreshingNetworks = false;
         _status = networks.isEmpty
-            ? 'No networks found yet — try again in a moment.'
+            ? (l10n?.noNetworksFoundYet ?? 'No networks found yet — try again in a moment.')
             : null;
       });
     } catch (e) {
-      debugPrint('Wi-Fi rescan failed: $e');
+      appLogger.d('Wi-Fi rescan failed: $e');
       if (!mounted) return;
       setState(() {
         _refreshingNetworks = false;
-        _status = 'Could not refresh the list. Tap the button to try again.';
+        _status = l10n?.couldNotRefreshNetworks ??
+            'Could not refresh the list. Tap the button to try again.';
       });
     }
   }
@@ -1622,7 +1674,8 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Device: ${_selectedDevice ?? ''}',
+        Text(AppLocalizations.of(context)?.deviceColon(_selectedDevice ?? '') ??
+            'Device: ${_selectedDevice ?? ''}',
             style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 12),
         // A hidden AP omits its SSID from the beacon, so the ESP32's scan cannot
@@ -1631,10 +1684,10 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
         TextField(
           controller: _manualSsidCtrl,
           decoration: InputDecoration(
-            labelText: 'Network name (SSID)',
-            hintText: 'Tap a network below, or type a hidden one',
+            labelText: AppLocalizations.of(context)?.networkNameSsid ?? 'Network name (SSID)',
+            hintText: AppLocalizations.of(context)?.ssidTapHint ?? 'Tap a network below, or type a hidden one',
             suffixIcon: IconButton(
-              tooltip: 'Refresh the network list',
+              tooltip: AppLocalizations.of(context)?.refreshNetworks ?? 'Refresh the network list',
               onPressed: (_isLoading || _refreshingNetworks)
                   ? null
                   : _refreshWifiNetworks,
@@ -1659,7 +1712,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
           if (_networks.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(
+              child: Text(AppLocalizations.of(context)?.noNetworksYet ??
                 'No networks found. If yours is hidden, type its name above — '
                 'otherwise tap refresh.',
                 style: Theme.of(context).textTheme.bodySmall,
@@ -1674,7 +1727,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
                   child: ListTile(
                     dense: true,
                     leading: Icon(Icons.wifi),
-                    title: Text(n.isEmpty ? '(unnamed)' : n),
+                    title: Text(n.isEmpty ? (AppLocalizations.of(context)?.unnamedNetwork ?? '(unnamed)') : n),
                     trailing: _selectedSsid == n
                         ? Icon(Icons.check, color: SheTheme.brightSkyBlue)
                         : null,
@@ -1696,13 +1749,14 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
         TextField(
           controller: _passphraseCtrl,
           obscureText: true,
-          decoration: const InputDecoration(
-              labelText: 'Wi-Fi password', hintText: '••••••••'),
+          decoration: InputDecoration(
+              labelText: AppLocalizations.of(context)?.wifiPassword ?? 'Wi-Fi password',
+              hintText: AppLocalizations.of(context)?.passwordDots ?? '••••••••'),
         ),
         const SizedBox(height: 20),
         ElevatedButton(
           onPressed: (_isLoading || typed.isEmpty) ? null : _startProvisioning,
-          child: const Text('Provision'),
+          child: Text(AppLocalizations.of(context)?.provisionButton ?? 'Provision'),
         ),
       ],
     );
@@ -1712,14 +1766,17 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
   Widget _buildProgress() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Adding ${_selectedDevice ?? 'device'}',
+          Text(AppLocalizations.of(context)?.addingDeviceName(_selectedDevice ?? 'device') ??
+              'Adding ${_selectedDevice ?? 'device'}',
               style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: 4),
-          Text('Network: $_ssid',
+          Text(AppLocalizations.of(context)?.networkColon(_ssid) ?? 'Network: $_ssid',
               style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: 20),
           for (final step in _ProvStep.values)
-            _StepRow(label: _stepLabels[step]!, state: _steps[step]!),
+            _StepRow(
+                label: _stepLabel(AppLocalizations.of(context), step),
+                state: _steps[step]!),
         ],
       );
 }

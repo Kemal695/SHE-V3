@@ -28,6 +28,7 @@ import '../../core/theme/v3_palette_shim.dart';
 import '../../core/widgets/sku_icon.dart';
 import '../../core/network/active_home.dart';
 import '../dashboard/dashboard_screen.dart' show homeNodesProvider;
+import '../../l10n/app_localizations.dart';
 
 class ParentDevicesScreen extends ConsumerWidget {
   /// The home to list. Empty means "resolve it" — the caller (Settings) does not
@@ -51,11 +52,12 @@ class ParentDevicesScreen extends ConsumerWidget {
               ? context.pop()
               : context.go('/dashboard'),
         ),
-        title: const Text('Parent devices'),
+        title: Text(AppLocalizations.of(context)?.parentDevices ??
+            'Parent devices'),
         actions: [
           IconButton(
             icon: Icon(Icons.add, color: context.v3.primary),
-            tooltip: 'Add Device',
+            tooltip: AppLocalizations.of(context)?.addDevice ?? 'Add Device',
             onPressed: () => context.push('/provisioning'),
           ),
         ],
@@ -112,16 +114,19 @@ class ParentDevicesScreen extends ConsumerWidget {
             Icon(Icons.home_outlined,
                 size: 48, color: context.v3.textSecondary),
             const SizedBox(height: V3Spacing.md),
-            Text('No home loaded yet',
+            Text(AppLocalizations.of(context)?.noHomeLoaded ??
+                'No home loaded yet',
                 style: Theme.of(context).textTheme.headlineMedium),
             const SizedBox(height: V3Spacing.sm),
-            Text('Open the dashboard once, then come back here.',
+            Text(AppLocalizations.of(context)?.noHomeLoadedBody ??
+                'Open the dashboard once, then come back here.',
                 style: TextStyle(color: context.v3.textSecondary),
                 textAlign: TextAlign.center),
             const SizedBox(height: V3Spacing.lg),
             ElevatedButton(
               onPressed: () => context.go('/dashboard'),
-              child: const Text('Go to dashboard'),
+              child: Text(AppLocalizations.of(context)?.goToDashboard ??
+                    'Go to dashboard'),
             ),
           ],
         ),
@@ -151,17 +156,18 @@ class ParentDevicesScreen extends ConsumerWidget {
                       size: 40, color: context.v3.textSecondary),
                 ),
                 const SizedBox(height: V3Spacing.lg),
-                Text('No devices yet',
+                Text(AppLocalizations.of(context)?.noDevices ?? 'No devices yet',
                     style: Theme.of(context).textTheme.headlineMedium),
                 const SizedBox(height: V3Spacing.sm),
-                Text('Add your first SHE device to get started',
+                Text(AppLocalizations.of(context)?.addFirstDevice ??
+                    'Add your first SHE device to get started',
                     style: TextStyle(color: context.v3.textSecondary),
                     textAlign: TextAlign.center),
                 const SizedBox(height: V3Spacing.xl),
                 ElevatedButton.icon(
                   onPressed: () => context.push('/provisioning'),
                   icon: const Icon(Icons.add),
-                  label: const Text('Add Device'),
+                  label: Text(AppLocalizations.of(context)?.addDevice ?? 'Add Device'),
                 ),
               ],
             ),
@@ -186,7 +192,8 @@ class ParentDevicesScreen extends ConsumerWidget {
                 Icon(Icons.wifi_off,
                     size: 56, color: context.v3.textSecondary),
                 const SizedBox(height: V3Spacing.lg),
-                Text('Could not load your devices',
+                Text(AppLocalizations.of(context)?.failedToLoadDevices ??
+                    'Could not load your devices',
                     style: Theme.of(context).textTheme.headlineMedium,
                     textAlign: TextAlign.center),
                 const SizedBox(height: V3Spacing.sm),
@@ -199,7 +206,7 @@ class ParentDevicesScreen extends ConsumerWidget {
                 ElevatedButton.icon(
                   onPressed: () => ref.invalidate(homeNodesProvider(homeId)),
                   icon: const Icon(Icons.refresh),
-                  label: const Text('Retry'),
+                  label: Text(AppLocalizations.of(context)?.retry ?? 'Retry'),
                 ),
               ],
             ),

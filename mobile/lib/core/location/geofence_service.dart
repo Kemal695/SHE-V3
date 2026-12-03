@@ -18,12 +18,12 @@
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../../features/automations/automation_service.dart';
 import '../../features/device_detail/node_service.dart';
+import '../../core/logging/app_logger.dart';
 
 /// Starts/stops the geofence watcher. Created once, kept alive by a widget high
 /// in the tree (`GeofenceWatcher` in app_shell).
@@ -76,7 +76,7 @@ class GeofenceService {
       }
       await _start();
     } catch (e) {
-      debugPrint('Geofence refresh failed: $e');
+      appLogger.d('Geofence refresh failed: $e');
     }
   }
 
@@ -106,7 +106,7 @@ class GeofenceService {
         distanceFilter: 25,
       ),
     ).listen(_onPosition, onError: (Object e) {
-      debugPrint('Geofence stream error: $e');
+      appLogger.d('Geofence stream error: $e');
     });
 
     // A new automation may be added while the app stays open.
@@ -150,9 +150,9 @@ class GeofenceService {
           (mode == 'leave' && !inside);
       if (!shouldFire) continue;
 
-      debugPrint('Geofence: ${a.name} ($mode) at ${distance.round()} m');
+      appLogger.d('Geofence: ${a.name} ($mode) at ${distance.round()} m');
       _ref.read(automationServiceProvider).trigger(a.id).catchError((Object e) {
-        debugPrint('Geofence trigger failed for ${a.name}: $e');
+        appLogger.d('Geofence trigger failed for ${a.name}: $e');
         return const AutomationTriggerResult(executed: 0, failed: []);
       });
     }

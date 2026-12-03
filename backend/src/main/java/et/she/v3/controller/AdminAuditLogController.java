@@ -3,7 +3,6 @@ package et.she.v3.controller;
 import et.she.v3.audit.AuditService;
 import et.she.v3.entity.AuditLog;
 import et.she.v3.errors.SheException;
-import et.she.v3.repository.AuditLogRepository;
 import et.she.v3.security.AuthenticatedUser;
 import et.she.v3.security.TenantContextInterceptor;
 import jakarta.servlet.http.HttpServletResponse;
@@ -37,16 +36,13 @@ import java.util.UUID;
 @RequestMapping("/api/admin/audit-log")
 public class AdminAuditLogController {
 
-    private final AuditLogRepository auditLogRepository;
-    private final TenantContextInterceptor tenantContextInterceptor;
     private final AuditService auditService;
+    private final TenantContextInterceptor tenantContextInterceptor;
 
-    public AdminAuditLogController(AuditLogRepository auditLogRepository,
-                                    TenantContextInterceptor tenantContextInterceptor,
-                                    AuditService auditService) {
-        this.auditLogRepository = auditLogRepository;
-        this.tenantContextInterceptor = tenantContextInterceptor;
+    public AdminAuditLogController(AuditService auditService,
+                                    TenantContextInterceptor tenantContextInterceptor) {
         this.auditService = auditService;
+        this.tenantContextInterceptor = tenantContextInterceptor;
     }
 
     @GetMapping
@@ -61,7 +57,7 @@ public class AdminAuditLogController {
 
         // SUPER_ADMIN sees all tenants; TENANT_ADMIN sees only own tenant (RLS)
         UUID tenantFilter = admin.isSuperAdmin() ? null : admin.tenantId();
-        Page<AuditLog> result = auditLogRepository.findFiltered(
+        Page<AuditLog> result = auditService.findFiltered(
                 tenantFilter, action, actor_type, PageRequest.of(page, size));
 
         var data = result.getContent().stream()
@@ -100,10 +96,8 @@ public class AdminAuditLogController {
     @PostMapping("/memo")
     public ResponseEntity<Map<String, Object>> memo(@Valid @RequestBody MemoRequest req) {
         AuthenticatedUser admin = currentUser();
-        if (!admin.isSuperAdmin()) {
-            throw new SheException("RBAC_SUPER_ADMIN_REQUIRED",
-                    "Only SUPER_ADMIN can write audit memos", 403);
-        }
+        // SUPER_ADMIN gate lives in SecurityConfig (QUA-12) — this handler is
+        // unreachable for lesser roles.
 
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("text", req.text());
@@ -137,7 +131,7 @@ public class AdminAuditLogController {
         Instant fromInstant = from != null ? Instant.parse(from) : Instant.now().minusSeconds(86400);
         Instant toInstant = to != null ? Instant.parse(to) : Instant.now();
 
-        var logs = auditLogRepository.findForExport(tenantFilter, fromInstant, toInstant);
+        var logs = auditService.findForExport(tenantFilter, fromInstant, toInstant);
 
         response.setContentType("text/csv");
         response.setHeader("Content-Disposition",

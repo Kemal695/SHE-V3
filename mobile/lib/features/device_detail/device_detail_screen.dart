@@ -19,6 +19,7 @@ import '../../core/theme/v3_design_tokens.dart';
 import '../../core/widgets/she_kit.dart';
 import '../../core/widgets/she_toggle.dart';
 import '../voice/voice_hold_button.dart';
+import '../../l10n/app_localizations.dart';
 import 'node_service.dart';
 
 final nodeDetailProvider = FutureProvider.family<Map<String, dynamic>, String>(
@@ -60,15 +61,20 @@ class _DeviceDetailScreenState extends ConsumerState<DeviceDetailScreen> {
           onPressed: () => context.go('/dashboard'),
         ),
         title: nodeAsync.when(
-          loading: () => const Text('Device'),
-          error: (_, __) => const Text('Device'),
-          data: (node) => Text(node['name'] ?? node['node_id'] ?? 'Device'),
+          loading: () =>
+              Text(AppLocalizations.of(context)?.device ?? 'Device'),
+          error: (_, __) =>
+              Text(AppLocalizations.of(context)?.device ?? 'Device'),
+          data: (node) => Text(node['name'] ??
+              node['node_id'] ??
+              AppLocalizations.of(context)?.device ??
+              'Device'),
         ),
         actions: [
           IconButton(
             icon: Icon(Icons.bolt_outlined, color: V3Colors.warning),
             onPressed: () => context.push('/node/${widget.nodeId}/energy'),
-            tooltip: 'Energy',
+            tooltip: AppLocalizations.of(context)?.energy ?? 'Energy',
           ),
         ],
       ),
@@ -88,7 +94,8 @@ class _DeviceDetailScreenState extends ConsumerState<DeviceDetailScreen> {
                 children: [
                   Icon(Icons.error_outline, size: 48, color: V3Colors.error),
                   const SizedBox(height: V3Spacing.md),
-                  Text('Failed to load device',
+                  Text(AppLocalizations.of(context)?.failedToLoadDevice ??
+                      'Failed to load device',
                       style: Theme.of(context).textTheme.headlineMedium),
                   const SizedBox(height: V3Spacing.sm),
                   Text(err.toString(),
@@ -104,7 +111,10 @@ class _DeviceDetailScreenState extends ConsumerState<DeviceDetailScreen> {
                 child: CircularProgressIndicator(
                     color: V3Colors.primary, strokeWidth: 3),
               ),
-              error: (err, _) => Center(child: Text('Error: $err')),
+              error: (err, _) => Center(
+                  child: Text(
+                      AppLocalizations.of(context)?.errorLabel(err.toString()) ??
+                          'Error: $err')),
               data: (devices) => _buildDeviceList(context, node, devices),
             );
           },
@@ -155,7 +165,8 @@ class _DeviceDetailScreenState extends ConsumerState<DeviceDetailScreen> {
                         ),
                       ),
                       const SizedBox(width: 6),
-                      Text('$sku · ${isOnline ? 'Online' : 'Offline'}',
+                      Text(
+                          '$sku · ${isOnline ? (AppLocalizations.of(context)?.online ?? 'Online') : (AppLocalizations.of(context)?.offline ?? 'Offline')}',
                           style: TextStyle(color: V3Colors.text2, fontSize: 12)),
                       const SizedBox(width: 8),
                       Text(firmware,
@@ -174,7 +185,8 @@ class _DeviceDetailScreenState extends ConsumerState<DeviceDetailScreen> {
         if (devices.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: V3Spacing.lg),
-            child: Text('No devices in this board.',
+            child: Text(AppLocalizations.of(context)?.noDevicesInBoard ??
+                'No devices in this board.',
                 style: TextStyle(color: V3Colors.textSecondary)),
           )
         else
@@ -273,7 +285,9 @@ class _DeviceCardState extends ConsumerState<_DeviceCard> {
         _powerBusy = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Failed to switch ${_displayName()}'),
+        content: Text(
+            AppLocalizations.of(context)?.failedToSwitch(_displayName()) ??
+                'Failed to switch ${_displayName()}'),
         backgroundColor: V3Colors.error,
       ));
     }
@@ -285,26 +299,29 @@ class _DeviceCardState extends ConsumerState<_DeviceCard> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: V3Colors.surface,
-        title: Text('Rename device',
+        title: Text(AppLocalizations.of(context)?.renameDevice ?? 'Rename device',
             style: TextStyle(color: V3Colors.textPrimary)),
         content: TextField(
           controller: controller,
           autofocus: true,
           style: TextStyle(color: V3Colors.textPrimary),
           decoration: InputDecoration(
-            labelText: 'Display name',
+            labelText: AppLocalizations.of(context)?.displayName ??
+                'Display name',
             labelStyle: TextStyle(color: V3Colors.textSecondary),
-            helperText: 'Leave empty to use the default name',
+            helperText: AppLocalizations.of(context)?.leaveEmptyDefault ??
+                'Leave empty to use the default name',
             helperStyle: TextStyle(color: V3Colors.textSecondary),
           ),
         ),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel')),
+              child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel')),
           TextButton(
             onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-            child: Text('Save', style: TextStyle(color: V3Colors.primary)),
+            child: Text(AppLocalizations.of(context)?.save ?? 'Save',
+                style: TextStyle(color: V3Colors.primary)),
           ),
         ],
       ),
@@ -322,7 +339,8 @@ class _DeviceCardState extends ConsumerState<_DeviceCard> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(apiErrorMessage(e)),
+        content: Text(apiErrorMessage(e,
+            l10n: AppLocalizations.of(context))),
         backgroundColor: V3Colors.error,
       ));
     }
@@ -384,7 +402,8 @@ class _DeviceCardState extends ConsumerState<_DeviceCard> {
             ),
             if (canToggle)
               IconButton(
-                tooltip: 'Rename device',
+                tooltip: AppLocalizations.of(context)?.renameDevice ??
+                    'Rename device',
                 onPressed: _rename,
                 iconSize: 18,
                 visualDensity: VisualDensity.compact,

@@ -14,6 +14,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/v3_design_tokens.dart';
+import '../../l10n/app_localizations.dart';
 
 typedef AutomationTime = ({int hour, int minute, String repeat});
 
@@ -97,7 +98,7 @@ class _TimeWheelSheetState extends State<_TimeWheelSheet> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-           Text('Select time',
+           Text(AppLocalizations.of(context)?.selectTime ?? 'Select time',
               style: TextStyle(
                   color: V3Colors.ink,
                   fontSize: 15,
@@ -170,7 +171,7 @@ class _TimeWheelSheetState extends State<_TimeWheelSheet> {
                 children: [
                    Icon(Icons.repeat, size: 18, color: V3Colors.primary),
                   const SizedBox(width: V3Spacing.sm),
-                   Text('Repeat',
+                   Text(AppLocalizations.of(context)?.repeat ?? 'Repeat',
                       style: TextStyle(color: V3Colors.dim, fontSize: 12.5)),
                   const Spacer(),
                   Text(_repeatLabel,
@@ -200,7 +201,7 @@ class _TimeWheelSheetState extends State<_TimeWheelSheet> {
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(V3Radius.lg)),
                   ),
-                  child: const Text('Cancel'),
+                  child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel'),
                 ),
               ),
               const SizedBox(width: V3Spacing.sm),
@@ -219,7 +220,7 @@ class _TimeWheelSheetState extends State<_TimeWheelSheet> {
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(V3Radius.lg)),
                   ),
-                  child: const Text('Save'),
+                  child: Text(AppLocalizations.of(context)?.save ?? 'Save'),
                 ),
               ),
             ],
@@ -230,9 +231,9 @@ class _TimeWheelSheetState extends State<_TimeWheelSheet> {
   }
 
   String get _repeatLabel => switch (_repeat) {
-        'weekdays' => 'Weekdays',
-        'weekends' => 'Weekends',
-        _ => 'Every day',
+        'weekdays' => (AppLocalizations.of(context)?.weekdays ?? 'Weekdays'),
+        'weekends' => (AppLocalizations.of(context)?.weekends ?? 'Weekends'),
+        _ => (AppLocalizations.of(context)?.everyDay ?? 'Every day'),
       };
 
   Future<void> _pickRepeat() async {
@@ -247,7 +248,7 @@ class _TimeWheelSheetState extends State<_TimeWheelSheet> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-             Text('Repeat',
+             Text(AppLocalizations.of(context)?.repeat ?? 'Repeat',
                 style: TextStyle(
                     color: V3Colors.ink,
                     fontSize: 15,
@@ -257,9 +258,9 @@ class _TimeWheelSheetState extends State<_TimeWheelSheet> {
               ListTile(
                 title: Text(
                   switch (r) {
-                    'weekdays' => 'Weekdays (Mon–Fri)',
-                    'weekends' => 'Weekends (Sat–Sun)',
-                    _ => 'Every day',
+                    'weekdays' => (AppLocalizations.of(context)?.weekdaysMonFri ?? 'Weekdays (Mon–Fri)'),
+                    'weekends' => (AppLocalizations.of(context)?.weekendsSatSun ?? 'Weekends (Sat–Sun)'),
+                    _ => (AppLocalizations.of(context)?.everyDay ?? 'Every day'),
                   },
                   style:  TextStyle(color: V3Colors.ink, fontSize: 13.5),
                 ),

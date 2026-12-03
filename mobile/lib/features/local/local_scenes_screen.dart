@@ -24,6 +24,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/local/local_control_service.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import '../../core/widgets/she_kit.dart';
+import '../../l10n/app_localizations.dart';
 
 class LocalScenesScreen extends ConsumerStatefulWidget {
   const LocalScenesScreen({super.key});
@@ -101,7 +102,9 @@ class _LocalScenesScreenState extends ConsumerState<LocalScenesScreen> {
     if (!mounted) return;
     if (idx == null) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Board refused the scene: ${_svc.lastError ?? '?'}'),
+        content: Text(
+            AppLocalizations.of(context)?.boardRefusedScene(_svc.lastError ?? '?') ??
+                'Board refused the scene: ${_svc.lastError ?? '?'}'),
       ));
       return;
     }
@@ -147,7 +150,9 @@ class _LocalScenesScreenState extends ConsumerState<LocalScenesScreen> {
                                   style: const TextStyle(fontSize: 13)),
                               const SizedBox(height: 12),
                               FilledButton(
-                                  onPressed: _load, child: const Text('Retry')),
+                                  onPressed: _load,
+                                  child: Text(
+                                      AppLocalizations.of(context)?.retry ?? 'Retry')),
                             ],
                           ),
                         )
@@ -269,7 +274,7 @@ class _SceneEditorDialogState extends State<_SceneEditorDialog> {
 
     return AlertDialog(
       backgroundColor: V3Colors.surface,
-      title: const Text('New board scene'),
+      title: Text(AppLocalizations.of(context)?.newBoardScene ?? 'New board scene'),
       content: SizedBox(
         width: 360,
         child: Column(
@@ -279,12 +284,14 @@ class _SceneEditorDialogState extends State<_SceneEditorDialog> {
             TextField(
               controller: _nameCtrl,
               maxLength: 15,
-              decoration: const InputDecoration(
-                  labelText: 'Name (e.g. Load shed, Movie)'),
+              decoration: InputDecoration(
+                  labelText: AppLocalizations.of(context)?.sceneNameExample ??
+                      'Name (e.g. Load shed, Movie)'),
             ),
             const SizedBox(height: 4),
-            const Text('Channels in the scene (leave off to skip):',
-                style: TextStyle(fontSize: 12)),
+            Text(AppLocalizations.of(context)?.channelsInScene ??
+                'Channels in the scene (leave off to skip):',
+                style: const TextStyle(fontSize: 12)),
             const SizedBox(height: 4),
             Flexible(
               child: SingleChildScrollView(
@@ -311,7 +318,7 @@ class _SceneEditorDialogState extends State<_SceneEditorDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel'),
         ),
         FilledButton(
           onPressed: () {
@@ -324,7 +331,7 @@ class _SceneEditorDialogState extends State<_SceneEditorDialog> {
             if (actions.isEmpty) return;
             Navigator.of(context).pop({'name': name, 'actions': actions});
           },
-          child: const Text('Save'),
+          child: Text(AppLocalizations.of(context)?.save ?? 'Save'),
         ),
       ],
     );
