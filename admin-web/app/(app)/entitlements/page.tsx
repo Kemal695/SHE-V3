@@ -21,6 +21,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ShieldCheck, Plus, X, RefreshCw, Users as UsersIcon, KeyRound } from 'lucide-react';
 import { usersApi } from '@/lib/api';
+import { friendlyError } from '@/lib/api/errors';
 import {
   entitlementsApi,
   needsApproval,
@@ -206,7 +207,7 @@ export default function EntitlementsPage() {
             </Select>
             {usersQuery.isError && (
               <span className="text-xs text-error">
-                Could not load customers — {(usersQuery.error as Error)?.message}
+                Could not load customers — {friendlyError(usersQuery.error, 'please retry')}
               </span>
             )}
             {selectedCustomer && (
@@ -236,7 +237,7 @@ export default function EntitlementsPage() {
             <div className="space-y-2">{[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-9" />)}</div>
           ) : snapshotQuery.isError ? (
             <ErrorState
-              message={(snapshotQuery.error as Error)?.message ?? 'Could not evaluate this customer'}
+              message={friendlyError(snapshotQuery.error, 'Could not evaluate this customer')}
               onRetry={() => snapshotQuery.refetch()}
             />
           ) : (
@@ -303,7 +304,7 @@ export default function EntitlementsPage() {
         ) : overridesQuery.isError ? (
           <CardBody>
             <ErrorState
-              message={(overridesQuery.error as Error)?.message ?? 'Could not load overrides'}
+              message={friendlyError(overridesQuery.error, 'Could not load overrides')}
               onRetry={() => overridesQuery.refetch()}
             />
           </CardBody>
@@ -626,7 +627,7 @@ function CreateOverrideModal({
 
         {mutation.isError && (
           <p className="text-xs text-error">
-            {(mutation.error as Error)?.message ?? 'Could not create the override'}
+            {friendlyError(mutation.error, 'Could not create the override')}
           </p>
         )}
 

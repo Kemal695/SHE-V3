@@ -1,6 +1,5 @@
 package et.she.v3.mqtt;
 
-import javax.net.ssl.KeyManagerFactory;
 import java.io.ByteArrayInputStream;
 import java.io.StringReader;
 import java.nio.file.Files;

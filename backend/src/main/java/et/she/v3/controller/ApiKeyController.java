@@ -2,7 +2,6 @@ package et.she.v3.controller;
 
 import et.she.v3.tenant.ApiKeyService;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 

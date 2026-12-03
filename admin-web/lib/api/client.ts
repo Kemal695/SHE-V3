@@ -7,14 +7,13 @@
 // =============================================================================
 
 import type { ApiError as ApiErrorType, ApiSuccess } from '@/lib/types';
+import { API_BASE } from './config';
 import {
   clearTokens,
   getAccessToken,
   getRefreshToken,
   storeTokens,
 } from './token-store';
-
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080';
 
 export class ApiError extends Error {
   code: string;

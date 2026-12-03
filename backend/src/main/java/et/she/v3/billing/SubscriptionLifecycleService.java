@@ -5,7 +5,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -69,8 +68,9 @@ public class SubscriptionLifecycleService {
         }
     }
 
-    /** 02:15 UTC daily — after the billing jobs, before the business day. */
-    @Scheduled(cron = "0 15 2 * * *", zone = "UTC")
+    /** Triggered daily at 02:15 UTC by ScheduledJobs.subscriptionLifecycleSweep()
+     * (QUA-15) — after the billing jobs, before the business day. Keeps the QUA-01
+     * lock so the sweep stays single-instance however it is entered. */
     public void scheduledSweep() {
         // QUA-01 — one sweep across app-1/app-2, not one per instance.
         if (!jobLocks.tryAcquire("subscription-lifecycle-sweep")) return;

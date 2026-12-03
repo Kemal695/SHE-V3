@@ -2,11 +2,8 @@ package et.she.v3;
 
 import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
-import com.redis.testcontainers.RedisContainer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -15,16 +12,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
 
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Map;
-import java.util.Objects;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -34,6 +23,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * unit tests with mocks. This is the exact sequence V3-DEVELOPER-SETUP §2.3
  * now prescribes instead of
  * {@code UPDATE users SET platform_role='SUPER_ADMIN'} via psql.
+ *
+ * <p>Containers and boot requirements come from {@link FullBootIntegrationTestBase}
+ * (QUA-14 — this class used to carry a drifting copy); the two properties below
+ * are the only additions this test needs.</p>
  *
  * <p>What one test method proves, in order:</p>
  * <ol>
@@ -49,75 +42,23 @@ import static org.assertj.core.api.Assertions.assertThat;
  *   <li>the out-of-band memo endpoint records into the same chain, as
  *       SUPER_ADMIN, and everything is readable back through the admin API.</li>
  * </ol>
- *
- * <p>Docker is required; without it the class is skipped, not failed — CI
- * runners have Docker, so the guarantee is enforced where merges are decided
- * (same contract as {@link ApplicationBootSmokeTest}).</p>
  */
-@Testcontainers(disabledWithoutDocker = true)
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class SuperAdminBootstrapTest {
+class SuperAdminBootstrapTest extends FullBootIntegrationTestBase {
 
     private static final String BOOTSTRAP_EMAIL = "admin@local.test";
     private static final String BOOTSTRAP_PASSWORD = "ChangeMe!123";
     private static final String MEMO_TEXT =
             "SUPER_ADMIN granted to admin@local.test via the bootstrapper, replacing direct SQL";
 
-    /** Same image as infra/docker-compose.yml — TimescaleDB is required by the migrations. */
-    @Container
-    @ServiceConnection
-    static final PostgreSQLContainer<?> POSTGRES =
-            new PostgreSQLContainer<>(
-                    DockerImageName.parse("timescale/timescaledb:2.17.2-pg16")
-                            .asCompatibleSubstituteFor("postgres"))
-                    .withDatabaseName("she_v3")
-                    .withUsername("she_app")
-                    .withPassword("ChangeMeLocal");
-
-    /** Same image as infra/docker-compose.yml. */
-    @Container
-    @ServiceConnection
-    static final RedisContainer REDIS = new RedisContainer("redis:7.4-alpine");
-
     @Autowired
     TestRestTemplate rest;
 
+    /** The two properties this test exists for: the runner must fire at
+     *  startup, on a database where the account does NOT exist yet. Everything
+     *  else (JWT pair, KEK, step-ca file, Flyway user, Redis, access-log dir)
+     *  comes from the shared base class. */
     @DynamicPropertySource
-    static void bootRequirements(DynamicPropertyRegistry registry) throws Exception {
-        // --- JWT keypair: same construction as ApplicationBootSmokeTest (CRLF
-        // normalised for Windows checkouts, keys committed under test resources).
-        byte[] pem = Objects.requireNonNull(
-                SuperAdminBootstrapTest.class.getResourceAsStream("/keys/jwt_ed25519.pem")).readAllBytes();
-        Path pemFile = Files.createTempFile("bootstrap-it-jwt", ".pem");
-        Files.write(pemFile, pem);
-        String pub = new String(Objects.requireNonNull(
-                SuperAdminBootstrapTest.class.getResourceAsStream("/keys/jwt_ed25519.pub"))
-                .readAllBytes(), StandardCharsets.UTF_8)
-                .replace("\r\n", "\n")
-                .replace("\r", "\n")
-                .trim();
-        String jwks = "[{\"kid\":\"bootstrap-it\",\"public_key_pem\":\""
-                + pub.replace("\n", "\\n") + "\\n\"}]";
-        registry.add("she.jwt.signing-private-key-path", () -> pemFile.toString());
-        registry.add("she.jwt.signing-key-id", () -> "bootstrap-it");
-        registry.add("she.jwt.signing-public-keys-json", () -> jwks);
-
-        // TotpCryptoService validates 32 bytes at startup; the old 31-byte literal
-        // failed the context wherever Docker made this class actually run.
-        registry.add("she.security.kek", () -> "Ym9vdC1zbW9rZS1rZXktMzItYnl0ZXMtbG9uZy1wYWQ=");
-
-        Path provisionerPassword = Files.createTempFile("bootstrap-it-ca", ".txt");
-        Files.write(provisionerPassword, "bootstrap-it\n".getBytes(StandardCharsets.UTF_8));
-        registry.add("she.ca.provisioner-password-file", () -> provisionerPassword.toString());
-
-        registry.add("spring.flyway.user", () -> "she_app");
-        registry.add("spring.flyway.password", () -> "ChangeMeLocal");
-        registry.add("spring.data.redis.password", () -> "");
-        registry.add("server.tomcat.accesslog.directory",
-                () -> System.getProperty("java.io.tmpdir") + "/she-bootstrap-it-access-log");
-
-        // --- The two properties this test exists for: the runner must fire at
-        // startup, on a database where the account does NOT exist yet.
+    static void bootstrapTarget(DynamicPropertyRegistry registry) {
         registry.add("she.bootstrap.super-admin.email", () -> BOOTSTRAP_EMAIL);
         registry.add("she.bootstrap.super-admin.password", () -> BOOTSTRAP_PASSWORD);
     }

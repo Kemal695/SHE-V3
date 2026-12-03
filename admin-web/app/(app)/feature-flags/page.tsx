@@ -18,6 +18,7 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Flag, Save } from 'lucide-react';
 import { featureFlagsApi } from '@/lib/api';
+import { friendlyError } from '@/lib/api/errors';
 import type { FeatureFlag } from '@/lib/types';
 import { Card, Button, Toggle, PageHeader, Skeleton, EmptyState, Modal } from '@/lib/components/ui';
 
@@ -60,7 +61,7 @@ export default function FeatureFlagsPage() {
     setToggleError(null);
     mutation.mutate({ key, enabled }, {
       onError: (e) =>
-        setToggleError({ key, message: e instanceof Error ? e.message : 'Server rejected the change' }),
+        setToggleError({ key, message: friendlyError(e, 'Server rejected the change') }),
     });
   };
 
@@ -120,7 +121,7 @@ export default function FeatureFlagsPage() {
                       </div>
                       {failedThis && (
                         <p className="text-xs text-error mt-1">
-                          {rolloutMutation.error instanceof Error ? rolloutMutation.error.message : 'Failed to save rollout'}
+                          {friendlyError(rolloutMutation.error, 'Failed to save rollout')}
                         </p>
                       )}
                     </td>

@@ -95,7 +95,7 @@ const SENSOR_KINDS: Record<number, string> = {
   5: 'CO2',
 };
 
-export function sensorKindName(kind: number | undefined): string {
+function sensorKindName(kind: number | undefined): string {
   if (kind === undefined) return 'Sensor';
   return SENSOR_KINDS[kind] ?? `Sensor #${kind}`;
 }
@@ -140,7 +140,7 @@ export function countInPayload(kind: LocalStoreKind, payload: LocalStorePayload)
 }
 
 /** Convenience: find one kind's entry in a list response. */
-export function findEntry(
+function findEntry(
   entries: LocalStoreEntry[] | undefined,
   kind: LocalStoreKind
 ): LocalStoreEntry | undefined {

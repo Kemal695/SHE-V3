@@ -83,7 +83,7 @@ class TokenTypeEnforcementTest {
         SheProperties.Jwt jwtProps = new SheProperties.Jwt(
                 keysDir.resolve("jwt_ed25519.pem").toString(), "2025q1", publicKeysJson,
                 900L, refreshTtls, "she.et", "she-api");
-        SheProperties props = new SheProperties(jwtProps, null, null, null, null, null);
+        SheProperties props = new SheProperties(jwtProps, null, null, null, null);
         jwtService = new JwtService(props, new ObjectMapper());
         jwtService.init();
 

@@ -158,6 +158,21 @@ public class MqttAuthController {
             return ResponseEntity.ok(MqttAuthDtos.AuthResponse.deny("cn_mismatch"));
         }
 
+        // V3-SECURITY-MODEL §4.2 + V34 — a quarantined node must not connect.
+        // SEC-16: three sources (the locked spec, the V34 migration comment and
+        // AdminDeviceController.quarantine) documented this check, but
+        // authenticate() only ever looked at the CERT row — the admin lever set
+        // nodes.is_quarantined and nothing read it, so a "quarantined" device
+        // kept connecting until someone also revoked its cert. The CN (verified
+        // MAC) resolves the node; a node row that is absent or soft-deleted
+        // keeps the legacy allow (the cert alone governs unregistered devices),
+        // which is exactly the /acl treatment below.
+        Optional<Node> quarantinedCheck = nodeRepository.findByNormalizedMac(req.cn().toLowerCase());
+        if (quarantinedCheck.isPresent() && quarantinedCheck.get().isQuarantined()) {
+            log.warn("MQTT auth DENY: node is quarantined — cn={}", req.cn());
+            return ResponseEntity.ok(MqttAuthDtos.AuthResponse.deny("node_quarantined"));
+        }
+
         log.debug("MQTT auth ALLOW: cn={}, tenant_id={}", cert.getCn(), cert.getTenantId());
         return ResponseEntity.ok(MqttAuthDtos.AuthResponse.allow());
     }

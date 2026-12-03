@@ -1,6 +1,5 @@
 package et.she.v3.security;
 
-import et.she.v3.config.SheProperties;
 import jakarta.persistence.EntityManager;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
@@ -15,7 +14,6 @@ import org.springframework.stereotype.Component;
 
 import java.sql.Connection;
 import java.sql.Statement;
-import java.util.UUID;
 
 /**
  * AOP aspect that sets Postgres RLS GUCs (app.tenant_id + app.is_platform_admin)

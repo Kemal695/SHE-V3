@@ -1,8 +1,6 @@
 package et.she.v3.service;
 
 import et.she.v3.dto.HomeDtos;
-import et.she.v3.entity.Home;
-import et.she.v3.entity.Room;
 
 import java.util.List;
 import java.util.UUID;
