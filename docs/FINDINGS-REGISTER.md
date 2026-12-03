@@ -37,7 +37,7 @@ when it surfaces.
 | SEC-02 | Critical | Security | JWT type claim never enforced; refresh/access/impersonation interchangeable; revocation bypassed | P1 | S | CLOSED ⚠︎ | Wave 8–11 (PR #22); not in Wave-13 remaining list |
 | SEC-01 | High | Security | Unauthenticated /internal/** mints and revokes device certs | P0 | S | CLOSED ⚠︎ | Wave 8–11 (PR #22); internal-token pattern; not in Wave-13 remaining list |
 | ADM-01 | High | Console | Password-reset card accepts any email, shows token when echo on | P1 | S | CLOSED | Wave 5 backend echo gate (PR #10) + Wave 8–11 console UX |
-| FW-01 | High | Firmware | Device key generated on workstation, plaintext NVS; ADR-014 says on-chip | P2 | L | OPEN | D4 decided 2026-12-03: implement canonical flow (ADR in V3-FACTORY-OPS §3), sequenced post-FW-08; L: firmware + factory tooling + re-provisioning |
+| FW-01 | High | Firmware | Device key generated on workstation, plaintext NVS; ADR-014 says on-chip | P2 | L | PARTIAL | Round-2 pr66 (PR #66): CODE half of D4 done — on-chip P-256 keygen + CSR via UART0 factory console (factory_keygen.c, no key-export path), factory-csr-flow.py; mbedtls 3.5.2 API + vfs fixes applied during import. Closure needs factory-floor evidence: flash 1 unit -> factory-csr-flow STATUS COMPLETE -> V3-FACTORY-OPS §7.1 QC (tests 1-2, 9) |
 | FW-02 | High | Firmware | No firmware CI/tests; toolchain unpinned; fresh clone can't build | P2 | M | CLOSED | Wave 8–11 toolchain work + `Firmware host checks` CI job (PR #55) |
 | FW-03 | High | Firmware | Acknowledged heap leak degrades LAN/TLS after 35–50 min | P2 | M | CLOSED | Instrumentation (PRs #15/#16), 30-min flat curve + OTA-era health (PR #17, docs/FIX-REPORT.md) |
 | INF-01 | High | Infra/CI | No CI for admin console, mobile, firmware | P1 | S | CLOSED | Admin + Mobile jobs (Wave 8–11); firmware host checks (PR #55) |
@@ -116,28 +116,36 @@ when it surfaces.
 | INF-13 | Medium | Infra/CI | ~35 bench/diagnostic dumps tracked; machine-specific files at root | P3 | S | CLOSED | Sprint-3 pr61 (PR #61): ~30 dumps untracked and git-ignored (files stay on disk) |
 | INF-15 | Low | Infra/CI | Lock manifest and phase sign-offs are stale | P3 | S | CLOSED | Sprint-3 pr62 (PR #62): LOCK-MANIFEST rows amended for PRs #55/#56/#57, ADR drift surfaced |
 | INF-16 | Low | Infra/CI | Shell posture and wrong-host hazards | P3 | S | CLOSED | Sprint-3 pr61 (PR #61): shell posture shellcheck-clean, smoke-test targets parameterized |
-| MOB-13 | Low | Mobile | i18n framework exists but UI ~93% hardcoded English | P3 | M | OPEN | P3 hygiene wave candidate |
-| MOB-14 | Low | Mobile | Static credentials handled loosely | P3 | S | OPEN | P3 hygiene wave candidate |
+| MOB-13 | Low | Mobile | i18n framework exists but UI ~93% hardcoded English | P3 | M | PARTIAL | Round-2 pr64 (PR #64): all screens wired to AppLocalizations, 807-key en+am ARB pair; `am` is an English scaffold pending native-Amharic review (Phase-4 gate) — that review is the named remainder |
+| MOB-14 | Low | Mobile | Static credentials handled loosely | P3 | S | CLOSED | Round-2 pr64 (PR #64): 26 debugPrint sites -> debug-gated appLogger.d; no ad-hoc logging in release; credential audit clean |
 | MOB-15 | Info | Mobile | Code hotspots: 2095-line dashboard, 267 untyped maps, 99 swallow-alls | P3 | L | OPEN | L-sized refactor; own tranche |
-| QUA-12 | Low | Backend | Layering drift: five controllers inject repositories; role guard in controller | P3 | M | OPEN | P3 hygiene wave candidate |
-| QUA-13 | Low | Backend | Hand-built response maps and a 16-dependency service | P3 | M | OPEN | P3 hygiene wave candidate |
+| QUA-12 | Low | Backend | Layering drift: five controllers inject repositories; role guard in controller | P3 | M | CLOSED | Round-2 pr65 (PR #65): controllers take services/DTOs only (AdminDeviceService etc.); role guards in Spring Security |
+| QUA-13 | Low | Backend | Hand-built response maps and a 16-dependency service | P3 | M | CLOSED | Round-2 pr65 (PR #65): MqttSubscriberService split into catalog/monitoring/ota/local-mirror ingest services; maps -> DTOs wire-identical |
 | QUA-14 | Low | Backend | 17 TODOs (some security-relevant), unused imports, split test config | P3 | S | CLOSED | Sprint-3 pr62 (PR #62): 17 TODOs triaged (5 security fixes), unused imports dropped, unified test config |
 | QUA-15 | Info | Backend | @Scheduled scattered across five types incl. a controller; unbounded map | P3 | S | CLOSED | Sprint-3 pr62 (PR #62): @Scheduled consolidated, maps bounded, CRL verify-only service |
 | SEC-16 | Info | Security | Configuration and comments that do not match behaviour | P3 | S | CLOSED | Sprint-3 pr62 (PR #62): config/comments aligned, dead keys dropped, bcrypt-cost wired |
 
 ## Count
 
-- **CLOSED:** 76 (+2 `CLOSED ⚠︎`: SEC-01, SEC-02 — closed per the Wave 8–11
-  closeout, whose README was not committed) · **PARTIAL:** 5 (FW-08, QUA-02,
-  ADM-12, FW-10, FW-11) · **OPEN:** 7 (FW-01, SEC-06, QUA-12, QUA-13,
-  MOB-13, MOB-14, MOB-15). Rows: 90, matching the review's
-  P0=2 / P1=20 / P2=48 / P3=20 split.
-- Closed-or-partial scoreboard: **83/90** (81 without the two ⚠︎ rows).
+- **CLOSED:** 79 (+2 `CLOSED ⚠︎`: SEC-01, SEC-02 — closed per the Wave 8–11
+  closeout, whose README was not committed) · **PARTIAL:** 7 (FW-08, QUA-02,
+  ADM-12, FW-10, FW-11, MOB-13, FW-01) · **OPEN:** 2 (MOB-15, SEC-06).
+  Rows: 90, matching the review's P0=2 / P1=20 / P2=48 / P3=20 split.
+- Closed-or-partial scoreboard: **88/90** (86 without the two ⚠︎ rows).
 - 2026-12-03 closures: MOB-04 (decision D3), FW-07 (per-source 401 backoff,
   PR #58), MOB-02 (device-cert pinning, PR #59), then the sprint-3 patch
   series (PRs #60/#61/#62): ADM-11/13/14/15 + FW-12/13 + INF-13/15/16 +
   QUA-14/15 + SEC-16 CLOSED; ADM-12 + FW-10/11 PARTIAL (device soak or
-  remaining surface named in each row).
+  remaining surface named in each row); then the round-2 patch series
+  (PRs #64/#65/#66): MOB-14 + QUA-12 + QUA-13 CLOSED, MOB-13 + FW-01
+  PARTIAL (named remainders in each row).
+- Round-2 patches provenance: applied from the `SHE-V3-round2-patches`
+  package (built on master `f0773e0`); pr64/pr65 applied with two
+  both-intents conflict resolutions against the merged pr62 (QUA-15 map
+  bound re-applied in MqttCatalogIngestService; CRL check moved into
+  AdminDeviceService); pr66's mbedtls/vfs drift fixed against the real
+  5.1.4 toolchain (details in the PR #66 description); pr67's register
+  diff reworked by hand against the audited register.
 - Sprint-3 patches provenance: applied verbatim from the
   `SHE-V3-sprint3-patches` package (developed against master `0a96952`).
   Its pr58 (FW-07) and pr59 (MOB-02) were SUPERSEDED by this repo's PRs
@@ -146,10 +154,10 @@ when it surfaces.
   audited 90-row register. The package's FW-07 device-bench idea was
   adopted as `scripts/fw07-lan-backoff-bench.py`, recalibrated to the
   PR-#58 policy (limit 5/60 s, lock 30 s×2^burst, 429 body retry_after).
-- Remaining open: FW-01 (D4-A canonical key flow, post-FW-08), SEC-06
-  graduation (staging + 1 clean shadow week), QUA-02 tranches, QUA-12/13,
-  MOB-13/14, MOB-15 (L-sized refactor). FW-08 bench + FW-07 bench (board
-  flash) are the user's next device-side moves.
-- Path to 90/90: FW-08 bench (+1) → FW-01 → SEC-06 graduation → QUA-02
-  tranches → QUA-12/13, MOB-13/14 → MOB-15 → ADM-12/FW-10/FW-11
-  completions.
+- Remaining open: MOB-15 (L-sized mobile refactor, own tranche) and SEC-06
+  graduation (staging deploy + 1 clean shadow week). Device-side evidence
+  pending on PARTIAL rows: FW-08 bench + FW-07 bench (board flash),
+  FW-01 factory-floor run, FW-10/11 device soak, ADM-12 remaining surfaces,
+  MOB-13 native-Amharic review.
+- Path to 90/90: FW-08 bench (+1) → FW-01 factory-floor evidence (+1) →
+  SEC-06 graduation (+1) → MOB-15 (+1) → complete the PARTIAL remainders.

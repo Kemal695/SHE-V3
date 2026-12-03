@@ -238,6 +238,38 @@ master `0a96952`) was reconciled against this repo's newer master:
 5 PARTIAL; 81 without the ⚠︎ rows). Open: FW-01, SEC-06, QUA-02, QUA-12,
 QUA-13, MOB-13, MOB-14, MOB-15.
 
+## Round-2 patch import (2026-12-03)
+
+The `SHE-V3-round2-patches` package (four patch series, built on master
+`f0773e0`) landed on top of sprint-3:
+
+- **pr64 → PR #64** — mobile: MOB-13 PARTIAL (all screens on
+  `AppLocalizations`, 807-key en+am ARB pair; `am` scaffold pending native
+  review), MOB-14 CLOSED (26 debugPrint → debug-gated appLogger.d).
+  Local: compile-time analysis clean on touched core files; CI runs the
+  full analyze + 220-test suite.
+- **pr65 → PR #65** — backend: QUA-12 CLOSED (controllers take
+  services/DTOs, role guards in Spring Security), QUA-13 CLOSED (MQTT
+  subscriber split into ingest services, maps→DTOs wire-identical).
+  Conflict resolution kept BOTH pr62 and pr65 intents: the QUA-15 map
+  bound re-applied in `MqttCatalogIngestService`; the post-revocation CRL
+  check moved into `AdminDeviceService.revokeCert`. Local: `mvn -B test`
+  137/137.
+- **pr66 → PR #66** — FW-01 CODE half (D4-A): on-chip P-256 keygen + CSR
+  via UART0 factory console, no key-export path; `factory-csr-flow.py`
+  for the factory workstation; 80-assertion policy battery + real-mbedtls
+  syntax gate in the harness (now 6 sections). **Two real-build catches**:
+  the local IDF bundles **mbedtls 3.5.2** (not 2.28.8 as the package
+  assumed) → RNG-arg API drift fixed in `factory_keygen.c` and the 5b gate
+  re-pointed at v3.5.2 headers; `vfs` added to REQUIRES. Real build green
+  (0x1c6560, 5% free). FW-01 stays PARTIAL until factory-floor evidence.
+- **pr67** — register diff reworked by hand against the audited register
+  (this file's FW-07/MOB-02 rows differ from the package's base).
+
+**Scoreboard after round-2: 88/90 closed-or-partial** (79 CLOSED + 2 ⚠︎ +
+7 PARTIAL; 86 without the ⚠︎ rows). Open: **MOB-15** (L-sized refactor)
+and **SEC-06** (needs the staging deploy + clean shadow week).
+
 ## Partial / pending findings
 
 1. **Light-channel ON ack under no load** — expected state cannot be confirmed
