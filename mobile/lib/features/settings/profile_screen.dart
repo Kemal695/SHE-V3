@@ -32,6 +32,7 @@ import '../../core/providers/profile_provider.dart';
 import '../../core/storage/settings_store.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import '../../core/theme/v3_palette_shim.dart';
+import '../../l10n/app_localizations.dart';
 import '../auth/auth_service.dart';
 
 // ---- Avatar accent (local-only preference) ----
@@ -78,14 +79,14 @@ class ProfileScreen extends ConsumerWidget {
           onPressed: () =>
               context.canPop() ? context.pop() : context.go('/dashboard'),
         ),
-        title: const Text('Profile'),
+        title: Text(AppLocalizations.of(context)?.profile ?? 'Profile'),
       ),
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: () => ref.refresh(meProvider.future),
           color: c.primary,
           child: meAsync.when(
-            loading: () => _loading(c),
+            loading: () => _loading(context, c),
             error: (err, _) => _error(context, ref, c, err),
             data: (data) => _content(context, ref, c, data),
           ),
@@ -94,7 +95,7 @@ class ProfileScreen extends ConsumerWidget {
     );
   }
 
-  Widget _loading(V3PaletteShim c) => ListView(
+  Widget _loading(BuildContext context, V3PaletteShim c) => ListView(
         children: [
           const SizedBox(height: 120),
           Center(
@@ -102,7 +103,7 @@ class ProfileScreen extends ConsumerWidget {
               children: [
                 CircularProgressIndicator(color: c.primary, strokeWidth: 3),
                 const SizedBox(height: V3Spacing.lg),
-                Text('Loading your profile...',
+                Text(AppLocalizations.of(context)?.loadingProfile ?? 'Loading your profile...',
                     style: TextStyle(color: c.textSecondary)),
               ],
             ),
@@ -136,7 +137,8 @@ class ProfileScreen extends ConsumerWidget {
           child: TextButton.icon(
             onPressed: () => ref.invalidate(meProvider),
             icon: Icon(Icons.refresh, color: c.primary),
-            label: Text('Retry', style: TextStyle(color: c.primary)),
+            label: Text(AppLocalizations.of(context)?.retry ?? 'Retry',
+                style: TextStyle(color: c.primary)),
           ),
         ),
       ],
@@ -162,55 +164,61 @@ class ProfileScreen extends ConsumerWidget {
       children: [
         _header(context, ref, c, fullName, email, tenant, accent),
 
-        _sectionHeader(c, 'Account'),
+        _sectionHeader(c, AppLocalizations.of(context)?.account ?? 'Account'),
         _InfoRow(
           icon: Icons.badge_outlined,
-          label: 'Username',
+          label: AppLocalizations.of(context)?.username ?? 'Username',
           value: fullName ?? '—',
-          hint: fullName == null ? 'Not set on this account' : null,
+          hint: fullName == null
+              ? (AppLocalizations.of(context)?.notSetOnAccount ?? 'Not set on this account')
+              : null,
         ),
         _InfoRow(
           icon: Icons.alternate_email,
-          label: 'Email',
+          label: AppLocalizations.of(context)?.email ?? 'Email',
           value: email ?? '—',
         ),
         _InfoRow(
           icon: Icons.phone_outlined,
-          label: 'Phone number',
+          label: AppLocalizations.of(context)?.phoneNumber ?? 'Phone number',
           value: _str(user['phone_number']) ?? '—',
         ),
         _InfoRow(
           icon: Icons.translate,
-          label: 'Preferred language',
+          label: AppLocalizations.of(context)?.preferredLanguage ?? 'Preferred language',
           value: _language(_str(user['preferred_language'])),
         ),
         _InfoRow(
           icon: Icons.event_outlined,
-          label: 'Member since',
+          label: AppLocalizations.of(context)?.memberSince ?? 'Member since',
           value: _formatDate(_str(user['created_at'])),
         ),
         _InfoRow(
           icon: Icons.fingerprint,
-          label: 'User ID',
+          label: AppLocalizations.of(context)?.userId ?? 'User ID',
           value: _str(user['id']) ?? '—',
           monospace: true,
         ),
 
-        _sectionHeader(c, 'Security'),
+        _sectionHeader(c, AppLocalizations.of(context)?.security ?? 'Security'),
         _InfoRow(
           icon: Icons.security,
-          label: 'Two-factor authentication',
-          value: user['mfa_enabled'] == true ? 'Enabled' : 'Disabled',
+          label: AppLocalizations.of(context)?.twoFactorAuth ??
+              'Two-Factor Authentication',
+          value: user['mfa_enabled'] == true
+              ? (AppLocalizations.of(context)?.enabled ?? 'Enabled')
+              : (AppLocalizations.of(context)?.disabled ?? 'Disabled'),
           valueColor: user['mfa_enabled'] == true ? c.success : c.textSecondary,
           hint: user['mfa_enabled'] == true
               ? null
-              : 'Available in a later release',
+              : (AppLocalizations.of(context)?.availableLater ?? 'Available in a later release'),
         ),
         ListTile(
           leading: _iconBubble(c, Icons.lock_outline, c.primary),
-          title: Text('Change password',
+          title: Text(AppLocalizations.of(context)?.changePassword ?? 'Change password',
               style: TextStyle(color: c.textPrimary, fontWeight: FontWeight.w500)),
-          subtitle: Text('Update the password used to sign in',
+          subtitle: Text(AppLocalizations.of(context)?.updatePasswordSubtitle ??
+              'Update the password used to sign in',
               style: TextStyle(
                   color: c.textSecondary, fontSize: V3Typography.captionSize)),
           trailing: Icon(Icons.chevron_right, color: c.textSecondary),
@@ -220,20 +228,20 @@ class ProfileScreen extends ConsumerWidget {
           ),
         ),
 
-        _sectionHeader(c, 'Organisation'),
+        _sectionHeader(c, AppLocalizations.of(context)?.organisation ?? 'Organisation'),
         _InfoRow(
           icon: Icons.apartment_outlined,
-          label: 'Tenant',
+          label: AppLocalizations.of(context)?.tenant ?? 'Tenant',
           value: _str(tenant['name']) ?? '—',
         ),
         _InfoRow(
           icon: Icons.workspace_premium_outlined,
-          label: 'Plan',
+          label: AppLocalizations.of(context)?.plan ?? 'Plan',
           value: _prettify(_str(tenant['plan'])),
         ),
         _InfoRow(
           icon: Icons.verified_outlined,
-          label: 'Tenant status',
+          label: AppLocalizations.of(context)?.tenantStatus ?? 'Tenant status',
           value: _prettify(_str(tenant['status'])),
           valueColor: (_str(tenant['status']) ?? '').toUpperCase() == 'ACTIVE'
               ? c.success
@@ -241,7 +249,7 @@ class ProfileScreen extends ConsumerWidget {
         ),
         _InfoRow(
           icon: Icons.admin_panel_settings_outlined,
-          label: 'Your role',
+          label: AppLocalizations.of(context)?.yourRole ?? 'Your role',
           value: _prettify(_str(user['tenant_role']) ?? _str(user['platform_role'])),
         ),
 
@@ -250,8 +258,9 @@ class ProfileScreen extends ConsumerWidget {
           padding: const EdgeInsets.fromLTRB(
               V3Spacing.lg, V3Spacing.md, V3Spacing.lg, 0),
           child: Text(
-            'Account details are managed by your home administrator and cannot '
-            'be edited from this screen.',
+            AppLocalizations.of(context)?.accountDetailsManaged ??
+                'Account details are managed by your home administrator and cannot '
+                'be edited from this screen.',
             style: TextStyle(
                 color: c.textSecondary,
                 fontSize: V3Typography.captionSize,
@@ -401,7 +410,7 @@ class ProfileScreen extends ConsumerWidget {
           children: [
             ListTile(
               leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('Choose from gallery'),
+              title: Text(AppLocalizations.of(context)?.chooseFromGallery ?? 'Choose from gallery'),
               onTap: () {
                 Navigator.pop(sheet);
                 _pickAndCrop(context, ref, ImageSource.gallery);
@@ -409,7 +418,7 @@ class ProfileScreen extends ConsumerWidget {
             ),
             ListTile(
               leading: const Icon(Icons.camera_alt_outlined),
-              title: const Text('Take photo'),
+              title: Text(AppLocalizations.of(context)?.takePhoto ?? 'Take photo'),
               onTap: () {
                 Navigator.pop(sheet);
                 _pickAndCrop(context, ref, ImageSource.camera);
@@ -418,7 +427,7 @@ class ProfileScreen extends ConsumerWidget {
             if (hasImage)
               ListTile(
                 leading: const Icon(Icons.delete_outline),
-                title: const Text('Remove photo'),
+                title: Text(AppLocalizations.of(context)?.removePhoto ?? 'Remove photo'),
                 onTap: () async {
                   await SettingsStore.setProfileImage(null);
                   ref.read(profileImageProvider.notifier).state = null;
@@ -427,7 +436,7 @@ class ProfileScreen extends ConsumerWidget {
               ),
             ListTile(
               leading: Icon(Icons.palette_outlined, color: c.primary),
-              title: const Text('Avatar colour'),
+              title: Text(AppLocalizations.of(context)?.avatarColour ?? 'Avatar colour'),
               onTap: () {
                 Navigator.pop(sheet);
                 _pickAvatarColor(context, ref, c);
@@ -454,7 +463,7 @@ class ProfileScreen extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Avatar colour',
+              Text(AppLocalizations.of(context)?.avatarColour ?? 'Avatar colour',
                   style: TextStyle(
                       color: c.textPrimary,
                       fontSize: V3Typography.titleSize,
@@ -597,7 +606,7 @@ class _ChangePasswordDialogState extends ConsumerState<ChangePasswordDialog> {
       Navigator.of(context).pop();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('Password changed'),
+          content: Text(AppLocalizations.of(context)?.passwordChangedSnack ?? 'Password changed'),
           backgroundColor: context.v3.success,
         ),
       );
@@ -620,7 +629,7 @@ class _ChangePasswordDialogState extends ConsumerState<ChangePasswordDialog> {
   Widget build(BuildContext context) {
     final c = context.v3;
     return AlertDialog(
-      title: const Text('Change password'),
+      title: Text(AppLocalizations.of(context)?.changePassword ?? 'Change password'),
       content: Form(
         key: _formKey,
         child: SingleChildScrollView(
@@ -631,26 +640,28 @@ class _ChangePasswordDialogState extends ConsumerState<ChangePasswordDialog> {
               _field(
                 c,
                 controller: _currentCtrl,
-                label: 'Current password',
+                label: AppLocalizations.of(context)?.currentPassword ?? 'Current password',
                 visible: _showCurrent,
                 onToggle: () => setState(() => _showCurrent = !_showCurrent),
                 validator: (v) => (v == null || v.isEmpty)
-                    ? 'Enter your current password'
+                    ? (AppLocalizations.of(context)?.enterCurrentPassword ??
+                        'Enter your current password')
                     : null,
               ),
               const SizedBox(height: V3Spacing.md),
               _field(
                 c,
                 controller: _newCtrl,
-                label: 'New password',
+                label: AppLocalizations.of(context)?.newPassword ?? 'New password',
                 visible: _showNew,
                 onToggle: () => setState(() => _showNew = !_showNew),
                 validator: _validateNewPassword,
               ),
               const SizedBox(height: V3Spacing.xs),
               Text(
-                'At least 12 characters, with an uppercase letter, a lowercase '
-                'letter, a digit and a symbol.',
+                AppLocalizations.of(context)?.passwordPolicyHint ??
+                    'At least 12 characters, with an uppercase letter, a lowercase '
+                    'letter, a digit and a symbol.',
                 style: TextStyle(
                     color: c.textSecondary, fontSize: V3Typography.captionSize),
               ),
@@ -658,11 +669,11 @@ class _ChangePasswordDialogState extends ConsumerState<ChangePasswordDialog> {
               _field(
                 c,
                 controller: _confirmCtrl,
-                label: 'Confirm new password',
+                label: AppLocalizations.of(context)?.confirmNewPassword ?? 'Confirm new password',
                 visible: _showNew,
                 onToggle: () => setState(() => _showNew = !_showNew),
                 validator: (v) => v != _newCtrl.text
-                    ? 'Passwords do not match'
+                    ? (AppLocalizations.of(context)?.pwRuleMismatch ?? 'Passwords do not match')
                     : null,
               ),
               if (_serverError != null) ...[
@@ -687,7 +698,7 @@ class _ChangePasswordDialogState extends ConsumerState<ChangePasswordDialog> {
       actions: [
         TextButton(
           onPressed: _busy ? null : () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel'),
         ),
         ElevatedButton(
           onPressed: _busy ? null : _submit,
@@ -703,7 +714,7 @@ class _ChangePasswordDialogState extends ConsumerState<ChangePasswordDialog> {
                   child: CircularProgressIndicator(
                       strokeWidth: 2, color: c.onPrimary),
                 )
-              : const Text('Update'),
+              : Text(AppLocalizations.of(context)?.update ?? 'Update'),
         ),
       ],
     );
@@ -810,11 +821,12 @@ class _ProfileCropScreenState extends State<ProfileCropScreen> {
           icon: Icon(Icons.close, color: c.textPrimary),
           onPressed: () => Navigator.of(context).pop(),
         ),
-        title: const Text('Position photo'),
+        title: Text(AppLocalizations.of(context)?.positionPhoto ?? 'Position photo'),
         actions: [
           TextButton(
             onPressed: _save,
-            child: Text('Save', style: TextStyle(color: c.primary)),
+            child: Text(AppLocalizations.of(context)?.save ?? 'Save',
+                style: TextStyle(color: c.primary)),
           ),
         ],
       ),

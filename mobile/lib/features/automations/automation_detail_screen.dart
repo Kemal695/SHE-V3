@@ -18,6 +18,7 @@ import '../../core/widgets/she_toggle.dart';
 import '../scenes/scene_service.dart' show homeDevicesProvider;
 import 'automation_service.dart';
 import 'automation_wizard.dart' show AutomationWizardPage;
+import '../../l10n/app_localizations.dart';
 
 class AutomationDetailScreen extends ConsumerStatefulWidget {
   final String homeId;
@@ -67,30 +68,38 @@ class _AutomationDetailScreenState
       // the default branch and being described as a manual trigger.
       case 'SOLAR':
         final event = (t['event'] ?? 'sunrise').toString().toLowerCase();
-        return 'At ${event == 'sunset' ? 'sunset' : 'sunrise'}, every day';
+        final ev = event == 'sunset'
+            ? (AppLocalizations.of(context)?.sunset ?? 'sunset')
+            : (AppLocalizations.of(context)?.sunrise ?? 'sunrise');
+        return AppLocalizations.of(context)?.atEventEveryDay(ev) ??
+            'At ${event == 'sunset' ? 'sunset' : 'sunrise'}, every day';
       case 'SCHEDULE':
         final cron = (t['cron'] ?? '').toString().split(RegExp(r'\s+'));
         if (cron.length == 5) {
           final h = cron[1].padLeft(2, '0');
           final m = cron[0].padLeft(2, '0');
           final day = switch (cron[4]) {
-            '1-5' => 'on weekdays',
-            '0,6' => 'on weekends',
-            _ => 'every day',
+            '1-5' => (AppLocalizations.of(context)?.onWeekdays ?? 'on weekdays'),
+            '0,6' => (AppLocalizations.of(context)?.onWeekends ?? 'on weekends'),
+            _ => (AppLocalizations.of(context)?.everyDayLower ?? 'every day'),
           };
-          return 'At $h:$m, $day';
+          return AppLocalizations.of(context)?.atTimeDay('$h:$m', day) ?? 'At $h:$m, $day';
         }
-        return 'On a schedule';
+        return AppLocalizations.of(context)?.onASchedule ?? 'On a schedule';
       case 'NODE_STATE':
-        return 'When ${_deviceLabel(t)} turns '
+        return AppLocalizations.of(context)?.whenDeviceTurns(_deviceLabel(t),
+                t['value'] == true ? 'ON' : 'OFF') ??
+            'When ${_deviceLabel(t)} turns '
             '${t['value'] == true ? 'ON' : 'OFF'}';
       default:
-        return 'When you tap Run now';
+        return AppLocalizations.of(context)?.whenYouTapRunNow ?? 'When you tap Run now';
     }
   }
 
   String get _thenLabel {
-    if (_a.rules.isEmpty) return 'Do nothing';
+    if (_a.rules.isEmpty) {
+      return AppLocalizations.of(context)?.doNothing ?? 'Do nothing';
+    }
     final parts = <String>[];
     for (final r in _a.rules) {
       final c = r.config;
@@ -98,7 +107,7 @@ class _AutomationDetailScreenState
         final on = (c['params'] as Map?)?['Power'] == true;
         parts.add('${_deviceLabel(c)} → ${on ? 'ON' : 'OFF'}');
       } else if (r.type == 'ACTIVATE_SCENE') {
-        parts.add('Activate scene');
+        parts.add(AppLocalizations.of(context)?.activateScene ?? 'Activate scene');
       } else {
         parts.add(r.type);
       }
@@ -198,7 +207,8 @@ class _AutomationDetailScreenState
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Duplicated.')),
+        SnackBar(
+            content: Text(AppLocalizations.of(context)?.duplicated ?? 'Duplicated.')),
       );
       Navigator.of(context).pop(true);
     });
@@ -209,17 +219,20 @@ class _AutomationDetailScreenState
           context: context,
           builder: (ctx) => AlertDialog(
             backgroundColor: V3Colors.surface,
-            title:  Text('Delete automation?',
+            title: Text(
+                AppLocalizations.of(context)?.deleteAutomationTitle ?? 'Delete automation?',
                 style: TextStyle(color: V3Colors.ink)),
-            content: Text('"${_a.name}" will stop running.',
-                style:  TextStyle(color: V3Colors.text2)),
+            content: Text(
+                AppLocalizations.of(context)?.automationWillStop(_a.name) ??
+                    '"${_a.name}" will stop running.',
+                style: TextStyle(color: V3Colors.text2)),
             actions: [
               TextButton(
                   onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text('Cancel')),
+                  child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel')),
               TextButton(
                 onPressed: () => Navigator.pop(ctx, true),
-                child:  Text('Delete',
+                child: Text(AppLocalizations.of(context)?.delete ?? 'Delete',
                     style: TextStyle(color: V3Colors.errorAlt)),
               ),
             ],
@@ -258,11 +271,18 @@ class _AutomationDetailScreenState
                   if (v == 'delete') _delete();
                 },
                 itemBuilder: (_) => [
-                  const PopupMenuItem(value: 'edit', child: Text('Edit')),
-                  const PopupMenuItem(
-                      value: 'duplicate', child: Text('Duplicate')),
-                  const PopupMenuItem(value: 'run', child: Text('Run now')),
-                  const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                  PopupMenuItem(
+                      value: 'edit',
+                      child: Text(AppLocalizations.of(context)?.edit ?? 'Edit')),
+                  PopupMenuItem(
+                      value: 'duplicate',
+                      child: Text(AppLocalizations.of(context)?.duplicate ?? 'Duplicate')),
+                  PopupMenuItem(
+                      value: 'run',
+                      child: Text(AppLocalizations.of(context)?.runNow ?? 'Run now')),
+                  PopupMenuItem(
+                      value: 'delete',
+                      child: Text(AppLocalizations.of(context)?.delete ?? 'Delete')),
                 ],
               ),
             ),
@@ -271,13 +291,13 @@ class _AutomationDetailScreenState
             const SizedBox(height: V3Spacing.md),
             _card(
               icon: Icons.bolt,
-              label: 'WHEN',
+              label: AppLocalizations.of(context)?.whenCaps ?? 'WHEN',
               value: _whenLabel,
             ),
             const SizedBox(height: V3Spacing.sm),
             _card(
               icon: Icons.play_circle_outline,
-              label: 'THEN',
+              label: AppLocalizations.of(context)?.thenCaps ?? 'THEN',
               value: _thenLabel,
             ),
             const SizedBox(height: V3Spacing.md),
@@ -289,7 +309,7 @@ class _AutomationDetailScreenState
                   child: OutlinedButton.icon(
                     onPressed: _busy ? null : _edit,
                     icon: const Icon(Icons.edit, size: 16),
-                    label: const Text('Edit'),
+                    label: Text(AppLocalizations.of(context)?.edit ?? 'Edit'),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: V3Colors.text2,
                       side:  BorderSide(color: V3Colors.border),
@@ -309,7 +329,7 @@ class _AutomationDetailScreenState
                   child: OutlinedButton.icon(
                     onPressed: _busy ? null : _duplicate,
                     icon: const Icon(Icons.copy, size: 16),
-                    label: const Text('Duplicate'),
+                    label: Text(AppLocalizations.of(context)?.duplicate ?? 'Duplicate'),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: V3Colors.text2,
                       side:  BorderSide(color: V3Colors.border),
@@ -329,7 +349,7 @@ class _AutomationDetailScreenState
                   child: OutlinedButton.icon(
                     onPressed: _busy ? null : _delete,
                     icon: const Icon(Icons.delete_outline, size: 16),
-                    label: const Text('Delete'),
+                    label: Text(AppLocalizations.of(context)?.delete ?? 'Delete'),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: V3Colors.errorAlt,
                       side: BorderSide(
@@ -477,7 +497,7 @@ class _AutomationDetailScreenState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-           Text('Recent runs',
+           Text(AppLocalizations.of(context)?.recentRuns ?? 'Recent runs',
               style: TextStyle(
                   color: V3Colors.ink,
                   fontSize: 13,
@@ -497,8 +517,9 @@ class _AutomationDetailScreenState
               const SizedBox(width: 6),
               Text(
                 _a.lastFiredAt == null
-                    ? 'Never run yet'
-                    : 'Last run: ${_a.lastRunLabel}',
+                    ? (AppLocalizations.of(context)?.neverRunYet ?? 'Never run yet')
+                    : (AppLocalizations.of(context)?.lastRun(_a.lastRunLabel) ??
+                        'Last run: ${_a.lastRunLabel}'),
                 style:  TextStyle(color: V3Colors.text2, fontSize: 12),
               ),
             ],
@@ -515,7 +536,9 @@ class _AutomationDetailScreenState
                       child: CircularProgressIndicator(
                           strokeWidth: 2, color: V3Colors.night))
                   : const Icon(Icons.play_arrow, size: 18),
-              label: Text(_busy ? 'Running…' : 'Run now'),
+              label: Text(_busy
+                  ? (AppLocalizations.of(context)?.runningLabel ?? 'Running…')
+                  : (AppLocalizations.of(context)?.runNow ?? 'Run now')),
               style: ElevatedButton.styleFrom(
                 backgroundColor: V3Colors.primary,
                 foregroundColor: V3Colors.night,

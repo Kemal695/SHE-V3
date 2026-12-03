@@ -15,6 +15,7 @@ import '../../core/media/media_service.dart';
 import '../../core/widgets/she_icon_or_image.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import 'node_service.dart';
+import '../../l10n/app_localizations.dart';
 
 /// Custom device groups for a home (backend: node_groups + node_group_members).
 final nodeDeviceGroupsProvider =
@@ -132,7 +133,10 @@ class GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not upload that image: $e')),
+        SnackBar(
+            content: Text(
+                AppLocalizations.of(context)?.couldNotUploadImage(e.toString()) ??
+                    'Could not upload that image: $e')),
       );
     } finally {
       if (mounted) setState(() => _uploading = false);
@@ -149,7 +153,8 @@ class GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
   void _submit() {
     final name = _name.text.trim();
     if (name.isEmpty) {
-      setState(() => _nameError = 'Enter a group name');
+      setState(() => _nameError =
+          AppLocalizations.of(context)?.enterGroupName ?? 'Enter a group name');
       return;
     }
     // 'auto' / 'none' are UI sentinels meaning "no explicit choice" — send null
@@ -249,7 +254,8 @@ class GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
                 controller: _name,
                 style: TextStyle(color: V3Colors.textPrimary),
                 decoration: InputDecoration(
-                  labelText: 'Group name',
+                  labelText: AppLocalizations.of(context)?.groupName ??
+                      'Group name',
                   labelStyle: TextStyle(color: V3Colors.textSecondary),
                   errorText: _nameError,
                 ),
@@ -263,7 +269,7 @@ class GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
               // Choosing an icon overrides the card's auto-derived glyph; 'auto'
               // keeps the existing behaviour of reading role names off the
               // members. Stored as a key, never a code point (migration V37).
-              Text('Icon',
+              Text(AppLocalizations.of(context)?.iconLabel ?? 'Icon',
                   style: TextStyle(
                       color: V3Colors.textSecondary,
                       fontSize: V3Typography.captionSize)),
@@ -305,7 +311,7 @@ class GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
               // 'none' = the detail hero shows the icon only, no photo. The
               // thumbnails are the same bundled assets the Scene detail uses,
               // so a group and a scene of the same room look consistent.
-              Text('Cover image',
+              Text(AppLocalizations.of(context)?.coverImage ?? 'Cover image',
                   style: TextStyle(
                       color: V3Colors.textSecondary,
                       fontSize: V3Typography.captionSize)),
@@ -361,7 +367,8 @@ class GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
               const SizedBox(height: V3Spacing.md),
               Row(
                 children: [
-                  Text('Devices (${_selected.length} selected)',
+                  Text(AppLocalizations.of(context)?.devicesSelected(_selected.length) ??
+                      'Devices (${_selected.length} selected)',
                       style: TextStyle(
                           color: V3Colors.textSecondary,
                           fontSize: V3Typography.captionSize)),
@@ -392,7 +399,8 @@ class GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
                 child: selectable.isEmpty
                     ? Padding(
                         padding: EdgeInsets.all(V3Spacing.md),
-                        child: Text('No devices found for this home.',
+                        child: Text(AppLocalizations.of(context)?.noDevicesFoundHome ??
+                            'No devices found for this home.',
                             style: TextStyle(color: V3Colors.textSecondary)),
                       )
                     : ListView.builder(
@@ -427,7 +435,8 @@ class GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
               if (_selected.isEmpty)
                 Padding(
                   padding: EdgeInsets.only(top: V3Spacing.sm),
-                  child: Text('Tick the relays you want in this group.',
+                  child: Text(AppLocalizations.of(context)?.tickRelaysHint ??
+                      'Tick the relays you want in this group.',
                       style: TextStyle(
                           color: V3Colors.warning,
                           fontSize: V3Typography.captionSize)),
@@ -438,11 +447,14 @@ class GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
                 children: [
                   TextButton(
                       onPressed: () => Navigator.pop(context),
-                      child: const Text('Cancel')),
+                      child: Text(AppLocalizations.of(context)?.cancel ??
+                          'Cancel')),
                   const SizedBox(width: V3Spacing.sm),
                   FilledButton(
                     onPressed: _submit,
-                    child: Text(isEdit ? 'Save' : 'Create'),
+                    child: Text(isEdit
+                        ? (AppLocalizations.of(context)?.save ?? 'Save')
+                        : (AppLocalizations.of(context)?.create ?? 'Create')),
                   ),
                 ],
               ),

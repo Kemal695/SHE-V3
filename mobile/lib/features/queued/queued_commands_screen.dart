@@ -154,7 +154,7 @@ class _QueuedTile extends StatelessWidget {
             onPressed: onRemove,
             icon: const Icon(Icons.close, size: 18),
             color: V3Colors.dim,
-            tooltip: 'Remove',
+            tooltip: AppLocalizations.of(context)?.remove ?? 'Remove',
           ),
         ],
       ),

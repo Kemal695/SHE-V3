@@ -704,7 +704,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               right: 0,
               top: 0,
               child: PopupMenuButton<String>(
-                tooltip: 'Manage group',
+                tooltip: AppLocalizations.of(context)?.manageGroup ??
+                    'Manage group',
                 icon: Icon(
                   Icons.more_vert,
                   size: 18,
@@ -715,9 +716,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   if (v == 'edit') _openGroupEditor(raw, existing: group);
                   if (v == 'delete') _deleteGroup(group);
                 },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'edit', child: Text('Edit')),
-                  PopupMenuItem(value: 'delete', child: Text('Delete')),
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                      value: 'edit',
+                      child: Text(
+                          AppLocalizations.of(context)?.edit ?? 'Edit')),
+                  PopupMenuItem(
+                      value: 'delete',
+                      child: Text(
+                          AppLocalizations.of(context)?.delete ?? 'Delete')),
                 ],
               ),
             ),
@@ -766,10 +773,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         }
         if (!mounted) return;
         ref.invalidate(nodeDeviceGroupsProvider(_homeId));
+        final l10n = AppLocalizations.of(context);
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(existing == null
-              ? '${result.name} created · ${result.deviceIds.length} device(s)'
-              : '${result.name} updated'),
+              ? l10n?.groupCreated(result.name, result.deviceIds.length) ??
+                  '${result.name} created · ${result.deviceIds.length} device(s)'
+              : l10n?.groupUpdated(result.name) ??
+                  '${result.name} updated'),
         ));
       } catch (e) {
         if (!mounted) return;
@@ -786,23 +796,25 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Future<void> _deleteGroup(Map<String, dynamic> group) async {
     final name = group['name']?.toString() ?? 'this group';
     final id = group['id'].toString();
+    final l10n = AppLocalizations.of(context);
     final ok = await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
             backgroundColor: V3Colors.surface,
-            title:  Text('Delete group?',
+            title: Text(l10n?.deleteGroupTitle ?? 'Delete group?',
                 style: TextStyle(color: V3Colors.ink)),
             content: Text(
-                'This removes "$name". Devices are not changed.',
-                style:  TextStyle(color: V3Colors.text2)),
+                l10n?.deleteGroupBody(name) ??
+                    'This removes "$name". Devices are not changed.',
+                style: TextStyle(color: V3Colors.text2)),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancel'),
+                child: Text(l10n?.cancel ?? 'Cancel'),
               ),
               TextButton(
                 onPressed: () => Navigator.pop(ctx, true),
-                child:  Text('Delete',
+                child: Text(l10n?.delete ?? 'Delete',
                     style: TextStyle(color: V3Colors.errorAlt)),
               ),
             ],
@@ -815,7 +827,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       if (!mounted) return;
       ref.invalidate(nodeDeviceGroupsProvider(_homeId));
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('$name deleted'),
+        content: Text(l10n?.groupDeleted(name) ?? '$name deleted'),
       ));
     } catch (e) {
       if (!mounted) return;
@@ -876,7 +888,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               children: [
                 _QuickAction(
                   icon: Icons.tune,
-                  label: 'Devices',
+                  label: AppLocalizations.of(context)?.navDevices ?? 'Devices',
                   onTap: () {
                     Navigator.of(context).pop();
                     context.push('/devices?homeId=$_homeId');
@@ -884,7 +896,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 ),
                 _QuickAction(
                   icon: Icons.show_chart,
-                  label: 'Energy',
+                  label: AppLocalizations.of(context)?.energy ?? 'Energy',
                   onTap: () {
                     Navigator.of(context).pop();
                     context.push('/node/$nodeId/energy');
@@ -892,7 +904,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 ),
                 _QuickAction(
                   icon: Icons.memory,
-                  label: 'Telemetry',
+                  label: AppLocalizations.of(context)?.telemetry ?? 'Telemetry',
                   onTap: () {
                     Navigator.of(context).pop();
                     context.push('/node/$nodeId/telemetry');
@@ -916,10 +928,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     try {
       final result = await ref.read(sceneServiceProvider).activate(sceneId);
       if (!mounted) return;
+      final l10n = AppLocalizations.of(context);
+      final displayName = name ?? l10n?.sceneDefaultName ?? 'Scene';
 
       final message = result.isFullSuccess
-          ? '${name ?? 'Scene'} on · ${result.acceptedCount} device(s) updated'
-          : '${name ?? 'Scene'} partly applied · ${result.acceptedCount} ok, '
+          ? l10n?.sceneActivated(displayName, result.acceptedCount) ??
+              '$displayName on · ${result.acceptedCount} device(s) updated'
+          : l10n?.scenePartlyApplied(displayName, result.acceptedCount,
+                  result.failed.length, result.failed.join(', ')) ??
+              '$displayName partly applied · ${result.acceptedCount} ok, '
               '${result.failed.length} failed: ${result.failed.join(', ')}';
 
       ScaffoldMessenger.of(context).showSnackBar(
@@ -935,9 +952,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       ref.invalidate(homeNodesProvider(_homeId));
     } catch (e) {
       if (!mounted) return;
+      final l10n = AppLocalizations.of(context);
+      final displayName = name ?? l10n?.sceneDefaultName ?? 'scene';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Could not activate ${name ?? 'scene'}: $e'),
+          content: Text(l10n?.sceneActivateFailed(displayName, e.toString()) ??
+              'Could not activate $displayName: $e'),
           duration: const Duration(seconds: 3),
           backgroundColor: V3Colors.errorAlt,
         ),
@@ -1262,7 +1282,7 @@ class _ClimateCard extends ConsumerWidget {
             children: [
                Icon(Icons.thermostat, size: 18, color: V3Colors.primary),
               const SizedBox(width: 8),
-               Text('Climate',
+               Text(AppLocalizations.of(context)?.climate ?? 'Climate',
                   style: TextStyle(
                       color: V3Colors.ink,
                       fontSize: 14,
@@ -1334,7 +1354,7 @@ class _SensorsCard extends ConsumerWidget {
             children: [
               Icon(Icons.sensors, size: 18, color: V3Colors.primary),
               const SizedBox(width: 8),
-              Text('Sensors',
+              Text(AppLocalizations.of(context)?.sensors ?? 'Sensors',
                   style: TextStyle(
                       color: V3Colors.ink,
                       fontSize: 14,
@@ -2055,7 +2075,8 @@ class _WeatherCard extends ConsumerWidget {
                     Icon(Icons.location_on_outlined,
                         size: 12, color: V3Colors.text2),
                     SizedBox(width: 3),
-                    Text('Addis Ababa',
+                    Text(AppLocalizations.of(context)?.addisAbaba ??
+                        'Addis Ababa',
                         style: TextStyle(
                             color: V3Colors.text2, fontSize: V3Typography.meta)),
                   ],
