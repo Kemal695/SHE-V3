@@ -16,9 +16,9 @@
 | FreeRTOS | Bundled with ESP-IDF | Pre-emptive scheduling |
 | mbedTLS | Bundled | TLS 1.3, X.509, Ed25519 |
 | LWIP | Bundled | TCP/IP stack |
-| mqtt_client | ESP-IDF component | MQTT 5.0, mTLS |
-| wifi_provisioning | ESP-IDF component | BLE SoftAP provisioning |
-| esp_local_ctrl | ESP-IDF component | mDNS + HTTPS local control |
+| mqtt_client | ESP-IDF component | MQTT 5.0, mTLS (used from `she_mqtt.c`) |
+| wifi_provisioning | ESP-IDF component | BLE provisioning (protocomm security 1, PoP) |
+| esp_https_server + mdns | ESP-IDF / Registry components | mDNS advertisement + HTTPS local control (`local_ctrl.c` — hand-rolled, NOT the `esp_local_ctrl` example component; see §7) |
 | esp_https_ota | ESP-IDF component | A/B partition OTA |
 | PCF8574 driver | Custom (`relay_driver.c`) | I2C GPIO expander |
 | PZEM-004T driver | Custom (`energy_monitor.c`) | Modbus RTU over UART |
@@ -40,15 +40,16 @@ firmware/v3/
 ├── sdkconfig.prod                    # Secure Boot + Flash Encryption enabled
 ├── sdkconfig.dev                     # Dev build (no Secure Boot)
 ├── certs/
-│   ├── ca.pem                        # SHE CA root+intermediate (mTLS trust anchor)
-│   └── ota_pub_key.pem               # Ed25519 public key for OTA signature verification (C3 only — S3 reads from eFuse BLOCK_KEY2, see §6.2)
+│   └── ca.pem                        # SHE CA root+intermediate (mTLS trust anchor) — copied from infra/ca/stack/, not tracked.
+│                                     #   (No ota_pub_key.pem: the Ed25519 public key is compiled into ota_handler.c)
 ├── main/
 │   ├── main.c                        # app_main — boot orchestration
-│   ├── app_wifi.c/h                  # Wi-Fi connect + reconnect with exponential backoff
-│   ├── mqtt_client.c/h               # mTLS MQTT client (NO third-party SDK)
-│   ├── ble_provisioning.c/h          # BLE SoftAP + cert claim flow
+│   ├── app_wifi.c/h                  # Wi-Fi connect + reconnect with exponential backoff (deferred to the she_wifi_retry task)
+│   ├── she_mqtt.c/h                  # mTLS MQTT client (NO third-party SDK)
+│   ├── net_discovery.c/h             # /24 backend re-discovery + mTLS gate (FW-08) for a broker that moved
+│   ├── ble_provisioning.c/h          # BLE provisioning (wifi_prov_mgr + protocomm) + cert claim flow
 │   ├── ota_handler.c/h               # Self-hosted OTA (MinIO + Ed25519 + A/B)
-│   ├── local_ctrl.c/h                # esp_local_ctrl wrapper (mDNS + HTTPS + PoP)
+│   ├── local_ctrl.c/h                # mDNS + HTTPS (esp_https_server) + PoP local control — /she/info, /she/ctrl, /she/config
 │   ├── relay_driver.c/h              # PCF8574 I2C relay control
 │   ├── feedback_monitor.c/h          # Optocoupler feedback per relay channel
 │   ├── energy_monitor.c/h            # PZEM-004T v3 Modbus RTU
@@ -56,6 +57,13 @@ firmware/v3/
 │   ├── device_profiles.c/h           # RainMaker hierarchy: Node/Device/Service/Param/Attr
 │   ├── system_service.c/h            # Reboot / wifi_reset / factory_reset
 │   ├── button_task.c/h               # BOOT button — short press = cycle relays, long = factory reset
+│   ├── local_ext.c/h                 # PoP-protected LAN kit API — /she/schedule*, /she/scene*, /she/rules*, /she/clock
+│   ├── local_scenes.c/h              # Device-local scenes (NVS-persisted)
+│   ├── local_rules.c/h               # Device-local trigger rules (NVS-persisted)
+│   ├── schedule_store.c/h            # Device-local schedules (NVS-persisted)
+│   ├── sensors.c/h                   # DHT22 + MQ-135 + soil sensors (SHE-R24)
+│   ├── input_monitor.c/h             # 2-way wall-switch AC feedback (SHE-R24)
+│   ├── time_keeper.c/h + ds3231.c/h # Coarse clock + DS3231 RTC keep-alive
 │   └── nvs_keys.h                    # Single source of truth for NVS namespace + keys
 └── components/
     ├── picovoice/                    # Picovoice SDK (only compiled for SHE-R16)
@@ -75,7 +83,7 @@ otadata,  data, ota,     0x500000,0x2000,
 fctry,    data, nvs,     0x510000,0x10000,  # Factory cert + key + PoP (read-only in production)
 ```
 
-The `fctry` NVS partition is written once at the factory and never modified by firmware — it holds the device's X.509 cert + private key + PoP (proof-of-possession token). See `V3-FACTORY-OPS.md` §5.
+The `fctry` NVS partition is written at the factory — but it is NOT strictly read-only afterwards: firmware writes the `provisioned` flag after BLE provisioning (and clears it when NVS credentials vanish), persists a generated fallback PoP on unprovisioned boards, and mirrors the connectivity keys (`tenant_id`, `home_id`, `mqtt_broker`, `api_base_url`) there so a factory reset cannot orphan the device (see `nvs_keys.h`). The cert, key and factory PoP are never modified at runtime. It holds the device's X.509 cert + private key + PoP (proof-of-possession token). See `V3-FACTORY-OPS.md` §5.
 
 ---
 
@@ -83,18 +91,25 @@ The `fctry` NVS partition is written once at the factory and never modified by f
 
 | Task | Priority | Stack | Core | Purpose |
 |---|---|---|---|---|
-| `app_main` | 1 | 4096 | 0 | Boot orchestration, then deletes self |
-| `rainmaker_task` | 5 | 6144 | 1 | MQTT client + hierarchy sync — publishes `config` on connect, processes `params/remote` commands |
+| `app_main` | 1 | ESP-IDF default | any | Boot orchestration; parks in wait loops (provisioning / health) after boot |
+| `mqtt` (esp-mqtt) | 5 | 6144 | any | MQTT client task — publishes `config` on connect, processes `params/remote` (`.task.*` in `she_mqtt.c`) |
+| `she_status_hb` | 4 | 4096 | any | 60 s presence heartbeat + heap watch + broker re-discovery |
+| `she_ota` | 5 | 8192 | any | OTA download + verify + flash (on-demand, from `ota/url`) |
+| `ota_health_check` | 3 | 4096 | any | OTA/health watchdog (main.c step 12) |
+| `wifi` / `she_wifi_retry` | — / 5 | — / 3072 | any | Wi-Fi driver task + deferred-backoff reconnect worker (app_wifi.c) |
+| `sensors` | 4 | 4096 | any | DHT22 / MQ-135 / soil sampling (SHE-R24) |
+| `she_sched` | 5 | 3072 | any | Device-local schedule ticker (schedule_store.c) |
+| `she_rules` | 5 | 3072 | any | Device-local rule evaluation (local_rules.c) |
+| `she_time` | 3 | 2048 | any | Clock keep-alive — DS3231 + coarse epoch (time_keeper.c) |
+| `input_task` | 3 | 3072 | 0 | AC wall-switch feedback poll, 1 s (input_monitor.c, SHE-R24) |
 | `feedback_task` | 3 | 3072 | 0 | Read optocoupler feedback every 100ms, detect manual override + relay fault |
 | `energy_task` | 2 | 3072 | 0 | Read PZEM-004T every 5s, publish to `.../energy` topic |
 | `voice_task` | 3 | 8192 | 1 | Picovoice Porcupine wake word + Rhino intent (R16 only) |
 | `button_task` | 2 | 2048 | 0 | BOOT button short/long press detection |
-| `driver_task` | 3 | 4096 | 0 | GPIO read/write via event queue (PCF8574) |
-| `wifi_task` | 5 | 4096 | 0 | Wi-Fi connect + reconnect with backoff |
-| `local_ctrl_task` | 4 | 4096 | 0 | esp_local_ctrl HTTPS server (mDNS + PoP) |
-| `ota_handler_task` | 2 | 8192 | 1 | OTA download + verify + flash (on-demand) |
+| `httpd` (esp_https_server) | default | default | any | LAN-control HTTPS server worker(s) (local_ctrl.c / local_ext.c) |
+| `tls_gate` | 5 | 6144 | any | One-shot mTLS probe during broker re-discovery (net_discovery.c, transient) |
 
-Tasks are pinned to cores on dual-core ESP32-S3 (R8/R16). ESP32-C3 (R4) is single-core — all tasks run on core 0. The `voice_task` is only spawned on R16 builds (compile-time `#ifdef CONFIG_SHE_R16`).
+Tasks pinned to a core (button/feedback/input/energy/voice) use `xTaskCreatePinnedToCore`; the rest are unpinned. On single-core parts (ESP32-C3) everything runs on core 0. The `voice_task` is only spawned on R16 builds (compile-time `#ifdef CONFIG_SHE_R16`).
 
 ---
 
@@ -147,7 +162,7 @@ app_main()
   │                      she/.../{mac}/ota/url             (OTA trigger)
   │                      she/.../{mac}/ota/abort           (OTA cancel)
   │
-  ├─ 9. Start esp_local_ctrl (mDNS + HTTPS + PoP) — works without internet
+  ├─ 9. Start local control (local_ctrl.c: mDNS + esp_https_server on :443, X-SHE-PoP) — works without internet
   │
   ├─ 10. Start energy_monitor (R8/R16 only — R4 has no PZEM)
   │
@@ -284,8 +299,8 @@ After reboot:
      └─ Bootloader auto-rolls back to previous partition on next reboot
        (esp_ota_mark_app_invalid_rollback_and_reboot())
   4. If Wi-Fi + MQTT connect successfully within 5 minutes:
-     └─ rainmaker_task publishes a "healthy" telemetry message
-     └─ esp_ota_mark_app_valid_cancel_rollback() — commit new partition
+     └─ the ota_health_check task (main.c) sees the link up and calls
+        esp_ota_mark_app_valid_cancel_rollback() — commit new partition
      └─ Update Status=COMPLETED via MQTT
 ```
 
@@ -297,20 +312,28 @@ Each firmware version embeds a monotonic version counter in the firmware header.
 
 ## 7. Local control (offline operation)
 
-When the internet is down, the mobile app can still control devices on the same LAN via the `esp_local_ctrl` ESP-IDF component.
+When the internet is down, the mobile app can still control devices on the same LAN. This is hand-rolled in `local_ctrl.c` on **`esp_https_server` + the `mdns` component** — not the `esp_local_ctrl` example component (that component is still listed in `idf_component.yml` but no code uses it).
 
 ### 7.1 Architecture
 
 ```
-ESP32 runs HTTPS server on port 443 (self-signed cert, PoP-protected)
+ESP32 runs an HTTPS server on port 443 (SHE_MDNS_PORT, local_ctrl.h) with the
+FACTORY-ISSUED device certificate from fctry NVS — the same identity as MQTT mTLS,
+NOT a self-signed cert. Plain HTTP exists only as a DevKit bring-up fallback
+(CONFIG_SHE_DEVKIT_ESP32).
   │
   ├─ mDNS advertisement: _she_ctrl._tcp.local. → ESP32 IP
   │
   ▼
-Flutter app on same Wi-Fi:
+Flutter app on same Wi-Fi (every request carries the X-SHE-PoP header,
+constant-time checked against fctry:device_pop — 401 invalid_pop otherwise):
   1. mDNS scan → discovers ESP32 IP
   2. HTTPS GET /she/info → {node_id, sku, devices[], params[]}
   3. HTTPS POST /she/ctrl → {"device_name": "Relay 1", "params": {"Power": true}}
+  4. HTTPS POST /she/config → {"mqtt_broker": ..., "api_base_url": ...}
+  5. Kit API (local_ext.c): GET/POST /she/schedule, POST /she/schedule/remove,
+     GET/POST /she/scene, POST /she/scene/apply, POST /she/scene/remove,
+     GET/POST /she/rules, POST /she/rules/remove, GET /she/clock
   │
   ▼
 ESP32 toggles relay directly (no cloud round-trip)
@@ -321,7 +344,10 @@ ESP32 queues command for MQTT (published when internet returns)
 
 ### 7.2 PoP (Proof of Possession)
 
-PoP = **9-digit CSPRNG number** (e.g., `482917305`), stored in `fctry` NVS. Generated at factory during provisioning (see `V3-FACTORY-OPS.md` §3.2) — never reused, never derived from MAC. The Flutter app scans the QR code on the device enclosure to read the PoP, then uses it to authenticate the BLE provisioning session. All local control traffic is encrypted with ChaCha20-Poly1305 after the handshake (key derived from the PoP via HKDF).
+PoP = **9-digit CSPRNG number** (e.g., `482917305`), stored in `fctry` NVS. Generated at factory during provisioning (see `V3-FACTORY-OPS.md` §3.2) — never reused, never derived from MAC. The Flutter app scans the QR code on the device enclosure to read the PoP. Two distinct uses, do not confuse them:
+
+- **BLE provisioning session** (wifi_prov_mgr / protocomm security 1): the PoP authenticates the session; traffic is encrypted with ChaCha20-Poly1305 (key derived from the PoP via HKDF).
+- **HTTPS local control** (this section): TLS with the factory device cert protects the transport, and the PoP travels in the `X-SHE-PoP` header on EVERY request, verified in constant time by `verify_pop()` in `local_ctrl.c` / `local_ext.c`.
 
 **Security note:** Local control is intentionally LAN-only — the ESP32 does NOT expose the HTTPS server to the WAN. Cloudflare geo-block does not affect local control. See `V3-SECURITY-MODEL.md` §7.
 

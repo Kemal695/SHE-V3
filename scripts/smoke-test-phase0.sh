@@ -9,11 +9,13 @@
 # =============================================================================
 set -uo pipefail
 
-BACKEND="http://localhost:8080"
-MQTT_HOST="localhost"
-MQTT_PORT="8883"
-STEP_CA_URL="http://localhost:9002"
-CRL_BASE="http://localhost:8088/ca"
+# Target endpoints default to the local docker stack; override via env to run
+# the same smoke test against another host (e.g. BACKEND=https://staging.she.et).
+BACKEND="${BACKEND:-http://localhost:8080}"
+MQTT_HOST="${MQTT_HOST:-localhost}"
+MQTT_PORT="${MQTT_PORT:-8883}"
+STEP_CA_URL="${STEP_CA_URL:-http://localhost:9002}"
+CRL_BASE="${CRL_BASE:-http://localhost:8088/ca}"
 CA_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/infra/ca"
 
 GREEN='\033[0;32m'; RED='\033[0;31m'; BLUE='\033[0;34m'; NC='\033[0m'
@@ -34,8 +36,8 @@ if [ "$STATUS" = "UP" ]; then
     pass "/actuator/health = UP"
     DB_STATUS=$(echo "$HEALTH" | jq -r '.components.db.status // "MISSING"')
     REDIS_STATUS=$(echo "$HEALTH" | jq -r '.components.redis.status // "MISSING"')
-    [ "$DB_STATUS" = "UP" ] && pass "  db component = UP" || fail "  db component = $DB_STATUS"
-    [ "$REDIS_STATUS" = "UP" ] && pass "  redis component = UP" || fail "  redis component = $REDIS_STATUS"
+    if [ "$DB_STATUS" = "UP" ]; then pass "  db component = UP"; else fail "  db component = $DB_STATUS"; fi
+    if [ "$REDIS_STATUS" = "UP" ]; then pass "  redis component = UP"; else fail "  redis component = $REDIS_STATUS"; fi
 else
     fail "/actuator/health = $STATUS (expected UP)"
     info "Response: $HEALTH"
@@ -53,9 +55,9 @@ ACCESS_TOKEN=$(echo "$REGISTER_RESP" | jq -r '.data.access_token // empty')
 if [ -n "$ACCESS_TOKEN" ]; then
     pass "register → access_token issued"
     EXPIRES_IN=$(echo "$REGISTER_RESP" | jq -r '.data.expires_in')
-    [ "$EXPIRES_IN" = "900" ] && pass "  expires_in = 900 (15 min per V3-SECURITY-MODEL §1.1)" || fail "  expires_in = $EXPIRES_IN (expected 900)"
+    if [ "$EXPIRES_IN" = "900" ]; then pass "  expires_in = 900 (15 min per V3-SECURITY-MODEL §1.1)"; else fail "  expires_in = $EXPIRES_IN (expected 900)"; fi
     TOKEN_TYPE=$(echo "$REGISTER_RESP" | jq -r '.data.token_type')
-    [ "$TOKEN_TYPE" = "Bearer" ] && pass "  token_type = Bearer" || fail "  token_type = $TOKEN_TYPE"
+    if [ "$TOKEN_TYPE" = "Bearer" ]; then pass "  token_type = Bearer"; else fail "  token_type = $TOKEN_TYPE"; fi
 else
     fail "register failed"
     info "Response: $REGISTER_RESP"
@@ -84,11 +86,11 @@ ME_EMAIL=$(echo "$ME_RESP" | jq -r '.data.user.email // empty')
 if [ "$ME_EMAIL" = "$TEST_EMAIL" ]; then
     pass "/auth/me returns authenticated user"
     PLATFORM_ROLE=$(echo "$ME_RESP" | jq -r '.data.user.platform_role')
-    [ "$PLATFORM_ROLE" = "USER" ] && pass "  platform_role = USER (default B2C)" || fail "  platform_role = $PLATFORM_ROLE"
+    if [ "$PLATFORM_ROLE" = "USER" ]; then pass "  platform_role = USER (default B2C)"; else fail "  platform_role = $PLATFORM_ROLE"; fi
     TENANT_PLAN=$(echo "$ME_RESP" | jq -r '.data.tenant.plan')
-    [ "$TENANT_PLAN" = "B2C-FREE" ] && pass "  tenant.plan = B2C-FREE (default tenant seeded)" || fail "  tenant.plan = $TENANT_PLAN"
+    if [ "$TENANT_PLAN" = "B2C-FREE" ]; then pass "  tenant.plan = B2C-FREE (default tenant seeded)"; else fail "  tenant.plan = $TENANT_PLAN"; fi
     BRAND_COLOR=$(echo "$ME_RESP" | jq -r '.data.branding.primary_color')
-    [ "$BRAND_COLOR" = "#0B1D37" ] && pass "  branding.primary_color = #0B1D37 (Deep Navy per V3-DESIGN-SYSTEM)" || fail "  branding.primary_color = $BRAND_COLOR"
+    if [ "$BRAND_COLOR" = "#0B1D37" ]; then pass "  branding.primary_color = #0B1D37 (Deep Navy per V3-DESIGN-SYSTEM)"; else fail "  branding.primary_color = $BRAND_COLOR"; fi
 else
     fail "/auth/me failed"
     info "Response: $ME_RESP"
@@ -100,17 +102,17 @@ JWT_HEADER_B64=$(echo "$ACCESS_TOKEN" | cut -d. -f1)
 JWT_HEADER=$(echo "$JWT_HEADER_B64" | base64 -d 2>/dev/null || echo "{}")
 JWT_ALG=$(echo "$JWT_HEADER" | jq -r '.alg // empty')
 JWT_KID=$(echo "$JWT_HEADER" | jq -r '.kid // empty')
-[ "$JWT_ALG" = "EdDSA" ] && pass "JWT alg = EdDSA (P1-6)" || fail "JWT alg = $JWT_ALG (expected EdDSA)"
-[ -n "$JWT_KID" ] && pass "JWT kid = $JWT_KID (multi-key rotation per P1-6)" || fail "JWT missing kid header"
+if [ "$JWT_ALG" = "EdDSA" ]; then pass "JWT alg = EdDSA (P1-6)"; else fail "JWT alg = $JWT_ALG (expected EdDSA)"; fi
+if [ -n "$JWT_KID" ]; then pass "JWT kid = $JWT_KID (multi-key rotation per P1-6)"; else fail "JWT missing kid header"; fi
 
 JWT_PAYLOAD_B64=$(echo "$ACCESS_TOKEN" | cut -d. -f2)
 JWT_PAYLOAD=$(echo "$JWT_PAYLOAD_B64" | base64 -d 2>/dev/null || echo "{}")
 JWT_TYPE=$(echo "$JWT_PAYLOAD" | jq -r '.type')
 JWT_ISS=$(echo "$JWT_PAYLOAD" | jq -r '.iss')
 JWT_AUD=$(echo "$JWT_PAYLOAD" | jq -r '.aud')
-[ "$JWT_TYPE" = "access" ] && pass "JWT type = access" || fail "JWT type = $JWT_TYPE"
-[ "$JWT_ISS" = "she.et" ] && pass "JWT iss = she.et" || fail "JWT iss = $JWT_ISS"
-[ "$JWT_AUD" = "she-api" ] && pass "JWT aud = she-api" || fail "JWT aud = $JWT_AUD"
+if [ "$JWT_TYPE" = "access" ]; then pass "JWT type = access"; else fail "JWT type = $JWT_TYPE"; fi
+if [ "$JWT_ISS" = "she.et" ]; then pass "JWT iss = she.et"; else fail "JWT iss = $JWT_ISS"; fi
+if [ "$JWT_AUD" = "she-api" ]; then pass "JWT aud = she-api"; else fail "JWT aud = $JWT_AUD"; fi
 
 # --- Refresh (rotating) ---
 info "POST /api/v3/auth/refresh (rotating refresh — old jti blacklisted)"
@@ -145,9 +147,9 @@ ERR_RESP=$(curl -s -m 5 -w "\n%{http_code}" -X GET "$BACKEND/api/v3/auth/me" \
 ERR_CODE=$(echo "$ERR_RESP" | head -1 | jq -r '.error.code // empty')
 ERR_HTTP=$(echo "$ERR_RESP" | head -1 | jq -r '.error.http_status // empty')
 ERR_REQID=$(echo "$ERR_RESP" | head -1 | jq -r '.error.request_id // empty')
-[ "$ERR_CODE" = "AUTH_TOKEN_INVALID" ] && pass "error.code = AUTH_TOKEN_INVALID" || fail "error.code = $ERR_CODE"
-[ "$ERR_HTTP" = "401" ] && pass "error.http_status = 401" || fail "error.http_status = $ERR_HTTP"
-[ -n "$ERR_REQID" ] && pass "error.request_id present (V3-ERROR-CODES §1)" || fail "error.request_id missing"
+if [ "$ERR_CODE" = "AUTH_TOKEN_INVALID" ]; then pass "error.code = AUTH_TOKEN_INVALID"; else fail "error.code = $ERR_CODE"; fi
+if [ "$ERR_HTTP" = "401" ]; then pass "error.http_status = 401"; else fail "error.http_status = $ERR_HTTP"; fi
+if [ -n "$ERR_REQID" ]; then pass "error.request_id present (V3-ERROR-CODES §1)"; else fail "error.request_id missing"; fi
 
 # --- Validation envelope ---
 info "POST /api/v3/auth/register with weak password → expect 400 VALIDATION_FAILED"
@@ -155,7 +157,7 @@ VAL_RESP=$(curl -s -m 5 -w "\n%{http_code}" -X POST "$BACKEND/api/v3/auth/regist
     -H "Content-Type: application/json" \
     -d '{"email":"bad@example.et","password":"short"}')
 VAL_CODE=$(echo "$VAL_RESP" | head -1 | jq -r '.error.code // empty')
-[ "$VAL_CODE" = "VALIDATION_FAILED" ] && pass "weak password → VALIDATION_FAILED" || fail "expected VALIDATION_FAILED, got $VAL_CODE"
+if [ "$VAL_CODE" = "VALIDATION_FAILED" ]; then pass "weak password → VALIDATION_FAILED"; else fail "expected VALIDATION_FAILED, got $VAL_CODE"; fi
 
 section "Criterion 2: step-ca operational"
 
@@ -178,7 +180,7 @@ fi
 # Check CA bundle exists + has both root + intermediate
 if [ -f "$CA_DIR/ca_bundle.pem" ]; then
     BUNDLE_COUNT=$(grep -c "BEGIN CERTIFICATE" "$CA_DIR/ca_bundle.pem" || echo 0)
-    [ "$BUNDLE_COUNT" -ge 2 ] && pass "CA bundle has $BUNDLE_COUNT certs (root + intermediate)" || fail "CA bundle has only $BUNDLE_COUNT certs"
+    if [ "$BUNDLE_COUNT" -ge 2 ]; then pass "CA bundle has $BUNDLE_COUNT certs (root + intermediate)"; else fail "CA bundle has only $BUNDLE_COUNT certs"; fi
 else
     fail "CA bundle missing at $CA_DIR/ca_bundle.pem"
 fi
@@ -186,7 +188,7 @@ fi
 # Verify root CA cert details (RSA 4096, 20yr)
 if [ -f "$CA_DIR/out/root_ca.crt" ]; then
     ROOT_KEY_SIZE=$(openssl x509 -in "$CA_DIR/out/root_ca.crt" -noout -text 2>/dev/null | grep -A1 "Public-Key" | head -1 | grep -oE '[0-9]+' || echo "?")
-    [ "$ROOT_KEY_SIZE" = "4096" ] && pass "Root CA key size = 4096-bit (P0-2, P1-23)" || fail "Root CA key size = $ROOT_KEY_SIZE (expected 4096)"
+    if [ "$ROOT_KEY_SIZE" = "4096" ]; then pass "Root CA key size = 4096-bit (P0-2, P1-23)"; else fail "Root CA key size = $ROOT_KEY_SIZE (expected 4096)"; fi
     ROOT_DAYS=$(openssl x509 -in "$CA_DIR/out/root_ca.crt" -noout -dates 2>/dev/null)
     pass "Root CA validity: $ROOT_DAYS"
 else
@@ -207,7 +209,7 @@ if command -v step >/dev/null 2>&1; then
 
         # Verify the issued cert is ECDSA P-256
         CERT_KEY_TYPE=$(openssl x509 -in "/tmp/${TEST_MAC}.crt" -noout -text 2>/dev/null | grep -A1 "Public Key Algorithm" | tail -1 | grep -oE 'P-256|P-384|RSA' | head -1)
-        [ "$CERT_KEY_TYPE" = "P-256" ] && pass "Device cert key = ECDSA P-256 (P0-2)" || fail "Device cert key = $CERT_KEY_TYPE (expected P-256)"
+        if [ "$CERT_KEY_TYPE" = "P-256" ]; then pass "Device cert key = ECDSA P-256 (P0-2)"; else fail "Device cert key = $CERT_KEY_TYPE (expected P-256)"; fi
 
         # Revoke
         if step ca revoke "/tmp/${TEST_MAC}.crt" \
@@ -233,14 +235,14 @@ if [ -f "$CA_DIR/out/intermediate_id.txt" ]; then
     INT_ID=$(cat "$CA_DIR/out/intermediate_id.txt")
     CRL_URL="$CRL_BASE/$INT_ID/crl.pem"
     CRL_CODE=$(curl -s -o /dev/null -w "%{http_code}" -m 5 "$CRL_URL")
-    [ "$CRL_CODE" = "200" ] && pass "CRL endpoint serves at $CRL_URL" || fail "CRL endpoint returned $CRL_CODE at $CRL_URL"
+    if [ "$CRL_CODE" = "200" ]; then pass "CRL endpoint serves at $CRL_URL"; else fail "CRL endpoint returned $CRL_CODE at $CRL_URL"; fi
 fi
 
 section "Criterion 1: EMQX mTLS handshake"
 
 # EMQX dashboard
 EMQX_CODE=$(curl -s -o /dev/null -w "%{http_code}" -m 5 "http://localhost:18083" || echo "FAIL")
-[[ "$EMQX_CODE" =~ ^(200|302|401)$ ]] && pass "EMQX dashboard responds ($EMQX_CODE)" || fail "EMQX dashboard not responding ($EMQX_CODE)"
+if [[ "$EMQX_CODE" =~ ^(200|302|401)$ ]]; then pass "EMQX dashboard responds ($EMQX_CODE)"; else fail "EMQX dashboard not responding ($EMQX_CODE)"; fi
 
 # Port 8883 open
 if timeout 5 bash -c "echo > /dev/tcp/$MQTT_HOST/$MQTT_PORT" 2>/dev/null; then
@@ -289,12 +291,12 @@ section "Criterion 4: CI/CD pipeline"
 CI_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.github/workflows/ci.yml"
 if [ -f "$CI_FILE" ]; then
     pass ".github/workflows/ci.yml exists"
-    grep -q "build-test" "$CI_FILE" && pass "  build-test job defined" || fail "  build-test job missing"
-    grep -q "docker-build-push" "$CI_FILE" && pass "  docker-build-push job defined" || fail "  docker-build-push job missing"
-    grep -q "deploy-staging" "$CI_FILE" && pass "  deploy-staging job defined" || fail "  deploy-staging job missing"
-    grep -q "JAVA_VERSION: '21'" "$CI_FILE" && pass "  Java 21 (P1-25)" || fail "  Java version not pinned"
-    grep -q "mvn -B -ntp clean verify" "$CI_FILE" && pass "  runs 'mvn clean verify' (build + tests)" || fail "  missing 'mvn clean verify'"
-    grep -q "branches: \[main\]" "$CI_FILE" && pass "  auto-trigger on merge to main" || fail "  no main-branch trigger"
+    if grep -q "build-test" "$CI_FILE"; then pass "  build-test job defined"; else fail "  build-test job missing"; fi
+    if grep -q "docker-build-push" "$CI_FILE"; then pass "  docker-build-push job defined"; else fail "  docker-build-push job missing"; fi
+    if grep -q "deploy-staging" "$CI_FILE"; then pass "  deploy-staging job defined"; else fail "  deploy-staging job missing"; fi
+    if grep -q "JAVA_VERSION: '21'" "$CI_FILE"; then pass "  Java 21 (P1-25)"; else fail "  Java version not pinned"; fi
+    if grep -q "mvn -B -ntp clean verify" "$CI_FILE"; then pass "  runs 'mvn clean verify' (build + tests)"; else fail "  missing 'mvn clean verify'"; fi
+    if grep -q "branches: \[main\]" "$CI_FILE"; then pass "  auto-trigger on merge to main"; else fail "  no main-branch trigger"; fi
 else
     fail ".github/workflows/ci.yml not found"
 fi
@@ -304,9 +306,9 @@ LOCK_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/docs/LOCK-MANIFEST.m
 if [ -f "$LOCK_FILE" ]; then
     pass "docs/LOCK-MANIFEST.md exists"
     ADR_COUNT=$(find "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/../docs/v3-docs-final/V3-ADR" -name '*.md' 2>/dev/null | wc -l)
-    [ "$ADR_COUNT" -eq 14 ] && pass "  $ADR_COUNT/14 ADRs present" || fail "  $ADR_COUNT/14 ADRs present"
+    if [ "$ADR_COUNT" -eq 14 ]; then pass "  $ADR_COUNT/14 ADRs present"; else fail "  $ADR_COUNT/14 ADRs present"; fi
     DOCS_COUNT=$(find "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/../docs/v3-docs-final" -maxdepth 1 -name 'V3-*.md' 2>/dev/null | wc -l)
-    [ "$DOCS_COUNT" -ge 32 ] && pass "  $DOCS_COUNT V3-* docs present" || fail "  $DOCS_COUNT V3-* docs present (expected ≥32)"
+    if [ "$DOCS_COUNT" -ge 32 ]; then pass "  $DOCS_COUNT V3-* docs present"; else fail "  $DOCS_COUNT V3-* docs present (expected ≥32)"; fi
 else
     fail "docs/LOCK-MANIFEST.md not found"
 fi

@@ -154,8 +154,16 @@ else
     echo "   Requirements: at least 16 characters, NOT the provisioner password."
     echo "   Keep it offline — in production it is split via Shamir's secret"
     echo "   sharing (3 of 5 Lead Engineers, V3-OPS-RUNBOOK §7.3)."
-    read -r -s -p "Passphrase: " PASS_1 && echo >&2 || { echo "ERROR: no passphrase entered" >&2; exit 1; }
-    read -r -s -p "Repeat:     " PASS_2 && echo >&2 || { echo "ERROR: no passphrase entered" >&2; exit 1; }
+    if ! read -r -s -p "Passphrase: " PASS_1; then
+        echo "ERROR: no passphrase entered" >&2
+        exit 1
+    fi
+    echo >&2
+    if ! read -r -s -p "Repeat:     " PASS_2; then
+        echo "ERROR: no passphrase entered" >&2
+        exit 1
+    fi
+    echo >&2
     if [ "${PASS_1:-}" != "${PASS_2:-}" ]; then
         echo "ERROR: passphrases do not match" >&2
         exit 1
