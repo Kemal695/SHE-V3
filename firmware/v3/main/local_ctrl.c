@@ -9,6 +9,10 @@
 #include "she_mqtt.h"
 #include "relay_driver.h"     /* relay_set() / relay_save_state() for the offline control path */
 #include "nvs_keys.h"
+#include "auth_backoff.h"     /* FW-07: per-source 401 backoff (ADR-015 companion) */
+#include "esp_timer.h"        /* monotonic seconds for the backoff clock */
+#include "lwip/sockets.h"     /* getpeername — peer address for the backoff key */
+#include <inttypes.h>         /* PRIu32 — xtensa uint32_t is long unsigned */
 #include "esp_log.h"
 #include "esp_system.h"       /* esp_get_free_heap_size() for the OOM log */
 #include "esp_http_server.h"
@@ -75,19 +79,67 @@ static bool verify_pop(const char *provided, size_t provided_len) {
     return mbedtls_ct_memcmp(provided, stored_pop, stored_len) == 0;
 }
 
-/* ---- HTTP GET /she/info ---- */
-static esp_err_t handler_info(httpd_req_t *req) {
-    /* Verify PoP from header */
+/* ---- FW-07: per-source auth gate (ADR-015 companion requirement) ----------
+ *
+ * Every PoP-protected handler goes through here instead of checking the
+ * header itself. Order of checks matters:
+ *   1. locked-out source → 429 immediately, WITHOUT a PoP compare — the
+ *      constant-time compare is not a rate limiter, and the throttle is the
+ *      point of the patch (ADR-015 §12 rejected-alternatives note).
+ *   2. bad PoP → counted per source IP, 401 as before.
+ *   3. good PoP → the source's state is cleared (a real app that failed a
+ *      couple of times while its PoP was being re-entered is not punished).
+ *
+ * The backoff clock is esp_timer seconds: monotonic, no SNTP dependency, so
+ * the throttle works on a freshly booted board with no wall clock.
+ * -------------------------------------------------------------------------*/
+static uint32_t req_src_ip(httpd_req_t *req) {
+    int fd = httpd_req_to_sockfd(req);
+    if (fd < 0) return 0;
+    struct sockaddr_storage saddr;
+    socklen_t slen = sizeof(saddr);
+    if (getpeername(fd, (struct sockaddr *)&saddr, &slen) != 0) return 0;
+    if (saddr.ss_family == AF_INET) {
+        return ((struct sockaddr_in *)&saddr)->sin_addr.s_addr;
+    }
+    return 0;   /* non-IPv4 (shouldn't happen on this LAN server): shared bucket */
+}
+
+static bool auth_gate(httpd_req_t *req) {
+    uint32_t ip = req_src_ip(req);
+    uint32_t now = (uint32_t)(esp_timer_get_time() / 1000000ULL);
+
+    if (auth_backoff_locked(ip, now)) {
+        char body[80];
+        snprintf(body, sizeof(body), "{\"error\":\"auth_backoff\",\"retry_after\":%" PRIu32 "}",
+                 auth_backoff_retry_after(ip, now));
+        httpd_resp_set_status(req, "429 Too Many Requests");
+        httpd_resp_set_type(req, "application/json");
+        httpd_resp_sendstr(req, body);
+        ESP_LOGW(TAG, "auth backoff: locked source rejected");
+        return false;
+    }
+
     char pop_header[16] = {0};
     size_t pop_len = httpd_req_get_hdr_value_len(req, "X-SHE-PoP");
     if (pop_len > 0 && pop_len < sizeof(pop_header)) {
         httpd_req_get_hdr_value_str(req, "X-SHE-PoP", pop_header, sizeof(pop_header));
     }
     if (!verify_pop(pop_header, strlen(pop_header))) {
+        auth_backoff_fail(ip, now);
         httpd_resp_set_status(req, "401 Unauthorized");
+        httpd_resp_set_type(req, "application/json");
         httpd_resp_sendstr(req, "{\"error\":\"invalid_pop\"}");
-        return ESP_OK;
+        return false;
     }
+    auth_backoff_clear(ip, now);
+    return true;
+}
+
+/* ---- HTTP GET /she/info ---- */
+static esp_err_t handler_info(httpd_req_t *req) {
+    /* PoP gate: per-source backoff + constant-time compare (FW-07 + P1-1) */
+    if (!auth_gate(req)) return ESP_OK;
 
     /* Build response: {node_id, sku, devices[], params[]} */
     cJSON *root = cJSON_CreateObject();
@@ -154,17 +206,8 @@ static esp_err_t handler_info(httpd_req_t *req) {
 
 /* ---- HTTP POST /she/ctrl ---- */
 static esp_err_t handler_ctrl(httpd_req_t *req) {
-    /* Verify PoP */
-    char pop_header[16] = {0};
-    size_t pop_len = httpd_req_get_hdr_value_len(req, "X-SHE-PoP");
-    if (pop_len > 0 && pop_len < sizeof(pop_header)) {
-        httpd_req_get_hdr_value_str(req, "X-SHE-PoP", pop_header, sizeof(pop_header));
-    }
-    if (!verify_pop(pop_header, strlen(pop_header))) {
-        httpd_resp_set_status(req, "401 Unauthorized");
-        httpd_resp_sendstr(req, "{\"error\":\"invalid_pop\"}");
-        return ESP_OK;
-    }
+    /* PoP gate: per-source backoff + constant-time compare (FW-07 + P1-1) */
+    if (!auth_gate(req)) return ESP_OK;
 
     /* Parse body: {"device_name":"Relay 1","params":{"Power":true}} */
     char buf[512] = {0};
@@ -325,17 +368,8 @@ static esp_err_t write_conn_key(const char *key, const char *value) {
  *   {"mqtt_broker":"mqtts://192.168.1.7:8883","api_base_url":"http://192.168.1.7:8080"}
  */
 static esp_err_t handler_config(httpd_req_t *req) {
-    char pop_header[16] = {0};
-    size_t pop_len = httpd_req_get_hdr_value_len(req, "X-SHE-PoP");
-    if (pop_len > 0 && pop_len < sizeof(pop_header)) {
-        httpd_req_get_hdr_value_str(req, "X-SHE-PoP", pop_header, sizeof(pop_header));
-    }
-    if (!verify_pop(pop_header, strlen(pop_header))) {
-        httpd_resp_set_status(req, "401 Unauthorized");
-        httpd_resp_set_type(req, "application/json");
-        httpd_resp_sendstr(req, "{\"error\":\"invalid_pop\"}");
-        return ESP_OK;
-    }
+    /* PoP gate: per-source backoff + constant-time compare (FW-07 + P1-1) */
+    if (!auth_gate(req)) return ESP_OK;
 
     char buf[320] = {0};
     int read = httpd_req_recv(req, buf, sizeof(buf) - 1);

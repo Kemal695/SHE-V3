@@ -19,12 +19,17 @@
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
+#include <inttypes.h>         /* PRIu32 — xtensa uint32_t is long unsigned */
+
+#include "lwip/sockets.h"     /* getpeername — peer address for the backoff key */
 
 #include "cJSON.h"
 #include "esp_log.h"
+#include "esp_timer.h"        /* monotonic seconds for the backoff clock */
 #include "mbedtls/constant_time.h"
 #include "nvs_flash.h"
 
+#include "auth_backoff.h"     /* FW-07: per-source 401 backoff (ADR-015 companion) */
 #include "local_ctrl.h"       /* SHE_MDNS_PORT etc. — and the PoP key names */
 #include "device_profiles.h"  /* she_node_t — for the params mirror */
 #include "local_rules.h"
@@ -75,6 +80,49 @@ static bool verify_pop(const httpd_req_t *req) {
 }
 
 /* Reject helper: one shape, so every handler reads the same. */
+static esp_err_t reject(httpd_req_t *req, const char *status, const char *code);
+
+/* ---- FW-07: per-source auth gate (mirror of local_ctrl.c auth_gate) -------
+ * Same order of checks: 429 for a locked source without a PoP compare, 401 +
+ * failure counting for a bad PoP, state reset for a good one. Clock is
+ * esp_timer seconds — monotonic, no SNTP dependency. */
+static uint32_t req_src_ip(httpd_req_t *req) {
+    int fd = httpd_req_to_sockfd(req);
+    if (fd < 0) return 0;
+    struct sockaddr_storage saddr;
+    socklen_t slen = sizeof(saddr);
+    if (getpeername(fd, (struct sockaddr *)&saddr, &slen) != 0) return 0;
+    if (saddr.ss_family == AF_INET) {
+        return ((struct sockaddr_in *)&saddr)->sin_addr.s_addr;
+    }
+    return 0;   /* non-IPv4: shared "unknown" bucket */
+}
+
+static bool auth_gate(httpd_req_t *req) {
+    uint32_t ip = req_src_ip(req);
+    uint32_t now = (uint32_t)(esp_timer_get_time() / 1000000ULL);
+
+    if (auth_backoff_locked(ip, now)) {
+        char body[80];
+        snprintf(body, sizeof(body), "{\"error\":\"auth_backoff\",\"retry_after\":%" PRIu32 "}",
+                 auth_backoff_retry_after(ip, now));
+        httpd_resp_set_status(req, "429 Too Many Requests");
+        httpd_resp_set_type(req, "application/json");
+        httpd_resp_sendstr(req, body);
+        ESP_LOGW(TAG, "auth backoff: locked source rejected");
+        return false;
+    }
+
+    if (verify_pop(req)) {
+        auth_backoff_clear(ip, now);
+        return true;
+    }
+    auth_backoff_fail(ip, now);
+    reject(req, "401 Unauthorized", "invalid_pop");
+    return false;
+}
+
+/* Reject helper: one shape, so every handler reads the same. */
 static esp_err_t reject(httpd_req_t *req, const char *status, const char *code) {
     httpd_resp_set_status(req, status);
     httpd_resp_set_type(req, "application/json");
@@ -117,7 +165,7 @@ static void mirror_to_cloud(void) {
  * ===================================================================== */
 
 static esp_err_t handler_schedule_list(httpd_req_t *req) {
-    if (!verify_pop(req)) return reject(req, "401 Unauthorized", "invalid_pop");
+    if (!auth_gate(req)) return ESP_OK;
 
     size_t count = 0;
     const she_sched_t *list = schedule_list(&count);
@@ -151,7 +199,7 @@ static esp_err_t handler_schedule_list(httpd_req_t *req) {
 }
 
 static esp_err_t handler_schedule_add(httpd_req_t *req) {
-    if (!verify_pop(req)) return reject(req, "401 Unauthorized", "invalid_pop");
+    if (!auth_gate(req)) return ESP_OK;
 
     char buf[LEXT_BODY_MAX] = {0};
     if (read_body(req, buf, sizeof(buf)) != 0) {
@@ -208,7 +256,7 @@ static esp_err_t handler_schedule_add(httpd_req_t *req) {
 }
 
 static esp_err_t handler_schedule_remove(httpd_req_t *req) {
-    if (!verify_pop(req)) return reject(req, "401 Unauthorized", "invalid_pop");
+    if (!auth_gate(req)) return ESP_OK;
 
     char buf[64] = {0};
     if (read_body(req, buf, sizeof(buf)) != 0) {
@@ -258,7 +306,7 @@ static void scene_to_json(const she_scene_t *s, int index, cJSON *out) {
 }
 
 static esp_err_t handler_scene_list(httpd_req_t *req) {
-    if (!verify_pop(req)) return reject(req, "401 Unauthorized", "invalid_pop");
+    if (!auth_gate(req)) return ESP_OK;
 
     size_t count = 0;
     const she_scene_t *list = local_scenes_list(&count);
@@ -279,7 +327,7 @@ static esp_err_t handler_scene_list(httpd_req_t *req) {
 }
 
 static esp_err_t handler_scene_add(httpd_req_t *req) {
-    if (!verify_pop(req)) return reject(req, "401 Unauthorized", "invalid_pop");
+    if (!auth_gate(req)) return ESP_OK;
 
     char buf[LEXT_BODY_MAX] = {0};
     if (read_body(req, buf, sizeof(buf)) != 0) {
@@ -336,7 +384,7 @@ static esp_err_t handler_scene_add(httpd_req_t *req) {
 }
 
 static esp_err_t handler_scene_apply(httpd_req_t *req) {
-    if (!verify_pop(req)) return reject(req, "401 Unauthorized", "invalid_pop");
+    if (!auth_gate(req)) return ESP_OK;
 
     char buf[64] = {0};
     if (read_body(req, buf, sizeof(buf)) != 0) {
@@ -369,7 +417,7 @@ static esp_err_t handler_scene_apply(httpd_req_t *req) {
 }
 
 static esp_err_t handler_scene_remove(httpd_req_t *req) {
-    if (!verify_pop(req)) return reject(req, "401 Unauthorized", "invalid_pop");
+    if (!auth_gate(req)) return ESP_OK;
 
     char buf[64] = {0};
     if (read_body(req, buf, sizeof(buf)) != 0) {
@@ -413,7 +461,7 @@ static const char *trig_type_name(uint8_t t) {
 }
 
 static esp_err_t handler_rule_list(httpd_req_t *req) {
-    if (!verify_pop(req)) return reject(req, "401 Unauthorized", "invalid_pop");
+    if (!auth_gate(req)) return ESP_OK;
 
     size_t count = 0;
     const she_rule_t *list = local_rules_list(&count);
@@ -465,7 +513,7 @@ static esp_err_t handler_rule_list(httpd_req_t *req) {
 }
 
 static esp_err_t handler_rule_add(httpd_req_t *req) {
-    if (!verify_pop(req)) return reject(req, "401 Unauthorized", "invalid_pop");
+    if (!auth_gate(req)) return ESP_OK;
 
     char buf[LEXT_BODY_MAX] = {0};
     if (read_body(req, buf, sizeof(buf)) != 0) {
@@ -567,7 +615,7 @@ static esp_err_t handler_rule_add(httpd_req_t *req) {
 }
 
 static esp_err_t handler_rule_remove(httpd_req_t *req) {
-    if (!verify_pop(req)) return reject(req, "401 Unauthorized", "invalid_pop");
+    if (!auth_gate(req)) return ESP_OK;
 
     char buf[64] = {0};
     if (read_body(req, buf, sizeof(buf)) != 0) {
@@ -603,7 +651,7 @@ static esp_err_t handler_rule_remove(httpd_req_t *req) {
  * ===================================================================== */
 
 static esp_err_t handler_clock(httpd_req_t *req) {
-    if (!verify_pop(req)) return reject(req, "401 Unauthorized", "invalid_pop");
+    if (!auth_gate(req)) return ESP_OK;
 
     const time_t now = time(NULL);
     char iso[40] = "unset";

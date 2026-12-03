@@ -121,3 +121,10 @@ cp "$FW/net_discovery.h" .
 cp "$HERE/test_wiring.c" .
 gcc -fsyntax-only -std=gnu17 -Wall -Wextra -I. test_wiring.c
 echo "wiring: compiles clean against real net_discovery.h"
+
+echo "== 4. FW-07: per-source auth-backoff battery (module compiled VERBATIM) =="
+# The module must stay pure C99 (no ESP includes) — that is what makes this
+# host harness possible; see the header of firmware/v3/main/auth_backoff.c.
+cp "$FW/auth_backoff.c" "$FW/auth_backoff.h" .
+gcc -O1 -std=gnu99 -Wall -Wextra -Werror -I. -o test_backoff "$HERE/test_backoff.c" auth_backoff.c
+./test_backoff

@@ -60,7 +60,7 @@ reconciliation is the follow-up audit task.
 | FW-04 | Medium | Firmware | OTA robustness gaps around the signature path | P2 | S | CLOSED | PR #52 (strict payload validation) + bench battery 44/44 + real OTA (PR #54 evidence) |
 | FW-05 | Medium | Firmware | relay_test cycles every load, leaves all relays OFF | P2 | S | CLOSED | Wave 8–11 (PR #22) |
 | FW-06 | Medium | Firmware | Relay/scene/rule/schedule state mutated from multiple tasks unlocked | P2 | M | CLOSED | PR #13 (`b9d07f7` mutex) + 48-toggle bench proof (PR #17) |
-| FW-07 | Medium | Firmware | PoP in retained config; no LAN brute-force throttle; weak defaults | P2 | M | PARTIAL | Firmware half live via OTA 2026-12-03; D1 decided 2026-12-03 (ADR-015: PoP persists in fctry NVS) — remainder is the per-source 401 backoff patch, unblocked |
+| FW-07 | Medium | Firmware | PoP in retained config; no LAN brute-force throttle; weak defaults | P2 | M | CLOSED | PoP persistence confirmed by decision D1 (ADR-015, 2026-12-03). Per-source 401 backoff: `auth_backoff.c` (pure C99) + gate wired into all 15 PoP sites in local_ctrl/local_ext; 9-case host battery in CI (`Firmware host checks`, compiled VERBATIM); real 5.1.4 build green — ships with next OTA/flash |
 | FW-08 | Medium | Firmware | Broker hijack via unauthenticated LAN discovery persisted to NVS | P2 | M | PARTIAL | TLS gate landed (PRs #52/#53); bench pending rogue-host session (FW08-BENCH-CARD) → 65/90 |
 | FW-09 | Medium | Firmware | Remote factory_reset and reboot lack a confirmation step | P2 | S | CLOSED | Wave 11 (two-step reboot/factory_reset); firmware live via OTA 2026-12-03 |
 | INF-03 | Medium | Infra/CI | EMQX_KEY_PASSWORD missing from .env.example | P1 | S | CLOSED | Wave 8–11 (PR #22) |
@@ -124,14 +124,15 @@ reconciliation is the follow-up audit task.
 
 ## Count
 
-- **CLOSED:** 64 · **PARTIAL:** 3 (FW-07, FW-08, QUA-02) · **OPEN:** 23
+- **CLOSED:** 65 · **PARTIAL:** 2 (FW-08, QUA-02) · **OPEN:** 23
   (3 bench/schedule-blocked + 20 P3 hygiene)
 - D1–D4 decided 2026-12-03 (`docs/DECISIONS-2026-12-03.md`): MOB-04 CLOSED
-  (product decision) → scoreboard **65/90** closed-or-partial; FW-07
-  remainder and MOB-02 are unblocked code work; FW-01 scheduled post-FW-08.
+  (product decision) → 65/90. FW-07 remainder (per-source 401 backoff)
+  CLOSED → scoreboard **66/90** closed-or-partial. MOB-02 and FW-01 are the
+  remaining unblocked code work; FW-01 scheduled post-FW-08.
 - Scoreboard convention (closeouts): CLOSED + PARTIAL = **67 closed-or-partial
   here vs 64 in the Wave-13 closeout** — reconcile the 3-row delta against the
   Wave 8–11 closeout README (⚠︎ rows: SEC-01, SEC-02) before relying on the
   exact number.
-- Path to 90/90: FW-08 bench (+1) → FW-07 backoff wave, MOB-02, FW-01 →
+- Path to 90/90: FW-08 bench (+1) → MOB-02, FW-01 →
   SEC-06 graduation → QUA-02 tranches → P3 hygiene waves.

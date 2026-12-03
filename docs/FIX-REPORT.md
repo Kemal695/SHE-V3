@@ -134,6 +134,35 @@ string displays free-form by design; confirm visually on the next real batch.
 its checklist needs a rogue host on the bench LAN (second machine or hotspot)
 and a broker-move scenario; not executable from the dev box alone.
 
+## FW-07 — per-source 401 backoff (ADR-015 companion, 2026-12-03)
+
+Decision D1 (ADR-015, `docs/v3-specs/V3-SECURITY-MODEL.md` §12) keeps the LAN
+PoP persistent in `fctry` NVS; its companion requirement was the brute-force
+throttle. Landed as:
+
+- **`firmware/v3/main/auth_backoff.c`** — pure C99, zero ESP includes (the
+  QUA-02 harness-extraction constraint). Per-source-IPv4 sliding window
+  (60 s / 5 failures) → escalating lockout 30 s × 2^(burst−1), capped at
+  1 h; success clears; RAM-only table of 8 with LRU eviction (matches the
+  LAN threat model: state dies with the boot). Lockouts reply
+  `429 Too Many Requests` with `retry_after`, **without** a PoP compare.
+- **Gate wiring** — one `auth_gate()` in `local_ctrl.c` (3 handlers) and one
+  in `local_ext.c` (12 handlers) replaces the 15 inline PoP checks. Peer IP
+  via `httpd_req_to_sockfd()` + `getpeername()`; clock is `esp_timer`
+  seconds (monotonic, no SNTP dependency — throttle works on a fresh boot).
+- **Host battery** — `host-verify/test_backoff.c`, 9 cases (limit/lock/
+  expiry, escalation + MAXL clamp, window aging, success-clear, source
+  independence, eviction, zero-IP bucket, monotonic retry_after), compiled
+  VERBATIM in CI step 4 of `Firmware host checks`.
+- **Real toolchain catch** — the first build failed at `-Werror` exactly the
+  stub-drift way: `httpd_req_to_sockaddr` does not exist in IDF 5.1.4
+  (real API is `httpd_req_to_sockfd` + `getpeername`), and xtensa's
+  `uint32_t` needs `PRIu32` in printf. Both fixed; full 5.1.4 build green.
+  The app polls every 20 s with a valid PoP and can never trip the throttle
+  (successes clear state; the limit is 5 failures per window).
+
+**FW-07: CLOSED** — live with the next flash/OTA.
+
 ## Partial / pending findings
 
 1. **Light-channel ON ack under no load** — expected state cannot be confirmed
