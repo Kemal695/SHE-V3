@@ -94,6 +94,46 @@ RESULT: OTA OK — new image booted and passed the health check
 - Delivery used the PR #16 `--wait-for-device` arming (device detected 0.5 s
   after script start)
 
+## Wave 13 — FW-04 bench evidence (2026-12-03, board 10061cae5328)
+
+Image: Wave-13 + Wave-11 combined build (`she-firmware.bin` 0x1bf950 B, 7%
+partition free), delivered over the existing OTA path.
+
+**Delivery OTA (checklist test 5) — terminal success:**
+
+```
+[+   0.6s] {"status":"downloading","version":"w13-fw0408"}
+[+ 149.9s] {"status":"rebooting"}
+[+ 466.3s] {"status":"success","version":"pre-f01-180-g76544bc-dirty"}
+RESULT: OTA OK — new image booted and passed the health check
+```
+
+The healthy payload passed every new FW-04 gate (string types, length caps,
+https-only scheme, `secure_version` range) — no behaviour change for valid
+rollouts.
+
+**Malformed-payload battery (`scripts/fw04-bench-test.py`, tests 1–4):**
+
+| # | Payload | Device response | Stayed connected |
+|---|---|---|---|
+| 1 | `{"version":1, ...}` (number version — the pre-fix NULL-deref) | `{"status":"failed","version":"","error":"OTA_INVALID_PAYLOAD"}` | yes |
+| 2 | `http://` URL | `{"status":"failed",...,"error":"OTA_INVALID_PAYLOAD"}` | yes |
+| 3 | `secure_version: -1` (pre-fix: cast to `0xFFFFFFFF` past anti-rollback) | `{"status":"failed",...,"error":"OTA_INVALID_PAYLOAD"}` | yes |
+| 4 | `sig` omitted | `{"status":"failed",...,"error":"OTA_INVALID_PAYLOAD"}` | yes |
+
+All rejected by `parse_ota_payload()` pre-download; the board stayed online
+with MQTT up between every test (checked via the EMQX dashboard API).
+
+**Checklist test 6 (admin console batch view)** is a UI confirmation for
+backend-driven batches only: `MqttSubscriberService.recordOtaStatus` records
+device statuses against in-flight `ota_approval` rows, and the direct-MQTT
+bench path deliberately bypasses the batch API. The new `OTA_INVALID_PAYLOAD`
+string displays free-form by design; confirm visually on the next real batch.
+
+**FW-04: CLOSED** (tests 1–5 green). **FW-08: code landed, bench pending** —
+its checklist needs a rogue host on the bench LAN (second machine or hotspot)
+and a broker-move scenario; not executable from the dev box alone.
+
 ## Partial / pending findings
 
 1. **Light-channel ON ack under no load** — expected state cannot be confirmed
@@ -113,7 +153,8 @@ RESULT: OTA OK — new image booted and passed the health check
 
 - Staging: needs host + secrets + `DEPLOY_ENABLED`; first host-independent step
   is verifying the 5 runbook corrections, then flipping the flag.
-- Admin-console lint debt: low priority, after Wave 7 formally closed.
+- Admin-console lint debt: CLOSED 2026-12-02 (PR #18 — all 12 warnings fixed,
+  rules restored to error).
 
 **With this PR, Wave 7's last open items (FW-06 hardware runtime proof, OTA
 retry) are closed. Wave 7 is formally complete.**
