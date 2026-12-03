@@ -614,10 +614,12 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
   }
 
   Future<void> _toggle(_DeviceRow d, bool current) async {
+    final l10n = AppLocalizations.of(context);
     if (!d.isOnline) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('${d.name} is offline — the command was not sent.'),
+          content: Text(l10n?.deviceOfflineNotSent(d.name) ??
+              '${d.name} is offline — the command was not sent.'),
           backgroundColor: V3Colors.surface2,
         ),
       );
@@ -636,7 +638,7 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
             nodeId: d.nodeId,
             deviceId: d.deviceId,
             params: {'Power': target},
-            label: '${d.name} · ${target ? 'On' : 'Off'}',
+            label: '${d.name} · ${target ? (l10n?.onLabel ?? 'On') : (l10n?.offLabel ?? 'Off')}',
             // The board's local API addresses a device by its FIRMWARE name.
             deviceName: d.raw['device_name']?.toString(),
           );
@@ -651,9 +653,10 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
               // local control can never be attempted at all.
               ? 'no device_name in the cloud payload'
               : (ref.read(localControlServiceProvider).lastError ??
-                  'board unreachable');
+                  l10n?.boardUnreachable ?? 'board unreachable');
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text('Queued — local control failed: $why'),
+            content: Text(l10n?.queuedLocalControlFailed(why) ??
+                'Queued — local control failed: $why'),
             duration: const Duration(seconds: 6),
           ));
         }
@@ -680,7 +683,8 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Could not reach ${d.name}: $e'),
+          content: Text(l10n?.couldNotReachDevice(d.name, e.toString()) ??
+              'Could not reach ${d.name}: $e'),
           backgroundColor: V3Colors.errorAlt,
         ),
       );
@@ -698,21 +702,23 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
       text: row.raw['display_name']?.toString() ?? '',
     );
     final technical = row.raw['device_name']?.toString() ?? row.name;
+    final l10n = AppLocalizations.of(context);
 
     final name = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Rename device'),
+        title: Text(l10n?.renameDevice ?? 'Rename device'),
         content: TextField(
           controller: controller,
           autofocus: true,
           maxLength: 100,
           textCapitalization: TextCapitalization.sentences,
           decoration: InputDecoration(
-            labelText: 'Name',
+            labelText: l10n?.nameLabel ?? 'Name',
             // Show what the board calls it, so it is obvious which channel is
             // being renamed when the custom name is already in use.
-            helperText: 'Technical name: $technical',
+            helperText: l10n?.technicalName(technical) ??
+                'Technical name: $technical',
             helperMaxLines: 2,
           ),
           onSubmitted: (v) => Navigator.pop(context, v.trim()),
@@ -720,11 +726,11 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(l10n?.cancel ?? 'Cancel'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, controller.text.trim()),
-            child: const Text('Save'),
+            child: Text(l10n?.save ?? 'Save'),
           ),
         ],
       ),
@@ -747,14 +753,17 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(name.isEmpty ? 'Name cleared' : 'Renamed to "$name"'),
+          content: Text(name.isEmpty
+              ? (l10n?.nameCleared ?? 'Name cleared')
+              : (l10n?.renamedTo(name) ?? 'Renamed to "$name"')),
         ),
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Could not rename: $e'),
+          content: Text(l10n?.couldNotRename(e.toString()) ??
+              'Could not rename: $e'),
           backgroundColor: V3Colors.errorAlt,
         ),
       );
@@ -902,7 +911,7 @@ class _DeviceTile extends StatelessWidget {
                     if (isOn && device.isOnline && !queued) ...[
                       const SizedBox(width: 6),
                        Text(
-                        'On',
+                        AppLocalizations.of(context)?.onLabel ?? 'On',
                         style: TextStyle(
                           color: V3Colors.primary,
                           fontSize: V3Typography.meta,
@@ -920,7 +929,8 @@ class _DeviceTile extends StatelessWidget {
           // deliberately not tappable so the switch owns the gesture.
           if (onRename != null)
             IconButton(
-              tooltip: 'Rename device',
+              tooltip: AppLocalizations.of(context)?.renameDevice ??
+                  'Rename device',
               onPressed: onRename,
               iconSize: 18,
               visualDensity: VisualDensity.compact,

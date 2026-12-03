@@ -28,6 +28,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/network/base_url_provider.dart';
 import '../../core/network/dio_client.dart' show accessTokenProvider;
 import '../../core/theme/v3_design_tokens.dart';
+import '../../l10n/app_localizations.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
@@ -223,9 +224,10 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                           ),
                           const SizedBox(height: 12),
                           Text(
-                            // Static English fallback: this string is read before
-                            // the localization delegate is guaranteed to be ready.
-                            'Loading',
+                            // Localised when the delegate is up; the English
+                            // literal is the pre-localization fallback.
+                            AppLocalizations.of(context)?.loading ??
+                                'Loading',
                             style: TextStyle(
                               fontSize: V3Typography.meta,
                               color: V3Colors.dim,
@@ -252,6 +254,7 @@ class _SplashWordmark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -278,9 +281,10 @@ class _SplashWordmark extends StatelessWidget {
         Text.rich(
           TextSpan(
             children: [
-              const TextSpan(text: 'Smart Home\n'),
               TextSpan(
-                text: 'Ethiopia',
+                  text: '${l10n?.splashWordmark1 ?? 'Smart Home'}\n'),
+              TextSpan(
+                text: l10n?.splashWordmark2 ?? 'Ethiopia',
                 style: TextStyle(color: V3Colors.primary),
               ),
             ],

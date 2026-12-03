@@ -45,6 +45,7 @@ import '../../core/widgets/she_kit.dart' show SHEFilterChip;
 // The Devices tab's own card + row, so local mode renders the SAME card instead
 // of a parallel design. See the typedef comment in devices_screen.dart.
 import '../devices/devices_screen.dart' show DeviceRow, DeviceTile;
+import '../../l10n/app_localizations.dart';
 
 /// Unit + label for the read-only sensor params the firmware publishes.
 const Map<String, String> _sensorUnits = {
@@ -306,9 +307,10 @@ class _LocalModeScreenState extends ConsumerState<LocalModeScreen> {
     // circuit still reads dead.
     if (reported == false) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content:
-              Text('The board reports OFF — no load detected on this circuit.'),
+        SnackBar(
+          content: Text(
+              AppLocalizations.of(context)?.boardReportsOff ??
+                  'The board reports OFF — no load detected on this circuit.'),
         ),
       );
     }
@@ -376,7 +378,7 @@ class _LocalModeScreenState extends ConsumerState<LocalModeScreen> {
             Expanded(
               child: OutlinedButton.icon(
                 icon: const Icon(Icons.schedule_rounded, size: 18),
-                label: const Text('Schedules'),
+                label: Text(AppLocalizations.of(context)?.schedules ?? 'Schedules'),
                 onPressed: () => context.push('/local/schedules'),
               ),
             ),
@@ -384,7 +386,7 @@ class _LocalModeScreenState extends ConsumerState<LocalModeScreen> {
             Expanded(
               child: OutlinedButton.icon(
                 icon: const Icon(Icons.bolt_rounded, size: 18),
-                label: const Text('Scenes'),
+                label: Text(AppLocalizations.of(context)?.scenes ?? 'Scenes'),
                 onPressed: () => context.push('/local/scenes'),
               ),
             ),
@@ -403,10 +405,10 @@ class _LocalModeScreenState extends ConsumerState<LocalModeScreen> {
           onPressed: () =>
               context.canPop() ? context.pop() : context.go('/login'),
         ),
-        title: const Text('Local control'),
+        title: Text(AppLocalizations.of(context)?.localControl ?? 'Local control'),
         actions: [
           IconButton(
-            tooltip: 'Board settings',
+            tooltip: AppLocalizations.of(context)?.boardSettings ?? 'Board settings',
             icon: Icon(Icons.tune, color: V3Colors.ink),
             onPressed: () => setState(() => _showSetup = !_showSetup),
           ),
@@ -504,7 +506,7 @@ class _LocalModeScreenState extends ConsumerState<LocalModeScreen> {
           ),
           if (connected)
             IconButton(
-              tooltip: 'Refresh',
+              tooltip: AppLocalizations.of(context)?.refresh ?? 'Refresh',
               icon: Icon(Icons.refresh, color: V3Colors.textSecondary),
               onPressed: () => _load(discover: true),
             ),
@@ -545,22 +547,23 @@ class _LocalModeScreenState extends ConsumerState<LocalModeScreen> {
           const SizedBox(height: V3Spacing.md),
           _field(
             controller: _popCtrl,
-            label: 'Local control PoP (9 digits)',
-            hint: '123456789',
+            label: AppLocalizations.of(context)?.localPopDigits ?? 'Local control PoP (9 digits)',
+            hint: AppLocalizations.of(context)?.popHint ?? '123456789',
             numeric: true,
           ),
           const SizedBox(height: V3Spacing.sm),
           _field(
             controller: _hostCtrl,
-            label: 'Board IP (optional)',
-            hint: '192.168.1.50',
-            helper: 'Only if the board is not discovered automatically.',
+            label: AppLocalizations.of(context)?.boardIpOptional ?? 'Board IP (optional)',
+            hint: AppLocalizations.of(context)?.boardIpHint ?? '192.168.1.50',
+            helper: AppLocalizations.of(context)?.boardIpHelperShort ??
+                'Only if the board is not discovered automatically.',
           ),
           const SizedBox(height: V3Spacing.md),
           FilledButton.icon(
             onPressed: _saveSetup,
             icon: const Icon(Icons.wifi_tethering),
-            label: const Text('Connect'),
+            label: Text(AppLocalizations.of(context)?.connect ?? 'Connect'),
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(46),
               backgroundColor: V3Colors.primary,
@@ -588,7 +591,7 @@ class _LocalModeScreenState extends ConsumerState<LocalModeScreen> {
               Icon(Icons.wifi_off, color: V3Colors.errorAlt, size: 18),
               const SizedBox(width: 8),
               Text(
-                'Board not reachable',
+                AppLocalizations.of(context)?.boardNotReachable ?? 'Board not reachable',
                 style: TextStyle(
                   color: V3Colors.ink,
                   fontSize: V3Typography.labelSize,
@@ -613,7 +616,7 @@ class _LocalModeScreenState extends ConsumerState<LocalModeScreen> {
                 child: OutlinedButton.icon(
                   onPressed: () => _load(discover: true),
                   icon: const Icon(Icons.refresh, size: 18),
-                  label: const Text('Retry'),
+                  label: Text(AppLocalizations.of(context)?.retry ?? 'Retry'),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: V3Colors.textSecondary,
                   ),
@@ -624,7 +627,7 @@ class _LocalModeScreenState extends ConsumerState<LocalModeScreen> {
                 child: FilledButton.icon(
                   onPressed: () => setState(() => _showSetup = true),
                   icon: const Icon(Icons.tune, size: 18),
-                  label: const Text('Board IP'),
+                  label: Text(AppLocalizations.of(context)?.boardIp ?? 'Board IP'),
                   style: FilledButton.styleFrom(
                     backgroundColor: V3Colors.primary,
                     foregroundColor: Colors.white,

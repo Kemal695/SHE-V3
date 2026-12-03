@@ -15,6 +15,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/v3_design_tokens.dart';
+import '../../l10n/app_localizations.dart';
 
 typedef AutomationTime = ({int hour, int minute, String repeat});
 
@@ -103,9 +104,9 @@ class _AutomationTimeWheelsState extends State<AutomationTimeWheels> {
   }
 
   String get _repeatLabel => switch (_repeat) {
-        'weekdays' => 'Weekdays',
-        'weekends' => 'Weekends',
-        _ => 'Every day',
+        'weekdays' => (AppLocalizations.of(context)?.weekdays ?? 'Weekdays'),
+        'weekends' => (AppLocalizations.of(context)?.weekends ?? 'Weekends'),
+        _ => (AppLocalizations.of(context)?.everyDay ?? 'Every day'),
       };
 
   @override
@@ -182,7 +183,7 @@ class _AutomationTimeWheelsState extends State<AutomationTimeWheels> {
               children: [
                  Icon(Icons.repeat, size: 18, color: V3Colors.primary),
                 const SizedBox(width: V3Spacing.sm),
-                 Text('Repeat',
+                 Text(AppLocalizations.of(context)?.repeat ?? 'Repeat',
                     style: TextStyle(color: V3Colors.dim, fontSize: 12.5)),
                 const Spacer(),
                 Text(_repeatLabel,
@@ -211,7 +212,7 @@ class _AutomationTimeWheelsState extends State<AutomationTimeWheels> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-             Text('Repeat',
+             Text(AppLocalizations.of(context)?.repeat ?? 'Repeat',
                 style: TextStyle(
                     color: V3Colors.ink,
                     fontSize: 15,
@@ -221,9 +222,9 @@ class _AutomationTimeWheelsState extends State<AutomationTimeWheels> {
               ListTile(
                 title: Text(
                   switch (r) {
-                    'weekdays' => 'Weekdays (Mon–Fri)',
-                    'weekends' => 'Weekends (Sat–Sun)',
-                    _ => 'Every day',
+                    'weekdays' => (AppLocalizations.of(context)?.weekdaysMonFri ?? 'Weekdays (Mon–Fri)'),
+                    'weekends' => (AppLocalizations.of(context)?.weekendsSatSun ?? 'Weekends (Sat–Sun)'),
+                    _ => (AppLocalizations.of(context)?.everyDay ?? 'Every day'),
                   },
                   style:  TextStyle(color: V3Colors.ink, fontSize: 13.5),
                 ),

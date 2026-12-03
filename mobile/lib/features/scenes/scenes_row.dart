@@ -9,6 +9,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/theme/v3_design_tokens.dart';
+import '../../l10n/app_localizations.dart';
 
 class ScenesRow extends StatefulWidget {
   final List<Map<String, dynamic>> scenes;
@@ -83,7 +84,9 @@ class _ScenesRowState extends State<ScenesRow> {
                   ),
                   const SizedBox(width: V3Spacing.sm),
                   Text(
-                    scene['name'] ?? 'Scene',
+                    scene['name'] ??
+                        AppLocalizations.of(context)?.sceneDefaultName ??
+                        'Scene',
                     style: TextStyle(
                       color: isActive ? V3Colors.textPrimary : V3Colors.textSecondary,
                       fontSize: V3Typography.labelSize,

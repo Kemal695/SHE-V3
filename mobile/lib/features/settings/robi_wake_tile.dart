@@ -17,6 +17,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/v3_design_tokens.dart';
 import '../../core/voice/robi_wake.dart';
+import '../../l10n/app_localizations.dart';
 
 class RobiWakeTile extends StatefulWidget {
   const RobiWakeTile({super.key});
@@ -119,27 +120,29 @@ class _RobiWakeTileState extends State<RobiWakeTile> {
     final agreed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Enable Robi?'),
+        title: Text(AppLocalizations.of(context)?.enableRobi ?? 'Enable Robi?'),
         content: Text(
           _continuous
-              ? 'Robi will listen continuously for "Hey Robi". Audio is analysed '
+              ? (AppLocalizations.of(context)?.robiContinuousBody ??
+                  'Robi will listen continuously for "Hey Robi". Audio is analysed '
                   'in memory and never uploaded.\n\n'
                   'WARNING: this takes the microphone, so the normal in-app voice '
                   'commands will STOP working while it is on.\n\n'
-                  'The first time, it downloads a 39 MB speech model.'
-              : 'Robi will show a notification you can tap to open the microphone '
+                  'The first time, it downloads a 39 MB speech model.')
+              : (AppLocalizations.of(context)?.robiNotificationBody ??
+                  'Robi will show a notification you can tap to open the microphone '
                   'instantly, from any app.\n\n'
                   'It does NOT listen continuously and does NOT hold the '
-                  'microphone, so your normal voice commands keep working.',
+                  'microphone, so your normal voice commands keep working.'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Enable'),
+            child: Text(AppLocalizations.of(context)?.enable ?? 'Enable'),
           ),
         ],
       ),
@@ -164,10 +167,11 @@ class _RobiWakeTileState extends State<RobiWakeTile> {
     });
     if (!started) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Microphone and notification permissions are required for the '
-            'wake word.',
+            AppLocalizations.of(context)?.robiPermissionsRequired ??
+                'Microphone and notification permissions are required for the '
+                'wake word.',
           ),
         ),
       );
@@ -181,24 +185,35 @@ class _RobiWakeTileState extends State<RobiWakeTile> {
       SnackBar(
         content: Text(
           _continuous
-              ? 'Robi is listening for "Hey Robi".'
-              : 'Robi is ready. Tap the Robi notification to speak, or turn on '
-                  'Continuous "Hey Robi" below.',
+              ? (AppLocalizations.of(context)?.robiListening ?? 'Robi is listening for "Hey Robi".')
+              : (AppLocalizations.of(context)?.robiReady ??
+                  'Robi is ready. Tap the Robi notification to speak, or turn on '
+                      'Continuous "Hey Robi" below.'),
         ),
       ),
     );
   }
 
-  String get _subtitle => switch (_state.phase) {
-        RobiWakePhase.off => 'Add a notification you can tap to speak',
-        RobiWakePhase.starting => 'Starting…',
+  String _subtitle(BuildContext context) =>
+      switch (_state.phase) {
+        RobiWakePhase.off =>
+          AppLocalizations.of(context)?.robiSubtitleOff ??
+              'Add a notification you can tap to speak',
+        RobiWakePhase.starting =>
+          AppLocalizations.of(context)?.startingLabel ?? 'Starting…',
         RobiWakePhase.downloading =>
-          'Downloading speech model… ${_state.detail ?? '0'}%',
-        RobiWakePhase.armed => 'Tap the Robi notification to speak',
+          AppLocalizations.of(context)?.robiDownloading(_state.detail ?? '0') ??
+              'Downloading speech model… ${_state.detail ?? '0'}%',
+        RobiWakePhase.armed =>
+          AppLocalizations.of(context)?.robiSubtitleArmed ??
+              'Tap the Robi notification to speak',
         RobiWakePhase.listening =>
-          'Listening for "Hey Robi" — in-app voice is blocked while this is on',
+          AppLocalizations.of(context)?.robiSubtitleListening ??
+              'Listening for "Hey Robi" — in-app voice is blocked while this is on',
         RobiWakePhase.error =>
-          'Not listening: ${_state.detail ?? 'unknown error'}',
+          AppLocalizations.of(context)?.robiSubtitleError(_state.detail ??
+                  AppLocalizations.of(context)?.unknownError ?? 'unknown error') ??
+              'Not listening: ${_state.detail ?? 'unknown error'}',
       };
 
   @override
@@ -226,11 +241,13 @@ class _RobiWakeTileState extends State<RobiWakeTile> {
       child: ListTile(
         dense: true,
         contentPadding: EdgeInsets.zero,
-        title: const Text('Continuous "Hey Robi"'),
+        title: Text(AppLocalizations.of(context)?.continuousHeyRobi ?? 'Continuous "Hey Robi"'),
         subtitle: Text(
           _continuous
-              ? 'Holding the microphone — in-app voice is blocked'
-              : 'Experimental: takes the mic and breaks voice commands',
+              ? (AppLocalizations.of(context)?.robiHoldingMic ??
+                  'Holding the microphone — in-app voice is blocked')
+              : (AppLocalizations.of(context)?.robiExperimentalMic ??
+                  'Experimental: takes the mic and breaks voice commands'),
           style: TextStyle(
             color: _continuous ? V3Colors.warning : V3Colors.textSecondary,
           ),
@@ -246,10 +263,11 @@ class _RobiWakeTileState extends State<RobiWakeTile> {
             if (!ok && mounted) {
               setState(() => _continuous = false);
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
+                SnackBar(
                   content: Text(
-                    'Could not start continuous listening — microphone '
-                    'permission is required.',
+                    AppLocalizations.of(context)?.robiContinuousFailed ??
+                        'Could not start continuous listening — microphone '
+                        'permission is required.',
                   ),
                 ),
               );
@@ -271,9 +289,9 @@ class _RobiWakeTileState extends State<RobiWakeTile> {
         ),
         child:  Icon(Icons.graphic_eq, color: V3Colors.primary, size: 20),
       ),
-      title: const Text('Robi'),
+      title: Text(AppLocalizations.of(context)?.robi ?? 'Robi'),
       subtitle: Text(
-        _subtitle,
+        _subtitle(context),
         style: TextStyle(
           color: _state.phase == RobiWakePhase.error
               ? V3Colors.error

@@ -31,6 +31,7 @@ import '../../core/theme/she_colors.dart';
 import '../../core/network/api_error.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import '../../core/utils/validators.dart';
+import '../../l10n/app_localizations.dart';
 import '../../core/network/base_url_provider.dart';
 import '../settings/server_settings_dialog.dart';
 import '../auth/auth_service.dart';
@@ -116,15 +117,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       }
 
       if (mounted) {
+        final l10n = AppLocalizations.of(context);
         setState(() {
           if (code == 'AUTH_MFA_INVALID') {
-            _errorMessage =
+            _errorMessage = l10n?.mfaCodeInvalidApp ??
                 'That code did not match. Check your authenticator app and try '
                 'the next code.';
           } else if (code == 'AUTH_INVALID_CREDENTIALS') {
-            _errorMessage = 'Invalid email or password';
+            _errorMessage = l10n?.invalidCredentials ?? 'Invalid email or password';
           } else {
-            _errorMessage = _parseError(e.toString());
+            _errorMessage =
+                _parseError(e.toString(), AppLocalizations.of(context));
           }
         });
       }
@@ -141,16 +144,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   /// who lost their phone relies on the recovery code path to get back in.
   Future<String?> _askForMfaCode() {
     final controller = TextEditingController();
+    final l10n = AppLocalizations.of(context);
     return showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Two-factor authentication'),
+        title: Text(l10n?.twoFactorAuth ?? 'Two-factor authentication'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
-              'Enter the 6-digit code from your authenticator app, or a '
-              '10-character recovery code if you no longer have the app.',
+            Text(
+              l10n?.mfaPromptBody ??
+                  'Enter the 6-digit code from your authenticator app, or a '
+                  '10-character recovery code if you no longer have the app.',
             ),
             const SizedBox(height: 12),
             TextField(
@@ -161,8 +166,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
               autocorrect: false,
               enableSuggestions: false,
               maxLength: 16,
-              decoration: const InputDecoration(
-                labelText: 'Code or recovery code',
+              decoration: InputDecoration(
+                labelText: l10n?.mfaCodeLabel ?? 'Code or recovery code',
                 counterText: '',
               ),
             ),
@@ -171,12 +176,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Cancel'),
+            child: Text(l10n?.cancel ?? 'Cancel'),
           ),
           ElevatedButton(
             onPressed: () =>
                 Navigator.of(dialogContext).pop(controller.text.trim()),
-            child: const Text('Sign in'),
+            child: Text(l10n?.signIn ?? 'Sign in'),
           ),
         ],
       ),
@@ -189,12 +194,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   /// has no mailer configured. With SMTP configured the token is emailed and the
   /// response is empty — then this screen would say "check your email" and stop.
   Future<void> _forgotPassword() async {
+    final l10n = AppLocalizations.of(context);
     final email = await _promptText(
-      title: 'Reset your password',
-      label: 'Email',
+      title: l10n?.resetPasswordTitle ?? 'Reset your password',
+      label: l10n?.email ?? 'Email',
       initial: _emailCtrl.text.trim(),
       keyboard: TextInputType.emailAddress,
-      hint: 'The email you signed up with',
+      hint: l10n?.resetEmailHint ?? 'The email you signed up with',
     );
     if (email == null || email.isEmpty) return;
 
@@ -206,8 +212,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       if (token == null) {
         // Emailed (or the address is unknown — the server does not say which).
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('If that email has an account, a reset link is on its way.'),
+          SnackBar(
+            content: Text(l10n?.resetLinkSent ??
+                'If that email has an account, a reset link is on its way.'),
           ),
         );
         return;
@@ -220,7 +227,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       if (!mounted) return;
       _passwordCtrl.text = newPassword;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Password changed — you can sign in now.')),
+        SnackBar(
+            content: Text(l10n?.passwordChanged ??
+                'Password changed — you can sign in now.')),
       );
     } catch (e) {
       if (!mounted) return;
@@ -239,12 +248,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     final first = TextEditingController();
     final second = TextEditingController();
     String? localError;
+    final l10n = AppLocalizations.of(context);
 
     return showDialog<String>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) => AlertDialog(
-          title: const Text('Choose a new password'),
+          title: Text(l10n?.chooseNewPassword ?? 'Choose a new password'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -253,17 +263,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                 controller: first,
                 autofocus: true,
                 obscureText: true,
-                decoration: const InputDecoration(labelText: 'New password'),
+                decoration: InputDecoration(
+                    labelText: l10n?.newPassword ?? 'New password'),
               ),
               TextField(
                 controller: second,
                 obscureText: true,
-                decoration: const InputDecoration(labelText: 'Confirm password'),
+                decoration: InputDecoration(
+                    labelText: l10n?.confirmPassword ?? 'Confirm password'),
               ),
               const SizedBox(height: 8),
               Text(
-                'At least 12 characters, with uppercase, lowercase, a number '
-                'and a symbol.',
+                l10n?.passwordPolicyHint ??
+                    'At least 12 characters, with uppercase, lowercase, a number '
+                    'and a symbol.',
                 style: TextStyle(
                   fontSize: 12,
                   color: V3Colors.textSecondary,
@@ -281,7 +294,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Cancel'),
+              child: Text(l10n?.cancel ?? 'Cancel'),
             ),
             ElevatedButton(
               onPressed: () {
@@ -289,17 +302,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                 final b = second.text;
                 String? problem;
                 if (a.length < 12) {
-                  problem = 'Password must be at least 12 characters';
+                  problem = l10n?.pwRuleLength ??
+                      'Password must be at least 12 characters';
                 } else if (!RegExp(r'[A-Z]').hasMatch(a)) {
-                  problem = 'Password must contain an uppercase letter';
+                  problem = l10n?.pwRuleUppercase ??
+                      'Password must contain an uppercase letter';
                 } else if (!RegExp(r'[a-z]').hasMatch(a)) {
-                  problem = 'Password must contain a lowercase letter';
+                  problem = l10n?.pwRuleLowercase ??
+                      'Password must contain a lowercase letter';
                 } else if (!RegExp(r'\d').hasMatch(a)) {
-                  problem = 'Password must contain a number';
+                  problem = l10n?.pwRuleNumber ?? 'Password must contain a number';
                 } else if (!RegExp(r'[^A-Za-z0-9]').hasMatch(a)) {
-                  problem = 'Password must contain a symbol';
+                  problem = l10n?.pwRuleSymbol ?? 'Password must contain a symbol';
                 } else if (a != b) {
-                  problem = 'The two passwords do not match';
+                  problem =
+                      l10n?.pwRuleMismatch ?? 'The two passwords do not match';
                 }
                 if (problem != null) {
                   setDialogState(() => localError = problem);
@@ -307,7 +324,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                 }
                 Navigator.of(dialogContext).pop(a);
               },
-              child: const Text('Set password'),
+              child: Text(l10n?.setPassword ?? 'Set password'),
             ),
           ],
         ),
@@ -325,6 +342,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     TextInputType? keyboard,
   }) {
     final controller = TextEditingController(text: initial);
+    final l10n = AppLocalizations.of(context);
     return showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -339,25 +357,29 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Cancel'),
+            child: Text(l10n?.cancel ?? 'Cancel'),
           ),
           ElevatedButton(
             onPressed: () => Navigator.of(dialogContext).pop(controller.text.trim()),
-            child: const Text('Continue'),
+            child: Text(l10n?.continueLabel ?? 'Continue'),
           ),
         ],
       ),
     );
   }
 
-  String _parseError(String error) {
-    if (error.contains('401')) return 'Invalid email or password';
-    if (error.contains('429')) return 'Too many attempts. Try again later.';
+  String _parseError(String error, AppLocalizations? l10n) {
+    if (error.contains('401')) {
+      return l10n?.invalidCredentials ?? 'Invalid email or password';
+    }
+    if (error.contains('429')) {
+      return l10n?.tooManyAttempts ?? 'Too many attempts. Try again later.';
+    }
     if (error.contains('SocketException') ||
         error.contains('HandshakeException')) {
-      return 'Cannot reach server. Check your connection.';
+      return l10n?.cannotReachServer ?? 'Cannot reach server. Check your connection.';
     }
-    return 'Login failed. Please try again.';
+    return l10n?.loginFailed ?? 'Login failed. Please try again.';
   }
 
   Future<void> _socialSignIn(String provider) async {
@@ -375,22 +397,28 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       }
       if (mounted) context.go('/dashboard');
     } catch (e) {
-      setState(() => _errorMessage = _socialError(provider, e));
+      setState(() => _errorMessage =
+          _socialError(provider, e, AppLocalizations.of(context)));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  String _socialError(String provider, Object e) {
+  String _socialError(String provider, Object e, AppLocalizations? l10n) {
     final s = e.toString().toLowerCase();
-    if (s.contains('cancel')) return '$provider sign-in cancelled';
+    if (s.contains('cancel')) {
+      return l10n?.socialCancelled(provider) ?? '$provider sign-in cancelled';
+    }
     if (s.contains('503') || s.contains('not configured')) {
-      return '$provider sign-in is not available on this server';
+      return l10n?.socialNotAvailable(provider) ??
+          '$provider sign-in is not available on this server';
     }
     if (s.contains('socket') || s.contains('timeout')) {
-      return 'Cannot reach server. Check your connection.';
+      return l10n?.cannotReachServer ??
+          'Cannot reach server. Check your connection.';
     }
-    return '$provider sign-in failed. Please try again.';
+    return l10n?.socialFailed(provider) ??
+        '$provider sign-in failed. Please try again.';
   }
 
   @override
@@ -399,6 +427,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     // mockup and light mode uses the light palette.
     final p = context.sheColors;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final l10n = AppLocalizations.of(context);
 
     return PopScope(
       canPop: false,
@@ -440,7 +469,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
 
                             // ---- Heading ----
                             Text(
-                              'Welcome Home',
+                              l10n?.welcomeHome ?? 'Welcome Home',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: 30,
@@ -451,7 +480,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              'Sign in to control your home',
+                              l10n?.signInSubtitle ??
+                                  'Sign in to control your home',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: 14,
@@ -477,23 +507,28 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                   _LoginField(
                                     controller: _emailCtrl,
                                     icon: Icons.mail_outline,
-                                    hint: 'Email address',
+                                    hint: l10n?.emailAddressHint ??
+                                        'Email address',
                                     enabled: !_isLoading,
                                     keyboardType: TextInputType.emailAddress,
                                     textInputAction: TextInputAction.next,
-                                    validator: Validators.validateEmail,
+                                    // MOB-13: validateEmail returns a code;
+                                    // localiseValidation maps it to l10n text.
+                                    validator: (v) => localiseValidation(
+                                        l10n, Validators.validateEmail(v)),
                                   ),
                                   const SizedBox(height: 14),
                                   _LoginField(
                                     controller: _passwordCtrl,
                                     icon: Icons.lock_outline,
-                                    hint: 'Password',
+                                    hint: l10n?.password ?? 'Password',
                                     enabled: !_isLoading,
                                     obscure: _obscurePassword,
                                     textInputAction: TextInputAction.done,
                                     onSubmitted: (_) => _submit(),
                                     validator: (v) => v == null || v.isEmpty
-                                        ? 'Password required'
+                                        ? l10n?.passwordRequired ??
+                                            'Password required'
                                         : null,
                                     trailing: IconButton(
                                       icon: Icon(
@@ -542,7 +577,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                             MaterialTapTargetSize.padded,
                                       ),
                                       child: Text(
-                                        'Forgot password?',
+                                        l10n?.forgotPassword ??
+                                            'Forgot password?',
                                         style: TextStyle(
                                           fontSize: 13,
                                           fontWeight: FontWeight.w600,
@@ -589,9 +625,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                                       color: Colors.white,
                                                     ),
                                                   )
-                                                : const Text(
-                                                    'Sign In',
-                                                    style: TextStyle(
+                                                : Text(
+                                                    l10n?.signIn ?? 'Sign In',
+                                                    style: const TextStyle(
                                                       fontSize: 16,
                                                       fontWeight:
                                                           FontWeight.w700,
@@ -619,7 +655,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 12),
                                   child: Text(
-                                    'or continue with',
+                                    l10n?.orContinueWith ??
+                                        'or continue with',
                                     style: TextStyle(
                                       fontSize: 12,
                                       color: p.dim,
@@ -671,9 +708,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                     : () => context.go('/register'),
                                 icon: const Icon(Icons.person_outline,
                                     size: 18),
-                                label: const Text(
-                                  'Create account',
-                                  style: TextStyle(
+                                label: Text(
+                                  l10n?.createAccount ?? 'Create account',
+                                  style: const TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -692,7 +729,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
 
                             // ---- Footer ----
                             Text(
-                              'Smart Home Ethiopia • SHE',
+                              l10n?.footerBrand ??
+                                  'Smart Home Ethiopia • SHE',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: 12,
@@ -717,7 +755,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                       MaterialTapTargetSize.shrinkWrap,
                                 ),
                                 label: Text(
-                                  'Server: ${ref.watch(apiBaseUrlProvider)}',
+                                  l10n?.serverLabel(
+                                          ref.watch(apiBaseUrlProvider)) ??
+                                      'Server: ${ref.watch(apiBaseUrlProvider)}',
                                   style: const TextStyle(fontSize: 11),
                                   overflow: TextOverflow.ellipsis,
                                 ),
@@ -746,9 +786,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                   tapTargetSize:
                                       MaterialTapTargetSize.shrinkWrap,
                                 ),
-                                label: const Text(
-                                  'Local control (no internet)',
-                                  style: TextStyle(fontSize: 11),
+                                label: Text(
+                                  l10n?.localControlNoInternet ??
+                                      'Local control (no internet)',
+                                  style: const TextStyle(fontSize: 11),
                                 ),
                               ),
                             ),

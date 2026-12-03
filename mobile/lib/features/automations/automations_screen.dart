@@ -18,6 +18,7 @@ import '../scenes/scene_service.dart' show homeDevicesProvider;
 import 'automation_detail_screen.dart' show AutomationDetailScreen;
 import 'automation_service.dart';
 import 'automation_wizard.dart' show AutomationWizardPage;
+import '../../l10n/app_localizations.dart';
 
 // NOTE: `homeAutomationsProvider` moved to automation_service.dart so the detail
 // screen can invalidate it too. It is re-exported implicitly through the
@@ -91,7 +92,10 @@ class _AutomationsScreenState extends ConsumerState<AutomationsScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(apiErrorMessage(e)), backgroundColor: V3Colors.error),
+        SnackBar(
+            content: Text(apiErrorMessage(e,
+                l10n: AppLocalizations.of(context))),
+            backgroundColor: V3Colors.error),
       );
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -119,18 +123,24 @@ class _AutomationsScreenState extends ConsumerState<AutomationsScreen> {
           context: context,
           builder: (ctx) => AlertDialog(
             backgroundColor: V3Colors.surface,
-            title:  Text('Delete automation?',
+            title: Text(
+                AppLocalizations.of(context)?.deleteAutomationTitle ??
+                    'Delete automation?',
                 style: TextStyle(color: V3Colors.textPrimary)),
-            content:  Text('Deleting a rule does not change devices.',
+            content: Text(
+                AppLocalizations.of(context)?.deleteAutomationBody ??
+                    'Deleting a rule does not change devices.',
                 style: TextStyle(color: V3Colors.textSecondary)),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancel'),
+                child: Text(
+                    AppLocalizations.of(context)?.cancel ?? 'Cancel'),
               ),
               TextButton(
                 onPressed: () => Navigator.pop(ctx, true),
-                child:  Text('Delete',
+                child: Text(
+                    AppLocalizations.of(context)?.delete ?? 'Delete',
                     style: TextStyle(color: V3Colors.error)),
               ),
             ],
@@ -280,9 +290,12 @@ class _AutomationsScreenState extends ConsumerState<AutomationsScreen> {
                 SHEEmptyState(
                   icon: Icons.cloud_off,
                   tone: V3Colors.warningAlt,
-                  title: 'Cannot reach SHE cloud',
-                  body: apiErrorMessage(e),
-                  actionLabel: 'Retry',
+                  title: AppLocalizations.of(context)?.cannotReachCloud ??
+                      'Cannot reach SHE cloud',
+                  body: apiErrorMessage(e,
+                      l10n: AppLocalizations.of(context)),
+                  actionLabel:
+                      AppLocalizations.of(context)?.retry ?? 'Retry',
                   onAction: _retry,
                 ),
               ],
@@ -387,7 +400,8 @@ class _AutomationsScreenState extends ConsumerState<AutomationsScreen> {
           children: [
             Icon(Icons.add, size: 18, color: V3Colors.night),
             SizedBox(width: 8),
-            Text('Create Automation',
+            Text(AppLocalizations.of(context)?.createAutomation ??
+                'Create Automation',
                 style: TextStyle(
                     color: V3Colors.night,
                     fontSize: 14,
@@ -524,10 +538,19 @@ class _AutomationsScreenState extends ConsumerState<AutomationsScreen> {
                     if (v == 'duplicate') _duplicate(a);
                     if (v == 'delete') _confirmDelete(a);
                   },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'edit', child: Text('Edit')),
-                    PopupMenuItem(value: 'duplicate', child: Text('Duplicate')),
-                    PopupMenuItem(value: 'delete', child: Text('Delete')),
+                  itemBuilder: (_) => [
+                    PopupMenuItem(
+                        value: 'edit',
+                        child: Text(AppLocalizations.of(context)?.edit ??
+                            'Edit')),
+                    PopupMenuItem(
+                        value: 'duplicate',
+                        child: Text(AppLocalizations.of(context)?.duplicate ??
+                            'Duplicate')),
+                    PopupMenuItem(
+                        value: 'delete',
+                        child: Text(AppLocalizations.of(context)?.delete ??
+                            'Delete')),
                   ],
                 ),
               ],
@@ -569,20 +592,26 @@ class _AutomationsScreenState extends ConsumerState<AutomationsScreen> {
     final t = a.trigger;
     if (t['type'] != 'NODE_STATE') return a.triggerLabel;
     final name = _deviceLabel(t);
-    return 'When $name.${t['param_name'] ?? ''} '
+    return AppLocalizations.of(context)?.whenParamValue(name,
+            t['param_name']?.toString() ?? '',
+            t['comparator']?.toString() ?? '==', t['value'].toString()) ??
+        'When $name.${t['param_name'] ?? ''} '
         '${t['comparator'] ?? '=='} ${t['value']}';
   }
 
   /// One-line "what it does", e.g. "bedroom light → ON".
   String _actionSummary(Automation a) {
-    if (a.rules.isEmpty) return 'No actions';
+    if (a.rules.isEmpty) {
+      return AppLocalizations.of(context)?.noActions ?? 'No actions';
+    }
     final parts = <String>[];
     for (final r in a.rules) {
       if (r.type == 'WRITE_PARAM') {
         final on = (r.config['params'] as Map?)?['Power'] == true;
         parts.add('${_deviceLabel(r.config)} → ${on ? 'ON' : 'OFF'}');
       } else if (r.type == 'ACTIVATE_SCENE') {
-        parts.add('Activate scene');
+        parts.add(AppLocalizations.of(context)?.activateScene ??
+            'Activate scene');
       } else {
         parts.add(r.type);
       }
@@ -632,11 +661,14 @@ class _AutomationsScreenState extends ConsumerState<AutomationsScreen> {
         children: [
           Icon(Icons.bolt_outlined, size: 32, color: V3Colors.dim),
           SizedBox(height: V3Spacing.sm),
-          Text('No automations yet',
+          Text(AppLocalizations.of(context)?.noAutomationsYet ??
+              'No automations yet',
               style:
                   TextStyle(color: V3Colors.ink, fontWeight: FontWeight.w600)),
           SizedBox(height: 4),
-          Text('Create one and it runs on its own — no taps needed.',
+          Text(
+              AppLocalizations.of(context)?.noAutomationsHint ??
+                  'Create one and it runs on its own — no taps needed.',
               textAlign: TextAlign.center,
               style: TextStyle(color: V3Colors.dim, fontSize: 12)),
         ],

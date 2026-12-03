@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/theme/v3_design_tokens.dart';
 import '../../core/utils/validators.dart';
+import '../../l10n/app_localizations.dart';
 import '../auth/auth_service.dart';
 
 class RegisterScreen extends ConsumerStatefulWidget {
@@ -58,13 +59,18 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           );
       if (mounted) context.go('/dashboard');
     } catch (e) {
+      if (!mounted) return;
+      final l10n = AppLocalizations.of(context);
       setState(() {
         if (e.toString().contains('409')) {
-          _errorMessage = 'Email already registered. Try logging in.';
+          _errorMessage = l10n?.emailAlreadyRegistered ??
+              'Email already registered. Try logging in.';
         } else if (e.toString().contains('SocketException')) {
-          _errorMessage = 'Cannot reach server. Check your connection.';
+          _errorMessage = l10n?.cannotReachServer ??
+              'Cannot reach server. Check your connection.';
         } else {
-          _errorMessage = 'Registration failed. Please try again.';
+          _errorMessage = l10n?.registrationFailed ??
+              'Registration failed. Please try again.';
         }
       });
     } finally {
@@ -74,6 +80,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return PopScope(
       canPop: true,
       child: Scaffold(
@@ -83,7 +90,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             icon:  Icon(Icons.arrow_back, color: V3Colors.textPrimary),
             onPressed: () => context.go('/login'),
           ),
-          title: const Text('Create Account'),
+          title: Text(l10n?.createAccountTitle ?? 'Create Account'),
         ),
         body: SafeArea(
           child: SingleChildScrollView(
@@ -114,24 +121,27 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     ),
                   ),
                   const SizedBox(height: V3Spacing.lg),
-                  Text('Join Smart Home Ethiopia',
+                  Text(l10n?.joinShe ?? 'Join Smart Home Ethiopia',
                       style: Theme.of(context).textTheme.headlineMedium),
                   const SizedBox(height: V3Spacing.sm),
-                  Text('Create your account to start controlling your home',
+                  Text(
+                      l10n?.registerSubtitle ??
+                          'Create your account to start controlling your home',
                       style: Theme.of(context).textTheme.bodyMedium),
                   const SizedBox(height: V3Spacing.xl),
 
                   // ---- Full Name (single field — Ethiopian naming convention) ----
                   TextFormField(
                     controller: _nameCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Full Name',
-                      prefixIcon: Icon(Icons.person_outline, size: 20),
+                    decoration: InputDecoration(
+                      labelText: l10n?.fullName ?? 'Full Name',
+                      prefixIcon: const Icon(Icons.person_outline, size: 20),
                     ),
                     textCapitalization: TextCapitalization.words,
                     textInputAction: TextInputAction.next,
-                    validator: (v) =>
-                        v == null || v.trim().length < 2 ? 'Name is too short' : null,
+                    validator: (v) => v == null || v.trim().length < 2
+                        ? l10n?.nameTooShort ?? 'Name is too short'
+                        : null,
                     enabled: !_isLoading,
                   ),
                   const SizedBox(height: V3Spacing.md),
@@ -139,13 +149,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   // ---- Email ----
                   TextFormField(
                     controller: _emailCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Email',
-                      prefixIcon: Icon(Icons.email_outlined, size: 20),
+                    decoration: InputDecoration(
+                      labelText: l10n?.email ?? 'Email',
+                      prefixIcon: const Icon(Icons.email_outlined, size: 20),
                     ),
                     keyboardType: TextInputType.emailAddress,
                     textInputAction: TextInputAction.next,
-                    validator: Validators.validateEmail,
+                    validator: (v) =>
+                        localiseValidation(l10n, Validators.validateEmail(v)),
                     enabled: !_isLoading,
                   ),
                   const SizedBox(height: V3Spacing.md),
@@ -153,14 +164,16 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   // ---- Phone (Ethiopian: (+251|0)?9XXXXXXXX) ----
                   TextFormField(
                     controller: _phoneCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Phone (optional)',
-                      prefixIcon: Icon(Icons.phone_outlined, size: 20),
-                      hintText: '+2519XXXXXXXX or 09XXXXXXXX',
+                    decoration: InputDecoration(
+                      labelText: l10n?.phoneOptional ?? 'Phone (optional)',
+                      prefixIcon: const Icon(Icons.phone_outlined, size: 20),
+                      hintText: l10n?.phoneHintFormat ??
+                          '+2519XXXXXXXX or 09XXXXXXXX',
                     ),
                     keyboardType: TextInputType.phone,
                     textInputAction: TextInputAction.next,
-                    validator: Validators.validatePhone,
+                    validator: (v) =>
+                        localiseValidation(l10n, Validators.validatePhone(v)),
                     enabled: !_isLoading,
                   ),
                   const SizedBox(height: V3Spacing.md),
@@ -169,7 +182,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   TextFormField(
                     controller: _passwordCtrl,
                     decoration: InputDecoration(
-                      labelText: 'Password',
+                      labelText: l10n?.password ?? 'Password',
                       prefixIcon: const Icon(Icons.lock_outline, size: 20),
                       suffixIcon: IconButton(
                         icon: Icon(
@@ -178,7 +191,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         ),
                         onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
                       ),
-                      helperText: 'Min 12 chars: 1 upper, 1 lower, 1 digit, 1 special',
+                      helperText: l10n?.passwordHelper ??
+                          'Min 12 chars: 1 upper, 1 lower, 1 digit, 1 special',
                       helperStyle: TextStyle(
                         color: V3Colors.textSecondary.withValues(alpha: 0.5),
                         fontSize: V3Typography.captionSize,
@@ -187,7 +201,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     obscureText: _obscurePassword,
                     textInputAction: TextInputAction.done,
                     onFieldSubmitted: (_) => _submit(),
-                    validator: Validators.validatePassword,
+                    validator: (v) =>
+                        localiseValidation(l10n, Validators.validatePassword(v)),
                     enabled: !_isLoading,
                   ),
                   const SizedBox(height: V3Spacing.lg),
@@ -221,7 +236,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         ? const SizedBox(
                             height: 22, width: 22,
                             child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                        : const Text('Create Account'),
+                        : Text(l10n?.createAccountTitle ?? 'Create Account'),
                   ),
                   const SizedBox(height: V3Spacing.md),
 
@@ -229,10 +244,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text('Already have an account? ', style: Theme.of(context).textTheme.bodyMedium),
+                      Text(l10n?.alreadyHaveAccount ?? 'Already have an account? ',
+                          style: Theme.of(context).textTheme.bodyMedium),
                       TextButton(
                         onPressed: _isLoading ? null : () => context.go('/login'),
-                        child: const Text('Login'),
+                        child: Text(l10n?.login ?? 'Login'),
                       ),
                     ],
                   ),

@@ -47,6 +47,11 @@ Future<void> main() async {
     return true; // handled — the app keeps running
   };
   ErrorWidget.builder = (details) {
+    // Deliberately NOT localized (MOB-13 exception): in this SDK
+    // `FlutterErrorDetails.context` is a DiagnosticsNode, not a BuildContext,
+    // so AppLocalizations.of() cannot be reached from here — and the crash
+    // screen must never itself throw. Developer-facing stack traces are
+    // English-only per V3-I18N §2.3 anyway.
     const message = 'Something went wrong. Restart the app if this persists.';
     return const Directionality(
       textDirection: TextDirection.ltr,

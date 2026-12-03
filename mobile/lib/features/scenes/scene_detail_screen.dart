@@ -51,9 +51,12 @@ class _SceneDetailScreenState extends ConsumerState<SceneDetailScreen> {
     try {
       final result = await ref.read(sceneServiceProvider).activate(scene.id);
       if (!mounted) return;
+      final l10n = AppLocalizations.of(context);
       final msg = result.failed.isEmpty
-          ? '${scene.name} activated · ${result.acceptedCount} device(s)'
-          : '${result.acceptedCount} ok · ${result.failed.length} failed';
+          ? (l10n?.sceneActivatedCount(scene.name, result.acceptedCount) ??
+              '${scene.name} activated · ${result.acceptedCount} device(s)')
+          : (l10n?.sceneResultCounts(result.acceptedCount, result.failed.length) ??
+              '${result.acceptedCount} ok · ${result.failed.length} failed');
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(msg),
@@ -65,7 +68,10 @@ class _SceneDetailScreenState extends ConsumerState<SceneDetailScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Could not activate ${scene.name}: $e'),
+          content: Text(
+              AppLocalizations.of(context)
+                      ?.sceneActivateFailed(scene.name, e.toString()) ??
+                  'Could not activate ${scene.name}: $e'),
           backgroundColor: V3Colors.errorAlt,
         ),
       );

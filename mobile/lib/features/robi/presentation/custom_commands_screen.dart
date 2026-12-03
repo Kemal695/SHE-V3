@@ -25,6 +25,7 @@ import '../application/command_executor.dart';
 import '../data/custom_voice_store.dart';
 import '../domain/custom_voice_command.dart';
 import '../domain/voice_command.dart';
+import '../../../l10n/app_localizations.dart';
 
 class CustomCommandsScreen extends ConsumerStatefulWidget {
   const CustomCommandsScreen({super.key});
@@ -85,16 +86,17 @@ class _CustomCommandsScreenState extends ConsumerState<CustomCommandsScreen> {
           obscureText: true,
           keyboardType: TextInputType.number,
           autofocus: true,
-          decoration: const InputDecoration(labelText: 'PIN'),
+          decoration: InputDecoration(
+              labelText: AppLocalizations.of(context)?.pinLabel ?? 'PIN'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
+            child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-            child: const Text('OK'),
+            child: Text(AppLocalizations.of(context)?.ok ?? 'OK'),
           ),
         ],
       ),
@@ -199,16 +201,18 @@ class _CustomCommandsScreenState extends ConsumerState<CustomCommandsScreen> {
       backgroundColor: V3Colors.background,
       appBar: AppBar(
         backgroundColor: V3Colors.background,
-        title: const Text('My commands'),
+        title: Text(AppLocalizations.of(context)?.myCommands ?? 'My commands'),
         actions: [
           IconButton(
             icon: const Icon(Icons.lock_outline),
-            tooltip: _pinSet ? 'Change PIN' : 'Set PIN',
+            tooltip: _pinSet
+                ? (AppLocalizations.of(context)?.changePin ?? 'Change PIN')
+                : (AppLocalizations.of(context)?.setPin ?? 'Set PIN'),
             onPressed: _unlocked ? _setPin : null,
           ),
           IconButton(
             icon: Icon(_showHidden ? Icons.visibility : Icons.visibility_off),
-            tooltip: 'Show hidden',
+            tooltip: AppLocalizations.of(context)?.showHidden ?? 'Show hidden',
             onPressed:
                 _unlocked ? () => setState(() => _showHidden = !_showHidden) : null,
           ),
@@ -235,7 +239,10 @@ class _CustomCommandsScreenState extends ConsumerState<CustomCommandsScreen> {
         children: [
           Icon(Icons.lock_outline, color: V3Colors.primary, size: 48),
           const SizedBox(height: V3Spacing.md),
-          Text(_busy ? 'Verifying…' : 'Locked',
+          Text(
+              _busy
+                  ? (AppLocalizations.of(context)?.verifyingLabel ?? 'Verifying…')
+                  : (AppLocalizations.of(context)?.lockedLabel ?? 'Locked'),
               style: TextStyle(color: V3Colors.ink, fontSize: 16)),
           const SizedBox(height: V3Spacing.sm),
           if (_busy)
@@ -248,10 +255,12 @@ class _CustomCommandsScreenState extends ConsumerState<CustomCommandsScreen> {
               ),
             )
           else ...[
-            FilledButton(onPressed: _unlock, child: const Text('Unlock')),
+            FilledButton(
+                onPressed: _unlock,
+                child: Text(AppLocalizations.of(context)?.unlock ?? 'Unlock')),
             TextButton(
               onPressed: _resetPin,
-              child: const Text('Forgot PIN? Reset'),
+              child: Text(AppLocalizations.of(context)?.forgotPinReset ?? 'Forgot PIN? Reset'),
             ),
           ],
         ],
@@ -349,21 +358,31 @@ class _CustomCommandsScreenState extends ConsumerState<CustomCommandsScreen> {
                 }
               },
               itemBuilder: (_) => [
-                const PopupMenuItem(value: 'edit', child: Text('Edit')),
+                PopupMenuItem(
+                    value: 'edit',
+                    child: Text(AppLocalizations.of(context)?.edit ?? 'Edit')),
                 PopupMenuItem(
                   value: 'toggle',
-                  child: Text(c.enabled ? 'Disable' : 'Enable'),
+                  child: Text(c.enabled
+                      ? (AppLocalizations.of(context)?.disable ?? 'Disable')
+                      : (AppLocalizations.of(context)?.enable ?? 'Enable')),
                 ),
                 PopupMenuItem(
                   value: 'lock',
-                  child: Text(c.locked ? 'Unlock command' : 'Lock command'),
+                  child: Text(c.locked
+                      ? (AppLocalizations.of(context)?.unlockCommand ?? 'Unlock command')
+                      : (AppLocalizations.of(context)?.lockCommand ?? 'Lock command')),
                 ),
                 PopupMenuItem(
                   value: 'hide',
                   child:
-                      Text(c.hidden ? 'Show in list' : 'Hide from list'),
+                      Text(c.hidden
+                          ? (AppLocalizations.of(context)?.showInList ?? 'Show in list')
+                          : (AppLocalizations.of(context)?.hideFromList ?? 'Hide from list')),
                 ),
-                const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                PopupMenuItem(
+                    value: 'delete',
+                    child: Text(AppLocalizations.of(context)?.delete ?? 'Delete')),
               ],
             ),
             onTap: () => _edit(c),
@@ -421,6 +440,25 @@ class _CommandEditorDialogState extends State<_CommandEditorDialog> {
     'enableAutomation': 'Enable an automation',
     'disableAutomation': 'Disable an automation',
   };
+
+  /// MOB-13: [_actions] must stay const (used before build); this maps the
+  /// same keys to localised labels where a context exists.
+  static String _actionLabel(BuildContext context, String key) {
+    final l = AppLocalizations.of(context);
+    return switch (key) {
+      'turnOn' => l?.ccTurnOnDevice ?? 'Turn ON a device',
+      'turnOff' => l?.ccTurnOffDevice ?? 'Turn OFF a device',
+      'turnOnGroup' => l?.ccTurnOnGroup ?? 'Turn ON a group',
+      'turnOffGroup' => l?.ccTurnOffGroup ?? 'Turn OFF a group',
+      'turnAllOn' => l?.ccTurnAllOn ?? 'Turn ON all',
+      'turnAllOff' => l?.ccTurnAllOff ?? 'Turn OFF all',
+      'activateScene' => l?.ccRunScene ?? 'Run a scene',
+      'runAutomation' => l?.ccRunAutomation ?? 'Run an automation',
+      'enableAutomation' => l?.ccEnableAutomation ?? 'Enable an automation',
+      'disableAutomation' => l?.ccDisableAutomation ?? 'Disable an automation',
+      _ => _actions[key] ?? key,
+    };
+  }
 
   @override
   void initState() {
@@ -498,19 +536,22 @@ class _CommandEditorDialogState extends State<_CommandEditorDialog> {
           children: [
             TextField(
               controller: _phrase,
-              decoration: const InputDecoration(
-                labelText: 'Say',
-                hintText: 'e.g. goodnight',
+              decoration: InputDecoration(
+                labelText: AppLocalizations.of(context)?.sayLabel ?? 'Say',
+                hintText: AppLocalizations.of(context)?.sayHint ?? 'e.g. goodnight',
               ),
               onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: V3Spacing.sm),
             DropdownButtonFormField<String>(
               initialValue: _actions.containsKey(_action) ? _action : 'turnOn',
-              decoration: const InputDecoration(labelText: 'Do this'),
+              decoration: InputDecoration(
+                  labelText: AppLocalizations.of(context)?.doThis ?? 'Do this'),
               items: [
                 for (final e in _actions.entries)
-                  DropdownMenuItem(value: e.key, child: Text(e.value)),
+                  DropdownMenuItem(
+                      value: e.key,
+                      child: Text(_actionLabel(context, e.key))),
               ],
               onChanged: (v) => setState(() => _action = v ?? _action),
             ),
@@ -521,7 +562,8 @@ class _CommandEditorDialogState extends State<_CommandEditorDialog> {
                         .any((d) => d.deviceName == _deviceName)
                     ? _deviceName
                     : null,
-                decoration: const InputDecoration(labelText: 'Device'),
+                decoration: InputDecoration(
+                    labelText: AppLocalizations.of(context)?.device ?? 'Device'),
                 items: [
                   for (final d in widget.devices)
                     DropdownMenuItem(value: d.deviceName, child: Text(d.label)),
@@ -534,7 +576,8 @@ class _CommandEditorDialogState extends State<_CommandEditorDialog> {
               DropdownButtonFormField<String>(
                 initialValue:
                     widget.groups.any((g) => g.id == _groupId) ? _groupId : null,
-                decoration: const InputDecoration(labelText: 'Group'),
+                decoration: InputDecoration(
+                    labelText: AppLocalizations.of(context)?.groupLabel ?? 'Group'),
                 items: [
                   for (final g in widget.groups)
                     DropdownMenuItem(value: g.id, child: Text(g.name)),
@@ -546,11 +589,16 @@ class _CommandEditorDialogState extends State<_CommandEditorDialog> {
               const SizedBox(height: V3Spacing.sm),
               DropdownButtonFormField<String>(
                 initialValue: _classGroup,
-                decoration: const InputDecoration(labelText: 'Scope'),
-                items: const [
-                  DropdownMenuItem(value: 'all', child: Text('Everything')),
-                  DropdownMenuItem(value: 'lights', child: Text('Lights')),
-                  DropdownMenuItem(value: 'sockets', child: Text('Sockets')),
+                decoration: InputDecoration(
+                    labelText: AppLocalizations.of(context)?.scopeLabel ?? 'Scope'),
+                items: [
+                  DropdownMenuItem(
+                      value: 'all',
+                      child: Text(AppLocalizations.of(context)?.everything ?? 'Everything')),
+                  DropdownMenuItem(
+                      value: 'lights', child: Text(AppLocalizations.of(context)?.lights ?? 'Lights')),
+                  DropdownMenuItem(
+                      value: 'sockets', child: Text(AppLocalizations.of(context)?.sockets ?? 'Sockets')),
                 ],
                 onChanged: (v) => setState(() => _classGroup = v ?? 'all'),
               ),
@@ -560,7 +608,8 @@ class _CommandEditorDialogState extends State<_CommandEditorDialog> {
               DropdownButtonFormField<String>(
                 initialValue:
                     widget.scenes.any((s) => s.id == _sceneId) ? _sceneId : null,
-                decoration: const InputDecoration(labelText: 'Scene'),
+                decoration: InputDecoration(
+                    labelText: AppLocalizations.of(context)?.sceneLabel ?? 'Scene'),
                 items: [
                   for (final s in widget.scenes)
                     DropdownMenuItem(value: s.id, child: Text(s.name)),
@@ -575,7 +624,8 @@ class _CommandEditorDialogState extends State<_CommandEditorDialog> {
                         .any((a) => a.id == _automationId)
                     ? _automationId
                     : null,
-                decoration: const InputDecoration(labelText: 'Automation'),
+                decoration: InputDecoration(
+                    labelText: AppLocalizations.of(context)?.automationLabel ?? 'Automation'),
                 items: [
                   for (final a in widget.automations)
                     DropdownMenuItem(value: a.id, child: Text(a.name)),
@@ -585,19 +635,19 @@ class _CommandEditorDialogState extends State<_CommandEditorDialog> {
             ],
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Enabled'),
+              title: Text(AppLocalizations.of(context)?.enabled ?? 'Enabled'),
               value: _enabled,
               onChanged: (v) => setState(() => _enabled = v),
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Hidden (not shown in the list)'),
+              title: Text(AppLocalizations.of(context)?.hiddenNotShown ?? 'Hidden (not shown in the list)'),
               value: _hidden,
               onChanged: (v) => setState(() => _hidden = v),
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Locked (confirm before running)'),
+              title: Text(AppLocalizations.of(context)?.lockedConfirm ?? 'Locked (confirm before running)'),
               value: _locked,
               onChanged: (v) => setState(() => _locked = v),
             ),
@@ -607,11 +657,11 @@ class _CommandEditorDialogState extends State<_CommandEditorDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel'),
         ),
         FilledButton(
           onPressed: _canSave ? _save : null,
-          child: const Text('Save'),
+          child: Text(AppLocalizations.of(context)?.save ?? 'Save'),
         ),
       ],
     );
@@ -654,14 +704,15 @@ class _ResetPinDialogState extends State<_ResetPinDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Confirm it is you'),
+      title: Text(AppLocalizations.of(context)?.confirmItsYou ?? 'Confirm it is you'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Enter your account password to reset the PIN. A wrong password '
-            'will not lock you out.',
+          Text(
+            AppLocalizations.of(context)?.enterPasswordResetPin ??
+                'Enter your account password to reset the PIN. A wrong password '
+                'will not lock you out.',
           ),
           const SizedBox(height: V3Spacing.sm),
           TextField(
@@ -672,7 +723,7 @@ class _ResetPinDialogState extends State<_ResetPinDialog> {
             onChanged: (_) => setState(() {}),
             onSubmitted: (_) => _submit(),
             decoration: InputDecoration(
-              labelText: 'Password',
+              labelText: AppLocalizations.of(context)?.password ?? 'Password',
               suffixIcon: IconButton(
                 icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
                 onPressed: () => setState(() => _obscure = !_obscure),
@@ -684,11 +735,11 @@ class _ResetPinDialogState extends State<_ResetPinDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel'),
         ),
         FilledButton(
           onPressed: _canSubmit ? _submit : null,
-          child: const Text('Verify & reset'),
+          child: Text(AppLocalizations.of(context)?.verifyReset ?? 'Verify & reset'),
         ),
       ],
     );

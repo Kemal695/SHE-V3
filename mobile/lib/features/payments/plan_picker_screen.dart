@@ -24,6 +24,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'payment_service.dart';
+import '../../l10n/app_localizations.dart';
 
 class PlanPickerScreen extends ConsumerStatefulWidget {
   const PlanPickerScreen({super.key});
@@ -103,7 +104,9 @@ class _PlanPickerScreenState extends ConsumerState<PlanPickerScreen> {
     final annual = _cycle == 'ANNUAL';
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Choose a Plan'), titleSpacing: 0),
+      appBar: AppBar(
+          title: Text(AppLocalizations.of(context)?.chooseAPlan ?? 'Choose a Plan'),
+          titleSpacing: 0),
       body: FutureBuilder<List<Map<String, dynamic>>>(
         future: _future,
         builder: (context, snap) {
@@ -125,7 +128,9 @@ class _PlanPickerScreenState extends ConsumerState<PlanPickerScreen> {
 
           final plans = snap.data ?? const <Map<String, dynamic>>[];
           if (plans.isEmpty) {
-            return const Center(child: Text('No plans are available right now'));
+            return Center(
+                child: Text(AppLocalizations.of(context)?.noPlansAvailable ??
+                    'No plans are available right now'));
           }
 
           final popular = _mostPopular(plans);
@@ -396,7 +401,7 @@ class _PlanCard extends StatelessWidget {
       return OutlinedButton.icon(
         onPressed: () => _contactSales(context),
         icon: const Icon(Icons.mail_outline_rounded, size: 18),
-        label: const Text('Contact Sales'),
+        label: Text(AppLocalizations.of(context)?.contactSales ?? 'Contact Sales'),
       );
     }
     if (isFree) {
@@ -404,11 +409,12 @@ class _PlanCard extends StatelessWidget {
       return OutlinedButton.icon(
         onPressed: null,
         icon: const Icon(Icons.check_rounded, size: 18),
-        label: const Text('Included'),
+        label: Text(AppLocalizations.of(context)?.included ?? 'Included'),
       );
     }
 
-    final label = 'Choose ${plan['name']}';
+    final label =
+        AppLocalizations.of(context)?.choosePlan(plan['name'].toString()) ?? 'Choose ${plan['name']}';
     final child = Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -426,15 +432,16 @@ class _PlanCard extends StatelessWidget {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Business plans'),
-        content: const Text(
-          'Business tiers are quoted per property. Contact the SHE team and we '
-          'will size a plan for your buildings and devices.',
+        title: Text(AppLocalizations.of(context)?.businessPlans ?? 'Business plans'),
+        content: Text(
+          AppLocalizations.of(context)?.businessPlansBody ??
+              'Business tiers are quoted per property. Contact the SHE team and we '
+              'will size a plan for your buildings and devices.',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Close'),
+            child: Text(AppLocalizations.of(context)?.close ?? 'Close'),
           ),
         ],
       ),

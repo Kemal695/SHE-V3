@@ -30,6 +30,7 @@ import '../device_detail/device_groups.dart'
 import '../device_detail/device_detail_screen.dart'
     show nodeDevicesProvider, nodeDeviceParamsProvider;
 import '../device_detail/node_service.dart';
+import '../../l10n/app_localizations.dart';
 
 class GroupDetailScreen extends ConsumerStatefulWidget {
   final String homeId;
@@ -102,7 +103,8 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
       // device never reached.
       setState(() => _optimistic.remove(deviceId));
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(apiErrorMessage(e)),
+        content: Text(
+            apiErrorMessage(e, l10n: AppLocalizations.of(context))),
         backgroundColor: V3Colors.errorAlt,
       ));
     } finally {
@@ -161,7 +163,8 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
       if (!mounted) return;
       setState(() => _optimistic.clear());
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(apiErrorMessage(e)),
+        content: Text(
+            apiErrorMessage(e, l10n: AppLocalizations.of(context))),
         backgroundColor: V3Colors.errorAlt,
       ));
     } finally {
@@ -192,7 +195,9 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
             child: CircularProgressIndicator(color: V3Colors.primary),
           ),
           error: (e, _) => _message(
-              'Could not load the group: ${apiErrorMessage(e)}',
+              AppLocalizations.of(context)?.couldNotLoadGroup(
+                      apiErrorMessage(e, l10n: AppLocalizations.of(context))) ??
+                  'Could not load the group: ${apiErrorMessage(e)}',
               onRetry: _retry),
           data: (groups) {
             final group = groups.cast<Map<String, dynamic>?>().firstWhere(
@@ -202,7 +207,8 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
             // The group can vanish underneath us if it was deleted on another
             // device — say so rather than rendering an empty page.
             if (group == null) {
-              return _message('This group no longer exists.');
+              return _message(AppLocalizations.of(context)?.groupNoLongerExists ??
+                  'This group no longer exists.');
             }
             final rawIds = (group['device_ids'] ?? group['deviceIds'])
                     as List<dynamic>? ??
@@ -215,7 +221,9 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                 child: CircularProgressIndicator(color: V3Colors.primary),
               ),
               error: (e, _) => _message(
-                  'Could not load devices: ${apiErrorMessage(e)}',
+                  AppLocalizations.of(context)?.couldNotLoadDevices(
+                          apiErrorMessage(e, l10n: AppLocalizations.of(context))) ??
+                      'Could not load devices: ${apiErrorMessage(e)}',
                   onRetry: _retry),
               data: (devices) {
                 final members = devices
@@ -250,7 +258,10 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                     style:  TextStyle(color: V3Colors.text2)),
                 if (onRetry != null) ...[
                   const SizedBox(height: V3Spacing.md),
-                  SHEButton(label: 'Retry', onPressed: onRetry),
+                  SHEButton(
+                      label: AppLocalizations.of(context)?.retry ??
+                          'Retry',
+                      onPressed: onRetry),
                 ],
               ],
             ),
