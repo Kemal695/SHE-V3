@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/logging/app_logger.dart';
 import '../../../core/theme/v3_design_tokens.dart';
 import '../../../core/widgets/she_kit.dart';
 import '../../../l10n/app_localizations.dart';
@@ -53,7 +54,9 @@ final _weatherProvider = FutureProvider<_WeatherNow?>((ref) async {
       humidity: (cur['relative_humidity_2m'] as num?)?.toDouble(),
       code: (cur['weather_code'] as num?)?.toInt() ?? 0,
     );
-  } catch (_) {
+  } catch (e) {
+    // Expected offline — the card shows a neutral placeholder.
+    appLogger.d('weather provider: open-meteo fetch failed: $e');
     return null;
   }
 });

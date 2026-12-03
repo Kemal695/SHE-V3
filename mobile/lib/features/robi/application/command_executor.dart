@@ -14,6 +14,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/ws_client.dart' show wsConnectedProvider;
+import '../../../core/logging/app_logger.dart';
 import '../../../core/offline/command_queue.dart';
 import '../../../core/offline/device_snapshot.dart';
 import '../../../core/offline/group_snapshot.dart';
@@ -103,7 +104,9 @@ class CommandExecutor {
             ));
           }
         }
-      } catch (_) {
+      } catch (e) {
+        // Expected offline — the snapshot keeps voice control working.
+        appLogger.d('voice ctx: device list failed, using snapshot: $e');
         devices.addAll(_devicesFromSnapshot(homeId));
       }
     } else {
@@ -123,7 +126,8 @@ class CommandExecutor {
         scenes.add(VoiceScene(id: s.id, name: s.name));
       }
     } catch (_) {
-      // Scenes are optional; device control still works without them.
+      // Scenes are optional (expected offline) — device control still works
+      // without them.
     }
 
     // User-defined groups (backend node_groups + node_group_members). Fetch
@@ -139,7 +143,9 @@ class CommandExecutor {
         await writeGroupSnapshot(
             homeId, [for (final g in rawGroups) g.toJson()]);
       }
-    } catch (_) {
+    } catch (e) {
+      // Expected offline — the snapshot keeps group commands working.
+      appLogger.d('voice ctx: group list failed, using snapshot: $e');
       rawGroups = [
         for (final j in readGroupSnapshot(homeId) ?? const <Map<String, dynamic>>[])
           if (j['id'] != null) DeviceGroup.fromJson(j),
@@ -165,7 +171,9 @@ class CommandExecutor {
           VoiceAutomation(id: a.id, name: a.name, enabled: a.enabled),
         );
       }
-    } catch (_) {
+    } catch (e) {
+      // Expected offline — the snapshot keeps automation commands working.
+      appLogger.d('voice ctx: automations failed, using snapshot: $e');
       final cached = readAutomationSnapshot(homeId);
       if (cached != null) {
         for (final j in cached) {
@@ -589,7 +597,10 @@ class CommandExecutor {
           return s == 'true' || s == '1';
         }
       }
-    } catch (_) {}
+    } catch (e) {
+      // Expected when the board/cloud is down — "unknown" is the honest answer.
+      appLogger.d('voice ctx: power read for ${d.label} failed: $e');
+    }
     return null;
   }
 

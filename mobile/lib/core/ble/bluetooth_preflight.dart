@@ -28,6 +28,8 @@ import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:flutter_esp_ble_prov/flutter_esp_ble_prov.dart';
 import 'package:geolocator/geolocator.dart';
 
+import '../logging/app_logger.dart';
+
 /// Android permission name for the QR scanner (V3-FACTORY-OPS §4).
 const String kAndroidCameraPermission = 'android.permission.CAMERA';
 
@@ -90,9 +92,10 @@ Future<BluetoothPreflight> ensureBluetoothReady(FlutterEspBleProv prov) async {
   bool supported = true;
   try {
     supported = await FlutterBluePlus.isSupported;
-  } catch (_) {
+  } catch (e) {
     // Platform channel unavailable — let the scan itself report the problem
     // rather than blocking the user on a check we could not run.
+    appLogger.w('ble preflight isSupported check failed: $e');
   }
   if (!supported) {
     return const BluetoothPreflight.failed(
@@ -109,6 +112,8 @@ Future<BluetoothPreflight> ensureBluetoothReady(FlutterEspBleProv prov) async {
   try {
     granted = await prov.requestPermissions();
   } catch (e) {
+    // The exception text is surfaced to the user via the returned message.
+    appLogger.w('ble preflight requestPermissions failed: $e');
     return BluetoothPreflight.failed(
       'Android would not report the Bluetooth permission state.\n\n$e',
     );
@@ -135,8 +140,9 @@ Future<BluetoothPreflight> ensureBluetoothReady(FlutterEspBleProv prov) async {
   bool locationOn = true;
   try {
     locationOn = await Geolocator.isLocationServiceEnabled();
-  } catch (_) {
+  } catch (e) {
     // Cannot determine it — do not block the flow on a check that failed.
+    appLogger.d('ble preflight location-service probe failed: $e');
   }
 
   final sdk = _androidSdkInt();
@@ -170,7 +176,9 @@ Future<BluetoothPreflight> ensureBluetoothReady(FlutterEspBleProv prov) async {
       // Raises Android's "Turn on Bluetooth?" dialog, the same thing the
       // RainMaker app does when its landing screen opens.
       await FlutterBluePlus.turnOn();
-    } catch (_) {
+    } catch (e) {
+      // Expected when the user declines Android's "Turn on Bluetooth?" dialog.
+      appLogger.d('ble preflight turnOn failed: $e');
       return const BluetoothPreflight.failed(
         'Bluetooth is off. Turn it on, then tap Scan again.',
       );
@@ -217,7 +225,9 @@ Future<BluetoothAdapterState> _adapterState() async {
     return await FlutterBluePlus.adapterState
         .first
         .timeout(const Duration(seconds: 3));
-  } catch (_) {
+  } catch (e) {
+    // Expected on slow platforms — fall back to the cached adapter state.
+    appLogger.d('ble adapterState read failed, using cached state: $e');
     return FlutterBluePlus.adapterStateNow;
   }
 }

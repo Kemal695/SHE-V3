@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/logging/app_logger.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import '../../core/widgets/she_kit.dart';
 import '../../l10n/app_localizations.dart';
@@ -32,7 +33,9 @@ final _firstHomeIdProvider = FutureProvider<String>((ref) async {
     final homes = await ref.read(nodeServiceProvider).listHomes();
     if (homes.isEmpty) return '';
     return homes.first.id ?? '';
-  } catch (_) {
+  } catch (e) {
+    // Expected offline — names fall back to their generic titles.
+    appLogger.d('notifications: home list failed: $e');
     return '';
   }
 });
@@ -51,7 +54,9 @@ final _nodeNamesProvider =
       if (name != null && name.isNotEmpty) out[id] = name;
     }
     return out;
-  } catch (_) {
+  } catch (e) {
+    // Expected offline — node ids are shown instead of names.
+    appLogger.d('notifications: node names failed: $e');
     return const {};
   }
 });
@@ -85,8 +90,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       if (!mounted || rows.isEmpty) return;
       ref.read(notificationStoreProvider.notifier).merge(rows);
     } catch (_) {
-      // Offline, or a backend without the endpoint yet — the live-derived list
-      // stands on its own.
+      // Expected: offline, or a backend without the endpoint yet — the
+      // live-derived list stands on its own.
     }
   }
 

@@ -10,6 +10,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/logging/app_logger.dart';
 import '../../../core/theme/v3_design_tokens.dart';
 import '../../../core/widgets/she_kit.dart';
 import '../../../core/widgets/she_toggle.dart';
@@ -135,8 +136,9 @@ class BentoCard extends ConsumerWidget {
       // Invalidate the SHARED provider so the Devices tab and this grid agree.
       ref.invalidate(homeNodesProvider);
       ref.invalidate(_nodeDevicesProvider(nodeId));
-    } catch (_) {
+    } catch (e) {
       // The toggle simply reverts on the next refetch; no silent state change.
+      appLogger.w('dashboard card: toggle write failed: $e');
     }
   }
 }

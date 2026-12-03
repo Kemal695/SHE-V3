@@ -105,7 +105,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         ref.read(wsClientProvider).subscribeToHome(resolved);
       }
     } catch (_) {
-      // Fallback to default home — provider will handle gracefully
+      // Expected offline — fall back to the default home; the provider handles
+      // it gracefully.
     }
   }
 

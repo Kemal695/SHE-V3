@@ -25,6 +25,7 @@ import 'package:dio/io.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:multicast_dns/multicast_dns.dart';
 
+import '../logging/app_logger.dart';
 import '../storage/settings_store.dart';
 import 'board_cert_pins.dart';
 import 'local_models.dart';
@@ -186,7 +187,10 @@ class LocalControlService {
       );
       socket.destroy();
       return true;
-    } catch (_) {
+    } catch (e) {
+      // Expected: a refused/timeout connect IS the probe's "no" answer — most
+      // hosts on a sweep subnet are simply not there.
+      appLogger.d('lan tcp probe $host failed: $e');
       return false;
     }
   }
@@ -231,7 +235,9 @@ class LocalControlService {
       }
 
       return ip == null ? null : (host: ip, port: port);
-    } catch (_) {
+    } catch (e) {
+      // No mDNS responder is the normal case on many routers.
+      appLogger.d('lan mDNS lookup failed: $e');
       return null;
     } finally {
       client?.stop();
@@ -259,7 +265,8 @@ class LocalControlService {
           }
         }
       }
-    } catch (_) {
+    } catch (e) {
+      appLogger.w('lan scan: network interfaces unavailable: $e');
       return null;
     }
 
@@ -311,7 +318,10 @@ class LocalControlService {
         return true;
       }
       return false;
-    } catch (_) {
+    } catch (e) {
+      // Expected: non-SHE hosts on the subnet fail TLS or time out here —
+      // that is how the sweep filters them out.
+      appLogger.d('lan sweep: $host not a SHE board: $e');
       return false;
     } finally {
       // MUST close: the board serves ONE client at a time, so leaving this
@@ -426,6 +436,7 @@ class LocalControlService {
         lastError = 'board rejected it (${res.statusCode})';
         return false;
       } catch (e) {
+        appLogger.w('lan sendCommand to $deviceName failed: $e');
         lastError = '$host: $e';
         _resetClient();
         if (attempt == 0) {
@@ -490,7 +501,8 @@ class LocalControlService {
         if (v != null) out[name] = v;
       }
       return out;
-    } catch (_) {
+    } catch (e) {
+      appLogger.d('lan readAllPower failed: $e');
       return null;
     }
   }
@@ -513,7 +525,8 @@ class LocalControlService {
       if (data is! Map) return null;
       _markOk();
       return LocalBoardInfo.fromJson(data.cast<String, dynamic>());
-    } catch (_) {
+    } catch (e) {
+      appLogger.d('lan readInfo failed: $e');
       _markDown();
       return null;
     }
@@ -546,7 +559,8 @@ class LocalControlService {
         if (d.name == deviceName) return d;
       }
       return null;
-    } catch (_) {
+    } catch (e) {
+      appLogger.d('lan device entry read failed: $e');
       return null;
     }
   }
@@ -580,7 +594,8 @@ class LocalControlService {
         for (final s in list)
           if (s is Map) LocalSchedule.fromJson(s.cast<String, dynamic>()),
       ];
-    } catch (_) {
+    } catch (e) {
+      appLogger.d('lan listSchedules failed: $e');
       return null;
     }
   }
@@ -624,6 +639,7 @@ class LocalControlService {
         lastError = 'board rejected the schedule (${res.statusCode})';
         return null;
       } catch (e) {
+        appLogger.w('lan addSchedule failed: $e');
         lastError = '$host: $e';
         _resetClient();
         if (attempt == 0) {
@@ -644,7 +660,8 @@ class LocalControlService {
           .post<dynamic>('/she/schedule/remove', data: {'index': index});
       final data = res.data;
       return data is Map && data['removed'] == true;
-    } catch (_) {
+    } catch (e) {
+      appLogger.d('lan removeSchedule failed: $e');
       return false;
     }
   }
@@ -666,7 +683,8 @@ class LocalControlService {
         for (final s in list)
           if (s is Map) LocalScene.fromJson(s.cast<String, dynamic>()),
       ];
-    } catch (_) {
+    } catch (e) {
+      appLogger.d('lan listScenes failed: $e');
       return null;
     }
   }
@@ -702,6 +720,7 @@ class LocalControlService {
         lastError = 'board rejected the scene (${res.statusCode})';
         return null;
       } catch (e) {
+        appLogger.w('lan addScene failed: $e');
         lastError = '$host: $e';
         _resetClient();
         if (attempt == 0) {
@@ -736,6 +755,7 @@ class LocalControlService {
       lastError = 'board rejected it (${res.statusCode})';
       return null;
     } catch (e) {
+      appLogger.w('lan applyScene failed: $e');
       lastError = '$host: $e';
       _resetClient();
       return null;
@@ -752,7 +772,8 @@ class LocalControlService {
           .post<dynamic>('/she/scene/remove', data: {'index': index});
       final data = res.data;
       return data is Map && data['removed'] == true;
-    } catch (_) {
+    } catch (e) {
+      appLogger.d('lan removeScene failed: $e');
       return false;
     }
   }
@@ -779,7 +800,8 @@ class LocalControlService {
         for (final r in list)
           if (r is Map) r.cast<String, dynamic>(),
       ];
-    } catch (_) {
+    } catch (e) {
+      appLogger.d('lan listRules failed: $e');
       return null;
     }
   }
@@ -797,7 +819,8 @@ class LocalControlService {
       final data = res.data;
       if (data is! Map) return null;
       return LocalClock.fromJson(data.cast<String, dynamic>());
-    } catch (_) {
+    } catch (e) {
+      appLogger.d('lan board readClock failed: $e');
       return null;
     }
   }
@@ -920,7 +943,11 @@ class LocalControlService {
           }
         }
       }
-    } catch (_) {}
+    } catch (e) {
+      // Expected on devices with no usable interface — the sweep just finds
+      // nothing.
+      appLogger.d('lan local-ip lookup failed: $e');
+    }
     return null;
   }
 }

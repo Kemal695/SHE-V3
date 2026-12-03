@@ -163,7 +163,8 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
         if (id != null && id.isNotEmpty) _homeId = id;
       }
     } catch (_) {
-      // Keep the placeholder home — it is the tenant id, and commands still work.
+      // Expected offline — keep the placeholder home: it is the tenant id, and
+      // commands still work.
     }
   }
 

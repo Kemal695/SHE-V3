@@ -179,6 +179,8 @@ class _MembersScreenState extends ConsumerState<MembersScreen> {
       _reload();
       _snack(l10n?.memberAdded(email) ?? '$email added');
     } catch (e) {
+      // Already surfaced to the user via the error snackbar — deliberately
+      // not logged a second time.
       _snack(_errorMessage(e), isError: true);
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -198,6 +200,8 @@ class _MembersScreenState extends ConsumerState<MembersScreen> {
       _reload();
       _snack(l10n?.memberRoleUpdated ?? 'Role updated');
     } catch (e) {
+      // Already surfaced to the user via the error snackbar — deliberately
+      // not logged a second time.
       _snack(_errorMessage(e), isError: true);
       _reload(); // resync — the server may have a different view than we do
     }
@@ -243,6 +247,8 @@ class _MembersScreenState extends ConsumerState<MembersScreen> {
       _reload();
       _snack(l10n?.memberRemoved ?? 'Member removed');
     } catch (e) {
+      // Already surfaced to the user via the error snackbar — deliberately
+      // not logged a second time.
       _snack(_errorMessage(e), isError: true);
     }
   }

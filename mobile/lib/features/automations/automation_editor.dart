@@ -194,7 +194,8 @@ class _AutomationEditorDialogState
         _actionPower = params['Power'] == true;
       });
     } catch (_) {
-      // Devices unavailable — editor still opens with empty pickers.
+      // Devices unavailable (expected offline) — the editor still opens with
+      // empty pickers.
     }
   }
 

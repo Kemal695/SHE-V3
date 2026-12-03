@@ -119,7 +119,8 @@ class SecureStorage {
         final decoded = base64Decode(existing);
         if (decoded.length == 32) return decoded;
       } catch (_) {
-        // Corrupt value: regenerate below.
+        // Corrupt base64 (expected after a migration hiccup): regenerate below.
+        // The stored value is key material, so it is never logged.
       }
     }
     final rnd = Random.secure();

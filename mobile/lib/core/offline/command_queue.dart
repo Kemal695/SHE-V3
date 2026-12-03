@@ -19,6 +19,7 @@ import 'package:hive/hive.dart';
 
 import '../../features/device_detail/node_service.dart';
 import '../local/local_control_service.dart';
+import '../logging/app_logger.dart';
 import '../network/connectivity_provider.dart';
 import '../network/ws_client.dart';
 
@@ -132,7 +133,8 @@ class CommandQueue extends Notifier<List<PendingCommand>> {
             .toList();
       }
     } catch (_) {
-      // Corrupt/absent queue is not fatal — start empty.
+      // A corrupt/absent queue is not fatal (expected after a schema change) —
+      // start empty.
     }
     return const [];
   }
@@ -141,8 +143,9 @@ class CommandQueue extends Notifier<List<PendingCommand>> {
     try {
       Hive.box(_boxName)
           .put(_key, jsonEncode(state.map((c) => c.toJson()).toList()));
-    } catch (_) {
+    } catch (e) {
       // Best-effort; the in-memory queue is still correct.
+      appLogger.w('command queue persist failed: $e');
     }
   }
 
@@ -225,7 +228,8 @@ class CommandQueue extends Notifier<List<PendingCommand>> {
       }
       _enqueue(nodeId, deviceId, params, label, deviceName);
       return SendOutcome.queued;
-    } catch (_) {
+    } catch (e) {
+      appLogger.w('command queue: send failed, queueing "$label": $e');
       _enqueue(nodeId, deviceId, params, label, deviceName);
       return SendOutcome.queued;
     }
@@ -353,6 +357,9 @@ class CommandQueue extends Notifier<List<PendingCommand>> {
         try {
           await service.writeParams(c.nodeId, c.deviceId, c.params);
         } catch (e) {
+          // Expected while the backend is still down — the item stays queued
+          // with its attempt count and last error.
+          appLogger.d('command queue drain: replay of "${c.label}" failed, kept queued: $e');
           remaining.add(
               c.copyWith(attempts: c.attempts + 1, lastError: e.toString()));
         }

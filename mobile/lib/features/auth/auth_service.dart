@@ -11,6 +11,7 @@ import 'package:hive/hive.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 import '../../core/constants/api_constants.dart';
+import '../../core/logging/app_logger.dart';
 import '../../core/network/dio_client.dart';
 import '../../core/storage/secure_storage.dart';
 import '../../core/storage/settings_store.dart';
@@ -212,7 +213,10 @@ class AuthService {
     // Refresh token, expiry and every per-node PoP live in secure storage.
     try {
       await SecureStorage.clearSession();
-    } catch (_) {}
+    } catch (e) {
+      // Best effort — a failure here must not block the remaining wipes.
+      appLogger.w('session cleanup: secure storage clear failed: $e');
+    }
     // These boxes are opened in main(); clear them in place when open.
     for (final name in const <String>[
       'she_cache', // device/group snapshots + LAN board registry
@@ -225,12 +229,18 @@ class AuthService {
         } else {
           await Hive.deleteBoxFromDisk(name);
         }
-      } catch (_) {}
+      } catch (e) {
+        // Best effort — the other boxes still get cleared.
+        appLogger.w('session cleanup: clear of Hive box "$name" failed: $e');
+      }
     }
     // Keep preferences/theme/base-URL overrides; drop only session data.
     try {
       await SettingsStore.clearSessionData();
-    } catch (_) {}
+    } catch (e) {
+      // Best effort — preferences are not session secrets.
+      appLogger.w('session cleanup: settings clear failed: $e');
+    }
   }
 
   Future<void> logout() async {
@@ -239,14 +249,21 @@ class AuthService {
     // registry and cached profile data. Re-login starts from a clean slate.
     try {
       await sessionCleanup();
-    } catch (_) {/* best effort: tokens below are the critical part */}
+    } catch (e) {
+      // Best effort by design — failures are ignored; clearing the tokens
+      // below is the critical part.
+      appLogger.w('logout: session cleanup failed: $e');
+    }
     final dio = ref.read(dioProvider);
     final refreshToken = await SecureStorage.getRefreshToken();
     try {
       await dio.post(ApiConstants.authLogout, data: {
         'refresh_token': refreshToken,
       });
-    } catch (_) {}
+    } catch (e) {
+      // Expected offline — the local tokens are cleared regardless below.
+      appLogger.d('logout: server-side revocation failed: $e');
+    }
     await SecureStorage.clearAll();
     ref.read(accessTokenProvider.notifier).state = null;
   }

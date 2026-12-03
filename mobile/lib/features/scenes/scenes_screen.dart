@@ -71,7 +71,8 @@ class _ScenesScreenState extends ConsumerState<ScenesScreen> {
         if (id != null && id.isNotEmpty) setState(() => _homeId = id);
       }
     } catch (_) {
-      // Keep the seeded default; the provider degrades to an empty list.
+      // Expected offline — keep the seeded default; the provider degrades to
+      // an empty list.
     }
   }
 

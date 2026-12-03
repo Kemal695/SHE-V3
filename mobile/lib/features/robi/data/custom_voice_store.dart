@@ -36,7 +36,8 @@ class CustomCommandsNotifier extends Notifier<List<CustomVoiceCommand>> {
             .toList();
       }
     } catch (_) {
-      // Corrupt/absent store is not fatal — start empty.
+      // A corrupt/absent store is not fatal (expected after schema drift) —
+      // start empty.
     }
     return const [];
   }
@@ -46,7 +47,8 @@ class CustomCommandsNotifier extends Notifier<List<CustomVoiceCommand>> {
       Hive.box(customCommandsBox)
           .put(_key, jsonEncode(state.map((c) => c.toJson()).toList()));
     } catch (_) {
-      // A failed write must not take the UI down; the in-memory state stands.
+      // A failed write must not take the UI down by design — the in-memory
+      // state stands.
     }
   }
 

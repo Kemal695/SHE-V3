@@ -11,6 +11,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants/api_constants.dart';
+import '../../core/logging/app_logger.dart';
 import '../../core/network/dio_client.dart';
 import '../../core/offline/device_snapshot.dart';
 import '../device_detail/node_models.dart';
@@ -56,8 +57,9 @@ final homeDevicesProvider =
       }
     }
     if (out.isNotEmpty) return out;
-  } catch (_) {
-    // Fall through to the snapshot.
+  } catch (e) {
+    // Expected offline — fall through to the snapshot.
+    appLogger.d('scene device options: cloud list failed, using snapshot: $e');
   }
 
   final cached = readDeviceSnapshot(homeId);
@@ -147,7 +149,9 @@ final homeDeviceLookupProvider =
         List<NodeDevice> devices;
         try {
           devices = await ref.read(nodeServiceProvider).listDevices(nodeId);
-        } catch (_) {
+        } catch (e) {
+          // Expected when one board is down — skip it.
+          appLogger.d('scene device lookup: fetch for node $nodeId failed: $e');
           continue;
         }
         for (final d in devices) {
@@ -161,7 +165,8 @@ final homeDeviceLookupProvider =
         }
       }
     } catch (_) {
-      // A failure just means actions render with their raw id.
+      // Expected offline — a failure just means actions render with their raw
+      // id.
     }
     return out;
   },

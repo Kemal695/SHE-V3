@@ -20,6 +20,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/local/local_control_service.dart';
+import '../../core/logging/app_logger.dart';
 import '../../core/network/active_home.dart';
 import '../../core/network/device_kind.dart';
 import '../../core/offline/device_snapshot.dart';
@@ -149,8 +150,9 @@ final _homeDevicesFlatProvider =
     List<NodeDevice> devices;
     try {
       devices = await service.listDevices(nodeId);
-    } catch (_) {
-      // A single unreachable board must not blank the whole list.
+    } catch (e) {
+      // Expected when one board is down — it must not blank the whole list.
+      appLogger.d('devices list: fetch for node $nodeId failed: $e');
       continue;
     }
 

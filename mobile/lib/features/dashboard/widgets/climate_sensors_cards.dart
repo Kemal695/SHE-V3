@@ -11,6 +11,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/logging/app_logger.dart';
 import '../../../core/theme/v3_design_tokens.dart';
 import '../../../l10n/app_localizations.dart';
 import '../dashboard_screen.dart' show homeNodesProvider;
@@ -49,8 +50,10 @@ final homeClimateProvider = FutureProvider.family<
       List<NodeDevice> devices;
       try {
         devices = await service.listDevices(nodeId);
-      } catch (_) {
-        continue; // one unreachable board must not blank the gauges
+      } catch (e) {
+        // Expected when one board is down — it must not blank the gauges.
+        appLogger.d('climate scan: device list for node $nodeId failed: $e');
+        continue;
       }
 
       // All environmental readings live on ONE device — the firmware's
@@ -75,7 +78,9 @@ final homeClimateProvider = FutureProvider.family<
       List<NodeDeviceParam> params;
       try {
         params = await service.listParams(nodeId, sensorDeviceId);
-      } catch (_) {
+      } catch (e) {
+        // Expected when the board is down — skip to the next node.
+        appLogger.d('climate scan: params read for node $nodeId failed: $e');
         continue;
       }
 

@@ -19,6 +19,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/logging/app_logger.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import '../../core/widgets/she_kit.dart';
 import '../../core/utils/etb_formatter.dart';
@@ -79,8 +80,9 @@ final _homeEnergyProvider =
         anyReal = true;
       }
     } catch (_) {
-      // A board that cannot be read contributes nothing; the total is still a
-      // truthful lower bound and `anyReal` tells the UI whether to say so.
+      // Expected when a board is offline: it contributes nothing; the total is
+      // still a truthful lower bound and `anyReal` tells the UI whether to say
+      // so.
     }
   }
 
@@ -142,7 +144,9 @@ class _HomeEnergyScreenState extends ConsumerState<HomeEnergyScreen> {
         final id = homes.first.id;
         if (id != null && id.isNotEmpty) setState(() => _homeId = id);
       }
-    } catch (_) {}
+    } catch (_) {
+      // Expected offline — the placeholder home id keeps the screen alive.
+    }
   }
 
   @override
@@ -588,7 +592,9 @@ final _nodeWeekProvider = FutureProvider.family<double, String>((ref, nodeId) as
       if (v != null) total += v;
     }
     return total;
-  } catch (_) {
+  } catch (e) {
+    // Expected offline — an unreadable board counts as 0 for the week.
+    appLogger.d('energy: weekly read for node $nodeId failed: $e');
     return 0;
   }
 });

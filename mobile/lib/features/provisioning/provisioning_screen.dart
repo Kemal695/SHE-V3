@@ -284,8 +284,9 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
         _selectedHomeId = active ?? (homes.isNotEmpty ? homes.first.id : null);
       });
     } catch (_) {
-      // Homes load failure is non-fatal — backend falls back to the user's
-      // most recent home when home_id is omitted (NodeServiceImpl.claim).
+      // Homes load failure is non-fatal and expected offline — the backend
+      // falls back to the user's most recent home when home_id is omitted
+      // (NodeServiceImpl.claim).
     }
   }
 
@@ -338,7 +339,8 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
       }
       await _prov.openAppSettings();
     } catch (_) {
-      // Nothing more we can do; the message already says where to go.
+      // Expected on devices without a settings page — ignored; the on-screen
+      // message already says where to go.
     }
   }
 
@@ -408,7 +410,10 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
       return await _prov.requestPermissions(
         extra: const <String>[kAndroidCameraPermission],
       );
-    } catch (_) {
+    } catch (e) {
+      // Expected when the plugin cannot answer — the QR scanner asks for the
+      // camera itself, so this is not treated as a refusal.
+      appLogger.d('provisioning: camera permission probe failed: $e');
       return true;
     }
   }
@@ -877,6 +882,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
       // A wrong PoP, a rejected handshake, or a Wi-Fi join failure the board
       // *did* report. A real negative answer — but still not fatal, for the same
       // reason as above.
+      appLogger.w('provisioning: device rejected wifi credentials: $e');
       _wifiError = _describeError(e);
       return _SendOutcome.rejected;
     } finally {
@@ -1062,7 +1068,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
             }
           }
         } catch (_) {
-          // Best-effort; without it step 4 is simply more lenient.
+          // Best-effort by design — without it step 4 is simply more lenient.
         }
       }
 
@@ -1259,7 +1265,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
         final seen = node.lastSeenAt;
         if (seen != null && seen.isNotEmpty && seen != baselineSeen) return true;
       } catch (_) {
-        // Transient — keep polling.
+        // Expected: transient — keep polling.
       }
       if (mounted) {
         setState(() => _status =

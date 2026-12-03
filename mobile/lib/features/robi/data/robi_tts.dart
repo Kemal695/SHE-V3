@@ -119,7 +119,7 @@ class RobiTts {
     try {
       await _tts.stop();
     } catch (_) {
-      // Nothing playing / engine gone.
+      // Expected: nothing playing / engine gone — ignored.
     }
   }
 }

@@ -33,6 +33,7 @@ import 'package:hive/hive.dart';
 
 import '../../features/device_detail/node_models.dart';
 import '../../features/device_detail/node_service.dart';
+import '../logging/app_logger.dart';
 import '../offline/device_snapshot.dart' show deviceSnapshotBox;
 
 /// Mirrors the desktop repo's `activeHomeIdProvider` so ported screens can read
@@ -52,15 +53,19 @@ Future<String?> resolveActiveHomeId(WidgetRef ref, {bool force = false}) async {
   Box? box;
   try {
     box = Hive.box(deviceSnapshotBox);
-  } catch (_) {
-    box = null; // box not open (should not happen) — fall through to probing
+  } catch (e) {
+    // Should not happen (main() opens it) — fall through to probing.
+    appLogger.w('active home: snapshot box not open: $e');
+    box = null;
   }
   final cached = box?.get(activeHomeIdKey)?.toString();
 
   List<HomeSummary> homes;
   try {
     homes = await ref.read(nodeServiceProvider).listHomes();
-  } catch (_) {
+  } catch (e) {
+    // Offline: the cache is the best answer available.
+    appLogger.d('active home: listHomes failed, using cache: $e');
     return (cached != null && cached.isNotEmpty) ? cached : null;
   }
   if (homes.isEmpty) return null;
@@ -91,9 +96,10 @@ Future<String?> resolveActiveHomeId(WidgetRef ref, {bool force = false}) async {
       final nodes = await service.listNodesByHome(cachedId);
       if (nodes.isNotEmpty) return cachedId;
       // Cached home is empty — fall through and find one that is not.
-    } catch (_) {
+    } catch (e) {
       // Backend unreachable: the cache is the best answer we have, and probing
       // the rest would fail too. Keeps cold starts on a flaky network instant.
+      appLogger.d('active home: cached-home node probe failed, keeping cache: $e');
       return cachedId;
     }
   }
@@ -110,7 +116,7 @@ Future<String?> resolveActiveHomeId(WidgetRef ref, {bool force = false}) async {
         return id;
       }
     } catch (_) {
-      // Unreachable home — try the next.
+      // Home unreachable — expected on a flaky link; skipped, try the next.
     }
   }
 
