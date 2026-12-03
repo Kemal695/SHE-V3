@@ -147,7 +147,7 @@
         <dependency>
             <groupId>io.minio</groupId>
             <artifactId>minio</artifactId>
-            <version>8.5.12</version>
+            <version>9.0.4</version>
         </dependency>
 
         <!-- ===================== HTTP client (step-ca REST calls) ===================== -->
