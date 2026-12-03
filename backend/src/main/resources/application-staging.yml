@@ -9,9 +9,10 @@ spring:
     user: ${SPRING_DATASOURCE_MIGRATION_USERNAME}
     password: ${SPRING_DATASOURCE_MIGRATION_PASSWORD}
 
-she:
-  security:
-    dev-mode-rls-bypass: false   # strict RLS in staging — matches prod
+# (SEC-16: the old `she.security.dev-mode-rls-bypass: false` line was removed —
+# the key was never read by any code, so it neither relaxed nor tightened
+# anything. Staging is strict because the RLS policies themselves are ENABLED
+# + FORCED (P0-5), exactly like prod — no profile needs to opt in.)
 
 logging:
   level:

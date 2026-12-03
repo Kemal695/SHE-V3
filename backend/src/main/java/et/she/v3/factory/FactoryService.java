@@ -1,6 +1,5 @@
 package et.she.v3.factory;
 
-import et.she.v3.ca.StepCaClient;
 import et.she.v3.entity.DeviceCert;
 import et.she.v3.entity.Node;
 import et.she.v3.errors.SheException;

@@ -25,7 +25,7 @@ Every file header carries `**Status:** Locked`.
 | 7 | `V3-DATABASE-DESIGN.md` | Schema (V1–V28), RLS policies, hypertables, indexes | Locked |
 | 8 | `V3-API-SPECIFICATION.md` | REST + WebSocket + Internal endpoint catalog | Locked |
 | 9 | `V3-MQTT-STANDARDS.md` | Topic namespace `she/{tenant}/{home}/{room}/{mac}/{direction}`, QoS, ACL | Locked |
-| 10 | `V3-SECURITY-MODEL.md` | JWT (EdDSA), 10-role RBAC, X.509, Secure Boot v2, threat model | Locked |
+| 10 | `V3-SECURITY-MODEL.md` | JWT (EdDSA), 10-role RBAC, X.509, Secure Boot v2, threat model. Amended (D1, 2026-12-03, PR #57): added §12 “ADR-015 — LAN PoP stays persistent in `fctry` NVS” — the brute-force risk is closed by the per-source 401 backoff (FW-07 half 2), not by an ephemeral PoP; decision text in `docs/DECISIONS-2026-12-03.md` | Locked |
 | 11 | `V3-CONFIGURATION.md` | Env var catalog, step-ca setup, secret generation, rotation schedule | Locked |
 | 12 | `V3-HARDWARE.md` | Custom ESP32 relay controller (SHE-R4/R8/R16), BOM, schematic | Locked |
 | 13 | `V3-FIRMWARE.md` | ESP-IDF firmware: RainMaker hierarchy, FreeRTOS tasks, OTA, voice | Locked |
@@ -49,13 +49,17 @@ Every file header carries `**Status:** Locked`.
 | 31 | `V3-ERROR-CODES.md` | Error code catalog (~100 codes) with HTTP status + debugging. Amended (FW-04, 2026-12): added the device-originated `OTA_INVALID_PAYLOAD` to §8 — an addition, not a rename, so the §12.1 stability policy (codes are never renamed, only deprecated) holds | Locked |
 | 32 | `V3-INTEGRATION-TEST-PLAN.md` | Test strategy, load test, chaos test, device testing | Locked |
 | 33 | `V3-SUCCESS-METRICS.md` | KPIs: reliability, performance, adoption, security | Locked |
+| 34 | `../FINDINGS-REGISTER.md` | Production-readiness review — all 90 findings with per-wave status + evidence and the closed-or-partial scoreboard. Added (INF-15, 2026-12-03, PR #56) as a POST-LOCK governance record: it tracks review findings, it does not modify any locked decision | Post-lock record |
+| 35 | `../DECISIONS-2026-12-03.md` | Owner decisions D1–D4 (FW-07 remainder, MOB-02, MOB-04, FW-01) that unblocked register rows; MOB-04 closed as a product decision → scoreboard 65/90. Added (INF-15, 2026-12-03, PR #57) | Post-lock record |
 
-**Total:** 33 root docs (V3-README + 32 V3-* docs; `CANONICAL-DECISIONS.md` is the 34th root-level file).
+**Total:** 33 locked root docs (V3-README + 32 V3-* docs; `CANONICAL-DECISIONS.md` is the 34th root-level file). Rows 34–35 are post-lock operational records, not part of the locked set (amended, INF-15, 2026-12-03).
 
 ## 2. Architecture Decision Records (14 ADRs)
 
 All ADRs live under `docs/ADRs/` (copied into the repo for self-containment).
 Every ADR contains the required sections: `## Context`, `## Decision`, `## Alternatives Considered`, `## Consequences`. Every ADR header carries `**Status:** Locked`.
+
+*(INF-15 amendment, 2026-12-03: the header count is now stale — 17 files live under `docs/ADRs/`; rows 015–017 below were added post-lock but were never listed. All three are firmware/component ADRs in `Proposed` status, i.e. not locked decision records yet.)*
 
 | ADR | File | Decision | Date | Status |
 |---|---|---|---|---|
@@ -73,6 +77,11 @@ Every ADR contains the required sections: `## Context`, `## Decision`, `## Alter
 | 012 | `012-esp32-chip-selection.md` | ESP32-C3 for R4, ESP32-S3 for R8/R16 | 2024-Q4 | Locked |
 | 013 | `013-firmware-security.md` | Secure Boot v2 + Flash Encryption + anti-rollback eFuses | 2025-Q1 | Locked |
 | 014 | `014-factory-flashing.md` | Pre-flash certs at factory via own CA + Admin CLI | 2025-Q1 | Locked |
+| 015 | `015-32bit-relay-mask-and-expander-layer.md` | Widen the relay mask to 32 bits + reusable I2C expander layer (R24 board) | 2026-09 | Proposed |
+| 016 | `016-digital-i2c-input-expanders.md` | Digital feedback inputs via PCF8574 expanders on a second I2C bus | 2026-09 | Proposed |
+| 017 | `017-object-storage-image-replacement.md` | Object-storage-backed image replacement after the minio/minio image removal | 2026-09 | Proposed |
+
+*(INF-15 note, 2026-12-03: decision D1 (PR #57) is ALSO recorded as “ADR-015 — LAN PoP stays persistent” inside `V3-SECURITY-MODEL.md` §12, which collides with the file-based ADR-015 above. The collision predates D1 (row 015 landed 2026-09-20); renumbering the in-spec ADR is a governance call for the next ADR wave, recorded here so nobody cites the wrong one silently.)*
 
 ## 3. Canonical decision references for Phase 0
 
@@ -109,7 +118,7 @@ The following canonical decisions from `CANONICAL-DECISIONS.md` directly govern 
 | EMQX cluster running with cert-based mTLS auth — `openssl s_client -connect she.et:8883` succeeds with device cert | V3-ROADMAP §2 | `infra/emqx/` (cluster config + ACL), `infra/ca/bootstrap-ca.sh` (device cert issuance) |
 | CA operational — can issue + revoke device certs via step-ca; CRL endpoint serves | V3-ROADMAP §2 | `infra/ca/bootstrap-ca.sh`, `infra/ca/revoke-device.sh`, `infra/ca/serve-crl.nginx.conf`, `backend/src/main/java/et/she/v3/ca/StepCaClient.java` |
 | Spring Boot MVP deployed to staging — `/actuator/health` returns UP | V3-ROADMAP §2 | `backend/` (full Spring Boot app), `backend/Dockerfile`, `.github/workflows/ci.yml` |
-| CI/CD pipeline builds + deploys backend automatically on merge | V3-ROADMAP §2 | `.github/workflows/ci.yml` (build → test → Docker build → push → deploy on `main`) |
+| CI/CD pipeline builds + deploys backend automatically on merge | V3-ROADMAP §2 | `.github/workflows/ci.yml` (build → test → Docker build → push → deploy on `main`). Amended (QUA-02/INF-01, 2026-12, PR #55): ci.yml now also runs `admin-web` (lint + typecheck + vitest), `mobile-analyze` (flutter analyze + test), `lint-shell`, and the `firmware-host-checks` job (Wave-13 host-verify harness) — CI covers all four codebases, not just the backend |
 | All V3 docs + ADRs locked | V3-ROADMAP §2 | This manifest (you are reading it) |
 
 ## 5. Documentation governance

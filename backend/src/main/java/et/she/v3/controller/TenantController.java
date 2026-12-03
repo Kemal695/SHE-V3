@@ -3,7 +3,6 @@ package et.she.v3.controller;
 import et.she.v3.tenant.TenantService;
 import et.she.v3.entity.Tenant;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 

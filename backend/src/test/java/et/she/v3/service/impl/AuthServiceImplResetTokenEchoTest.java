@@ -89,8 +89,8 @@ class AuthServiceImplResetTokenEchoTest {
         SheProperties.Security sec = new SheProperties.Security(12,
                 java.util.Base64.getEncoder().encodeToString(new byte[32]),
                 "SmartHomeEthiopia",
-                new SheProperties.Security.LoginRateLimit(5, 15, 60), true);
-        SheProperties realProps = new SheProperties(null, sec, null, null, null, null);
+                new SheProperties.Security.LoginRateLimit(5, 15, 60));
+        SheProperties realProps = new SheProperties(null, sec, null, null, null);
         TotpCryptoService totpCrypto = new TotpCryptoService(realProps);
         totpCrypto.init();
         return new AuthServiceImpl(userRepository, tenantRepository, homeRepository,

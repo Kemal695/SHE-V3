@@ -27,7 +27,6 @@ import org.springframework.stereotype.Service;
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
-import java.io.FileInputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyStore;
@@ -151,6 +150,15 @@ public class MqttSubscriberService implements MqttCallbackExtended {
     //
     // In-memory: on restart the first report for a param seeds the map and does NOT fire (we don't
     // know the prior state, so firing would be a guess. Safer to skip one cycle.
+    //
+    // QUA-15 — BOUNDED: keys are (node|device|param) and nothing ever removed
+    // them, so every deleted/re-provisioned node leaked its entries for the life
+    // of the JVM. Hard cap: a fleet of ~10k nodes × ~10 params sits two orders
+    // of magnitude below it. On overflow the map is cleared wholesale — exactly
+    // restart semantics (each param re-seeds, one edge-trigger cycle is skipped),
+    // which is the documented cost, not a corruption.
+    private static final int MAX_REPORTED_VALUES = 100_000;
+
     private final java.util.Map<String, Object> lastReportedValues =
             new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -750,6 +758,10 @@ public class MqttSubscriberService implements MqttCallbackExtended {
                           String stateKey = node.getId() + "|" + device.getId() + "|" + paramName;
                           boolean seenBefore = lastReportedValues.containsKey(stateKey);
                           Object previousValue = lastReportedValues.get(stateKey);
+                          if (lastReportedValues.size() >= MAX_REPORTED_VALUES) {
+                              // QUA-15 — wholesale reset at the cap; see field comment.
+                              lastReportedValues.clear();
+                          }
                           lastReportedValues.put(stateKey, value);
 
                           // Push WebSocket node.state
