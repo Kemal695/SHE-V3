@@ -331,11 +331,11 @@ static bool tls_gate(const char *host, uint16_t port, const net_discovery_gate_c
     tls_gate_ctx_t *ctx = malloc(sizeof(*ctx));
     if (ctx == NULL) {
         ESP_LOGE(TAG, "TLS gate: out of memory for the handshake context (heap=%u)",
-                 (unsigned)heap_caps_get_free_heap_size(MALLOC_CAP_8BIT));
+                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_8BIT));
         return false;
     }
     snprintf(ctx->host, sizeof(ctx->host), "%s", host);
-    ctx->caller     = xTaskGetCurrentHandle();
+    ctx->caller     = xTaskGetCurrentTaskHandle();
     ctx->port       = port;
     ctx->ca_pem     = gate->ca_pem;
     ctx->ca_pem_len = gate->ca_pem_len;
@@ -350,7 +350,7 @@ static bool tls_gate(const char *host, uint16_t port, const net_discovery_gate_c
     ctx->client_key  = strdup(gate->client_key);
     if (ctx->client_cert == NULL || ctx->client_key == NULL) {
         ESP_LOGE(TAG, "TLS gate: out of memory copying the device identity (heap=%u)",
-                 (unsigned)heap_caps_get_free_heap_size(MALLOC_CAP_8BIT));
+                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_8BIT));
         free(ctx->client_cert);
         free(ctx->client_key);
         free(ctx);
@@ -367,7 +367,7 @@ static bool tls_gate(const char *host, uint16_t port, const net_discovery_gate_c
                     TLS_GATE_TASK_STACK / sizeof(StackType_t), ctx,
                     TLS_GATE_TASK_PRIO, NULL) != pdPASS) {
         ESP_LOGE(TAG, "TLS gate: could not create the handshake task (heap=%u)",
-                 (unsigned)heap_caps_get_free_heap_size(MALLOC_CAP_8BIT));
+                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_8BIT));
         free(ctx->client_cert);
         free(ctx->client_key);
         free(ctx);
@@ -503,7 +503,7 @@ esp_err_t net_discovery_find_backend(char *host_out, size_t host_len, uint16_t a
                           "not the SHE broker, or its cert does not cover this address "
                           "(heap=%u largest=%u)",
                      ip, (unsigned)gate->tls_port,
-                     (unsigned)heap_caps_get_free_heap_size(MALLOC_CAP_8BIT),
+                     (unsigned)heap_caps_get_free_size(MALLOC_CAP_8BIT),
                      (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
             continue;
         }
