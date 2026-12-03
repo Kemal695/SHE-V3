@@ -105,27 +105,28 @@ she-admin factory generate-certs \
 Per-device, the Admin CLI:
 
 1. Connects to the ESP32 over USB serial (factory mode firmware).
-2. ESP32 (firmware) calls `mbedtls_ecdsa_genkey()` → generates ECDSA P-256 keypair in RAM.
+2. ESP32 (firmware) calls `mbedtls_ecp_gen_key()` → generates ECDSA P-256 keypair in RAM.
 3. ESP32 writes the private key to `fctry` NVS partition (encrypted via Flash Encryption).
-4. ESP32 generates a PKCS#10 CSR with `CN = {MAC_ADDRESS}`.
+4. ESP32 generates a PKCS#10 CSR with `CN = {MAC_ADDRESS}` — **normalized**: 12-char lowercase, colon-free (`24:6F:28:AA:BB:CC` → `246f28aabbcc`), because `she_mqtt.c` derives the MQTT client_id in exactly that form and the EMQX auth backend requires `clientid == cn` before it will look the cert up by CN.
 5. Admin CLI reads the CSR from the ESP32 over USB serial.
 6. Admin CLI sends the CSR to step-ca:
    ```bash
-   step ca sign /tmp/246F28AABBCC_csr.pem \
+   step ca sign /tmp/246f28aabbcc_csr.pem \
        --ca-url https://ca.she.et:9000 \
        --root /etc/step-ca/certs/root_ca.crt \
        --provisioner factory-provisioner \
        --provisioner-password-file /etc/step-ca/provisioner_password \
        --not-after 43800h   # 5-year validity
    ```
+   (The repo-real workstation implementation, `scripts/factory-csr-flow.py`, submits the CSR to the Spring Boot backend's `POST /internal/ca/sign-and-register` instead — that endpoint forwards to step-ca AND records the `device_certs` row in one call, which is the same path `scripts/issue-device-cert.py` has always used. `she-admin factory generate-certs` wraps the same flow for operators.)
 7. step-ca signs the cert (intermediate CA, ECDSA P-256, 5-year validity).
-8. Admin CLI returns the signed cert to the ESP32 over USB serial.
+8. Admin CLI returns the signed cert to the ESP32 over USB serial. The ESP32 verifies the cert's public key against the stored private key before accepting it — a cert signed for a different unit is refused, never stored.
 9. ESP32 stores the cert in `fctry` NVS.
 10. Admin CLI logs `cert_serial` + `cert_fingerprint` + `mac` in the batch manifest + `factory_audit_log`. **No private key is ever stored on the workstation.**
 
 Each cert has:
 
-- **CN (Common Name):** MAC address (e.g., `24:6F:28:AA:BB:CC`)
+- **CN (Common Name):** normalized MAC — 12-char lowercase hex, no separators (e.g. `24:6F:28:AA:BB:CC` → `246f28aabbcc`). Not the colon form: EMQX posts the client_id to `/internal/mqtt/auth` and the backend requires `clientid == cn`, so a colon-form CN would issue a cert that can never authenticate.
 - **SAN:** `DNS:SHE-R8-AABBCC` (matches `node_id` in V3-DEVICE-MODEL.md §2.2)
 - **Validity:** 5 years (devices are expected to be returned for cert renewal — see §8)
 - **Key type:** **ECDSA P-256** — generated on-chip, private key never leaves the device. ECDSA P-256 is used (not RSA-2048) because: (1) ESP32-C3 has no RSA hardware acceleration, (2) NIST SP 800-57 recommends ≥3072-bit RSA for protection beyond 2030, (3) ECDSA P-256 verify is ~50 ms on C3 vs 200-400 ms for RSA-2048.
@@ -183,6 +184,49 @@ The PoP is generated per-device as a cryptographically-random **9-digit numeric*
   ]
 }
 ```
+
+### 3.4 Implementation (FW-01)
+
+The device half of this flow is `firmware/v3/main/factory_keygen.c` (started
+by `main.c` Step 6 whenever the board boots unprovisioned — the factory
+state), and the workstation half is `scripts/factory-csr-flow.py`. The USB
+serial link carries a minimal line protocol on the boot console (the same
+UART0 the §6.1 boot verification reads):
+
+```
+workstation -> device          device -> workstation
+SHE-KEYGEN HELLO          ->   SHE-KEYGEN HELLO fw=… mac=<CN> state=EMPTY|KEYED|COMPLETE
+SHE-KEYGEN KEYGEN         ->   SHE-KEYGEN KEYGEN OK curve=secp256r1   (EMPTY only)
+SHE-KEYGEN CSR            ->   SHE-KEYGEN CSR BEGIN / <PEM> / SHE-KEYGEN CSR END
+SHE-KEYGEN CERT BEGIN     ->   SHE-KEYGEN CERT READY
+-----BEGIN CERTIFICATE----- … ->  (accumulated; key-match verified on the END line)
+-----END CERTIFICATE-----  ->  SHE-KEYGEN CERT OK bytes=…
+SHE-KEYGEN STATUS         ->   SHE-KEYGEN STATUS state=COMPLETE key_bytes=… cert_bytes=…
+```
+
+Storage (single source of truth: `firmware/v3/main/nvs_keys.h`):
+
+| NVS key (`fctry` / `she_fctry`) | Content | Written by |
+|---|---|---|
+| `device_key` | ECDSA P-256 private key, SEC1 PEM | device, on-chip `KEYGEN` |
+| `device_cert` | signed X.509 cert PEM | device, after `CERT` receive |
+| `device_pop`, `device_mac`, `device_sku`, `hw_rev`, `node_id` … | identity image (§6.1 step 1) | workstation, at flash time |
+
+The private key has no read path over the console: the only operations are
+generate-and-persist, CSR emission (public), and cert receive (public,
+verified with `mbedtls_pk_check_pair()` against the stored key before the
+NVS write). `KEYGEN` is refused once a key exists (regenerating would orphan
+the cert step-ca already signed), and a cert is accepted only into a
+`KEYED` slot (never keyless, never a silent replacement). At rest, the key
+is protected by Flash Encryption / NVS encryption on a production unit
+(ADR-013, eFuse sequence §6.1 step 2) — the module opens `fctry` exactly
+like every other consumer, so encrypted production units and the current
+bench devkit behave identically.
+
+The LEGACY workstation flow (`issue-device-cert.py` generating the keypair
+on the PC + `build-device-nvs.py --cert/--key` embedding it in the fctry
+image) still works and is kept only for re-provisioning boards already
+flashed that way; new units MUST use the on-chip flow.
 
 ---
 
@@ -319,7 +363,7 @@ manufactured_at,data,string,2024-12-15T08:30:00Z
 ```
 
 > **Note:** `cert_pem` and `key_pem` are intentionally absent. The ESP32 firmware will:
-> 1. Generate the ECDSA P-256 private key on-chip (via `mbedtls_ecdsa_genkey()`) and write it to `fctry` NVS.
+> 1. Generate the ECDSA P-256 private key on-chip (via `mbedtls_ecp_gen_key()`, the API the FW-01 module calls) and write it to `fctry` NVS.
 > 2. Generate a CSR, send it to the factory workstation over USB serial.
 > 3. Receive the signed cert back from the factory workstation (via step-ca) and write it to `fctry` NVS.
 >

@@ -20,7 +20,13 @@ IMPORTANT: generating the nvs image replaces that whole partition, so Wi-Fi cred
 wiped. The device must then be re-provisioned over BLE — which is the supported path and the
 only way creds get stored (the ESP-IDF Wi-Fi creds are a driver-owned blob we cannot synthesize).
 
-Usage:
+Usage (canonical on-chip flow, FW-01 / ADR-014 — no cert, no key here; the
+device generates its keypair on-chip and scripts/factory-csr-flow.py drives
+CSR -> step-ca -> cert back over the console afterwards):
+  build-device-nvs.py --mac 10:06:1C:AE:53:28 --pop <9-digit CSPRNG PoP>
+
+Usage (LEGACY workstation flow — key generated on this PC; only for
+re-provisioning boards already flashed that way):
   build-device-nvs.py --mac 10:06:1C:AE:53:28 --pop 123456789 \
       --cert scripts/device-certs/10061cae5328.cert.pem \
       --key  scripts/device-certs/10061cae5328.key.pem
@@ -152,8 +158,17 @@ def main() -> int:
     ap.add_argument("--node-id", default=None,
                     help="defaults to SHE-<R#>-<last6 of MAC>, e.g. SHE-8-AE5328")
     ap.add_argument("--hw-rev", default="rev-c")
-    ap.add_argument("--cert", required=True)
-    ap.add_argument("--key", required=True)
+    # FW-01: cert/key are OPTIONAL now. The canonical factory flow (ADR-014,
+    # V3-FACTORY-OPS §3 + §6.1 step 1) puts NEITHER in the fctry image — the
+    # device generates its own keypair on-chip and the cert arrives over the
+    # console afterwards (scripts/factory-csr-flow.py). Passing both keeps the
+    # LEGACY workstation flow (issue-device-cert.py) working for re-provisioning
+    # boards already flashed that way. One without the other is an error.
+    ap.add_argument("--cert", default=None,
+                    help="LEGACY: pre-generated cert PEM (with --key, the old "
+                         "workstation flow; omit both for on-chip keygen, FW-01)")
+    ap.add_argument("--key", default=None,
+                    help="LEGACY: pre-generated key PEM (with --cert)")
     ap.add_argument("--tenant", default=DEFAULT_TENANT)
     ap.add_argument("--home", default=DEFAULT_HOME)
     ap.add_argument("--mqtt-broker", default=None,
@@ -174,11 +189,15 @@ def main() -> int:
     clean = normalize_mac(args.mac)
     cmac = colon_mac(clean)
     node_id = args.node_id or f"SHE-{args.sku.split('-')[1][1:]}-{clean[-6:].upper()}"
-    cert = pathlib.Path(args.cert).resolve()
-    key = pathlib.Path(args.key).resolve()
-    for p in (cert, key):
-        if not p.exists():
-            raise SystemExit(f"missing file: {p}")
+    if bool(args.cert) != bool(args.key):
+        raise SystemExit("--cert and --key go together (LEGACY flow) — pass both or neither")
+    legacy_files = []
+    if args.cert:
+        for a in (args.cert, args.key):
+            p = pathlib.Path(a).resolve()
+            if not p.exists():
+                raise SystemExit(f"missing file: {p}")
+            legacy_files.append(p)
 
     outdir = pathlib.Path(args.out)
     outdir.mkdir(parents=True, exist_ok=True)
@@ -195,13 +214,19 @@ def main() -> int:
         ("device_sku",  "data", "string", args.sku),
         ("hw_rev",      "data", "string", args.hw_rev),
         ("node_id",     "data", "string", node_id),
-        ("device_cert", "file", "string", str(cert)),
-        ("device_key",  "file", "string", str(key)),
         ("tenant_id",   "data", "string", args.tenant),
         ("home_id",     "data", "string", args.home),
         ("mqtt_broker", "data", "string", args.mqtt_broker),
         ("api_base_url", "data", "string", args.api_base),
     ]
+    if legacy_files:
+        # LEGACY workstation flow: key was generated on this PC. The canonical
+        # FW-01 flow deliberately omits these two rows.
+        fctry_rows.insert(5, ("device_cert", "file", "string", str(legacy_files[0])))
+        fctry_rows.insert(6, ("device_key",  "file", "string", str(legacy_files[1])))
+    else:
+        print("on-chip keygen (FW-01, ADR-014): no cert/key in this image — after")
+        print("flashing, run: python scripts/factory-csr-flow.py --port <PORT>")
     # Re-flashing fctry also clears `provisioned`, which silently sends an already
     # working device back to BLE advertising — it drops off the LAN and looks like a
     # regression. --mark-provisioned writes the flag so a cert-only re-flash is

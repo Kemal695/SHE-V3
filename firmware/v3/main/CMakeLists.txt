@@ -15,6 +15,8 @@ idf_component_register(
         "ota_handler.c"
         "local_ctrl.c"
         "auth_backoff.c"
+        # FW-01 (ADR-014): on-chip keypair + CSR over the factory console.
+        "factory_keygen.c"
         "relay_driver.c"
         "feedback_monitor.c"
         "input_monitor.c"
@@ -65,6 +67,10 @@ idf_component_register(
         json
         driver
         app_update
+        # FW-01 (round-2 pr66): factory_keygen drives the UART0 factory
+        # console via the vfs/termios layer; the real build catches the
+        # missing requirement that the host harness cannot.
+        vfs
         bt
         # esp_random.h for tweetnacl_port.c (hardware RNG backing randombytes)
         esp_hw_support
