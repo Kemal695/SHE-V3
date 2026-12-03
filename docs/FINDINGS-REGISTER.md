@@ -20,13 +20,15 @@ QUA-02 tranches, P3 hygiene set). Wave 8–11 per-row evidence lives in that
 closeout's README, which was not committed to the repo — rows closed there
 are cited as `Wave 8–11 (PR #22)`.
 
-**Scoreboard reconciliation:** this register counts **63 CLOSED + 3 PARTIAL
-= 66 closed-or-partial**, vs **64** in the Wave-13 closeout scoreboard
-(63 at its ship, +1 for FW-04's bench closure, then QUA-02's ratchet
-tranche). The 2-row delta is most likely in the Wave 8–11 closeout's
-per-row statuses (its README was not committed); the two rows most worth
-re-confirming are SEC-01 and SEC-02 (marked ⚠︎). A closeout-README
-reconciliation is the follow-up audit task.
+**Scoreboard reconciliation (audited 2026-12-03 against the review PDF):**
+the first cut of this register had 89 rows — **ADM-02** (Wave 9, `d55aaef`)
+had been dropped, and **SEC-06** was mislabeled P1 (the review's phase
+appendix puts its ENFORCE flip in P2). Both fixed; all **90** IDs from
+`SHE-V3-Production-Readiness-Review.pdf` are now present with review-matching
+phases. See the Count section for the corrected scoreboard. The remaining
+reconciliation follow-up: the two `CLOSED ⚠︎` rows (SEC-01, SEC-02) rest on
+the Wave 8–11 closeout README, which was not committed — confirm against it
+when it surfaces.
 
 ## Register
 
@@ -48,7 +50,8 @@ reconciliation is the follow-up audit task.
 | MOB-05 | High | Mobile | iOS not shippable: no permission strings, no Podfile | P2 | S | CLOSED | Wave 8–11 (PR #22) |
 | QUA-01 | High | Backend | Scheduled jobs unsafe on the declared two-instance deployment | P2 | M | CLOSED | Wave 8–11 (PR #22) |
 | QUA-02 | High | Backend | Critical services lack behavioural tests; no repository/RLS tests | P2 | L | PARTIAL | Tranche 1 (PR #34), CI ratchet for firmware harness (PR #55); remaining tranches = test-writing L |
-| SEC-06 | Medium | Security | Entitlements shadow-only, fail open; payment completion unaudited | P1 | S | OPEN | ENFORCE flip after staging + 1 clean shadow week (SEC06-GRADUATION-CARD) |
+| SEC-06 | Medium | Security | Entitlements shadow-only, fail open; payment completion unaudited | P2 | S | OPEN | ENFORCE flip after staging + 1 clean shadow week (SEC06-GRADUATION-CARD) |
+| ADM-02 | Medium | Console | No role-based navigation, no identity in the shell, no shell logout | P2 | M | CLOSED | Wave 9 (`d55aaef`): role-aware sidebar nav, identity + Logout in the shell (`admin-web/lib/components/sidebar.tsx` header cites ADM-02) |
 | ADM-03 | Medium | Console | Refresh cookie JS-readable, not Secure, 30 days | P2 | S | CLOSED | Wave 8–11 (PR #22) |
 | ADM-04 | Medium | Console | Open redirect via ?redirect= | P1 | S | CLOSED | Wave 8–11 (PR #22) |
 | ADM-05 | Medium | Console | Impersonation lifecycle untracked; curl hint prints proxy path | P2 | S | CLOSED | Wave 9 (`d55aaef`) |
@@ -124,15 +127,16 @@ reconciliation is the follow-up audit task.
 
 ## Count
 
-- **CLOSED:** 65 · **PARTIAL:** 2 (FW-08, QUA-02) · **OPEN:** 23
-  (3 bench/schedule-blocked + 20 P3 hygiene)
-- D1–D4 decided 2026-12-03 (`docs/DECISIONS-2026-12-03.md`): MOB-04 CLOSED
-  (product decision) → 65/90. FW-07 remainder (per-source 401 backoff)
-  CLOSED → scoreboard **66/90** closed-or-partial. MOB-02 and FW-01 are the
-  remaining unblocked code work; FW-01 scheduled post-FW-08.
-- Scoreboard convention (closeouts): CLOSED + PARTIAL = **67 closed-or-partial
-  here vs 64 in the Wave-13 closeout** — reconcile the 3-row delta against the
-  Wave 8–11 closeout README (⚠︎ rows: SEC-01, SEC-02) before relying on the
-  exact number.
-- Path to 90/90: FW-08 bench (+1) → MOB-02, FW-01 →
-  SEC-06 graduation → QUA-02 tranches → P3 hygiene waves.
+- **CLOSED:** 63 (+2 `CLOSED ⚠︎`: SEC-01, SEC-02 — closed per the Wave 8–11
+  closeout, whose README was not committed) · **PARTIAL:** 2 (FW-08,
+  QUA-02) · **OPEN:** 23 (3 bench/schedule-blocked + 20 P3 hygiene).
+  Rows: 90, matching the review's P0=2 / P1=20 / P2=48 / P3=20 split.
+- Closed-or-partial scoreboard: **67/90** (65 without the two ⚠︎ rows).
+  2026-12-03 closures: MOB-04 (decision D3), FW-07 (per-source 401 backoff,
+  PR #58), MOB-02 (device-cert pinning, PR #59).
+- Remaining code work: FW-01 (D4-A canonical key flow, sequenced post-FW-08),
+  SEC-06 graduation (staging + 1 clean shadow week), QUA-02 tranches,
+  MOB-15 (L-sized refactor), P3 hygiene waves. FW-08 bench is the user's
+  next move (rogue-host session).
+- Path to 90/90: FW-08 bench (+1) → FW-01 → SEC-06 graduation → QUA-02
+  tranches → P3 hygiene waves.
