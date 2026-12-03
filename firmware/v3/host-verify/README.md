@@ -1,4 +1,4 @@
-# Host verification harness — Wave 13 (FW-04 + FW-08)
+# Host verification harness — Wave 13 (FW-04 + FW-08) + FW-07 backoff battery
 
 What ran in the Wave-13 sandbox, re-runnable on any Linux/macOS box with gcc
 and curl. **This harness now runs in CI as the `Firmware host checks` job**
@@ -6,7 +6,7 @@ and curl. **This harness now runs in CI as the `Firmware host checks` job**
 container image it was verified with. cJSON is pinned to the `v1.7.18`
 release tag for reproducible CI runs.
 
-Two checks:
+Four checks:
 
 1. `test_fw04.c` — the OTA parser extracted VERBATIM from
    `firmware/v3/main/ota_handler.c` (the extraction is part of `run.sh`, so
@@ -19,6 +19,15 @@ Two checks:
    `she_mqtt.c`'s `broker_refresh_if_unreachable()` compiled against the real
    `net_discovery.h`. Catches field-name/signature drift between the two
    files. (Compile-only.)
+
+3. `test_backoff.c` — FW-07: `firmware/v3/main/auth_backoff.c` compiled
+   VERBATIM (the module is pure C99 with zero ESP includes — that constraint
+   is what makes the harness possible) and run through a 9-case policy
+   battery: limit/lock/expiry, escalation doubling with the MAXL clamp,
+   failure-window aging, success-clear, per-source independence, table
+   eviction, the untracked zero-IP bucket, and monotonic `retry_after`. The
+   policy constants are duplicated in the test as a tripwire — change them in
+   the module and the battery must be re-tuned in the same commit.
 
 `run.sh` additionally syntax-checks `net_discovery.c` against the REAL
 ESP-IDF v5.1.4 `esp_tls.h`/`esp_tls_errors.h` fetched from the
@@ -37,6 +46,4 @@ Expected output ends with:
     44 passed, 0 failed
     net_discovery.c: REAL-IDF-header syntax check clean
     wiring: compiles clean against real net_discovery.h
-
-CI candidate: steps 1 and 2 need no hardware and are the natural firmware
-half of the QUA-02 ratchet.
+    ALL BACKOFF TESTS PASSED

@@ -14,6 +14,7 @@ idf_component_register(
         "ble_provisioning.c"
         "ota_handler.c"
         "local_ctrl.c"
+        "auth_backoff.c"
         "relay_driver.c"
         "feedback_monitor.c"
         "input_monitor.c"
