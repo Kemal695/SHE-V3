@@ -9,7 +9,7 @@
  *   3. Driver init (PCF8574, CD4051, PZEM)
  *   4. Restore last relay state from NVS (persist property)
  *   5. Node init — device_profiles.c builds the RainMaker hierarchy
- *   6. If not provisioned → start BLE provisioning (blocks)
+ *   6. If not provisioned → start factory keygen console (FW-01) + BLE provisioning (blocks)
  *   7. Wi-Fi connect (from NVS creds, 30s timeout)
  *   8. MQTT connect (mTLS, cert from fctry NVS)
  *      - Set LWT: {"status":"offline"} (JSON, P1-13)
@@ -28,6 +28,7 @@
 #include "app_wifi.h"
 #include "she_mqtt.h"
 #include "ble_provisioning.h"
+#include "factory_keygen.h"   /* FW-01: on-chip keygen console (ADR-014) */
 #include "ota_handler.h"
 #include "local_ctrl.h"
 #include "relay_driver.h"
@@ -635,19 +636,37 @@ void app_main(void) {
      */
     if (!ble_provisioning_is_provisioned()) {
         ESP_LOGI(TAG, "Step 6: Device not provisioned — starting BLE provisioning");
+
+        /* 6a. FW-01 (ADR-014, D4): while the board is in its factory state, the
+         * on-chip keygen console serves the SHE-KEYGEN line protocol on the
+         * boot UART, so the factory workstation can drive keygen -> CSR ->
+         * signed-cert without the private key ever leaving the device
+         * (scripts/factory-csr-flow.py is the workstation half). Started
+         * BEFORE BLE provisioning so the console is alive even on a board
+         * whose fctry image has no PoP yet. Non-fatal by design: a board
+         * without the console still boots and advertises normally. */
+        esp_err_t fk_err = factory_keygen_start();
+        if (fk_err != ESP_OK) {
+            ESP_LOGW(TAG, "Step 6a: factory keygen console not started (%s) — "
+                         "on-chip CSR flow unavailable, legacy flash still works",
+                     esp_err_to_name(fk_err));
+        }
+
         esp_err_t prov_err = ble_provisioning_start(node);
 
         if (prov_err != ESP_OK) {
             ESP_LOGE(TAG, "Step 6: BLE provisioning did not start: %s", esp_err_to_name(prov_err));
             ESP_LOGE(TAG, "  The fctry partition has no usable PoP, so this board is not");
-            ESP_LOGE(TAG, "  factory-provisioned. Write the identity image, then reboot:");
+            ESP_LOGE(TAG, "  factory-provisioned. Provision it on-chip (FW-01, ADR-014):");
+            ESP_LOGE(TAG, "    python scripts/factory-csr-flow.py --port <PORT>");
+            ESP_LOGE(TAG, "  (keygen + CSR + signed cert over the console; the private");
+            ESP_LOGE(TAG, "   key is generated on-chip and never leaves the device).");
+            ESP_LOGE(TAG, "  Legacy workstation flow (key generated on the PC — keep only");
+            ESP_LOGE(TAG, "  for re-provisioning boards already flashed that way):");
             ESP_LOGE(TAG, "    python scripts/issue-device-cert.py <MAC> --api http://<host>:8080");
             ESP_LOGE(TAG, "    python scripts/build-device-nvs.py --mac <MAC> --sku SHE-R24 \\");
             ESP_LOGE(TAG, "        --cert scripts/device-certs/<cn>.cert.pem \\");
             ESP_LOGE(TAG, "        --key  scripts/device-certs/<cn>.key.pem");
-            ESP_LOGE(TAG, "    python scripts/flash-fctry.py --port <PORT>");
-            ESP_LOGE(TAG, "  (flash-fctry.py writes ONLY fctry @0x5C0000, so Wi-Fi creds in");
-            ESP_LOGE(TAG, "   the nvs partition survive. Do not erase-flash.)");
             ESP_LOGE(TAG, "  Holding here (no reboot) so this console stays readable.");
         } else {
             ESP_LOGI(TAG, "Step 6: BLE provisioning is running — waiting for the app");

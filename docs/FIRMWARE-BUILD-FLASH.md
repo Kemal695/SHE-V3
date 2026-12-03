@@ -350,3 +350,48 @@ If it reports 4 MB, rebuild against a 4 MB partition table before flashing
 | `scripts/flash-esp32.py` | preflight + flash with correct offsets, `--flash_size detect` |
 | `scripts/esp32-probe.py` | reset-polarity matrix; shows whether the board transmits at all |
 | `scripts/esp32-listen.py` | passive listener; use while pressing EN / BOOT by hand |
+
+---
+
+## 7. Provisioning a board (FW-01: on-chip keygen, ADR-014)
+
+The canonical flow since FW-01: the device generates its own ECDSA P-256
+keypair on-chip and the workstation only ever sees the CSR and the signed
+cert. Nothing below writes a private key anywhere off the device.
+
+```bash
+# 1. Build + flash the firmware (§2/§3). It must include factory_keygen.c
+#    (FW-01 wave or later).
+
+# 2. Flash the fctry identity image — PoP + metadata only, NO cert/key.
+#    (build-device-nvs.py's --cert/--key are now optional; omit both.)
+python scripts/build-device-nvs.py --mac 10:06:1C:AE:53:28 \
+    --pop <9-digit CSPRNG PoP>
+# then write fctry.bin @0x5C0000 as the script prints (device in download
+# mode: hold BOOT, tap EN, release BOOT)
+
+# 3. Reboot the board and drive the CSR flow over the console:
+python scripts/factory-csr-flow.py --port COM3 \
+    --expect-mac 10:06:1C:AE:53:28 \
+    --api http://<backend-host>:8080
+#   HELLO -> KEYGEN (on-chip) -> CSR -> /internal/ca/sign-and-register ->
+#   CERT back over the console -> STATUS must end state=COMPLETE.
+#   --expect-mac is the PCB barcode scan: the tool refuses to submit a CSR
+#   whose CN does not match it.
+
+# 4. QC: the device now boots to BLE provisioning (Wi-Fi creds still absent)
+#    with cert + key in fctry NVS — the MQTT-connect QC path works.
+```
+
+The board console announces `SHE-KEYGEN READY` right after boot when it is
+unprovisioned; the full protocol is in V3-FACTORY-OPS §3.4.
+
+LEGACY workstation flow (key generated on the PC — only for re-provisioning
+boards already flashed that way; never for new units):
+
+```bash
+python scripts/issue-device-cert.py <MAC> --api http://<host>:8080
+python scripts/build-device-nvs.py --mac <MAC> --pop <PoP> \
+    --cert scripts/device-certs/<cn>.cert.pem \
+    --key  scripts/device-certs/<cn>.key.pem
+```
