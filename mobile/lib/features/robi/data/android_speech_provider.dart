@@ -14,6 +14,7 @@ import 'package:speech_to_text/speech_to_text.dart';
 import '../../../core/storage/secure_storage.dart';
 import 'speech_recognition_provider.dart';
 import 'voice_diagnostics.dart';
+import '../../../core/logging/app_logger.dart';
 
 class AndroidSpeechProvider implements SpeechRecognitionProvider {
   final SpeechToText _speech = SpeechToText();
@@ -93,7 +94,7 @@ class AndroidSpeechProvider implements SpeechRecognitionProvider {
       }
 
       final locales = await _speech.locales();
-      debugPrint('Voice: recognizer locales = '
+      appLogger.d('Voice: recognizer locales = '
           '${locales.map((l) => l.localeId).toList()}');
 
       // Resolve the language FIRST: explicit call > user's voice-language
@@ -251,7 +252,7 @@ class AndroidSpeechProvider implements SpeechRecognitionProvider {
       // recognizer refuses it, fall back to English rather than leaving the
       // microphone dead — and say so in the log so this is diagnosable.
       if (!_forcedAmharic) rethrow;
-      debugPrint('Voice: am-ET rejected ($e) — falling back to English');
+      appLogger.d('Voice: am-ET rejected ($e) — falling back to English');
       _localeId = 'en-US';
       _amharic = false;
       _forcedAmharic = false;

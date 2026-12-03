@@ -13,6 +13,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/v3_design_tokens.dart';
+import '../../../l10n/app_localizations.dart';
 
 class VoiceCommandsScreen extends StatelessWidget {
   const VoiceCommandsScreen({super.key});
@@ -90,7 +91,8 @@ class VoiceCommandsScreen extends StatelessWidget {
       backgroundColor: V3Colors.background,
       appBar: AppBar(
         backgroundColor: V3Colors.background,
-        title: const Text('Voice commands'),
+        title: Text(
+            AppLocalizations.of(context)?.voiceCommands ?? 'Voice commands'),
       ),
       body: ListView(
         padding: const EdgeInsets.all(V3Spacing.md),

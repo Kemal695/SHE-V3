@@ -17,6 +17,7 @@ import '../../core/network/api_error.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import '../../core/widgets/she_icon_or_image.dart';
 import '../../core/widgets/she_kit.dart';
+import '../../l10n/app_localizations.dart';
 import '../device_detail/node_service.dart' show nodeServiceProvider;
 import 'scene_icons.dart';
 import 'scene_service.dart';
@@ -83,7 +84,8 @@ class _ScenesScreenState extends ConsumerState<ScenesScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(apiErrorMessage(e)),
+          content: Text(
+              apiErrorMessage(e, l10n: AppLocalizations.of(context))),
           backgroundColor: V3Colors.error,
         ),
       );
@@ -114,18 +116,24 @@ class _ScenesScreenState extends ConsumerState<ScenesScreen> {
           context: context,
           builder: (ctx) => AlertDialog(
             backgroundColor: V3Colors.surface,
-            title:  Text('Delete scene?',
+            title: Text(
+                AppLocalizations.of(context)?.deleteSceneTitle ??
+                    'Delete scene?',
                 style: TextStyle(color: V3Colors.textPrimary)),
-            content: Text('This removes "${scene.name}". Devices are not changed.',
-                style:  TextStyle(color: V3Colors.textSecondary)),
+            content: Text(
+                AppLocalizations.of(context)
+                        ?.deleteSceneBody(scene.name) ??
+                    'This removes "${scene.name}". Devices are not changed.',
+                style: TextStyle(color: V3Colors.textSecondary)),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancel'),
+                child: Text(
+                    AppLocalizations.of(context)?.cancel ?? 'Cancel'),
               ),
               TextButton(
                 onPressed: () => Navigator.pop(ctx, true),
-                child:  Text('Delete',
+                child: Text(AppLocalizations.of(context)?.delete ?? 'Delete',
                     style: TextStyle(color: V3Colors.error)),
               ),
             ],
@@ -151,7 +159,9 @@ class _ScenesScreenState extends ConsumerState<ScenesScreen> {
           error: (err, _) => Center(
             child: Padding(
               padding: const EdgeInsets.all(V3Spacing.xl),
-              child: Text('Could not load scenes: $err',
+              child: Text(
+                  AppLocalizations.of(context)?.couldNotLoadScenes(err.toString()) ??
+                      'Could not load scenes: $err',
                   textAlign: TextAlign.center,
                   style:  TextStyle(color: V3Colors.text2)),
             ),
@@ -408,11 +418,23 @@ class _ScenesScreenState extends ConsumerState<ScenesScreen> {
                       _confirmDelete(scene);
                   }
                 },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'activate', child: Text('Activate')),
-                  PopupMenuItem(value: 'details', child: Text('Details')),
-                  PopupMenuItem(value: 'edit', child: Text('Edit')),
-                  PopupMenuItem(value: 'delete', child: Text('Delete')),
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                      value: 'activate',
+                      child: Text(AppLocalizations.of(context)?.activate ??
+                          'Activate')),
+                  PopupMenuItem(
+                      value: 'details',
+                      child: Text(AppLocalizations.of(context)?.details ??
+                          'Details')),
+                  PopupMenuItem(
+                      value: 'edit',
+                      child: Text(AppLocalizations.of(context)?.edit ??
+                          'Edit')),
+                  PopupMenuItem(
+                      value: 'delete',
+                      child: Text(AppLocalizations.of(context)?.delete ??
+                          'Delete')),
                 ],
               ),
             ),
@@ -435,7 +457,8 @@ class _ScenesScreenState extends ConsumerState<ScenesScreen> {
           children: [
             ListTile(
               leading:  Icon(Icons.play_arrow, color: V3Colors.successAlt),
-              title: const Text('Activate'),
+              title: Text(AppLocalizations.of(context)?.activate ??
+                  'Activate'),
               onTap: () {
                 Navigator.pop(ctx);
                 _activate(scene);
@@ -444,7 +467,8 @@ class _ScenesScreenState extends ConsumerState<ScenesScreen> {
             ListTile(
               leading:  Icon(Icons.info_outline,
                   color: V3Colors.text2),
-              title: const Text('Details'),
+              title: Text(AppLocalizations.of(context)?.details ??
+                  'Details'),
               onTap: () {
                 Navigator.pop(ctx);
                 context.push('/scenes/${scene.id}');
@@ -452,7 +476,8 @@ class _ScenesScreenState extends ConsumerState<ScenesScreen> {
             ),
             ListTile(
               leading:  Icon(Icons.edit_outlined, color: V3Colors.text2),
-              title: const Text('Edit'),
+              title:
+                  Text(AppLocalizations.of(context)?.edit ?? 'Edit'),
               onTap: () {
                 Navigator.pop(ctx);
                 _openEditor(context, scene);
@@ -461,7 +486,8 @@ class _ScenesScreenState extends ConsumerState<ScenesScreen> {
             ListTile(
               leading:  Icon(Icons.delete_outline,
                   color: V3Colors.errorAlt),
-              title: const Text('Delete'),
+              title: Text(AppLocalizations.of(context)?.delete ??
+                  'Delete'),
               onTap: () {
                 Navigator.pop(ctx);
                 _confirmDelete(scene);
@@ -486,7 +512,8 @@ class _ScenesScreenState extends ConsumerState<ScenesScreen> {
           children: [
             Icon(Icons.add, size: 24, color: V3Colors.dim),
             const SizedBox(height: 8),
-            Text('Create Scene',
+            Text(AppLocalizations.of(context)?.createScene ??
+                'Create Scene',
                 style: TextStyle(
                     color: V3Colors.dim,
                     fontSize: 12.5,
@@ -614,7 +641,10 @@ class _SceneEditorDialogState extends ConsumerState<_SceneEditorDialog> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not upload that image: $e')),
+        SnackBar(
+            content: Text(
+                AppLocalizations.of(context)?.couldNotUploadImage(e.toString()) ??
+                    'Could not upload that image: $e')),
       );
     } finally {
       if (mounted) setState(() => _uploading = false);
@@ -657,7 +687,9 @@ class _SceneEditorDialogState extends ConsumerState<_SceneEditorDialog> {
     return AlertDialog(
       backgroundColor: V3Colors.surface,
       title: Text(
-        widget.existing == null ? 'New scene' : 'Edit scene',
+        widget.existing == null
+            ? (AppLocalizations.of(context)?.newScene ?? 'New scene')
+            : (AppLocalizations.of(context)?.editScene ?? 'Edit scene'),
         style:  TextStyle(color: V3Colors.textPrimary),
       ),
       content: ConstrainedBox(
@@ -671,7 +703,8 @@ class _SceneEditorDialogState extends ConsumerState<_SceneEditorDialog> {
                 controller: _nameCtrl,
                 style:  TextStyle(color: V3Colors.textPrimary),
                 decoration: InputDecoration(
-                  labelText: 'Scene name',
+                  labelText: AppLocalizations.of(context)?.sceneName ??
+                      'Scene name',
                   labelStyle:
                        TextStyle(color: V3Colors.textSecondary),
                   enabledBorder: OutlineInputBorder(
@@ -738,7 +771,8 @@ class _SceneEditorDialogState extends ConsumerState<_SceneEditorDialog> {
                       ),
                     ),
                     IconButton(
-                      tooltip: 'Remove image',
+                      tooltip: AppLocalizations.of(context)?.removeImage ??
+                          'Remove image',
                       onPressed: _uploading
                           ? null
                           : () => setState(() => _image = null),
@@ -773,12 +807,16 @@ class _SceneEditorDialogState extends ConsumerState<_SceneEditorDialog> {
                   child:
                       CircularProgressIndicator(color: V3Colors.primary),
                 ),
-                error: (e, _) => Text('Could not load devices: $e',
+                error: (e, _) => Text(
+                    AppLocalizations.of(context)?.couldNotLoadDevices(e.toString()) ??
+                        'Could not load devices: $e',
                     style:  TextStyle(color: V3Colors.error)),
                 data: (devices) {
                   _seedSelection(devices);
                   if (devices.isEmpty) {
-                    return  Text('No devices found in this home.',
+                    return Text(
+                        AppLocalizations.of(context)?.noDevicesFoundHome ??
+                            'No devices found in this home.',
                         style: TextStyle(color: V3Colors.textSecondary));
                   }
                   return Column(
@@ -806,7 +844,9 @@ class _SceneEditorDialogState extends ConsumerState<_SceneEditorDialog> {
                             ? Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                   Text('Off',
+                                   Text(
+                                      AppLocalizations.of(context)?.offLabel ??
+                                          'Off',
                                       style: TextStyle(
                                           color: V3Colors.textSecondary,
                                           fontSize: 11)),
@@ -818,7 +858,9 @@ class _SceneEditorDialogState extends ConsumerState<_SceneEditorDialog> {
                                     onChanged: (v) => setState(
                                         () => _selected[k] = v),
                                   ),
-                                   Text('On',
+                                   Text(
+                                      AppLocalizations.of(context)?.onLabel ??
+                                          'On',
                                       style: TextStyle(
                                           color: V3Colors.textSecondary,
                                           fontSize: 11)),
@@ -837,7 +879,8 @@ class _SceneEditorDialogState extends ConsumerState<_SceneEditorDialog> {
       actions: [
         TextButton(
           onPressed: _saving ? null : () => Navigator.pop(context),
-          child:  Text('Cancel',
+          child: Text(
+              AppLocalizations.of(context)?.cancel ?? 'Cancel',
               style: TextStyle(color: V3Colors.textSecondary)),
         ),
         ElevatedButton(
@@ -857,8 +900,8 @@ class _SceneEditorDialogState extends ConsumerState<_SceneEditorDialog> {
                   child: CircularProgressIndicator(
                       strokeWidth: 2, color: Colors.white),
                 )
-              : const Text('Save',
-                  style: TextStyle(color: Colors.white)),
+              : Text(AppLocalizations.of(context)?.save ?? 'Save',
+                  style: const TextStyle(color: Colors.white)),
         ),
       ],
     );
@@ -868,7 +911,10 @@ class _SceneEditorDialogState extends ConsumerState<_SceneEditorDialog> {
     final name = _nameCtrl.text.trim();
     if (name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please give the scene a name')),
+        SnackBar(
+            content: Text(
+                AppLocalizations.of(context)?.pleaseNameScene ??
+                    'Please give the scene a name')),
       );
       return;
     }

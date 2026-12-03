@@ -1,5 +1,6 @@
 {
   "@@locale": "am",
+  "@@note": "am: pre-translation scaffold — keys added by MOB-13 carry the English source copy verbatim and await native-speaker review (V3-I18N §7.2, Phase-4 gate). Do not ship GA without that review.",
   "appTitle": "ስማርት መኖር ኢትዮጵያ",
   "login": "ግባ",
   "register": "ተመዝገብ",
@@ -131,7 +132,6 @@
   "invalidPhone": "የኢትዮጵያ ስልክ ቅርጸት: +2519XXXXXXXX ወይም 09XXXXXXXX",
   "donatedHaveAccount": "መለያ አለዎት? ግባ",
   "noAccountRegister": "መለያ የለዎትም? ተመዝገብ",
-
   "loading": "በመጫን ላይ",
   "skip": "ዝለል",
   "next": "ቀጣይ",
@@ -171,7 +171,6 @@
   "markAllRead": "ሁሉንም እንደተነበበ ምልክት አድርግ",
   "noNotifications": "እስካሁን ማሳወቂያ የለም",
   "activate": "አስጀምር",
-
   "otaTitle": "የሶፍትዌር ዝማኔ",
   "otaSubtitle": "የመሣሪያ ዝማኔዎችን ይፈትሹ እና ይጫኑ",
   "otaDevices": "መሣሪያዎች",
@@ -273,5 +272,1280 @@
   "queuedEmptyTitle": "በተራ የተቀመጠ የለም",
   "queuedEmptyBody": "ከመስመር ውጪ ሲሆኑ የሚልኩት ትእዛዝ እዚህ ተጠብቆ በራስ-ሰር ይላካል።",
   "queuedSendAll": "ሁሉንም ላክ",
-  "queuedClear": "አጽዳ"
+  "queuedClear": "አጽዳ",
+  "errorWidgetMessage": "Something went wrong. Restart the app if this persists.",
+  "splashWordmark1": "ስማርት መኖር",
+  "splashWordmark2": "ኢትዮጵያ",
+  "mfaCodeInvalidApp": "That code did not match. Check your authenticator app and try the next code.",
+  "invalidCredentials": "Invalid email or password",
+  "mfaPromptBody": "Enter the 6-digit code from your authenticator app, or a 10-character recovery code if you no longer have the app.",
+  "mfaCodeLabel": "Code or recovery code",
+  "signIn": "Sign In",
+  "resetPasswordTitle": "Reset your password",
+  "resetEmailHint": "The email you signed up with",
+  "resetLinkSent": "If that email has an account, a reset link is on its way.",
+  "passwordChanged": "Password changed — you can sign in now.",
+  "chooseNewPassword": "Choose a new password",
+  "newPassword": "New password",
+  "confirmPassword": "Confirm password",
+  "passwordPolicyHint": "At least 12 characters, with uppercase, lowercase, a number and a symbol.",
+  "pwRuleLength": "Password must be at least 12 characters",
+  "pwRuleUppercase": "Password must contain an uppercase letter",
+  "pwRuleLowercase": "Password must contain a lowercase letter",
+  "pwRuleNumber": "Password must contain a number",
+  "pwRuleSymbol": "Password must contain a symbol",
+  "pwRuleMismatch": "The two passwords do not match",
+  "setPassword": "Set password",
+  "continueLabel": "Continue",
+  "tooManyAttempts": "Too many attempts. Try again later.",
+  "cannotReachServer": "Cannot reach server. Check your connection.",
+  "loginFailed": "Login failed. Please try again.",
+  "socialCancelled": "{provider} sign-in cancelled",
+  "@socialCancelled": {
+    "placeholders": {
+      "provider": {
+        "type": "String",
+        "example": "Google"
+      }
+    }
+  },
+  "socialNotAvailable": "{provider} sign-in is not available on this server",
+  "@socialNotAvailable": {
+    "placeholders": {
+      "provider": {
+        "type": "String",
+        "example": "Google"
+      }
+    }
+  },
+  "socialFailed": "{provider} sign-in failed. Please try again.",
+  "@socialFailed": {
+    "placeholders": {
+      "provider": {
+        "type": "String",
+        "example": "Google"
+      }
+    }
+  },
+  "welcomeHome": "Welcome Home",
+  "emailAddressHint": "Email address",
+  "passwordRequired": "Password required",
+  "orContinueWith": "or continue with",
+  "createAccount": "Create account",
+  "footerBrand": "Smart Home Ethiopia • SHE",
+  "serverLabel": "Server: {url}",
+  "@serverLabel": {
+    "placeholders": {
+      "url": {
+        "type": "String",
+        "example": "https://api.she.et"
+      }
+    }
+  },
+  "localControlNoInternet": "Local control (no internet)",
+  "createAccountTitle": "Create Account",
+  "joinShe": "Join Smart Home Ethiopia",
+  "registerSubtitle": "Create your account to start controlling your home",
+  "nameTooShort": "Name is too short",
+  "phoneOptional": "Phone (optional)",
+  "phoneHintFormat": "+2519XXXXXXXX or 09XXXXXXXX",
+  "passwordHelper": "Min 12 chars: 1 upper, 1 lower, 1 digit, 1 special",
+  "emailAlreadyRegistered": "Email already registered. Try logging in.",
+  "registrationFailed": "Registration failed. Please try again.",
+  "alreadyHaveAccount": "Already have an account? ",
+  "pwMinLength": "Min 12 characters",
+  "pwUpper": "Must contain 1 uppercase",
+  "pwLower": "Must contain 1 lowercase",
+  "pwDigit": "Must contain 1 digit",
+  "pwSpecial": "Must contain 1 special char",
+  "mfaStatusError": "Could not read 2FA status: {error}",
+  "@mfaStatusError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "mfaEnterCode": "Enter the 6-digit code from your authenticator app",
+  "mfaCodeInvalidClock": "That code did not match. Check your phone's clock, then try the next code.",
+  "mfaSetupExpired": "Start the setup again — the setup key expired.",
+  "mfaAlreadyOn": "Two-factor authentication is already on.",
+  "mfaNotOn": "Two-factor authentication is not on.",
+  "passwordIncorrect": "Password is incorrect.",
+  "serverError": "Something went wrong on the server. Please try again — if it keeps failing, the backend log has the reason.",
+  "mfaTypePasswordFirst": "Type your password first, then press Turn off.",
+  "mfaOffTitle": "Add a second step when you sign in",
+  "mfaOffBody": "You will be asked for a 6-digit code from an authenticator app (Google Authenticator, Authy, Aegis or 1Password) in addition to your password.",
+  "mfaSetUp": "Set up two-factor authentication",
+  "mfaStep1": "1. Add the secret to your authenticator app",
+  "mfaSetupKeyManual": "Or type this setup key manually:",
+  "setupKeyCopied": "Setup key copied",
+  "copySetupKey": "Copy setup key",
+  "mfaStep2": "2. Enter the 6-digit code it now shows",
+  "sixDigitCode": "6-digit code",
+  "verifyAndTurnOn": "Verify and turn on",
+  "mfaIsOn": "Two-factor authentication is ON",
+  "saveRecoveryCodes": "Save these recovery codes now",
+  "recoveryCodesBody": "They are the only way back in if you lose your phone. They will not be shown again.",
+  "turnOffMfa": "Turn off two-factor authentication",
+  "mfaDisableWhy": "Your password is required, so a stolen unlocked phone cannot quietly remove the second factor.",
+  "manageGroup": "Manage group",
+  "edit": "Edit",
+  "delete": "Delete",
+  "groupCreated": "{name} created · {count} device(s)",
+  "@groupCreated": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "groupUpdated": "{name} updated",
+  "@groupUpdated": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteGroupTitle": "Delete group?",
+  "deleteGroupBody": "This removes \"{name}\". Devices are not changed.",
+  "@deleteGroupBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "groupDeleted": "{name} deleted",
+  "@groupDeleted": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "sceneDefaultName": "ስኪን",
+  "sceneActivated": "{name} on · {count} device(s) updated",
+  "@sceneActivated": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "scenePartlyApplied": "{name} partly applied · {ok} ok, {failedCount} failed: {failedList}",
+  "@scenePartlyApplied": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "ok": {
+        "type": "int"
+      },
+      "failedCount": {
+        "type": "int"
+      },
+      "failedList": {
+        "type": "String"
+      }
+    }
+  },
+  "sceneActivateFailed": "Could not activate {name}: {error}",
+  "@sceneActivateFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "climate": "Climate",
+  "sensors": "Sensors",
+  "addisAbaba": "Addis Ababa",
+  "serverTimeout": "The server took too long to respond. Check that the backend is running and reachable.",
+  "serverUnreachable": "Could not reach the server. Check your Wi-Fi and that the backend is running.",
+  "serverReturned": "Server returned {status}.",
+  "@serverReturned": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "deviceOfflineNotSent": "{name} is offline — the command was not sent.",
+  "@deviceOfflineNotSent": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "onLabel": "On",
+  "offLabel": "Off",
+  "boardUnreachable": "board unreachable",
+  "queuedLocalControlFailed": "Queued — local control failed: {reason}",
+  "@queuedLocalControlFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "couldNotReachDevice": "Could not reach {name}: {error}",
+  "@couldNotReachDevice": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "renameDevice": "Rename device",
+  "nameLabel": "Name",
+  "technicalName": "Technical name: {name}",
+  "@technicalName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "nameCleared": "Name cleared",
+  "renamedTo": "Renamed to \"{name}\"",
+  "@renamedTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "couldNotRename": "Could not rename: {error}",
+  "@couldNotRename": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "parentDevices": "Parent devices",
+  "noHomeLoaded": "No home loaded yet",
+  "noHomeLoadedBody": "Open the dashboard once, then come back here.",
+  "goToDashboard": "Go to dashboard",
+  "failedToLoadDevice": "Failed to load device",
+  "errorLabel": "Error: {error}",
+  "@errorLabel": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "noDevicesInBoard": "No devices in this board.",
+  "failedToSwitch": "Failed to switch {name}",
+  "@failedToSwitch": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "displayName": "Display name",
+  "leaveEmptyDefault": "Leave empty to use the default name",
+  "couldNotUploadImage": "Could not upload that image: {error}",
+  "@couldNotUploadImage": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "enterGroupName": "Enter a group name",
+  "groupName": "Group name",
+  "iconLabel": "Icon",
+  "coverImage": "Cover image",
+  "devicesSelected": "Devices ({count} selected)",
+  "@devicesSelected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noDevicesFoundHome": "No devices found for this home.",
+  "tickRelaysHint": "Tick the relays you want in this group.",
+  "create": "Create",
+  "groupTurned": "{name} turned {state}",
+  "@groupTurned": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "onWord": "on",
+  "offWord": "off",
+  "failedWith": "Failed: {error}",
+  "@failedWith": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteSceneTitle": "Delete scene?",
+  "deleteSceneBody": "This removes \"{name}\". Devices are not changed.",
+  "@deleteSceneBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "details": "Details",
+  "createScene": "Create Scene",
+  "newScene": "New scene",
+  "editScene": "Edit scene",
+  "sceneName": "Scene name",
+  "removeImage": "Remove image",
+  "couldNotLoadDevices": "Could not load devices: {error}",
+  "@couldNotLoadDevices": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "couldNotLoadScenes": "Could not load scenes: {error}",
+  "@couldNotLoadScenes": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "pleaseNameScene": "Please give the scene a name",
+  "sceneActivatedCount": "{name} activated · {count} device(s)",
+  "@sceneActivatedCount": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sceneResultCounts": "{ok} ok · {failed} failed",
+  "@sceneResultCounts": {
+    "placeholders": {
+      "ok": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "failedToLoadEnergy": "Failed to load energy data",
+  "pzemSensorHint": "Make sure your device has a PZEM-004T sensor (SHE-R8/R16).",
+  "energyHistoryDays": "Energy History ({days} days)",
+  "@energyHistoryDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "anomalySubtitle": "Alerts when consumption is 3x above 7-day baseline",
+  "atCurrentRateKwh": "At current rate, ~{kwh} kWh this month",
+  "@atCurrentRateKwh": {
+    "placeholders": {
+      "kwh": {
+        "type": "String"
+      }
+    }
+  },
+  "couldNotLoadGroup": "Could not load the group: {error}",
+  "@couldNotLoadGroup": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "groupNoLongerExists": "This group no longer exists.",
+  "about": "About",
+  "account": "Account",
+  "accountDetailsManaged": "Account details are managed by your home administrator and cannot ",
+  "activateScene": "Activate scene",
+  "add": "Add",
+  "addAnotherDevice": "Add another device",
+  "addAtLeastOneAction": "Add at least one action.",
+  "alerts": "Alerts",
+  "alertsSubtitle": "Offline, firmware & health notices",
+  "apiBaseUrl": "API base URL",
+  "apiBaseUrlHint": "http://<server-ip>:8080",
+  "arriveHome": "Arrive home",
+  "arriveOrLeave": "Arrive or leave?",
+  "atEventEveryDay": "At {event}, every day",
+  "@atEventEveryDay": {
+    "placeholders": {
+      "event": {
+        "type": "String"
+      }
+    }
+  },
+  "atTime": "At {time}",
+  "@atTime": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "atTimeDay": "At {time}, {day}",
+  "@atTimeDay": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "autoFollowLanguage": "Auto (follow app language)",
+  "automationLabel": "Automation",
+  "automationName": "Automation name",
+  "automationWillStop": "\"{name}\" will stop running.",
+  "@automationWillStop": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "availableLater": "Available in a later release",
+  "avatarColour": "Avatar colour",
+  "back": "Back",
+  "boardDidNotConfirm": "Board did not confirm.",
+  "boardIp": "Board IP",
+  "boardIpHelper": "Only needed if the board is not auto-discovered (mDNS). Usually leave blank.",
+  "boardIpHelperShort": "Only if the board is not discovered automatically.",
+  "boardIpHint": "192.168.1.50",
+  "boardIpOptional": "Board IP (optional)",
+  "boardNotReachable": "Board not reachable",
+  "boardRefusedScene": "Board refused the scene: {error}",
+  "@boardRefusedScene": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "boardRefusedSchedule": "Board refused the schedule: {error}",
+  "@boardRefusedSchedule": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "boardReportsOff": "The board reports OFF — no load detected on this circuit.",
+  "boardSettings": "Board settings",
+  "businessPlans": "Business plans",
+  "businessPlansBody": "Business tiers are quoted per property. Contact the SHE team and we ",
+  "cannotReachCloud": "Cannot reach SHE cloud",
+  "changePassword": "Change password",
+  "changePin": "Change PIN",
+  "channelsInScene": "Channels in the scene (leave off to skip):",
+  "chapaSays": "Chapa says: {status}",
+  "@chapaSays": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "chooseAPlan": "Choose a Plan",
+  "chooseFromGallery": "Choose from gallery",
+  "chooseWatchDevice": "Choose the device this automation watches.",
+  "close": "Close",
+  "confirmItsYou": "Confirm it is you",
+  "confirmNewPassword": "Confirm new password",
+  "connect": "Connect",
+  "contactSales": "Contact Sales",
+  "continuousHeyRobi": "Continuous \"Hey Robi\"",
+  "control": "Control",
+  "createAutomation": "Create Automation",
+  "cronLabel": "Cron (min hour day month weekday)",
+  "cronNeedsFiveFields": "Cron needs 5 fields — minute hour day-of-month month day-of-week, ",
+  "cronNeedsFiveFieldsShort": "Needs 5 fields, e.g. \"0 6 * * *\"",
+  "crossesHomeFence": "Runs when your phone crosses the home fence.",
+  "currentPassword": "Current password",
+  "customCron": "Custom cron",
+  "deleteAutomationBody": "Deleting a rule does not change devices.",
+  "deleteAutomationTitle": "Delete automation?",
+  "devices": "Devices",
+  "devicesCouldNotLoad": "Devices could not be loaded — tap Retry above.",
+  "devicesLoadFailedBody": "Could not load your devices, so nothing can be picked yet. ",
+  "disable": "Disable",
+  "disabled": "Disabled",
+  "distanceLabel": "Distance: {meters} m",
+  "@distanceLabel": {
+    "placeholders": {
+      "meters": {
+        "type": "int"
+      }
+    }
+  },
+  "doNothing": "Do nothing",
+  "doThis": "Do this",
+  "duplicate": "Duplicate",
+  "duplicated": "Duplicated.",
+  "editAutomation": "Edit automation",
+  "enable": "Enable",
+  "enableRobi": "Enable Robi?",
+  "enabled": "Enabled",
+  "enterCurrentPassword": "Enter your current password",
+  "enterPasswordResetPin": "Enter your account password to reset the PIN. A wrong password ",
+  "everyActionNeedsDevice": "Every action needs a device — tap it to choose one.",
+  "everyDay": "Every day",
+  "everyDayLower": "every day",
+  "exampleCommands": "Example Commands",
+  "firmware": "Firmware",
+  "firmwareSubtitle": "OTA rollouts & board updates",
+  "forgotPinReset": "Forgot PIN? Reset",
+  "freePlanUpgrade": "Free plan — upgrade to Premium",
+  "groupLabel": "Group",
+  "hiddenNotShown": "Hidden (not shown in the list)",
+  "hideFromList": "Hide from list",
+  "homeLocationSaved": "Home location saved",
+  "hour": "Hour",
+  "httpsOnly": "This build only accepts https:// and wss:// URLs",
+  "included": "Included",
+  "initiatingPayment": "Initiating payment...",
+  "ivePaidCheck": "I've paid — check my subscription",
+  "lastRun": "Last run: {value}",
+  "@lastRun": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "leaveHome": "Leave home",
+  "loadingDevices": "Loading your devices…",
+  "loadingProfile": "Loading your profile...",
+  "localAdminIntro": "These let the app reach your backend and control ",
+  "localAdminSaved": "Local admin settings saved",
+  "localAdminSubtitle": "Server & local Wi-Fi control",
+  "localAdminTitle": "Local admin",
+  "localControl": "Local control",
+  "localControlSection": "Local control (offline Wi-Fi)",
+  "localControlSubtitle": "Control the board directly over Wi-Fi",
+  "localPopDigits": "Local control PoP (9 digits)",
+  "localPopLabel": "Local control PoP (9-digit)",
+  "location": "Location",
+  "locationPermissionRequired": "Location permission is required",
+  "lockCommand": "Lock command",
+  "lockedConfirm": "Locked (confirm before running)",
+  "lockedLabel": "Locked",
+  "manualNothingHint": "A manual automation has nothing to configure — it only runs when ",
+  "matchesWord": "matches",
+  "memberSince": "Member since",
+  "membersMoreSubtitle": "People with access to this home",
+  "mfaSubtitle": "Add a 6-digit code when you sign in",
+  "minute": "Minute",
+  "myCommands": "My commands",
+  "neverRunYet": "Never run yet",
+  "newAutomation": "New automation",
+  "newBoardScene": "New board scene",
+  "newBoardSchedule": "New board schedule",
+  "noActions": "No actions",
+  "noAutomationsHint": "Create one and it runs on its own — no taps needed.",
+  "noAutomationsYet": "No automations yet",
+  "noDaysOneShot": "No days selected = one-shot (fires once).",
+  "noPlansAvailable": "No plans are available right now",
+  "notSetOnAccount": "Not set on this account",
+  "nothingToSetUp": "Nothing to set up",
+  "onASchedule": "On a schedule",
+  "onWeekdays": "on weekdays",
+  "onWeekends": "on weekends",
+  "onlyOnOffSupported": "Only turn on / off is supported yet",
+  "organisation": "Organisation",
+  "paramLabel": "Param",
+  "parentDevicesSubtitle": "Every board provisioned in this home",
+  "passwordChangedSnack": "Password changed",
+  "paymentConfirmed": "Payment confirmed — your plan is active",
+  "phoneNumber": "Phone number",
+  "pickTimeItRuns": "Pick the time it runs",
+  "pinLabel": "PIN",
+  "plan": "Plan",
+  "pleaseNameAutomation": "Please give the automation a name",
+  "popHelper": "On the device label. Lets the app control devices over Wi-Fi when the internet is down.",
+  "popHint": "123456789",
+  "positionPhoto": "Position photo",
+  "preferences": "Preferences",
+  "preferredLanguage": "Preferred language",
+  "profile": "Profile",
+  "profileMoreSubtitle": "Your account, password & details",
+  "profileSubtitle": "View and edit your account info",
+  "recentRuns": "Recent runs",
+  "removePhoto": "Remove photo",
+  "repeat": "Repeat",
+  "reset": "Reset",
+  "resetToDefaults": "Reset to defaults",
+  "resetToDefaultsMsg": "Reset to build defaults",
+  "robi": "Robi",
+  "robiContinuousBody": "Robi will listen continuously for \"Hey Robi\". Audio is analysed ",
+  "robiContinuousFailed": "Could not start continuous listening — microphone ",
+  "robiDownloading": "Downloading speech model… {percent}%",
+  "@robiDownloading": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "robiExperimentalMic": "Experimental: takes the mic and breaks voice commands",
+  "robiHoldingMic": "Holding the microphone — in-app voice is blocked",
+  "robiListening": "Robi is listening for \"Hey Robi\".",
+  "robiNotificationBody": "Robi will show a notification you can tap to open the microphone ",
+  "robiPermissionsRequired": "Microphone and notification permissions are required for the ",
+  "robiReady": "Robi is ready. Tap the Robi notification to speak, or turn on ",
+  "robiSubtitleArmed": "Tap the Robi notification to speak",
+  "robiSubtitleListening": "Listening for \"Hey Robi\" — in-app voice is blocked while this is on",
+  "robiSubtitleOff": "Add a notification you can tap to speak",
+  "runNow": "Run now",
+  "runningLabel": "Running…",
+  "runsWhileOpen": "Runs while the app is open. Stand at home when you set this.",
+  "savingLabel": "Saving…",
+  "sayAnotherCommand": "Say another command",
+  "sayHint": "e.g. goodnight",
+  "sayLabel": "Say",
+  "sceneLabel": "Scene",
+  "sceneNameExample": "Name (e.g. Load shed, Movie)",
+  "scenes": "Scenes",
+  "schedules": "Schedules",
+  "scopeLabel": "Scope",
+  "security": "Security",
+  "selectDevice": "Select device",
+  "selectTime": "Select time",
+  "server": "Server",
+  "serverEndpoints": "Server endpoints",
+  "serverEndpointsHint": "Change these when the backend moves to a new address, ",
+  "setBrightness": "Set brightness",
+  "setColor": "Set color",
+  "setConditionHint": "Set the condition that triggers this automation.",
+  "setDistanceHint": "Set the distance and capture the home point on the previous step. ",
+  "setHomeLocation": "Set home location to my current position",
+  "setPin": "Set PIN",
+  "showHidden": "Show hidden",
+  "showInList": "Show in list",
+  "soon": "Soon",
+  "startingLabel": "Starting…",
+  "stepperDetails": "Details",
+  "stepperThen": "Then",
+  "stepperWhen": "When",
+  "stopListening": "Stop listening",
+  "subscription": "Subscription",
+  "subscriptionSubtitle": "Plan, billing & Premium",
+  "sunrise": "Sunrise",
+  "sunriseOrSunset": "Sunrise or sunset",
+  "sunriseOrSunsetQuestion": "Sunrise or sunset?",
+  "sunset": "Sunset",
+  "takePhoto": "Take photo",
+  "telemetryBoardsSubtitle": "Sensor & energy history for your boards",
+  "telemetryPickSubtitle": "Pick a device to view its history",
+  "tenant": "Tenant",
+  "tenantStatus": "Tenant status",
+  "theme": "Theme",
+  "thenCaps": "THEN",
+  "thenSwitch": "Then switch",
+  "triggerDeviceChange": "When a device changes",
+  "triggerDeviceChangeSubtitle": "e.g. lights turn on, motion detected",
+  "triggerLocationSubtitle": "When you arrive or leave home",
+  "triggerManual": "Manual (tap to run)",
+  "triggerManualSubtitle": "Only runs when you press Run now",
+  "triggerSpecificTime": "At a specific time",
+  "triggerSunrise": "At sunrise or sunset",
+  "triggerSunriseSubtitle": "Runs at a fixed sunrise/sunset time",
+  "triggerTimeSubtitle": "Choose a time and repeat",
+  "triggerWhenI": "Trigger when I…",
+  "turnOff": "Turn OFF",
+  "turnOn": "Turn ON",
+  "turnOnOffSwitch": "Turn ON (off = switch off)",
+  "unknownError": "unknown error",
+  "unlock": "Unlock",
+  "unlockCommand": "Unlock command",
+  "update": "Update",
+  "updatePasswordSubtitle": "Update the password used to sign in",
+  "upgradeTo": "Upgrade to {plan}",
+  "@upgradeTo": {
+    "placeholders": {
+      "plan": {
+        "type": "String"
+      }
+    }
+  },
+  "urlsNeedScheme": "Both URLs must include a scheme (http:// or ws://)",
+  "userId": "User ID",
+  "username": "Username",
+  "verifyingLabel": "Verifying…",
+  "versionSubtitle": "SHE V3 — 3.0.0",
+  "voiceAndRobi": "Voice & Robi",
+  "voiceCommands": "Voice commands",
+  "voiceLanguage": "Voice language",
+  "weekdays": "Weekdays",
+  "weekdaysMonFri": "Weekdays (Mon–Fri)",
+  "weekends": "Weekends",
+  "weekendsSatSun": "Weekends (Sat–Sun)",
+  "whatTime": "What time?",
+  "whenCaps": "WHEN",
+  "whenParamValue": "When {name}.{param} {comparator} {value}",
+  "@whenParamValue": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "param": {
+        "type": "String"
+      },
+      "comparator": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "whenWord": "When",
+  "whenYouTapRunNow": "When you tap Run now",
+  "whichDevice": "Which device?",
+  "wizardStepThen": "What should happen?",
+  "wizardStepWhen": "When does this automation start?",
+  "wsBaseUrl": "WebSocket base URL",
+  "wsBaseUrlHint": "ws://<server-ip>:8080",
+  "yourRole": "Your role",
+  "choosePlan": "Choose {plan}",
+  "@choosePlan": {
+    "placeholders": {
+      "plan": {
+        "type": "String"
+      }
+    }
+  },
+  "couldNotSave": "Could not save: {error}",
+  "@couldNotSave": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "couldNotSetHomeLocation": "Could not set home location: {error}",
+  "@couldNotSetHomeLocation": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "couldNotVerify": "Could not verify: {error}",
+  "@couldNotVerify": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "devicesUnavailable": "Devices unavailable: {error}",
+  "@devicesUnavailable": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "robiSubtitleError": "Not listening: {error}",
+  "@robiSubtitleError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "whenDeviceTurns": "When {name} turns {state}",
+  "@whenDeviceTurns": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "aDevice": "a device",
+  "ccDisableAutomation": "Disable an automation",
+  "ccEnableAutomation": "Enable an automation",
+  "ccRunAutomation": "Run an automation",
+  "ccRunScene": "Run a scene",
+  "ccTurnAllOff": "Turn OFF all",
+  "ccTurnAllOn": "Turn ON all",
+  "ccTurnOffDevice": "Turn OFF a device",
+  "ccTurnOffGroup": "Turn OFF a group",
+  "ccTurnOnDevice": "Turn ON a device",
+  "ccTurnOnGroup": "Turn ON a group",
+  "everything": "Everything",
+  "lights": "Lights",
+  "ok": "OK",
+  "scheduleLabel": "Schedule",
+  "sockets": "Sockets",
+  "turnDevice": "turn {name} {state}",
+  "@turnDevice": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "verifyReset": "Verify & reset",
+  "version": "Version",
+  "whenDeviceChanges": "When {name} changes",
+  "@whenDeviceChanges": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "whenYouTapRun": "When you tap Run",
+  "deviceColon": "Device: {name}",
+  "@deviceColon": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "addingDeviceName": "Adding {name}",
+  "@addingDeviceName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "networkColon": "Network: {ssid}",
+  "@networkColon": {
+    "placeholders": {
+      "ssid": {
+        "type": "String"
+      }
+    }
+  },
+  "sendingWifiDetails": "Sending Wi-Fi details to \"{ssid}\"… {elapsed}s / {total}s",
+  "@sendingWifiDetails": {
+    "placeholders": {
+      "ssid": {
+        "type": "String"
+      },
+      "elapsed": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "bluetoothErrorCode": "Bluetooth error {code}",
+  "@bluetoothErrorCode": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "noAnswerBle": "No answer from {device} over Bluetooth ({seconds}s). Check that the device is powered on and not still connected to another phone, then scan again.",
+  "@noAnswerBle": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      },
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
+  "couldNotConnectBle": "Could not connect to {device}. Make sure it is powered on, nearby, and not already connected to another phone.",
+  "@couldNotConnectBle": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "macSuffixMismatch": "This MAC ends in {suffix} but {device} advertises …{advertised}. Check the label — adding the wrong MAC binds a different device to your home.",
+  "@macSuffixMismatch": {
+    "placeholders": {
+      "suffix": {
+        "type": "String"
+      },
+      "device": {
+        "type": "String"
+      },
+      "advertised": {
+        "type": "String"
+      }
+    }
+  },
+  "serverUnhealthy": "The server at {url} is not healthy (HTTP {code}).\n\nThe device would be told to use an address that is not working, so it would join your Wi-Fi and then never appear.",
+  "@serverUnhealthy": {
+    "placeholders": {
+      "url": {
+        "type": "String"
+      },
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "phoneCannotReachServer": "This phone cannot reach {url}.\n\nThe device is about to be told where the server lives. If that address is wrong it will join your Wi-Fi and then never appear, with no way to recover except re-provisioning.\n\nCheck Settings → Server, and that this phone is on the same network as the server.",
+  "@phoneCannotReachServer": {
+    "placeholders": {
+      "url": {
+        "type": "String"
+      }
+    }
+  },
+  "nodeAddedNotCheckedIn": "{node} was added to your account, but it has not checked in yet.\n\nCheck the Wi-Fi password and try again. If it still does not appear, make sure the device belongs to \"{home}\".",
+  "@nodeAddedNotCheckedIn": {
+    "placeholders": {
+      "node": {
+        "type": "String"
+      },
+      "home": {
+        "type": "String"
+      }
+    }
+  },
+  "lookingForNode": "Looking for the node in your home… ({attempt}/{total})",
+  "@lookingForNode": {
+    "placeholders": {
+      "attempt": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "waitingForDevice": "Waiting for the device to report in… ({attempt}/{total})",
+  "@waitingForDevice": {
+    "placeholders": {
+      "attempt": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "devicesFoundCount": "{count} device(s) found — tap one to continue",
+  "@devicesFoundCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "noDevicesLocationOff": "No devices found, and Location is switched off.\n\nAndroid can hide Bluetooth scan results while Location is off — on Android 11 and older it always does. Turn Location on and scan again.\n\nIf Location is already on, check that the board is powered and that its name starts with \"{prefix}\".",
+  "@noDevicesLocationOff": {
+    "placeholders": {
+      "prefix": {
+        "type": "String"
+      }
+    }
+  },
+  "scanFailedBluetooth": "Scan failed. Check that Bluetooth is on and the Nearby devices permission is granted.\n\n{error}",
+  "@scanFailedBluetooth": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "advertisesSuffixHelper": "This device advertises …{suffix} — type the full MAC from the label (the first 3 bytes are the manufacturer prefix and are not broadcast)",
+  "@advertisesSuffixHelper": {
+    "placeholders": {
+      "suffix": {
+        "type": "String"
+      }
+    }
+  },
+  "provStepSendCreds": "Sending Wi-Fi credentials",
+  "provStepConfirmWifi": "Confirming Wi-Fi connection",
+  "provStepConfigureNode": "Configuring node association",
+  "provStepConfirmNode": "Confirming node association",
+  "provStepSetupNode": "Setting up the node",
+  "preparingBluetooth": "Preparing Bluetooth…",
+  "preparingCamera": "Preparing the camera…",
+  "scanningDevices": "Scanning devices…",
+  "noDevicesFound": "No devices found.",
+  "deviceNamePrefix": "Device name prefix",
+  "stopWaitingAndContinue": "Stop waiting and continue",
+  "continueToDashboard": "Continue to dashboard",
+  "openAndroidSettings": "Open Android settings",
+  "deviceAddedSuccessfully": "Device Added Successfully!!",
+  "openingDashboard": "Opening dashboard…",
+  "scanQrCodeShort": "Scan QR code",
+  "qrOrBluetooth": "The QR on the device label adds it in one step. Otherwise pair over Bluetooth:",
+  "changePrefix": "Change prefix",
+  "scanningDots": "Scanning…",
+  "scanButton": "Scan",
+  "popIntro": "Enter the proof of possession (PoP) for this device. It is the 9-digit code printed on the device label or QR code.",
+  "proofOfPossession": "Proof of possession",
+  "macNextHint": "Next you will be asked for the device MAC address. Have the label handy, or scan the QR code instead.",
+  "scanQrInstead": "Scan QR code instead",
+  "macFromQrHelper": "Read from the QR code on the device label.",
+  "enterDifferentMac": "Enter a different MAC",
+  "typeFullMac": "Type the full 12-digit MAC printed on the device label",
+  "needsAll12Hex": "Needs all 12 hex digits",
+  "noQrMacNote": "No QR code was scanned, so SHE cannot read the address off the device — this is the only way to bind the right board to your home.",
+  "modelLabel": "Model",
+  "homeNameFallback": "Home",
+  "homeHelper": "Add the device to the home it was factory-registered to — the backend addresses it by home, so a mismatch means commands never reach it.",
+  "networkNameSsid": "Network name (SSID)",
+  "ssidTapHint": "Tap a network below, or type a hidden one",
+  "refreshNetworks": "Refresh the network list",
+  "noNetworksYet": "No networks found. If yours is hidden, type its name above — otherwise tap refresh.",
+  "couldNotRefreshNetworks": "Could not refresh the list. Tap the button to try again.",
+  "noNetworksFoundYet": "No networks found yet — try again in a moment.",
+  "provisionButton": "Provision",
+  "unnamedNetwork": "(unnamed)",
+  "openingCamera": "Opening the camera…",
+  "cameraPermissionNeeded": "SHE needs the camera permission to read the QR code on the device label. Allow the camera for this app in Android Settings, then try again.",
+  "qrNoPop": "That QR code has no proof of possession — enter the 9-digit code printed on the label.",
+  "qrNoName": "That QR code has no device name. Scan for Bluetooth devices below and pick yours — the proof of possession you scanned has been filled in.",
+  "qrNotProvCode": "That QR code is not a device provisioning code. Scan the sticker on the device enclosure.",
+  "popMustBe9Digits": "PoP must be the 9-digit code printed on the device label or QR.",
+  "verifyingPop": "Verifying proof of possession…",
+  "incorrectPop": "Incorrect proof of possession. Check the 9-digit code on the device label and try again.",
+  "fullMacNeeded": "Enter the full 12-digit MAC (AA:BB:CC:DD:EE:FF) from the device label. The last 3 bytes alone are not enough.",
+  "selectWifiHint": "Select a Wi-Fi network, or type the name of your hidden network.",
+  "checkingServer": "Checking the server address…",
+  "couldNotAddDevice": "Could not add the device to your account. Please try again.",
+  "somethingWentWrong": "Something went wrong while adding the device. Please try again.",
+  "proofOfPossessionTitle": "Proof of Possession",
+  "deviceDetailsTitle": "Device Details",
+  "addingDeviceTitle": "Adding Device",
+  "theSelectedHome": "the selected home",
+  "tryAgain": "Try again",
+  "scanDeviceQr": "Scan device QR",
+  "popHint9": "123456789",
+  "macHintExample": "AA:BB:CC:DD:EE:FF",
+  "passwordDots": "••••••••",
+  "energyTodayAggregated": "Today · aggregated across boards",
+  "energyToday": "Energy today",
+  "thisWeek": "This week",
+  "boardsCount": "Boards",
+  "noBoardReadingsYet": "No per-board readings yet. Tap a board to see its own energy history.",
+  "last7Days": "Last 7 days",
+  "perBoard": "Per board",
+  "noBoardsYet": "No boards yet.",
+  "energyUnavailable": "Energy unavailable",
+  "energyLoading": "Loading…",
+  "energyPhase4Live": "Live metrics available — Phase 4",
+  "energyPhase4Soon": "Phase 4 — per-home aggregation coming soon",
+  "filterSystem": "System",
+  "filterDevices": "Devices",
+  "filterSecurity": "Security",
+  "nothingInFilter": "Nothing in this filter",
+  "notificationsHintAll": "Device, energy and security alerts will appear here.",
+  "notificationsHintFiltered": "Try a different category.",
+  "allLabel": "All",
+  "prefixHint": "SHE-",
+  "gotIt": "Got it",
+  "availableOnPlan": "Available on the {plan} plan.",
+  "@availableOnPlan": {
+    "placeholders": {
+      "plan": {
+        "type": "String"
+      }
+    }
+  },
+  "boardScenes": "Board scenes",
+  "boardScenesCount": "{count} · one tap, no internet needed",
+  "@boardScenesCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "noBoardScenes": "No board scenes",
+  "noBoardScenesBody": "A board scene stores channel states on the board itself and applies them with one tap — internet or not.",
+  "boardSchedules": "Board schedules",
+  "boardSchedulesCount": "{count} · run on the board, no internet needed",
+  "@boardSchedulesCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "noBoardSchedules": "No board schedules",
+  "noBoardSchedulesBody": "Schedules you add here are stored on the board itself and keep running through internet outages.",
+  "holdToSpeakSemantics": "Voice control — hold to speak",
+  "heard": "Heard",
+  "trySaying": "Try saying",
+  "trySayingBody": "turn on socket 1 · turn off light 2 · switch on socket 1 · turn on the living room",
+  "amharicNotSupported": "Amharic may not be supported",
+  "amharicNotSupportedBody": "This phone does not list an Amharic recognizer. Robi will still try; if nothing is understood, install an Amharic speech pack or switch the app to English.",
+  "howThisWorks": "How this works",
+  "howThisWorksBody": "Recognition runs on this phone, then the command goes to your board over the same API the app uses. So it works on every model — including the R24, which has no microphone.",
+  "allOn": "All on",
+  "allOff": "All off",
+  "devicesInGroup": "Devices in this group",
+  "serverUpdated": "Server updated",
+  "brightnessLabel": "Brightness",
+  "speedLabel": "Speed",
+  "onBadge": "On",
+  "offBadge": "Off",
+  "myDevices": "My Devices",
+  "hide": "Hide",
+  "viewAll": "View all",
+  "groupsLabel": "Groups",
+  "newLabel": "New",
+  "checkConnection": "Check your internet connection and try again.",
+  "temperature": "Temperature",
+  "humidity": "Humidity",
+  "soilMoisture": "Soil moisture",
+  "co2Label": "CO₂",
+  "coLabel": "CO",
+  "alcoholLabel": "Alcohol",
+  "queuedWaiting": "Waiting to send when you're back online",
+  "queuedCountWaiting": "{count} waiting to send",
+  "@queuedCountWaiting": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "voiceHoldSubtitle": "Hold to speak, release to send",
+  "robiCommandsSubtitle": "Everything you can say to Robi",
+  "englishLabel": "English",
+  "shePlan": "SHE {plan}",
+  "@shePlan": {
+    "placeholders": {
+      "plan": {
+        "type": "String"
+      }
+    }
+  },
+  "googleLabel": "Google",
+  "appleLabel": "Apple",
+  "telebirr": "Telebirr",
+  "cbeBirr": "CBE Birr",
+  "cardsLabel": "Cards",
+  "cannotLoadScene": "Cannot load this scene",
+  "sceneNotFound": "Scene not found",
+  "sceneNotFoundBody": "It may have been deleted. Pull back to refresh the list.",
+  "backToScenes": "Back to Scenes",
+  "scenesSubtitle": "One tap sets a whole mood",
+  "powerLabel": "Power",
+  "actionNumber": "Action {n}",
+  "@actionNumber": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  },
+  "searchDevices": "Search devices…",
+  "automationWord": "Automation",
+  "enabledCount": "{enabled}/{total} enabled",
+  "@enabledCount": {
+    "placeholders": {
+      "enabled": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "torch": "Torch",
+  "planNoFeature": "Your current plan doesn't include {name}.",
+  "@planNoFeature": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "planLimitReached": "You've reached your plan's limit for {name} ({used} of {limit}).",
+  "@planLimitReached": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "used": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "planLimitReachedPlain": "You've reached your plan's limit for {name}.",
+  "@planLimitReachedPlain": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "featureRestricted": "{name} is currently restricted on your account. Contact support if that looks wrong.",
+  "@featureRestricted": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "featureUnavailableNow": "{name} isn't available right now.",
+  "@featureUnavailableNow": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "cards": "Cards",
+  "@cards": {},
+  "operatorIs": "is",
+  "@operatorIs": {},
+  "operatorIsNot": "is not",
+  "@operatorIsNot": {}
 }

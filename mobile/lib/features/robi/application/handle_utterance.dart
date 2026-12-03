@@ -24,6 +24,7 @@ import '../domain/voice_command.dart';
 import '../domain/command_result.dart';
 import 'voice_session.dart';
 import 'command_executor.dart';
+import '../../../core/logging/app_logger.dart';
 
 class HandleUtterance {
   final Ref ref;
@@ -72,7 +73,7 @@ class HandleUtterance {
   }) async {
     _expireIfStale();
 
-    debugPrint('Voice: heard "${transcript.replaceAll("\n", " ")}" '
+    appLogger.d('Voice: heard "${transcript.replaceAll("\n", " ")}" '
         '(amharic=$amharic, latinTokens=$latinDeviceTokens)');
     VoiceLog.log('heard="$transcript" amharic=$amharic '
         'latinTokens=$latinDeviceTokens');

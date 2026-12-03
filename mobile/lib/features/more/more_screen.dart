@@ -168,41 +168,46 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
             ),
 
             // ---- Account ----
-            _sectionHeader('Account'),
+            _sectionHeader(AppLocalizations.of(context)?.account ?? 'Account'),
             _tile(
               icon: Icons.person_outline,
-              title: 'Profile',
-              subtitle: 'Your account, password & details',
+              title: AppLocalizations.of(context)?.profile ?? 'Profile',
+              subtitle: AppLocalizations.of(context)?.profileMoreSubtitle ??
+                  'Your account, password & details',
               onTap: () => context.push('/profile'),
             ),
             _tile(
               icon: Icons.workspace_premium,
               iconColor: V3Colors.warning,
-              title: 'Subscription',
-              subtitle: 'Plan, billing & Premium',
+              title: AppLocalizations.of(context)?.subscription ?? 'Subscription',
+              subtitle: AppLocalizations.of(context)?.subscriptionSubtitle ??
+                  'Plan, billing & Premium',
               onTap: () => context.push('/plans'),
             ),
             const Divider(indent: 16, endIndent: 16),
 
             // ---- Devices ----
-            _sectionHeader('Devices'),
+            _sectionHeader(AppLocalizations.of(context)?.devices ?? 'Devices'),
             _tile(
               icon: Icons.router_outlined,
-              title: 'Parent devices',
-              subtitle: 'Every board provisioned in this home',
+              title: AppLocalizations.of(context)?.parentDevices ?? 'Parent devices',
+              subtitle: AppLocalizations.of(context)?.parentDevicesSubtitle ??
+                  'Every board provisioned in this home',
               onTap: () =>
                   context.push('/parent-devices?homeId=$_homeId'),
             ),
             _tile(
               icon: Icons.group_outlined,
-              title: 'Members',
-              subtitle: 'People with access to this home',
+              title: AppLocalizations.of(context)?.members ?? 'Members',
+              subtitle: AppLocalizations.of(context)?.membersMoreSubtitle ??
+                  'People with access to this home',
               onTap: () => context.push('/home/$_homeId/members'),
             ),
             _tile(
               icon: Icons.admin_panel_settings_outlined,
-              title: 'Local admin',
-              subtitle: 'Server & local Wi-Fi control',
+              title: AppLocalizations.of(context)?.localAdminTitle ?? 'Local admin',
+              subtitle: AppLocalizations.of(context)?.localAdminSubtitle ??
+                  'Server & local Wi-Fi control',
               onTap: () => context.push('/local-admin'),
             ),
             // Local-first control (2026-10-28). Reachable while signed in too —
@@ -210,21 +215,23 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
             // when the cloud is unreachable, so this must never depend on it.
             _tile(
               icon: Icons.wifi_tethering,
-              title: 'Local control',
-              subtitle: 'Control the board directly over Wi-Fi',
+              title: AppLocalizations.of(context)?.localControl ?? 'Local control',
+              subtitle: AppLocalizations.of(context)?.localControlSubtitle ??
+                  'Control the board directly over Wi-Fi',
               onTap: () => context.push('/local'),
             ),
             _tile(
               icon: Icons.system_update_alt,
-              title: 'Firmware',
-              subtitle: 'OTA rollouts & board updates',
+              title: AppLocalizations.of(context)?.firmware ?? 'Firmware',
+              subtitle: AppLocalizations.of(context)?.firmwareSubtitle ??
+                  'OTA rollouts & board updates',
               onTap: () =>
                   context.push('/ota?homeId=$_homeId&admin=true'),
             ),
             const Divider(indent: 16, endIndent: 16),
 
             // ---- Control (offline queue — not removed) ----
-            _sectionHeader('Control'),
+            _sectionHeader(AppLocalizations.of(context)?.control ?? 'Control'),
             _tile(
               icon: Icons.schedule,
               title: 'Queued commands',
@@ -236,33 +243,38 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
             const Divider(indent: 16, endIndent: 16),
 
             // ---- Preferences ----
-            _sectionHeader('Preferences'),
+            _sectionHeader(AppLocalizations.of(context)?.preferences ?? 'Preferences'),
             _tile(
               icon: Icons.language,
-              title: 'Language',
+              title: AppLocalizations.of(context)?.language ?? 'Language',
               subtitle: ref.watch(localeProvider).languageCode == 'am'
-                  ? 'አማርኛ (Amharic)' : 'English',
+                  ? (AppLocalizations.of(context)?.amharic ?? 'አማርኛ (Amharic)')
+                  : (AppLocalizations.of(context)?.english ?? 'English'),
               onTap: () => _showLanguageDialog(context, ref),
             ),
             _tile(
               icon: Icons.dark_mode,
-              title: 'Theme',
+              title: AppLocalizations.of(context)?.theme ?? 'Theme',
               subtitle: ref.watch(themeModeProvider) == ThemeMode.light
-                  ? 'Light' : 'Dark',
+                  ? (AppLocalizations.of(context)?.lightMode ?? 'Light')
+                  : (AppLocalizations.of(context)?.darkMode ?? 'Dark'),
               onTap: () => _showThemeDialog(context, ref),
             ),
             _tile(
               icon: Icons.notifications_none,
-              title: 'Alerts',
-              subtitle: 'Offline, firmware & health notices',
+              title: AppLocalizations.of(context)?.alerts ?? 'Alerts',
+              subtitle: AppLocalizations.of(context)?.alertsSubtitle ??
+                  'Offline, firmware & health notices',
               onTap: () => context.push('/notifications'),
             ),
             _tile(
               icon: Icons.insights_outlined,
-              title: 'Telemetry',
+              title: AppLocalizations.of(context)?.telemetry ?? 'Telemetry',
               subtitle: _nodeId != null
-                  ? 'Sensor & energy history for your boards'
-                  : 'Pick a device to view its history',
+                  ? (AppLocalizations.of(context)?.telemetryBoardsSubtitle ??
+                      'Sensor & energy history for your boards')
+                  : (AppLocalizations.of(context)?.telemetryPickSubtitle ??
+                      'Pick a device to view its history'),
               onTap: () => context.push(_nodeId != null
                   ? '/node/$_nodeId/telemetry'
                   : '/devices?homeId=$_homeId'),
@@ -270,33 +282,36 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
             const Divider(indent: 16, endIndent: 16),
 
             // ---- Security ----
-            _sectionHeader('Security'),
+            _sectionHeader(AppLocalizations.of(context)?.security ?? 'Security'),
             _tile(
               icon: Icons.security,
               iconColor: V3Colors.success,
-              title: 'Two-Factor Authentication',
-              subtitle: 'Add a 6-digit code when you sign in',
+              title: AppLocalizations.of(context)?.twoFactorAuth ?? 'Two-Factor Authentication',
+              subtitle: AppLocalizations.of(context)?.mfaSubtitle ??
+                  'Add a 6-digit code when you sign in',
               onTap: () => context.push('/settings/mfa'),
             ),
             const Divider(indent: 16, endIndent: 16),
 
             // ---- Voice & Robi ----
-            _sectionHeader('Voice & Robi'),
+            _sectionHeader(AppLocalizations.of(context)?.voiceAndRobi ?? 'Voice & Robi'),
             // Self-contained wake-word switch (same widget the Settings screen
             // uses) — gives the "Robi" entry a live toggle instead of a dead row.
             const RobiWakeTile(),
             _tile(
               icon: Icons.record_voice_over,
-              title: 'Voice language',
+              title: AppLocalizations.of(context)?.voiceLanguage ?? 'Voice language',
               subtitleWidget: ref.watch(_voiceLocaleProvider).when(
                     loading: () => const Text('…'),
-                    error: (_, __) =>
-                        const Text('Auto (follow app language)'),
+                    error: (_, __) => Text(
+                        AppLocalizations.of(context)?.autoFollowLanguage ??
+                            'Auto (follow app language)'),
                     data: (v) => Text(v == 'en'
-                        ? 'English'
+                        ? (AppLocalizations.of(context)?.english ?? 'English')
                         : v == 'am'
-                            ? 'አማርኛ (Amharic)'
-                            : 'Auto (follow app language)'),
+                            ? (AppLocalizations.of(context)?.amharic ?? 'አማርኛ (Amharic)')
+                            : (AppLocalizations.of(context)?.autoFollowLanguage ??
+                                'Auto (follow app language)')),
                   ),
               onTap: () => _showVoiceLanguageDialog(context, ref),
             ),
@@ -339,7 +354,7 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
                   backgroundColor: V3Colors.error.withValues(alpha: 0.15),
                   foregroundColor: V3Colors.error,
                 ),
-                child: const Text('Logout'),
+                child: Text(AppLocalizations.of(context)?.logout ?? 'Logout'),
               ),
             ),
             const SizedBox(height: V3Spacing.xl),
@@ -424,22 +439,28 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
         }
 
         return AlertDialog(
-          title: const Text('Voice language'),
+          title: Text(AppLocalizations.of(dialogContext)?.voiceLanguage ??
+              'Voice language'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
-                title: const Text('Auto (follow app language)'),
+                title: Text(AppLocalizations.of(dialogContext)
+                        ?.autoFollowLanguage ??
+                    'Auto (follow app language)'),
                 leading: check(current == null),
                 onTap: () => choose(null),
               ),
               ListTile(
-                title: const Text('English'),
+                title: Text(
+                    AppLocalizations.of(dialogContext)?.english ?? 'English'),
                 leading: check(current == 'en'),
                 onTap: () => choose('en'),
               ),
               ListTile(
-                title: const Text('አማርኛ (Amharic)'),
+                title: Text(
+                    AppLocalizations.of(dialogContext)?.amharic ??
+                        'አማርኛ (Amharic)'),
                 leading: check(current == 'am'),
                 onTap: () => choose('am'),
               ),
@@ -454,7 +475,7 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Select Language'),
+        title: Text(AppLocalizations.of(context)?.selectLanguage ?? 'Select Language'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -491,12 +512,12 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Select Theme'),
+        title: Text(AppLocalizations.of(context)?.selectTheme ?? 'Select Theme'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              title: const Text('Dark'),
+              title: Text(AppLocalizations.of(context)?.darkMode ?? 'Dark'),
               leading: ref.watch(themeModeProvider) == ThemeMode.dark
                   ? Icon(Icons.check, color: V3Colors.primary)
                   : null,
@@ -507,7 +528,7 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
               },
             ),
             ListTile(
-              title: const Text('Light'),
+              title: Text(AppLocalizations.of(context)?.lightMode ?? 'Light'),
               leading: ref.watch(themeModeProvider) == ThemeMode.light
                   ? Icon(Icons.check, color: V3Colors.primary)
                   : null,

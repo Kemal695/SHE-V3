@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/v3_design_tokens.dart';
 import '../../../core/widgets/she_toggle.dart';
 import '../../../core/widgets/haptic_slider.dart';
+import '../../../l10n/app_localizations.dart';
 import 'radial_quick_actions.dart' show RadialAction, showRadialQuickActions;
 
 class DynamicDeviceWidget extends StatelessWidget {
@@ -432,7 +433,7 @@ class EnergyMeterCard extends StatelessWidget {
             children: [
               Icon(Icons.bolt, size: 32,
                 color: power > 0 && isOnline ? V3Colors.warning : V3Colors.textSecondary),
-               Text('Energy', style: TextStyle(color: V3Colors.textPrimary,
+               Text(AppLocalizations.of(context)?.energy ?? 'Energy', style: TextStyle(color: V3Colors.textPrimary,
                 fontSize: V3Typography.titleSize, fontWeight: FontWeight.w600)),
               Text('${power.toStringAsFixed(1)} W', style:  TextStyle(
                 color: V3Colors.primary, fontSize: V3Typography.displaySize,

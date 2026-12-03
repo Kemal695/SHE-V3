@@ -15,6 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/v3_design_tokens.dart';
 import 'node_service.dart';
+import '../../l10n/app_localizations.dart';
 
 class GroupControlPanel extends ConsumerStatefulWidget {
   final String nodeId;
@@ -57,7 +58,12 @@ class _GroupControlPanelState extends ConsumerState<GroupControlPanel> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('${_label(group)} turned ${on ? 'on' : 'off'}'),
+          content: Text(AppLocalizations.of(context)?.groupTurned(
+                  _label(group),
+                  on
+                      ? (AppLocalizations.of(context)?.onWord ?? 'on')
+                      : (AppLocalizations.of(context)?.offWord ?? 'off')) ??
+              '${_label(group)} turned ${on ? 'on' : 'off'}'),
           duration: const Duration(seconds: 2),
         ),
       );
@@ -65,7 +71,8 @@ class _GroupControlPanelState extends ConsumerState<GroupControlPanel> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Failed: $e'),
+          content: Text(AppLocalizations.of(context)?.failedWith(e.toString()) ??
+              'Failed: $e'),
           backgroundColor: V3Colors.error,
           duration: const Duration(seconds: 3),
         ),

@@ -40,7 +40,10 @@ class SheApp extends ConsumerWidget {
     final brightness = isLight ? Brightness.light : Brightness.dark;
 
     return MaterialApp.router(
-      title: 'Smart Home Ethiopia',
+      // Localised app title (V3-I18N): onGenerateTitle re-evaluates on locale
+      // change, unlike the static `title:` parameter.
+      onGenerateTitle: (context) =>
+          AppLocalizations.of(context)?.appTitle ?? 'Smart Home Ethiopia',
       debugShowCheckedModeBanner: false,
 
       // ---- Theme (V3-DESIGN-SYSTEM, ADR-009 — dark-first + light mode) ----

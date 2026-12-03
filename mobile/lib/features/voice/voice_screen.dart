@@ -29,6 +29,7 @@ import '../../core/voice/wake_phrase.dart';
 import '../device_detail/node_service.dart';
 import 'voice_intent.dart';
 import 'voice_service.dart';
+import '../../l10n/app_localizations.dart';
 
 class VoiceScreen extends ConsumerStatefulWidget {
   const VoiceScreen({super.key, this.autoStart = false, this.compact = false});
@@ -672,7 +673,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
             OutlinedButton.icon(
               onPressed: () => _stopListening(explicit: true),
               icon: const Icon(Icons.stop, size: 18),
-              label: const Text('Stop listening'),
+              label: Text(AppLocalizations.of(context)?.stopListening ?? 'Stop listening'),
               style: OutlinedButton.styleFrom(
                 foregroundColor: V3Colors.textSecondary,
                 side: BorderSide(
@@ -731,7 +732,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
                 // with no mic button — the card has no button to press.
                 onPressed: () => _startListening(pushToTalk: false),
                 icon:  Icon(Icons.mic_none, size: 18),
-                label: const Text('Say another command'),
+                label: Text(AppLocalizations.of(context)?.sayAnotherCommand ?? 'Say another command'),
               ),
             )
           else
@@ -756,11 +757,11 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
           onPressed: () =>
               widget.compact ? context.pop() : context.go('/dashboard'),
         ),
-        title: const Text('Voice Control'),
+        title: Text(AppLocalizations.of(context)?.voiceControl ?? 'Voice Control'),
         actions: [
           IconButton(
             icon: const Icon(Icons.list_alt),
-            tooltip: 'My commands',
+            tooltip: AppLocalizations.of(context)?.myCommands ?? 'My commands',
             onPressed: () => context.push('/custom-commands'),
           ),
         ],
@@ -929,7 +930,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
                         Icon(Icons.lightbulb_outline,
                             color: V3Colors.warning, size: 20),
                         const SizedBox(width: V3Spacing.sm),
-                        Text('Example Commands',
+                        Text(AppLocalizations.of(context)?.exampleCommands ?? 'Example Commands',
                             style: TextStyle(
                               color: V3Colors.textPrimary,
                               fontSize: V3Typography.titleSize - 2,
