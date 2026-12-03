@@ -69,7 +69,11 @@ dependencies:
   # ---- Payments (Phase 3) ----
   # Wave 1 (P0-1): checkout is opened in the browser and the return hop
   # redirects back to the she-app:// scheme, which this package listens for.
-  flutter_web_auth_2: ^3.1.2
+  # 3.1.2 failed Android release builds on Flutter 3.47.5: its Kotlin plugin
+  # still imported the removed v1 PluginRegistry.Registrar. 5.x uses only
+  # FlutterPlugin/FlutterPluginBinding and keeps the same authenticate(url:,
+  # callbackUrlScheme:) API used by payment_screen.dart.
+  flutter_web_auth_2: ^5.1.0
 
   # ---- i18n ----
   intl: ^0.20.2
