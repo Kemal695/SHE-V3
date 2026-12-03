@@ -93,16 +93,38 @@ static bool verify_pop(const char *provided, size_t provided_len) {
  * The backoff clock is esp_timer seconds: monotonic, no SNTP dependency, so
  * the throttle works on a freshly booted board with no wall clock.
  * -------------------------------------------------------------------------*/
+/* lwIP is built dual-stack here (CONFIG_LWIP_IPV6=y), so an IPv4 client can be
+ * reported by getpeername() as an IPv4-MAPPED IPv6 address (::ffff:a.b.c.d).
+ * Treating AF_INET6 as "unknown" made every LAN client collapse into the
+ * untracked zero key — the 401s were counted nowhere and no lock ever fired.
+ * Decode the mapped form back to the same network-order key AF_INET gives. */
+static uint32_t sockaddr_key(const struct sockaddr_storage *saddr) {
+    if (saddr->ss_family == AF_INET) {
+        return ((const struct sockaddr_in *)saddr)->sin_addr.s_addr;
+    }
+    if (saddr->ss_family == AF_INET6) {
+        static const uint8_t v4_mapped_prefix[12] = {
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff
+        };
+        const uint8_t *a =
+            (const uint8_t *)&((const struct sockaddr_in6 *)saddr)->sin6_addr;
+        if (memcmp(a, v4_mapped_prefix, sizeof(v4_mapped_prefix)) == 0) {
+            return (uint32_t)a[12] |
+                   ((uint32_t)a[13] << 8) |
+                   ((uint32_t)a[14] << 16) |
+                   ((uint32_t)a[15] << 24);
+        }
+    }
+    return 0;   /* genuinely unknown/non-IPv4: shared untracked bucket */
+}
+
 static uint32_t req_src_ip(httpd_req_t *req) {
     int fd = httpd_req_to_sockfd(req);
     if (fd < 0) return 0;
     struct sockaddr_storage saddr;
     socklen_t slen = sizeof(saddr);
     if (getpeername(fd, (struct sockaddr *)&saddr, &slen) != 0) return 0;
-    if (saddr.ss_family == AF_INET) {
-        return ((struct sockaddr_in *)&saddr)->sin_addr.s_addr;
-    }
-    return 0;   /* non-IPv4 (shouldn't happen on this LAN server): shared bucket */
+    return sockaddr_key(&saddr);
 }
 
 static bool auth_gate(httpd_req_t *req) {

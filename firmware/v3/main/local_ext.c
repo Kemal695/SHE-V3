@@ -86,16 +86,36 @@ static esp_err_t reject(httpd_req_t *req, const char *status, const char *code);
  * Same order of checks: 429 for a locked source without a PoP compare, 401 +
  * failure counting for a bad PoP, state reset for a good one. Clock is
  * esp_timer seconds — monotonic, no SNTP dependency. */
+/* Mirror of local_ctrl.c sockaddr_key(). lwIP is dual-stack here, so IPv4
+ * clients may arrive as ::ffff:a.b.c.d; without this the whole LAN shares the
+ * untracked zero key and auth_backoff never arms. Keep both copies in sync. */
+static uint32_t sockaddr_key(const struct sockaddr_storage *saddr) {
+    if (saddr->ss_family == AF_INET) {
+        return ((const struct sockaddr_in *)saddr)->sin_addr.s_addr;
+    }
+    if (saddr->ss_family == AF_INET6) {
+        static const uint8_t v4_mapped_prefix[12] = {
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff
+        };
+        const uint8_t *a =
+            (const uint8_t *)&((const struct sockaddr_in6 *)saddr)->sin6_addr;
+        if (memcmp(a, v4_mapped_prefix, sizeof(v4_mapped_prefix)) == 0) {
+            return (uint32_t)a[12] |
+                   ((uint32_t)a[13] << 8) |
+                   ((uint32_t)a[14] << 16) |
+                   ((uint32_t)a[15] << 24);
+        }
+    }
+    return 0;   /* genuinely unknown/non-IPv4: shared untracked bucket */
+}
+
 static uint32_t req_src_ip(httpd_req_t *req) {
     int fd = httpd_req_to_sockfd(req);
     if (fd < 0) return 0;
     struct sockaddr_storage saddr;
     socklen_t slen = sizeof(saddr);
     if (getpeername(fd, (struct sockaddr *)&saddr, &slen) != 0) return 0;
-    if (saddr.ss_family == AF_INET) {
-        return ((struct sockaddr_in *)&saddr)->sin_addr.s_addr;
-    }
-    return 0;   /* non-IPv4: shared "unknown" bucket */
+    return sockaddr_key(&saddr);
 }
 
 static bool auth_gate(httpd_req_t *req) {

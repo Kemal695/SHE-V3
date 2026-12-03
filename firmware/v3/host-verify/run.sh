@@ -278,3 +278,16 @@ gcc -fsyntax-only -std=gnu17 -Wall -Wextra -Werror=implicit-function-declaration
 gcc -fsyntax-only -std=gnu99  -Wall -Wextra -Werror=implicit-function-declaration -Wno-unused-parameter \
     -DCONFIG_SHE_FIRMWARE_VERSION='"3.0.1"' -I fw01 -I "$FW" "$FW/factory_keygen.c"
 echo "factory_keygen.c: REAL-mbedtls-3.5.2 (the headers the local IDF 5.1.4 build uses) syntax check clean (gnu17 + gnu99)"
+
+echo "== 6. FW-07 dual-stack peer key (production function extracted VERBATIM) =="
+# local_ctrl.c's sockaddr_key() is extracted verbatim and compiled against
+# the host's POSIX socket structs. This specifically guards the bug the
+# device bench found: lwIP reported IPv4 peers as ::ffff:a.b.c.d, and the
+# old AF_INET-only helper returned 0 (the untracked key) for every request.
+sed -n '/^\/\* lwIP is built dual-stack here/,/^static uint32_t req_src_ip/{/^static uint32_t req_src_ip/!p}' \
+    "$FW/local_ctrl.c" > peer_key_extracted.inc
+grep -q 'v4_mapped_prefix' peer_key_extracted.inc || {
+    echo "FATAL: sockaddr_key extraction matched nothing — local_ctrl.c changed shape?"; exit 1; }
+cp "$HERE/test_peer_key.c" .
+gcc -O1 -std=gnu17 -Wall -Wextra -Werror -I. -o test_peer_key test_peer_key.c
+./test_peer_key
