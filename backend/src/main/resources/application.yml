@@ -215,6 +215,9 @@ she:
     audience: she-api
 
   security:
+    # BCrypt cost — SecurityConfig's PasswordEncoder reads this (SEC-16: the
+    # knob used to be declared here while the encoder hardcoded 12, so
+    # BCRYPT_COST and the test profile's cost 4 silently did nothing).
     bcrypt-cost: ${BCRYPT_COST:12}
     kek: ${KEK}                         # AES-256-GCM master key (base64)
     mfa-issuer: ${MFA_ISSUER_NAME:SmartHomeEthiopia}
@@ -255,17 +258,19 @@ she:
     intermediate-cert-path: ${CA_INTERMEDIATE_CERT_PATH:/etc/she/ca/intermediate.crt}
     ca-bundle-path: ${CA_BUNDLE_PATH:/etc/she/ca/ca_bundle.pem}
     crl-publish-base-url: ${CRL_PUBLISH_BASE_URL:http://localhost:8088/ca}
-    # Cache TTL for active device cert lookups (5 min — bounds cert revocation delay)
-    cert-cache-ttl-seconds: 300
+    # (SEC-16: the old cert-cache-ttl-seconds key was removed — it was never
+    # read here. The 300 s auth cache (P1-11) is EMQX-side, configured in
+    # EMQX's authn cache, not in the backend.)
 
   api:
-    base-path: /api/v3
-    pagination:
-      default-page-size: 20
-      max-page-size: 100
     rate-limit:
+      # Applied by RateLimitFilter's per-IP API bucket (read via @Value).
+      # There is deliberately NO per-tenant-per-minute key: nothing in the
+      # backend enforces a per-tenant limit (SEC-16 removed the dead key that
+      # implied it); if that limit is ever needed, enforce it at the edge where
+      # the real client identity is visible, or implement it on authenticated
+      # paths as its own change.
       per-user-per-minute: 600
-      per-tenant-per-minute: 6000
 
   ota:
     # How long an approval may sit with no ota/status from its device before the sweep

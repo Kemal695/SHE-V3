@@ -21,7 +21,6 @@ public record SheProperties(
         Security security,
         Mqtt mqtt,
         Ca ca,
-        Api api,
         Ota ota
 ) {
 
@@ -61,13 +60,17 @@ public record SheProperties(
 
     /**
      * Security configuration.
+     *
+     * <p>(SEC-16: the old {@code devModeRlsBypass} component was removed — it
+     * was bound from yml but never read by any code, while four profile files
+     * set it and commented as if it changed RLS behaviour. RLS strictness is a
+     * property of the DB policies (P0-5), not a runtime knob.)</p>
      */
     public record Security(
-            int bcryptCost,                 // 12 per V3-DATABASE-DESIGN §4.2
+            int bcryptCost,                 // 12 per V3-DATABASE-DESIGN §4.2 (read by SecurityConfig)
             String kek,                     // AES-256-GCM master key (base64)
             String mfaIssuer,
-            LoginRateLimit loginRateLimit,
-            boolean devModeRlsBypass
+            LoginRateLimit loginRateLimit
     ) {
         public record LoginRateLimit(int maxAttempts, int windowMinutes, int lockoutMinutes) {}
     }
@@ -105,6 +108,9 @@ public record SheProperties(
     /**
      * step-ca client configuration (V3-CONFIGURATION §3, V3-SECURITY-MODEL §3.1).
      * Spring Boot NEVER holds the CA private key — it calls step-ca REST API to sign CSRs.
+     *
+     * <p>(SEC-16: the old {@code certCacheTtlSeconds} component was removed —
+     * nothing read it. The 300 s authn cache (P1-11) lives in EMQX, not here.)</p>
      */
     public record Ca(
             String url,
@@ -113,21 +119,16 @@ public record SheProperties(
             String provisionerKeyPath,
             String intermediateCertPath,
             String caBundlePath,
-            String crlPublishBaseUrl,
-            long certCacheTtlSeconds
+            String crlPublishBaseUrl
     ) {}
 
     /**
-     * API configuration (V3-API-SPECIFICATION §1).
+     * (SEC-16: the old Api record — basePath, pagination, rate-limit — was
+     * removed. None of it was read through SheProperties: controllers hardcode
+     * /api/v3, AdminAuditLogController hardcodes its 20/100 page bounds, and
+     * RateLimitFilter reads she.api.rate-limit.per-user-per-minute directly
+     * via @Value.)
      */
-    public record Api(
-            String basePath,
-            Pagination pagination,
-            RateLimit rateLimit
-    ) {
-        public record Pagination(int defaultPageSize, int maxPageSize) {}
-        public record RateLimit(int perUserPerMinute, int perTenantPerMinute) {}
-    }
 
     /**
      * OTA rollout configuration.

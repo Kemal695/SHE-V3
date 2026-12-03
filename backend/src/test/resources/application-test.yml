@@ -43,14 +43,13 @@ she:
     audience: she-api
 
   security:
-    bcrypt-cost: 4   # lower cost for faster tests
+    bcrypt-cost: 4   # lower cost for faster tests — actually read by SecurityConfig's encoder (SEC-16)
     kek: testKekNotForProd0000000000000000==
     mfa-issuer: SmartHomeEthiopia
     login-rate-limit:
       max-attempts: 5
       window-minutes: 15
       lockout-minutes: 60
-    dev-mode-rls-bypass: true
 
   mqtt:
     broker-url: ssl://localhost:8883
@@ -68,16 +67,10 @@ she:
     intermediate-cert-path: /tmp/test-intermediate.crt
     ca-bundle-path: /tmp/test-ca-bundle.pem
     crl-publish-base-url: http://localhost:8088/ca
-    cert-cache-ttl-seconds: 300
 
   api:
-    base-path: /api/v3
-    pagination:
-      default-page-size: 20
-      max-page-size: 100
     rate-limit:
       per-user-per-minute: 600
-      per-tenant-per-minute: 6000
 
 logging:
   level:
