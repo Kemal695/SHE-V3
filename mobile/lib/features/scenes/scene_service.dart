@@ -11,8 +11,10 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants/api_constants.dart';
+import '../../core/logging/app_logger.dart';
 import '../../core/network/dio_client.dart';
 import '../../core/offline/device_snapshot.dart';
+import '../device_detail/node_models.dart';
 import '../device_detail/node_service.dart';
 
 final sceneServiceProvider = Provider<SceneService>((ref) => SceneService(ref));
@@ -37,26 +39,27 @@ final homeDevicesProvider =
     final nodes = await ref.read(nodeServiceProvider).listNodesByHome(homeId);
     final out = <SceneDeviceOption>[];
     for (final n in nodes) {
-      final nodeId = n['id']?.toString();
-      final nodeName = n['node_id']?.toString() ?? nodeId ?? 'node';
+      final nodeId = n.id;
+      final nodeName = n.nodeId ?? nodeId ?? 'node';
       if (nodeId == null) continue;
       final devices = await ref.read(nodeServiceProvider).listDevices(nodeId);
       for (final d in devices) {
-        final name = d['device_name']?.toString();
+        final name = d.deviceName;
         if (name == null) continue;
         out.add(SceneDeviceOption(
           nodeId: nodeId,
           nodeName: nodeName,
           deviceName: name,
-          deviceType: d['device_type']?.toString() ?? '',
-          deviceId: d['id']?.toString() ?? '',
-          displayName: (d['display_name'] ?? d['displayName'] ?? '').toString(),
+          deviceType: d.deviceType ?? '',
+          deviceId: d.id ?? '',
+          displayName: d.displayName ?? '',
         ));
       }
     }
     if (out.isNotEmpty) return out;
-  } catch (_) {
-    // Fall through to the snapshot.
+  } catch (e) {
+    // Expected offline — fall through to the snapshot.
+    appLogger.d('scene device options: cloud list failed, using snapshot: $e');
   }
 
   final cached = readDeviceSnapshot(homeId);
@@ -141,28 +144,29 @@ final homeDeviceLookupProvider =
     try {
       final nodes = await ref.read(nodeServiceProvider).listNodesByHome(homeId);
       for (final n in nodes) {
-        final nodeId = n['id']?.toString();
+        final nodeId = n.id;
         if (nodeId == null) continue;
-        List<Map<String, dynamic>> devices;
+        List<NodeDevice> devices;
         try {
           devices = await ref.read(nodeServiceProvider).listDevices(nodeId);
-        } catch (_) {
+        } catch (e) {
+          // Expected when one board is down — skip it.
+          appLogger.d('scene device lookup: fetch for node $nodeId failed: $e');
           continue;
         }
         for (final d in devices) {
-          final id = d['id']?.toString();
+          final id = d.id;
           if (id == null) continue;
           out[id] = DeviceLookup(
-            name: d['display_name']?.toString() ??
-                d['device_name']?.toString() ??
-                'Device',
-            kind: d['device_type']?.toString() ?? '',
+            name: d.displayName ?? d.deviceName ?? 'Device',
+            kind: d.deviceType ?? '',
             nodeId: nodeId,
           );
         }
       }
     } catch (_) {
-      // A failure just means actions render with their raw id.
+      // Expected offline — a failure just means actions render with their raw
+      // id.
     }
     return out;
   },

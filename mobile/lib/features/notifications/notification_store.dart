@@ -137,7 +137,7 @@ class NotificationStore extends Notifier<List<AppNotification>> {
             .toList();
       }
     } catch (_) {
-      // Corrupt/absent cache is not fatal — start empty.
+      // A corrupt/absent cache is not fatal (expected) — start empty.
     }
     return const [];
   }
@@ -210,7 +210,8 @@ class NotificationStore extends Notifier<List<AppNotification>> {
         jsonEncode(state.map((n) => n.toJson()).toList()),
       );
     } catch (_) {
-      // Persistence is best-effort; the in-memory list is still correct.
+      // Persistence is best-effort by design — the in-memory list is still
+      // correct.
     }
   }
 }

@@ -22,6 +22,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../../features/automations/automation_service.dart';
+import '../../features/device_detail/node_models.dart';
 import '../../features/device_detail/node_service.dart';
 import '../../core/logging/app_logger.dart';
 
@@ -62,12 +63,15 @@ class GeofenceService {
 
       // The home's point: null until the user captures it.
       final homes = await _ref.read(nodeServiceProvider).listHomes();
-      final home = homes.firstWhere(
-        (h) => h['id']?.toString() == homeId,
-        orElse: () => const <String, dynamic>{},
-      );
-      _homeLat = (home['latitude'] as num?)?.toDouble();
-      _homeLng = (home['longitude'] as num?)?.toDouble();
+      HomeSummary? home;
+      for (final h in homes) {
+        if (h.id == homeId) {
+          home = h;
+          break;
+        }
+      }
+      _homeLat = home?.latitude;
+      _homeLng = home?.longitude;
 
       final usable = _watched.isNotEmpty && _homeLat != null && _homeLng != null;
       if (!usable) {

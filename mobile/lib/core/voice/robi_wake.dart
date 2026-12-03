@@ -13,6 +13,8 @@
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../logging/app_logger.dart';
+
 /// What the wake-word service is doing, as far as the UI can honestly tell.
 enum RobiWakePhase {
   /// Not enabled.
@@ -97,10 +99,10 @@ class RobiWake {
     try {
       await _method.invokeMethod<void>('pause');
     } catch (_) {
-      // The service may not be running, or the channel may be absent on a
-      // platform without MainActivity. Either way there is nothing to pause —
-      // and this MUST NOT throw, or the caller's `await pause()` would skip
-      // opening the recognizer and leave the screen stuck on "Listening…".
+      // Expected: the service may not be running, or the channel may be absent
+      // on a platform without MainActivity. Either way there is nothing to
+      // pause — and this MUST NOT throw, or the caller's `await pause()` would
+      // skip opening the recognizer and leave the screen stuck on "Listening…".
     }
   }
 
@@ -112,7 +114,7 @@ class RobiWake {
     try {
       await _method.invokeMethod<void>('notify', {'text': text});
     } catch (_) {
-      // No service to notify; nothing to do.
+      // Expected: no service to notify; nothing to do.
     }
   }
 
@@ -121,7 +123,7 @@ class RobiWake {
     try {
       await _method.invokeMethod<void>('resume');
     } catch (_) {
-      // The service may not be running; nothing to resume.
+      // Expected: the service may not be running; nothing to resume.
     }
   }
 
@@ -149,7 +151,9 @@ class RobiWake {
   Future<bool> isContinuous() async {
     try {
       return await _method.invokeMethod<bool>('isContinuous') ?? false;
-    } catch (_) {
+    } catch (e) {
+      // Expected when the service is not running / the channel is absent.
+      appLogger.d('robi wake isContinuous failed: $e');
       return false;
     }
   }

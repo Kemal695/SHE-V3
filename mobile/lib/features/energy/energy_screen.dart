@@ -13,11 +13,12 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/theme/v3_design_tokens.dart';
 import '../../core/utils/etb_formatter.dart';
+import '../device_detail/node_models.dart';
 import '../device_detail/node_service.dart';
 import '../../l10n/app_localizations.dart';
 
 final energyProvider =
-    FutureProvider.family<Map<String, dynamic>, String>(
+    FutureProvider.family<NodeEnergySummary, String>(
   (ref, nodeId) => ref.read(nodeServiceProvider).getEnergy(nodeId),
 );
 
@@ -87,10 +88,10 @@ class _EnergyScreenState extends ConsumerState<EnergyScreen> {
     );
   }
 
-  Widget _buildContent(BuildContext context, Map<String, dynamic> data) {
-    final avgPower = (data['avg_power_w'] as num?)?.toDouble() ?? 0;
-    final energyWh = (data['energy_wh_consumed'] as num?)?.toDouble() ?? 0;
-    final costEtb = (data['total_cost_etb'] as num?)?.toDouble() ?? 0;
+  Widget _buildContent(BuildContext context, NodeEnergySummary data) {
+    final avgPower = data.avgPowerW ?? 0;
+    final energyWh = data.energyWhConsumed ?? 0;
+    final costEtb = data.totalCostEtb ?? 0;
     final energyKwh = energyWh / 1000;
 
     return ListView(

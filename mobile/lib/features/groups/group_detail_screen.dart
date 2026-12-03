@@ -29,6 +29,7 @@ import '../device_detail/device_groups.dart'
     show kGroupIconChoices, kGroupImageChoices, nodeDeviceGroupsProvider;
 import '../device_detail/device_detail_screen.dart'
     show nodeDevicesProvider, nodeDeviceParamsProvider;
+import '../device_detail/node_models.dart';
 import '../device_detail/node_service.dart';
 import '../../l10n/app_localizations.dart';
 
@@ -130,8 +131,8 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
   }
 
   Future<void> _setWholeGroup(
-      List<Map<String, dynamic>> members, bool on) async {
-    final deviceIds = members.map((d) => d['id'].toString()).toList();
+      List<NodeDevice> members, bool on) async {
+    final deviceIds = members.map((d) => d.id ?? '').toList();
     setState(() {
       _masterBusy = true;
       for (final id in deviceIds) {
@@ -147,10 +148,10 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
         for (final d in members) {
           await q.sendOrQueue(
             nodeId: widget.nodeId,
-            deviceId: d['id'].toString(),
+            deviceId: d.id ?? '',
             params: {'Power': on},
             label: '${widget.groupName} · All ${on ? 'on' : 'off'}',
-            deviceName: d['device_name']?.toString(),
+            deviceName: d.deviceName,
           );
         }
         return;
@@ -200,21 +201,22 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                   'Could not load the group: ${apiErrorMessage(e)}',
               onRetry: _retry),
           data: (groups) {
-            final group = groups.cast<Map<String, dynamic>?>().firstWhere(
-                  (g) => g?['id'].toString() == widget.groupId,
-                  orElse: () => null,
-                );
+            DeviceGroup? group;
+            for (final g in groups) {
+              if (g.id == widget.groupId) {
+                group = g;
+                break;
+              }
+            }
             // The group can vanish underneath us if it was deleted on another
             // device — say so rather than rendering an empty page.
             if (group == null) {
               return _message(AppLocalizations.of(context)?.groupNoLongerExists ??
                   'This group no longer exists.');
             }
-            final rawIds = (group['device_ids'] ?? group['deviceIds'])
-                    as List<dynamic>? ??
-                const <dynamic>[];
-            final deviceIds = rawIds.map((e) => e.toString()).toList();
-            final name = group['name']?.toString() ?? widget.groupName;
+            final resolved = group;
+            final deviceIds = resolved.deviceIds;
+            final name = resolved.name ?? widget.groupName;
 
             return devicesAsync.when(
               loading: () =>  Center(
@@ -227,9 +229,9 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                   onRetry: _retry),
               data: (devices) {
                 final members = devices
-                    .where((d) => deviceIds.contains(d['id'].toString()))
+                    .where((d) => deviceIds.contains(d.id))
                     .toList();
-                return _body(group, name, deviceIds, members);
+                return _body(resolved, name, deviceIds, members);
               },
             );
           },
@@ -269,15 +271,15 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
         ],
       );
 
-  Widget _body(Map<String, dynamic> group, String name, List<String> deviceIds,
-      List<Map<String, dynamic>> members) {
+  Widget _body(DeviceGroup group, String name, List<String> deviceIds,
+      List<NodeDevice> members) {
     // Live Power per member, read from the same provider the Devices tab and the
     // R24 detail page use — the one `ws_client` invalidates on every node.state
     // event. Watched here, not inside the builder callback, because `ref.watch`
     // is unsafe in a callback.
     final live = <String, bool>{};
     // Chosen cover photo (detail hero only); null → brand gradient hero.
-    final imageKey = group['image']?.toString();
+    final imageKey = group.image;
     // An uploaded cover (V41) resolves to a URL; a pre-V41 row holds a bundled
     // asset key. Exactly one of these is non-null.
     final String? coverUrl =
@@ -292,7 +294,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
         : null;
     final wsPower = ref.watch(livePowerProvider);
     for (final d in members) {
-      final id = d['id'].toString();
+      final id = d.id ?? '';
       // Prefer the WS-reported value: it lands the instant the board publishes,
       // so a wall-switch change shows here without waiting for a refetch. Fall
       // back to the REST-fetched param when we have not seen an event yet.
@@ -303,11 +305,8 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
       }
       ref.watch(nodeDeviceParamsProvider('${widget.nodeId}|$id')).whenData(
         (params) {
-          final p = params.cast<Map<String, dynamic>?>().firstWhere(
-                (x) => x?['param_name'] == 'Power',
-                orElse: () => null,
-              );
-          if (p != null) live[id] = p['last_value'] == true;
+          final p = params.firstByName('Power');
+          if (p != null) live[id] = p.lastValue == true;
         },
       );
     }
@@ -395,9 +394,9 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                   child: Center(
                     // A custom uploaded icon (V41) replaces the glyph.
                     child: SheIconOrImage(
-                      value: group['icon']?.toString(),
+                      value: group.icon,
                       fallbackIcon: (() {
-                        final k = group['icon']?.toString();
+                        final k = group.icon;
                         if (k != null &&
                             k != 'auto' &&
                             kGroupIconChoices.containsKey(k)) {
@@ -421,7 +420,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                 const SizedBox(height: 4),
                 Text(
                   '${members.length} device(s) · '
-                  '${members.where((d) => isOn(d['id'].toString())).length} on',
+                  '${members.where((d) => isOn(d.id ?? '')).length} on',
                   style:
                        TextStyle(color: V3Colors.text2, fontSize: 12),
                 ),
@@ -468,17 +467,15 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
               ),
             )
           else
-            for (final d in members) _deviceRow(d, isOn(d['id'].toString())),
+            for (final d in members) _deviceRow(d, isOn(d.id ?? '')),
         ],
       ),
     );
   }
 
-  Widget _deviceRow(Map<String, dynamic> device, bool on) {
-    final id = device['id'].toString();
-    final name = device['display_name']?.toString() ??
-        device['device_name']?.toString() ??
-        'Device';
+  Widget _deviceRow(NodeDevice device, bool on) {
+    final id = device.id ?? '';
+    final name = device.displayName ?? device.deviceName ?? 'Device';
     final busy = _pending.contains(id);
 
     return Container(
@@ -526,8 +523,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
             ),
           SHEToggle(
             value: on,
-            onChanged: (v) =>
-                _toggleDevice(id, name, device['device_name']?.toString(), v),
+            onChanged: (v) => _toggleDevice(id, name, device.deviceName, v),
           ),
         ],
       ),

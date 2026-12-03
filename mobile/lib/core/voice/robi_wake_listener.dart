@@ -25,6 +25,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../routing/app_router.dart';
 import '../network/active_home.dart';
+import '../logging/app_logger.dart';
 import '../../features/voice/voice_service.dart';
 import '../../features/robi/application/command_executor.dart';
 import 'robi_wake.dart';
@@ -292,6 +293,9 @@ class _RobiWakeListenerState extends ConsumerState<RobiWakeListener> {
       );
     } catch (e) {
       VoiceLog.log('headless: failed — $e');
+      // runtimeType only: the exception may quote speech input, which must
+      // never reach the app log (MOB-03).
+      appLogger.w('robi headless voice session failed (${e.runtimeType})');
     } finally {
       _headlessBusy = false;
     }

@@ -22,6 +22,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/local/local_control_service.dart';
+import '../../core/local/local_models.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import '../../core/widgets/she_kit.dart';
 import '../../l10n/app_localizations.dart';
@@ -38,8 +39,8 @@ class _LocalScenesScreenState extends ConsumerState<LocalScenesScreen> {
 
   bool _loading = true;
   String? _error;
-  List<Map<String, dynamic>> _scenes = const [];
-  List<Map<String, dynamic>> _devices = const [];
+  List<LocalScene> _scenes = const [];
+  List<LocalBoardDevice> _devices = const [];
 
   @override
   void initState() {
@@ -63,11 +64,7 @@ class _LocalScenesScreenState extends ConsumerState<LocalScenesScreen> {
       }
       _error = null;
       _scenes = scenes;
-      final devs = info['devices'];
-      _devices = [
-        for (final d in (devs is List ? devs : const []))
-          if (d is Map) d.cast<String, dynamic>(),
-      ];
+      _devices = info.devices;
     });
   }
 
@@ -87,17 +84,18 @@ class _LocalScenesScreenState extends ConsumerState<LocalScenesScreen> {
   }
 
   Future<void> _add() async {
-    final created = await showDialog<Map<String, dynamic>>(
+    final created = await showDialog<_SceneDraft>(
       context: context,
       builder: (_) => _SceneEditorDialog(devices: _devices),
     );
     if (created == null) return;
 
     final idx = await _svc.addScene(
-      name: created['name'] as String,
-      actions: (created['actions'] as List<Map<String, dynamic>>)
-          .map((a) => {'relay': a['relay'], 'on': a['on']})
-          .toList(),
+      name: created.name,
+      actions: [
+        for (final a in created.actions)
+          LocalSceneAction(relay: a.relay, on: a.on),
+      ],
     );
     if (!mounted) return;
     if (idx == null) {
@@ -113,7 +111,7 @@ class _LocalScenesScreenState extends ConsumerState<LocalScenesScreen> {
 
   String _deviceName(int relay) {
     for (final d in _devices) {
-      if (d['channel'] == relay) return d['name']?.toString() ?? 'ch $relay';
+      if (d.channel == relay) return d.name ?? 'ch $relay';
     }
     return 'ch $relay';
   }
@@ -175,19 +173,15 @@ class _LocalScenesScreenState extends ConsumerState<LocalScenesScreen> {
                               itemCount: _scenes.length,
                               itemBuilder: (_, i) {
                                 final s = _scenes[i];
-                                final idx = (s['index'] as num?)?.toInt() ?? i;
-                                final actions = s['actions'];
-                                final summary = (actions is List)
-                                    ? (actions
-                                        .map((a) => a is Map
-                                            ? '${a['on'] == true ? 'ON ' : 'off'}'
-                                              '${_deviceName((a['relay'] as num?)?.toInt() ?? 0)}'
-                                            : '')
-                                        .join(', '))
-                                    : '';
+                                final idx = s.index;
+                                final summary = s.actions
+                                    .map((a) =>
+                                        '${a.on == true ? 'ON ' : 'off'}'
+                                        '${_deviceName(a.relay ?? 0)}')
+                                    .join(', ');
                                 return ListTile(
                                   leading: const Icon(Icons.bolt_rounded),
-                                  title: Text(s['name']?.toString() ?? '?'),
+                                  title: Text(s.name ?? '?'),
                                   subtitle: Text(
                                     summary,
                                     maxLines: 2,
@@ -232,10 +226,18 @@ class _LocalScenesScreenState extends ConsumerState<LocalScenesScreen> {
 // scene" is the default flow — the most common scene UX there is.
 // =============================================================================
 
+/// The scene editor's result: a name plus the chosen channel writes.
+class _SceneDraft {
+  final String name;
+  final List<({int relay, bool on})> actions;
+
+  const _SceneDraft({required this.name, required this.actions});
+}
+
 class _SceneEditorDialog extends StatefulWidget {
   const _SceneEditorDialog({required this.devices});
 
-  final List<Map<String, dynamic>> devices;
+  final List<LocalBoardDevice> devices;
 
   @override
   State<_SceneEditorDialog> createState() => _SceneEditorDialogState();
@@ -252,7 +254,7 @@ class _SceneEditorDialogState extends State<_SceneEditorDialog> {
     // Unknown channels default to off; the user flips what they want.
     _state = {
       for (final d in widget.devices)
-        (d['channel'] as num?)?.toInt() ?? 0: false,
+        d.channel ?? 0: false,
     };
   }
 
@@ -266,9 +268,9 @@ class _SceneEditorDialogState extends State<_SceneEditorDialog> {
   Widget build(BuildContext context) {
     final writable = [
       for (final d in widget.devices)
-        if ((d['name']?.toString() ?? '').startsWith('Light') ||
-            (d['name']?.toString() ?? '').startsWith('Socket') ||
-            (d['name']?.toString() ?? '').startsWith('Relay'))
+        if ((d.name ?? '').startsWith('Light') ||
+            (d.name ?? '').startsWith('Socket') ||
+            (d.name ?? '').startsWith('Relay'))
           d,
     ];
 
@@ -301,12 +303,10 @@ class _SceneEditorDialogState extends State<_SceneEditorDialog> {
                       SwitchListTile(
                         dense: true,
                         contentPadding: EdgeInsets.zero,
-                        title: Text(d['name']?.toString() ?? '?'),
-                        value:
-                            _state[(d['channel'] as num?)?.toInt() ?? 0] ??
-                                false,
-                        onChanged: (v) => setState(() =>
-                            _state[(d['channel'] as num?)?.toInt() ?? 0] = v),
+                        title: Text(d.name ?? '?'),
+                        value: _state[d.channel ?? 0] ?? false,
+                        onChanged: (v) =>
+                            setState(() => _state[d.channel ?? 0] = v),
                       ),
                   ],
                 ),
@@ -324,12 +324,12 @@ class _SceneEditorDialogState extends State<_SceneEditorDialog> {
           onPressed: () {
             final name = _nameCtrl.text.trim();
             if (name.isEmpty) return;
-            final actions = <Map<String, dynamic>>[
+            final actions = <({int relay, bool on})>[
               for (final e in _state.entries)
-                if (e.value) {'relay': e.key, 'on': true},
+                if (e.value) (relay: e.key, on: true),
             ];
             if (actions.isEmpty) return;
-            Navigator.of(context).pop({'name': name, 'actions': actions});
+            Navigator.of(context).pop(_SceneDraft(name: name, actions: actions));
           },
           child: Text(AppLocalizations.of(context)?.save ?? 'Save'),
         ),

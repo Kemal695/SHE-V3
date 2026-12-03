@@ -118,7 +118,8 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
         if (widget.cycle == 'ANNUAL') _planPrice = '$_planPrice / year';
       });
     } catch (_) {
-      // The quote is cosmetic; the payment call below is the authority.
+      // The quote is cosmetic and intentionally ignored on failure — the
+      // payment call below is the authority.
     }
   }
 
@@ -198,6 +199,8 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
       _checkoutInterrupted('Complete the payment in your browser, then come '
           'back and tap "I\u2019ve paid".');
     } catch (e) {
+      // Already surfaced via _checkoutInterrupted's snackbar — deliberately
+      // not logged a second time.
       _checkoutInterrupted('Could not open checkout: $e');
     }
   }

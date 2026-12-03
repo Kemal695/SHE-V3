@@ -18,6 +18,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/active_home.dart';
+import '../../../core/logging/app_logger.dart';
 import '../../../core/storage/secure_storage.dart';
 import '../../../core/theme/v3_design_tokens.dart';
 import '../../auth/auth_service.dart';
@@ -64,7 +65,8 @@ class _CustomCommandsScreenState extends ConsumerState<CustomCommandsScreen> {
         _scenes = ctx.scenes;
         _automations = ctx.automations;
       } catch (_) {
-        // Pickers stay empty; the user can still create class commands.
+        // Expected offline — pickers stay empty; the user can still create
+        // class commands.
       }
     }
     if (!mounted) return;
@@ -291,7 +293,10 @@ class _CustomCommandsScreenState extends ConsumerState<CustomCommandsScreen> {
         _unlocked = true;
       });
       _toast('PIN removed');
-    } catch (_) {
+    } catch (e) {
+      // Already surfaced via the toast — a wrong password is the expected
+      // failure here.
+      appLogger.d('custom commands: pin reset verify failed: $e');
       _toast('Wrong password — PIN not reset');
     } finally {
       if (mounted) setState(() => _busy = false);

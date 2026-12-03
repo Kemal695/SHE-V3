@@ -11,9 +11,11 @@ import 'package:hive/hive.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 import '../../core/constants/api_constants.dart';
+import '../../core/logging/app_logger.dart';
 import '../../core/network/dio_client.dart';
 import '../../core/storage/secure_storage.dart';
 import '../../core/storage/settings_store.dart';
+import 'auth_models.dart';
 
 final authServiceProvider = Provider<AuthService>((ref) => AuthService(ref));
 
@@ -23,7 +25,7 @@ final authServiceProvider = Provider<AuthService>((ref) => AuthService(ref));
 ///
 /// Kept as a provider so the Profile screen can refresh/retry with
 /// `ref.invalidate(meProvider)`.
-final meProvider = FutureProvider<Map<String, dynamic>>((ref) async {
+final meProvider = FutureProvider<MeProfile>((ref) async {
   return ref.read(authServiceProvider).me();
 });
 
@@ -46,7 +48,7 @@ class AuthService {
   final Ref ref;
   AuthService(this.ref);
 
-  Future<Map<String, dynamic>> register({
+  Future<AuthSession> register({
     required String email,
     required String password,
     String? fullName,
@@ -61,12 +63,12 @@ class AuthService {
       'phone_number': phoneNumber,
       'language': language ?? 'am',
     });
-    final data = _responseData(response);
+    final data = AuthSession.fromJson(_responseData(response));
     _saveTokens(data);
     return data;
   }
 
-  Future<Map<String, dynamic>> login({
+  Future<AuthSession> login({
     required String email,
     required String password,
     String? mfaCode,
@@ -77,7 +79,7 @@ class AuthService {
       'password': password,
       'mfa_code': mfaCode,
     });
-    final data = _responseData(response);
+    final data = AuthSession.fromJson(_responseData(response));
     _saveTokens(data);
     return data;
   }
@@ -128,10 +130,10 @@ class AuthService {
 
   /// Start enrolment. Returns the Base32 secret and the `otpauth://` URI for the
   /// QR code. Call [mfaConfirm] with a code from the authenticator app to finish.
-  Future<Map<String, dynamic>> mfaEnroll() async {
+  Future<MfaEnrollInfo> mfaEnroll() async {
     final dio = ref.read(dioProvider);
     final response = await dio.post(ApiConstants.authMfaEnroll);
-    return _responseData(response);
+    return MfaEnrollInfo.fromJson(_responseData(response));
   }
 
   /// Verify a code from the authenticator app and switch MFA on.
@@ -163,7 +165,7 @@ class AuthService {
   /// Sign in with Google. The native SDK returns an ID token which the backend
   /// verifies against Google's JWKS before issuing our JWT pair. Creates the
   /// account (and a default home) on first sign-in.
-  Future<Map<String, dynamic>> loginWithGoogle() async {
+  Future<AuthSession> loginWithGoogle() async {
     final signIn = GoogleSignIn(
       scopes: const ['email', 'profile'],
       serverClientId: ApiConstants.googleServerClientId.isEmpty
@@ -184,7 +186,7 @@ class AuthService {
 
   /// Sign in with Apple. `sign_in_with_apple` returns an identity token which the
   /// backend verifies against Apple's JWKS.
-  Future<Map<String, dynamic>> loginWithApple() async {
+  Future<AuthSession> loginWithApple() async {
     final credential = await SignInWithApple.getAppleIDCredential(
       scopes: [
         AppleIDAuthorizationScopes.email,
@@ -198,10 +200,10 @@ class AuthService {
     return _oauthLogin(ApiConstants.authOauthApple, idToken);
   }
 
-  Future<Map<String, dynamic>> _oauthLogin(String path, String idToken) async {
+  Future<AuthSession> _oauthLogin(String path, String idToken) async {
     final dio = ref.read(dioProvider);
     final response = await dio.post(path, data: {'id_token': idToken});
-    final data = _responseData(response);
+    final data = AuthSession.fromJson(_responseData(response));
     _saveTokens(data);
     return data;
   }
@@ -211,7 +213,10 @@ class AuthService {
     // Refresh token, expiry and every per-node PoP live in secure storage.
     try {
       await SecureStorage.clearSession();
-    } catch (_) {}
+    } catch (e) {
+      // Best effort — a failure here must not block the remaining wipes.
+      appLogger.w('session cleanup: secure storage clear failed: $e');
+    }
     // These boxes are opened in main(); clear them in place when open.
     for (final name in const <String>[
       'she_cache', // device/group snapshots + LAN board registry
@@ -224,12 +229,18 @@ class AuthService {
         } else {
           await Hive.deleteBoxFromDisk(name);
         }
-      } catch (_) {}
+      } catch (e) {
+        // Best effort — the other boxes still get cleared.
+        appLogger.w('session cleanup: clear of Hive box "$name" failed: $e');
+      }
     }
     // Keep preferences/theme/base-URL overrides; drop only session data.
     try {
       await SettingsStore.clearSessionData();
-    } catch (_) {}
+    } catch (e) {
+      // Best effort — preferences are not session secrets.
+      appLogger.w('session cleanup: settings clear failed: $e');
+    }
   }
 
   Future<void> logout() async {
@@ -238,29 +249,37 @@ class AuthService {
     // registry and cached profile data. Re-login starts from a clean slate.
     try {
       await sessionCleanup();
-    } catch (_) {/* best effort: tokens below are the critical part */}
+    } catch (e) {
+      // Best effort by design — failures are ignored; clearing the tokens
+      // below is the critical part.
+      appLogger.w('logout: session cleanup failed: $e');
+    }
     final dio = ref.read(dioProvider);
     final refreshToken = await SecureStorage.getRefreshToken();
     try {
       await dio.post(ApiConstants.authLogout, data: {
         'refresh_token': refreshToken,
       });
-    } catch (_) {}
+    } catch (e) {
+      // Expected offline — the local tokens are cleared regardless below.
+      appLogger.d('logout: server-side revocation failed: $e');
+    }
     await SecureStorage.clearAll();
     ref.read(accessTokenProvider.notifier).state = null;
   }
 
-  Future<Map<String, dynamic>> me() async {
+  Future<MeProfile> me() async {
     final dio = ref.read(dioProvider);
     final response = await dio.get(ApiConstants.authMe);
-    return response.data['data'];
+    return MeProfile.fromJson(
+        (response.data['data'] as Map).cast<String, dynamic>());
   }
 
   /// PATCH /auth/me — edit the signed-in user's own profile.
   ///
   /// Only the fields passed are sent, so a name-only edit cannot clear the phone
   /// number. Pass an empty string to clear a field.
-  Future<Map<String, dynamic>> updateProfile({
+  Future<MeProfile> updateProfile({
     String? fullName,
     String? phoneNumber,
     String? preferredLanguage,
@@ -274,7 +293,8 @@ class AuthService {
         if (preferredLanguage != null) 'preferred_language': preferredLanguage,
       },
     );
-    return response.data['data'] as Map<String, dynamic>;
+    return MeProfile.fromJson(
+        (response.data['data'] as Map).cast<String, dynamic>());
   }
 
   /// Replaces the signed-in user's password.
@@ -345,23 +365,22 @@ class AuthService {
     return data;
   }
 
-  void _saveTokens(Map<String, dynamic> data) {
+  void _saveTokens(AuthSession session) {
     // M9 fix: validate shapes instead of blind dynamic casts — a malformed
     // auth response used to crash with an opaque TypeError.
-    final access = data['access_token'];
-    final refresh = data['refresh_token'];
-    if (access is! String || access.isEmpty) {
+    final access = session.accessToken;
+    final refresh = session.refreshToken;
+    if (access == null || access.isEmpty) {
       throw Exception('Invalid auth response (missing access_token)');
     }
-    if (refresh is! String || refresh.isEmpty) {
+    if (refresh == null || refresh.isEmpty) {
       throw Exception('Invalid auth response (missing refresh_token)');
     }
     ref.read(accessTokenProvider.notifier).state = access;
     SecureStorage.saveRefreshToken(refresh);
-    // Save expiry (expires_in seconds from now)
-    final expiresIn = data['expires_in'];
+    // Save expiry (expires_in seconds from now — defaulted in AuthSession.fromJson)
     SecureStorage.saveTokenExpiry(
-      DateTime.now().add(Duration(seconds: expiresIn is int ? expiresIn : 900)),
+      DateTime.now().add(Duration(seconds: session.expiresIn)),
     );
   }
 }

@@ -9,10 +9,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/theme/v3_design_tokens.dart';
-import '../../l10n/app_localizations.dart';
+import 'scene_service.dart' show Scene;
 
 class ScenesRow extends StatefulWidget {
-  final List<Map<String, dynamic>> scenes;
+  final List<Scene> scenes;
   final Function(String sceneId)? onActivate;
 
   const ScenesRow({
@@ -57,10 +57,10 @@ class _ScenesRowState extends State<ScenesRow> {
           }
 
           final scene = widget.scenes[index];
-          final isActive = _activeSceneId == scene['id'];
+          final isActive = _activeSceneId == scene.id;
 
           return GestureDetector(
-            onTap: () => _activate(scene['id'], scene['name'] ?? ''),
+            onTap: () => _activate(scene.id, scene.name),
             child: AnimatedContainer(
               duration: V3Duration.sceneFlash,
               curve: Curves.easeOut,
@@ -78,15 +78,16 @@ class _ScenesRowState extends State<ScenesRow> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
-                    _iconForScene(scene['icon'] ?? scene['name'] ?? ''),
+                    // 'scene' is the dashboard's historical fallback key when a
+                    // scene has no icon — it hits the default star glyph.
+                    _iconForScene(scene.icon ?? 'scene'),
                     size: 24,
                     color: isActive ? V3Colors.textPrimary : V3Colors.textSecondary,
                   ),
                   const SizedBox(width: V3Spacing.sm),
                   Text(
-                    scene['name'] ??
-                        AppLocalizations.of(context)?.sceneDefaultName ??
-                        'Scene',
+                    // Scene.fromJson already defaults the name to 'Scene'.
+                    scene.name,
                     style: TextStyle(
                       color: isActive ? V3Colors.textPrimary : V3Colors.textSecondary,
                       fontSize: V3Typography.labelSize,

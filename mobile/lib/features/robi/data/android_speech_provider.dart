@@ -176,6 +176,8 @@ class AndroidSpeechProvider implements SpeechRecognitionProvider {
                 'listening in English instead.',
       );
     } catch (e) {
+      // Also surfaced to the user via VoiceAvailability.unavailable's reason.
+      appLogger.w('android speech probe failed: $e');
       return VoiceAvailability.unavailable('Voice unavailable: $e');
     }
   }

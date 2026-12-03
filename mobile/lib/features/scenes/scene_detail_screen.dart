@@ -17,6 +17,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/logging/app_logger.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import '../../core/widgets/she_kit.dart';
 import '../../l10n/app_localizations.dart';
@@ -28,8 +29,10 @@ final _sceneHomeIdProvider = FutureProvider<String>((ref) async {
   try {
     final homes = await ref.read(nodeServiceProvider).listHomes();
     if (homes.isEmpty) return '';
-    return (homes.first['id'] ?? homes.first['home_id'])?.toString() ?? '';
-  } catch (_) {
+    return homes.first.id ?? '';
+  } catch (e) {
+    // Expected offline — device names fall back to raw ids.
+    appLogger.d('scene detail: home list failed: $e');
     return '';
   }
 });

@@ -205,7 +205,10 @@ class WsClient {
       // Superseded (dispose / newer generation) while awaiting the handshake.
       try {
         _channel?.sink.close();
-      } catch (_) {}
+      } catch (_) {
+        // Best-effort close of a superseded channel; failures are expected
+        // and ignored.
+      }
       return;
     }
 
@@ -435,7 +438,10 @@ class WsClient {
     _stopPingTimer();
     try {
       _channel?.sink.close(1000, 'token rotated');
-    } catch (_) {}
+    } catch (_) {
+      // Best-effort close of an already-rotated socket; failures are expected
+      // and ignored — connect() opens a fresh channel right after.
+    }
     _channel = null;
     _connected = false;
     _reconnectDelay = 1;
@@ -470,7 +476,10 @@ class WsClient {
       final expiry =
           DateTime.fromMillisecondsSinceEpoch(exp * 1000, isUtc: true);
       return DateTime.now().toUtc().isAfter(expiry.subtract(_expirySkew));
-    } catch (_) {
+    } catch (e) {
+      // The JWT is never logged here — a decode failure just means "let the
+      // server decide".
+      appLogger.d('ws: token exp unreadable (${e.runtimeType}), assuming not expired');
       return false;
     }
   }
@@ -499,7 +508,9 @@ class WsClient {
     _generation++;
     try {
       _channel?.sink.close();
-    } catch (_) {}
+    } catch (_) {
+      // Best-effort close during dispose; failures are expected and ignored.
+    }
     _channel = null;
     _connected = false;
   }

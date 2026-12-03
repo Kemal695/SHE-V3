@@ -22,6 +22,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/local/local_control_service.dart';
+import '../../core/local/local_models.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import '../../core/widgets/she_kit.dart';
 import '../../l10n/app_localizations.dart';
@@ -41,10 +42,10 @@ class _LocalSchedulesScreenState extends ConsumerState<LocalSchedulesScreen> {
   String? _error;
 
   /// The board's schedules, as reported by GET /she/schedule.
-  List<Map<String, dynamic>> _schedules = const [];
+  List<LocalSchedule> _schedules = const [];
 
   /// The board's devices (firmware names + channels), for the relay picker.
-  List<Map<String, dynamic>> _devices = const [];
+  List<LocalBoardDevice> _devices = const [];
 
   /// The board clock state from GET /she/clock — if coarse, schedules are
   /// paused until SNTP (kit: time_keeper). The user must be told, not left
@@ -75,29 +76,25 @@ class _LocalSchedulesScreenState extends ConsumerState<LocalSchedulesScreen> {
       }
       _error = null;
       _schedules = schedules;
-      final devs = info['devices'];
-      _devices = [
-        for (final d in (devs is List ? devs : const []))
-          if (d is Map) d.cast<String, dynamic>(),
-      ];
-      _clockCoarse = (clock?['coarse'] as bool?) ?? false;
-      _clockIso = clock?['iso']?.toString();
+      _devices = info.devices;
+      _clockCoarse = clock?.coarse ?? false;
+      _clockIso = clock?.iso;
     });
   }
 
   Future<void> _add() async {
-    final created = await showDialog<Map<String, dynamic>>(
+    final created = await showDialog<_ScheduleDraft>(
       context: context,
       builder: (_) => _ScheduleEditorDialog(devices: _devices),
     );
     if (created == null) return;
 
     final idx = await _svc.addSchedule(
-      hour: created['hour'] as int,
-      minute: created['minute'] as int,
-      daysMask: created['days_mask'] as int,
-      relay: created['relay'] as int,
-      on: created['on'] as bool,
+      hour: created.hour,
+      minute: created.minute,
+      daysMask: created.daysMask,
+      relay: created.relay,
+      on: created.on,
     );
     if (!mounted) return;
     if (idx == null) {
@@ -140,7 +137,7 @@ class _LocalSchedulesScreenState extends ConsumerState<LocalSchedulesScreen> {
 
   String _deviceForRelay(int relay) {
     for (final d in _devices) {
-      if (d['channel'] == relay) return d['name']?.toString() ?? 'ch $relay';
+      if (d.channel == relay) return d.name ?? 'ch $relay';
     }
     return 'ch $relay';
   }
@@ -206,14 +203,13 @@ class _LocalSchedulesScreenState extends ConsumerState<LocalSchedulesScreen> {
                               itemCount: _schedules.length,
                               itemBuilder: (_, i) {
                                 final s = _schedules[i];
-                                final relay = (s['relay'] as num?)?.toInt() ?? 0;
-                                final on = (s['action'] as num?)?.toInt() == 1;
-                                final hour = (s['hour'] as num?)?.toInt() ?? 0;
-                                final minute = (s['minute'] as num?)?.toInt() ?? 0;
-                                final mask =
-                                    (s['days_mask'] as num?)?.toInt() ?? 0x7F;
+                                final relay = s.relay;
+                                final on = s.on;
+                                final hour = s.hour;
+                                final minute = s.minute;
+                                final mask = s.daysMask;
                                 return Dismissible(
-                                  key: ValueKey('sched-$i-${s['index']}'),
+                                  key: ValueKey('sched-$i-${s.index}'),
                                   direction: DismissDirection.endToStart,
                                   background: Container(
                                     color: V3Colors.error,
@@ -222,8 +218,7 @@ class _LocalSchedulesScreenState extends ConsumerState<LocalSchedulesScreen> {
                                     child: const Icon(Icons.delete_rounded,
                                         color: Colors.white),
                                   ),
-                                  onDismissed: (_) =>
-                                      _remove((s['index'] as num).toInt()),
+                                  onDismissed: (_) => _remove(s.index),
                                   child: ListTile(
                                     leading: Icon(
                                       on
@@ -260,10 +255,28 @@ class _LocalSchedulesScreenState extends ConsumerState<LocalSchedulesScreen> {
 // Add-schedule dialog: time wheels + day chips + relay picker.
 // =============================================================================
 
+/// The add-schedule dialog's result — hour/minute/days/relay/on, built by
+/// [_ScheduleEditorDialog] and consumed by [_add].
+class _ScheduleDraft {
+  final int hour;
+  final int minute;
+  final int daysMask;
+  final int relay;
+  final bool on;
+
+  const _ScheduleDraft({
+    required this.hour,
+    required this.minute,
+    required this.daysMask,
+    required this.relay,
+    required this.on,
+  });
+}
+
 class _ScheduleEditorDialog extends StatefulWidget {
   const _ScheduleEditorDialog({required this.devices});
 
-  final List<Map<String, dynamic>> devices;
+  final List<LocalBoardDevice> devices;
 
   @override
   State<_ScheduleEditorDialog> createState() => _ScheduleEditorDialogState();
@@ -279,11 +292,11 @@ class _ScheduleEditorDialogState extends State<_ScheduleEditorDialog> {
   @override
   Widget build(BuildContext context) {
     // Writable bool devices only — the board can only schedule Power on/off.
-    final schedulable = <Map<String, dynamic>>[
+    final schedulable = <LocalBoardDevice>[
       for (final d in widget.devices)
-        if ((d['type']?.toString() ?? '').contains('switch') ||
-            (d['name']?.toString() ?? '').startsWith('Light') ||
-            (d['name']?.toString() ?? '').startsWith('Socket'))
+        if ((d.type ?? '').contains('switch') ||
+            (d.name ?? '').startsWith('Light') ||
+            (d.name ?? '').startsWith('Socket'))
           d,
     ];
 
@@ -334,8 +347,8 @@ class _ScheduleEditorDialogState extends State<_ScheduleEditorDialog> {
                 items: [
                   for (final d in schedulable)
                     DropdownMenuItem(
-                      value: (d['channel'] as num?)?.toInt() ?? 0,
-                      child: Text(d['name']?.toString() ?? '?'),
+                      value: d.channel ?? 0,
+                      child: Text(d.name ?? '?'),
                     ),
                 ],
                 onChanged: (v) => setState(() => _relay = v ?? 0),
@@ -382,13 +395,13 @@ class _ScheduleEditorDialogState extends State<_ScheduleEditorDialog> {
           child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel'),
         ),
         FilledButton(
-          onPressed: () => Navigator.of(context).pop({
-            'hour': _hour,
-            'minute': _minute,
-            'days_mask': _mask,
-            'relay': _relay,
-            'on': _on,
-          }),
+          onPressed: () => Navigator.of(context).pop(_ScheduleDraft(
+            hour: _hour,
+            minute: _minute,
+            daysMask: _mask,
+            relay: _relay,
+            on: _on,
+          )),
           child: Text(AppLocalizations.of(context)?.add ?? 'Add'),
         ),
       ],

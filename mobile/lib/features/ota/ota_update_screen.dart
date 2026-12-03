@@ -28,6 +28,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/logging/app_logger.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import '../../core/widgets/she_kit.dart';
 import '../../l10n/app_localizations.dart';
@@ -41,8 +42,10 @@ final _firstHomeIdProvider = FutureProvider<String>((ref) async {
   try {
     final homes = await ref.read(nodeServiceProvider).listHomes();
     if (homes.isEmpty) return '';
-    return (homes.first['id'] ?? homes.first['home_id'])?.toString() ?? '';
-  } catch (_) {
+    return homes.first.id ?? '';
+  } catch (e) {
+    // Expected offline — the screen stays on the placeholder home.
+    appLogger.d('ota screen: home list failed: $e');
     return '';
   }
 });
@@ -55,15 +58,15 @@ final _nodeNamesProvider =
     final nodes = await ref.watch(homeNodesProvider(homeId).future);
     final out = <String, String>{};
     for (final n in nodes) {
-      final id = n['id']?.toString();
+      final id = n.id;
       if (id == null) continue;
-      final name = n['display_name']?.toString() ??
-          n['name']?.toString() ??
-          n['node_id']?.toString();
+      final name = n.name ?? n.nodeId;
       if (name != null && name.isNotEmpty) out[id] = name;
     }
     return out;
-  } catch (_) {
+  } catch (e) {
+    // Expected offline — node ids are shown instead of names.
+    appLogger.d('ota screen: node names failed: $e');
     return const {};
   }
 });
@@ -76,12 +79,14 @@ final _nodeVersionsProvider =
     final nodes = await ref.watch(homeNodesProvider(homeId).future);
     final out = <String, String>{};
     for (final n in nodes) {
-      final id = n['id']?.toString();
+      final id = n.id;
       if (id == null) continue;
-      out[id] = n['firmware_version']?.toString() ?? 'Unknown';
+      out[id] = n.firmwareVersion ?? 'Unknown';
     }
     return out;
-  } catch (_) {
+  } catch (e) {
+    // Expected offline — versions show as Unknown.
+    appLogger.d('ota screen: node versions failed: $e');
     return const {};
   }
 });

@@ -19,11 +19,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/logging/app_logger.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import '../../core/widgets/she_kit.dart';
 import '../../core/utils/etb_formatter.dart';
 import '../../l10n/app_localizations.dart';
 import '../dashboard/dashboard_screen.dart' show homeNodesProvider;
+import '../device_detail/node_models.dart';
 import '../device_detail/node_service.dart';
 
 /// One day of aggregated consumption across every board in the home.
@@ -60,16 +62,16 @@ final _homeEnergyProvider =
   var anyReal = false;
 
   for (final node in nodes) {
-    final nodeId = node['id']?.toString();
+    final nodeId = node.id;
     if (nodeId == null) continue;
     try {
       final rows = await service.getEnergyDaily(nodeId, days: 7);
       for (final r in rows) {
         // The endpoint has returned both `date`/`day` and `total_kwh`/`kwh`
-        // spellings across revisions — accept either rather than silently
-        // summing zeros.
-        final rawDay = (r['date'] ?? r['day'])?.toString();
-        final rawKwh = r['total_kwh'] ?? r['kwh'] ?? r['energy_kwh'];
+        // spellings across revisions — the model's getters accept either
+        // rather than silently summing zeros.
+        final rawDay = r.dayKey;
+        final rawKwh = r.kwhValue;
         if (rawDay == null || rawKwh == null) continue;
         final kwh = double.tryParse(rawKwh.toString());
         if (kwh == null) continue;
@@ -78,8 +80,9 @@ final _homeEnergyProvider =
         anyReal = true;
       }
     } catch (_) {
-      // A board that cannot be read contributes nothing; the total is still a
-      // truthful lower bound and `anyReal` tells the UI whether to say so.
+      // Expected when a board is offline: it contributes nothing; the total is
+      // still a truthful lower bound and `anyReal` tells the UI whether to say
+      // so.
     }
   }
 
@@ -138,10 +141,12 @@ class _HomeEnergyScreenState extends ConsumerState<HomeEnergyScreen> {
     try {
       final homes = await ref.read(nodeServiceProvider).listHomes();
       if (homes.isNotEmpty && mounted) {
-        final id = (homes.first['id'] ?? homes.first['home_id'])?.toString();
+        final id = homes.first.id;
         if (id != null && id.isNotEmpty) setState(() => _homeId = id);
       }
-    } catch (_) {}
+    } catch (_) {
+      // Expected offline — the placeholder home id keeps the screen alive.
+    }
   }
 
   @override
@@ -507,15 +512,13 @@ class _PerBoardList extends ConsumerWidget {
 class _BoardRow extends ConsumerWidget {
   const _BoardRow({required this.node});
 
-  final Map<String, dynamic> node;
+  final NodeSummary node;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final nodeId = node['id']?.toString() ?? '';
-    final name = node['name']?.toString() ??
-        node['node_id']?.toString() ??
-        'Board';
-    final isOnline = node['is_online'] == true;
+    final nodeId = node.id ?? '';
+    final name = node.name ?? node.nodeId ?? 'Board';
+    final isOnline = node.isOnline;
 
     final dailyAsync = ref.watch(_nodeWeekProvider(nodeId));
 
@@ -583,12 +586,15 @@ final _nodeWeekProvider = FutureProvider.family<double, String>((ref, nodeId) as
     final rows = await ref.read(nodeServiceProvider).getEnergyDaily(nodeId, days: 7);
     var total = 0.0;
     for (final r in rows) {
-      final raw = r['total_kwh'] ?? r['kwh'] ?? r['energy_kwh'];
+      // Same spelling fallback as the home total (see EnergyDailyPoint).
+      final raw = r.kwhValue;
       final v = raw == null ? null : double.tryParse(raw.toString());
       if (v != null) total += v;
     }
     return total;
-  } catch (_) {
+  } catch (e) {
+    // Expected offline — an unreadable board counts as 0 for the week.
+    appLogger.d('energy: weekly read for node $nodeId failed: $e');
     return 0;
   }
 });

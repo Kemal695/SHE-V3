@@ -119,7 +119,7 @@ class LocalStoreSync {
     // /she/info reports. RLS scopes the list to the caller's tenant, so a
     // foreign board's node_id simply does not match.
     final info = await svc.readInfo();
-    final boardNodeId = info?['node_id']?.toString();
+    final boardNodeId = info?.nodeId;
     if (boardNodeId == null || boardNodeId.isEmpty) return const [];
 
     final cloudNodeId = await LocalStoreApi.findCloudNodeId(homeId, boardNodeId);
@@ -134,12 +134,12 @@ class LocalStoreSync {
         'entries': [
           for (final s in schedules)
             {
-              'i': s['index'],
-              'h': s['hour'],
-              'm': s['minute'],
-              'mask': s['days_mask'],
-              'relay': s['relay'],
-              'act': s['action'],
+              'i': s.index,
+              'h': s.hour,
+              'm': s.minute,
+              'mask': s.daysMask,
+              'relay': s.relay,
+              'act': s.action,
             },
         ],
       };
@@ -148,7 +148,11 @@ class LocalStoreSync {
       }
     }
     if (scenes != null) {
-      final payload = <String, dynamic>{'scenes': scenes};
+      // toJson() emits exactly the firmware's scene shape, so the mirror PUT
+      // is byte-identical to forwarding the raw board response.
+      final payload = <String, dynamic>{
+        'scenes': [for (final s in scenes) s.toJson()],
+      };
       if (await LocalStoreApi.putStore(cloudNodeId, 'scenes', payload)) {
         synced.add('scenes');
       }

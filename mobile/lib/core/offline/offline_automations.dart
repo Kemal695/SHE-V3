@@ -30,6 +30,7 @@ import 'package:hive/hive.dart';
 
 import '../../features/automations/automation_service.dart';
 import '../local/local_control_service.dart';
+import '../logging/app_logger.dart';
 import '../network/ws_client.dart';
 
 /// Hive box holding automations created while offline, awaiting cloud sync.
@@ -215,8 +216,10 @@ class OfflineAutomationService {
       try {
         await ref.read(automationServiceProvider).createAutomationRaw(homeId, body);
         return (outcome: AutomationSaveOutcome.cloud, message: 'Automation saved');
-      } catch (_) {
-        // Fall through — the link may have died mid-request.
+      } catch (e) {
+        // The link may have died mid-request — the device-local path below is
+        // the designed fallback.
+        appLogger.d('automation create: cloud path failed, trying device-local: $e');
       }
     }
 
@@ -297,8 +300,10 @@ class OfflineAutomationService {
             .read(automationServiceProvider)
             .updateAutomationRaw(existing.id, body);
         return (outcome: AutomationSaveOutcome.cloud, message: 'Automation saved');
-      } catch (_) {
-        // Fall through — the link may have died mid-request.
+      } catch (e) {
+        // The link may have died mid-request — the device-local path below is
+        // the designed fallback.
+        appLogger.d('automation update: cloud path failed, trying device-local: $e');
       }
     }
 
@@ -395,13 +400,12 @@ class OfflineAutomationService {
     if (list == null) return;
 
     for (final s in list) {
-      if (s['hour'] == old.hour &&
-          s['minute'] == old.minute &&
-          s['days_mask'] == old.daysMask &&
-          s['relay'] == channel &&
-          s['action'] == (old.on ? 1 : 0)) {
-        final idx = s['index'];
-        if (idx is num) await svc.removeSchedule(idx.toInt());
+      if (s.hour == old.hour &&
+          s.minute == old.minute &&
+          s.daysMask == old.daysMask &&
+          s.relay == channel &&
+          s.action == (old.on ? 1 : 0)) {
+        await svc.removeSchedule(s.index);
       }
     }
   }
@@ -430,8 +434,10 @@ class OfflineAutomationService {
           // Deliberately KEEP the device-local schedule — see the file header.
           await _box.delete(p.id);
           ok++;
-        } catch (_) {
-          // Leave it in the box for the next reconnect.
+        } catch (e) {
+          // Expected while the link is flaky — left in the box for the next
+          // reconnect.
+          appLogger.d('automation sync: replay failed, kept pending: $e');
         }
       }
     } finally {

@@ -23,6 +23,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../constants/api_constants.dart';
+import '../logging/app_logger.dart';
 import '../../l10n/app_localizations.dart';
 import '../network/dio_client.dart';
 
@@ -137,7 +138,9 @@ final entitlementsProvider = FutureProvider<Entitlements>((ref) async {
 Future<Entitlements?> readEntitlementsOrNull(WidgetRef ref) async {
   try {
     return await ref.read(entitlementsProvider.future);
-  } catch (_) {
+  } catch (e) {
+    // Expected offline / transient failure: the backend stays the gate.
+    appLogger.d('entitlements read failed, treating as none: $e');
     return null;
   }
 }

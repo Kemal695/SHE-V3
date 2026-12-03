@@ -27,6 +27,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/network/base_url_provider.dart';
 import '../../core/network/dio_client.dart' show accessTokenProvider;
+import '../../core/logging/app_logger.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import '../../l10n/app_localizations.dart';
 
@@ -93,7 +94,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
         ));
         await dio.get<dynamic>('/');
         return true;
-      } catch (_) {
+      } catch (e) {
+        // Expected: no backend / Wi-Fi still associating — retried once.
+        appLogger.d('splash backend probe failed (attempt ${attempt + 1}): $e');
         if (attempt == 0) {
           await Future<void>.delayed(const Duration(milliseconds: 1200));
         }

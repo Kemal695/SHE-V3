@@ -38,6 +38,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/local/local_control_service.dart';
+import '../../core/local/local_models.dart';
 import '../../core/network/device_kind.dart' show kindFromDeviceType;
 import '../../core/storage/settings_store.dart';
 import '../../core/theme/v3_design_tokens.dart';
@@ -77,7 +78,7 @@ class _LocalModeScreenState extends ConsumerState<LocalModeScreen> {
   /// The board's node id from `/she/info` — carried into each [DeviceRow] so the
   /// shared card has a non-empty node like its cloud counterpart.
   String _nodeId = '';
-  List<Map<String, dynamic>> _devices = const [];
+  List<LocalBoardDevice> _devices = const [];
 
   /// Board-REPORTED Power, keyed by firmware device name.
   final Map<String, bool> _power = {};
@@ -166,16 +167,12 @@ class _LocalModeScreenState extends ConsumerState<LocalModeScreen> {
       return;
     }
 
-    final raw = info['devices'];
-    final devices = <Map<String, dynamic>>[
-      for (final d in (raw is List ? raw : const []))
-        if (d is Map) d.cast<String, dynamic>(),
-    ];
+    final devices = info.devices;
 
     final power = <String, bool>{};
     for (final d in devices) {
-      final name = d['name']?.toString();
-      final p = _powerOf(d);
+      final name = d.name;
+      final p = d.powerValue;
       if (name != null && name.isNotEmpty && p != null) power[name] = p;
     }
 
@@ -184,8 +181,8 @@ class _LocalModeScreenState extends ConsumerState<LocalModeScreen> {
       _loading = false;
       _error = null;
       _host = host;
-      _sku = info['sku']?.toString();
-      _nodeId = info['node_id']?.toString() ?? '';
+      _sku = info.sku;
+      _nodeId = info.nodeId ?? '';
       _devices = devices;
       _power
         ..clear()
@@ -318,29 +315,17 @@ class _LocalModeScreenState extends ConsumerState<LocalModeScreen> {
 
   // ---- helpers --------------------------------------------------------------
 
-  bool? _powerOf(Map<String, dynamic> d) {
-    final params = d['params'];
-    if (params is! List) return null;
-    for (final p in params) {
-      if (p is Map && p['name']?.toString() == 'Power' && p['value'] is bool) {
-        return p['value'] as bool;
-      }
-    }
-    return null;
-  }
+  bool? _powerOf(LocalBoardDevice d) => d.powerValue;
 
   /// Read-only readings for a device (sensors have no Power param).
-  List<MapEntry<String, String>> _readingsOf(Map<String, dynamic> d) {
+  List<MapEntry<String, String>> _readingsOf(LocalBoardDevice d) {
     final out = <MapEntry<String, String>>[];
-    final params = d['params'];
-    if (params is! List) return out;
-    for (final p in params) {
-      if (p is! Map) continue;
-      final n = p['name']?.toString();
+    for (final p in d.params) {
+      final n = p.name;
       if (n == null || n == 'Power') continue;
       final unit = _sensorUnits[n];
       if (unit == null) continue;
-      final v = p['value'];
+      final v = p.value;
       if (v is! num) continue;
       final text = v == v.roundToDouble()
           ? v.toStringAsFixed(0)
@@ -353,8 +338,8 @@ class _LocalModeScreenState extends ConsumerState<LocalModeScreen> {
     return out;
   }
 
-  String _groupOf(Map<String, dynamic> d) {
-    final name = (d['name']?.toString() ?? '').toLowerCase();
+  String _groupOf(LocalBoardDevice d) {
+    final name = (d.name ?? '').toLowerCase();
     if (name.startsWith('light')) return 'Lights';
     if (name.startsWith('socket')) return 'Sockets';
     return 'Sensors & other';
@@ -720,11 +705,11 @@ class _LocalModeScreenState extends ConsumerState<LocalModeScreen> {
   }
 
   /// Mirrors `_matchesFilter` in devices_screen.dart — same kinds, same buckets.
-  bool _matchesFilter(Map<String, dynamic> d) {
+  bool _matchesFilter(LocalBoardDevice d) {
     if (_filter == 'all') return true;
     final kind = kindFromDeviceType(
-      d['type']?.toString() ?? '',
-      name: d['name']?.toString() ?? '',
+      d.type ?? '',
+      name: d.name ?? '',
     );
     return switch (_filter) {
       'lights' => kind == 'light',
@@ -737,8 +722,8 @@ class _LocalModeScreenState extends ConsumerState<LocalModeScreen> {
     };
   }
 
-  Widget _deviceTile(String group, Map<String, dynamic> d) {
-    final name = d['name']?.toString() ?? 'Device';
+  Widget _deviceTile(String group, LocalBoardDevice d) {
+    final name = d.name ?? 'Device';
     final power = _powerOf(d);
 
     // Relays render the EXACT card the Devices tab uses (DeviceTile), so local
@@ -752,7 +737,7 @@ class _LocalModeScreenState extends ConsumerState<LocalModeScreen> {
           nodeId: _nodeId,
           deviceId: name,
           name: name,
-          kind: d['type']?.toString() ?? '',
+          kind: d.type ?? '',
           isOnline: true,
           isOn: isOn,
           raw: {'device_name': name},

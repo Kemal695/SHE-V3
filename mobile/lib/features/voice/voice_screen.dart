@@ -159,11 +159,12 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
         // Same defensive shape as provisioning_screen: the id key has appeared
         // as both `id` and `home_id` across backends, and a hard cast here
         // would throw and silently kill device commands.
-        final id = (homes.first['id'] ?? homes.first['home_id'])?.toString();
+        final id = homes.first.id;
         if (id != null && id.isNotEmpty) _homeId = id;
       }
     } catch (_) {
-      // Keep the placeholder home — it is the tenant id, and commands still work.
+      // Expected offline — keep the placeholder home: it is the tenant id, and
+      // commands still work.
     }
   }
 

@@ -67,11 +67,12 @@ class _ScenesScreenState extends ConsumerState<ScenesScreen> {
     try {
       final homes = await ref.read(nodeServiceProvider).listHomes();
       if (homes.isNotEmpty && mounted) {
-        final id = (homes.first['id'] ?? homes.first['home_id'])?.toString();
+        final id = homes.first.id;
         if (id != null && id.isNotEmpty) setState(() => _homeId = id);
       }
     } catch (_) {
-      // Keep the seeded default; the provider degrades to an empty list.
+      // Expected offline — keep the seeded default; the provider degrades to
+      // an empty list.
     }
   }
 

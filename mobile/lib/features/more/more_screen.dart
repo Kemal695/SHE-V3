@@ -22,6 +22,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/network/dio_client.dart';
+import '../../core/logging/app_logger.dart';
 import '../../core/offline/command_queue.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import '../../core/widgets/she_kit.dart';
@@ -42,7 +43,9 @@ final _profileEmailProvider = FutureProvider<String?>((ref) async {
     final res = await ref.read(dioProvider).get('/api/v3/users/me');
     final data = (res.data['data'] as Map?) ?? const {};
     return (data['email'] ?? data['phone'])?.toString();
-  } catch (_) {
+  } catch (e) {
+    // Expected offline — the header renders without an email.
+    appLogger.d('more screen: profile email read failed: $e');
     return null;
   }
 });
@@ -83,14 +86,12 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
         final nodes =
             await ref.read(nodeServiceProvider).listNodesByHome(homeId);
         if (mounted && nodes.isNotEmpty) {
-          final raw = nodes.first['id'] ??
-              nodes.first['node_id'] ??
-              nodes.first['nodeId'];
-          final id = raw?.toString();
+          final id = nodes.first.id ?? nodes.first.nodeId;
           if (id != null && id.isNotEmpty) setState(() => _nodeId = id);
         }
       } catch (_) {
-        // No nodes (or offline) — Telemetry tile falls back to the device list.
+        // Expected: no nodes or offline — the Telemetry tile falls back to the
+        // device list.
       }
     }
   }

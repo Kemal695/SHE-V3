@@ -81,8 +81,8 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
       final data = await ref.read(authServiceProvider).mfaEnroll();
       if (!mounted) return;
       setState(() {
-        _secret = data['secret'] as String?;
-        _otpAuthUri = data['otp_auth_uri'] as String?;
+        _secret = data.secret;
+        _otpAuthUri = data.otpAuthUri;
         _stage = _Stage.enrolling;
       });
     } catch (e) {

@@ -25,6 +25,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'dio_client.dart';
+import '../logging/app_logger.dart';
 import 'ws_client.dart';
 
 /// Online = the live link to SHE is up. Offline = it has been down past the
@@ -124,7 +125,9 @@ class ConnectivityController extends Notifier<ConnectivityStatus> {
             ),
           );
       return true;
-    } catch (_) {
+    } catch (e) {
+      // Offline is the expected answer here — that is what this probe is for.
+      appLogger.d('connectivity health probe failed: $e');
       return false;
     }
   }

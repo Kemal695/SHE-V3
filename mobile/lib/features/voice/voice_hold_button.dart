@@ -16,6 +16,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/logging/app_logger.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import '../../core/voice/robi_wake.dart';
 import '../device_detail/node_service.dart';
@@ -75,11 +76,12 @@ class _VoiceHoldButtonState extends ConsumerState<VoiceHoldButton> {
       final homes = await ref.read(nodeServiceProvider).listHomes();
       if (homes.isNotEmpty) {
         // Defensive: the key has appeared as both `id` and `home_id`.
-        final id = (homes.first['id'] ?? homes.first['home_id'])?.toString();
+        final id = homes.first.id;
         if (id != null && id.isNotEmpty) resolved = id;
       }
     } catch (_) {
-      // Fall through to the default; the command may still work.
+      // Expected offline — fall through to the default; the command may still
+      // work.
     }
     _homeId = resolved;
     return resolved;
@@ -204,6 +206,10 @@ class _VoiceHoldButtonState extends ConsumerState<VoiceHoldButton> {
       unawaited(RobiTts.instance.speak(said));
       _say(said, error: result.intent.isUnknown);
     } catch (e) {
+      // Already surfaced to the user (spoken + snackbar). runtimeType only:
+      // the exception may quote speech input, which must never reach the app
+      // log (MOB-03).
+      appLogger.w('voice hold button: command failed (${e.runtimeType})');
       unawaited(RobiTts.instance.speak('Sorry, that failed.'));
       _say('Command failed: $e', error: true);
     }

@@ -33,6 +33,7 @@ import '../../core/storage/settings_store.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import '../../core/theme/v3_palette_shim.dart';
 import '../../l10n/app_localizations.dart';
+import '../auth/auth_models.dart';
 import '../auth/auth_service.dart';
 
 // ---- Avatar accent (local-only preference) ----
@@ -149,13 +150,13 @@ class ProfileScreen extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     V3PaletteShim c,
-    Map<String, dynamic> data,
+    MeProfile data,
   ) {
-    final user = _map(data['user']);
-    final tenant = _map(data['tenant']);
+    final user = data.user;
+    final tenant = data.tenant;
 
-    final fullName = _str(user['full_name']);
-    final email = _str(user['email']);
+    final fullName = _str(user.fullName);
+    final email = _str(user.email);
     final avatarIndex = ref.watch(avatarColorIndexProvider);
     final accent = _avatarPalette[avatarIndex % _avatarPalette.length];
 
@@ -181,22 +182,22 @@ class ProfileScreen extends ConsumerWidget {
         _InfoRow(
           icon: Icons.phone_outlined,
           label: AppLocalizations.of(context)?.phoneNumber ?? 'Phone number',
-          value: _str(user['phone_number']) ?? '—',
+          value: _str(user.phoneNumber) ?? '—',
         ),
         _InfoRow(
           icon: Icons.translate,
           label: AppLocalizations.of(context)?.preferredLanguage ?? 'Preferred language',
-          value: _language(_str(user['preferred_language'])),
+          value: _language(_str(user.preferredLanguage)),
         ),
         _InfoRow(
           icon: Icons.event_outlined,
           label: AppLocalizations.of(context)?.memberSince ?? 'Member since',
-          value: _formatDate(_str(user['created_at'])),
+          value: _formatDate(_str(user.createdAt)),
         ),
         _InfoRow(
           icon: Icons.fingerprint,
           label: AppLocalizations.of(context)?.userId ?? 'User ID',
-          value: _str(user['id']) ?? '—',
+          value: _str(user.id) ?? '—',
           monospace: true,
         ),
 
@@ -205,11 +206,11 @@ class ProfileScreen extends ConsumerWidget {
           icon: Icons.security,
           label: AppLocalizations.of(context)?.twoFactorAuth ??
               'Two-Factor Authentication',
-          value: user['mfa_enabled'] == true
+          value: user.mfaEnabled
               ? (AppLocalizations.of(context)?.enabled ?? 'Enabled')
               : (AppLocalizations.of(context)?.disabled ?? 'Disabled'),
-          valueColor: user['mfa_enabled'] == true ? c.success : c.textSecondary,
-          hint: user['mfa_enabled'] == true
+          valueColor: user.mfaEnabled ? c.success : c.textSecondary,
+          hint: user.mfaEnabled
               ? null
               : (AppLocalizations.of(context)?.availableLater ?? 'Available in a later release'),
         ),
@@ -232,25 +233,25 @@ class ProfileScreen extends ConsumerWidget {
         _InfoRow(
           icon: Icons.apartment_outlined,
           label: AppLocalizations.of(context)?.tenant ?? 'Tenant',
-          value: _str(tenant['name']) ?? '—',
+          value: _str(tenant.name) ?? '—',
         ),
         _InfoRow(
           icon: Icons.workspace_premium_outlined,
           label: AppLocalizations.of(context)?.plan ?? 'Plan',
-          value: _prettify(_str(tenant['plan'])),
+          value: _prettify(_str(tenant.plan)),
         ),
         _InfoRow(
           icon: Icons.verified_outlined,
           label: AppLocalizations.of(context)?.tenantStatus ?? 'Tenant status',
-          value: _prettify(_str(tenant['status'])),
-          valueColor: (_str(tenant['status']) ?? '').toUpperCase() == 'ACTIVE'
+          value: _prettify(_str(tenant.status)),
+          valueColor: (_str(tenant.status) ?? '').toUpperCase() == 'ACTIVE'
               ? c.success
               : null,
         ),
         _InfoRow(
           icon: Icons.admin_panel_settings_outlined,
           label: AppLocalizations.of(context)?.yourRole ?? 'Your role',
-          value: _prettify(_str(user['tenant_role']) ?? _str(user['platform_role'])),
+          value: _prettify(_str(user.tenantRole) ?? _str(user.platformRole)),
         ),
 
         const Divider(indent: 16, endIndent: 16),
@@ -279,7 +280,7 @@ class ProfileScreen extends ConsumerWidget {
     V3PaletteShim c,
     String? fullName,
     String? email,
-    Map<String, dynamic> tenant,
+    MeTenant tenant,
     Color accent,
   ) {
     final initials = _initials(fullName, email);
@@ -366,11 +367,11 @@ class ProfileScreen extends ConsumerWidget {
             runSpacing: V3Spacing.xs,
             alignment: WrapAlignment.center,
             children: [
-              if (_str(tenant['plan']) != null)
+              if (_str(tenant.plan) != null)
                 _chip(c, Icons.workspace_premium_outlined,
-                    '${_prettify(_str(tenant['plan']))} plan', c.primary),
-              if (_str(tenant['subdomain']) != null)
-                _chip(c, Icons.dns_outlined, _str(tenant['subdomain'])!, c.secondary),
+                    '${_prettify(_str(tenant.plan))} plan', c.primary),
+              if (_str(tenant.subdomain) != null)
+                _chip(c, Icons.dns_outlined, _str(tenant.subdomain)!, c.secondary),
             ],
           ),
         ],
@@ -874,9 +875,6 @@ class _ProfileCropScreenState extends State<ProfileCropScreen> {
 // =============================================================================
 // Helpers
 // =============================================================================
-
-Map<String, dynamic> _map(Object? value) =>
-    value is Map<String, dynamic> ? value : <String, dynamic>{};
 
 String? _str(Object? value) {
   if (value == null) return null;

@@ -49,6 +49,8 @@ import 'package:hive/hive.dart';
 
 import 'local_control_service.dart';
 import 'local_first_presence.dart';
+import 'local_models.dart';
+import '../logging/app_logger.dart';
 import '../storage/settings_store.dart'; // MOB-06: global PoP fallback (SecureStorage-backed)
 
 /// Same box the pass-5 snapshots use (`she_cache`, opened in main()).
@@ -167,7 +169,11 @@ class LanBoardRegistry extends Notifier<Map<String, LanBoard>> {
           }
         }
       }
-    } catch (_) {/* corrupt entry: start empty, discovery refills it */}
+    } catch (e) {
+      // A corrupt cache entry is expected after a schema change — start empty,
+      // discovery refills it.
+      appLogger.d('lan board registry restore: cache unreadable: $e');
+    }
     return map;
   }
 
@@ -240,12 +246,18 @@ class LanBoardRegistry extends Notifier<Map<String, LanBoard>> {
     try {
       final h = await _default.discoverHost();
       if (h != null && h.isNotEmpty) hosts.add(h);
-    } catch (_) {/* no mDNS: saved hosts still work */}
+    } catch (e) {
+      // No mDNS on this router is common — saved hosts still work.
+      appLogger.d('lan board discoverAll: mDNS lookup failed: $e');
+    }
 
     if (sweep) {
       try {
         hosts.addAll(await _default.sweepHosts()); // M15d
-      } catch (_) {/* sweep is best-effort */}
+      } catch (e) {
+        // The sweep is best-effort — failures are expected and ignored.
+        appLogger.d('lan board discoverAll: /24 sweep failed: $e');
+      }
     }
 
     final results =
@@ -326,16 +338,17 @@ class LanBoardRegistry extends Notifier<Map<String, LanBoard>> {
     try {
       Hive.box(_kBox).put(
           _kKey, jsonEncode([for (final b in state.values) b.toJson()]));
-    } catch (_) {/* storage error: registry stays in-memory for this session */}
+    } catch (e) {
+      // Storage error: the registry stays in-memory for this session.
+      appLogger.w('lan board registry persist failed: $e');
+    }
   }
 
-  static Set<String> _namesFromInfo(Map<String, dynamic>? info) {
+  static Set<String> _namesFromInfo(LocalBoardInfo? info) {
     if (info == null) return const <String>{};
-    final devices = info['devices'];
-    if (devices is! List) return const <String>{};
     return {
-      for (final d in devices)
-        if (d is Map && d['name'] != null) d['name'].toString(),
+      for (final d in info.devices)
+        if (d.name != null) d.name!,
     };
   }
 

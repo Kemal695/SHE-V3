@@ -10,6 +10,7 @@ import 'api_error.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../constants/api_constants.dart';
+import '../logging/app_logger.dart';
 import '../storage/secure_storage.dart';
 import 'base_url_provider.dart';
 
@@ -106,12 +107,15 @@ Future<RefreshOutcome> _performRefreshDetailed(Ref ref) async {
     final status = e.response?.statusCode;
     if (status == 401 || status == 403) {
       // The server looked at the refresh token and refused it.
+      appLogger.d('auth refresh: server refused the token ($status)');
       return RefreshOutcome.revoked;
     }
     // No response at all (socket/timeout/connection error) or a 5xx: the
     // server never accepted or rejected our token. Keep it.
+    appLogger.d('auth refresh: transient failure (${e.type})');
     return RefreshOutcome.transient;
-  } catch (_) {
+  } catch (e) {
+    appLogger.w('auth refresh: unexpected error: $e');
     return RefreshOutcome.transient;
   }
 
@@ -186,8 +190,9 @@ Future<bool> restoreSession(ProviderContainer container) async {
     // without introducing a cached token-refresh provider.
     final ok = await container.read(_sessionRestoreRunnerProvider.future);
     return ok;
-  } catch (_) {
+  } catch (e) {
     // Stay logged out quietly — the guard shows /login and the user can sign in.
+    appLogger.d('session restore failed, starting logged out: $e');
     return false;
   }
 }
@@ -266,7 +271,8 @@ class JwtInterceptor extends Interceptor {
             handler.resolve(response);
             return;
           } catch (e) {
-            // Retry failed — fall through to the error path.
+            // Retry failed — fall through to the error path below.
+            appLogger.w('auth: retry after refresh failed: $e');
           }
         }
       } else if (outcome == RefreshOutcome.revoked) {

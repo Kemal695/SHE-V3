@@ -137,7 +137,9 @@ class LocalSceneRunner {
       if (a is String && a.isNotEmpty) return a;
       final b = dyn.node_id;
       if (b is String && b.isNotEmpty) return b;
-    } catch (_) {/* option carries no node id — name fallback */}
+    } catch (_) {
+      // Expected: the option carries no node id — the name fallback takes over.
+    }
     return null;
   }
 

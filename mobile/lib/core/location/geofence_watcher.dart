@@ -47,7 +47,8 @@ class _GeofenceWatcherState extends ConsumerState<GeofenceWatcher>
       if (homeId == null || !mounted) return;
       await ref.read(geofenceServiceProvider).refresh(homeId);
     } catch (_) {
-      // Location is optional — never let it break the app.
+      // Location is optional — offline/permission failures are expected and
+      // ignored here so they never break the app.
     }
   }
 

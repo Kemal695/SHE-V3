@@ -22,6 +22,7 @@
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../../../core/logging/app_logger.dart';
 import '../../../core/storage/secure_storage.dart';
 import 'android_speech_provider.dart';
 import 'speech_recognition_provider.dart';
@@ -102,7 +103,10 @@ class NativeSpeechProvider implements SpeechRecognitionProvider {
     try {
       _available = await _channel.invokeMethod<bool>('available') ?? false;
     } catch (e) {
+      // Expected off-Android / when the native module is missing — the Android
+      // fallback provider takes over.
       VoiceLog.log('native speech: channel unavailable — $e');
+      appLogger.d('native speech: channel unavailable: $e');
       _available = false;
     }
     if (!_available) {
@@ -132,7 +136,8 @@ class NativeSpeechProvider implements SpeechRecognitionProvider {
         );
       }
     } catch (_) {
-      // Permission plugin unavailable — the recogniser will report it instead.
+      // Expected: permission plugin unavailable — the recogniser will report
+      // it instead.
     }
 
     // Same precedence as before: explicit call > user's voice-language setting >
@@ -193,7 +198,9 @@ class NativeSpeechProvider implements SpeechRecognitionProvider {
       VoiceLog.log('native speech: listening ($_localeId, '
           '${biasPhrases().length} bias phrases)');
     } catch (e) {
+      // _fireDone() ends the session for the caller; log for diagnosis.
       VoiceLog.log('native speech: start failed — $e');
+      appLogger.w('native speech: start failed: $e');
       _fireDone();
     }
   }
@@ -203,7 +210,9 @@ class NativeSpeechProvider implements SpeechRecognitionProvider {
     if (_usingFallback) return _fallback.stop();
     try {
       await _channel.invokeMethod('stop');
-    } catch (_) {}
+    } catch (_) {
+      // Expected: nothing to stop / channel gone — ignored.
+    }
   }
 
   @override
@@ -214,7 +223,9 @@ class NativeSpeechProvider implements SpeechRecognitionProvider {
     _onDone = null;
     try {
       await _channel.invokeMethod('cancel');
-    } catch (_) {}
+    } catch (_) {
+      // Expected: nothing to cancel / channel gone — ignored.
+    }
   }
 
   Future<dynamic> _handleEvent(MethodCall call) async {
