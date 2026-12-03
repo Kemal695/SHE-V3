@@ -31,6 +31,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive/hive.dart';
 
+import '../../features/device_detail/node_models.dart';
 import '../../features/device_detail/node_service.dart';
 import '../offline/device_snapshot.dart' show deviceSnapshotBox;
 
@@ -56,7 +57,7 @@ Future<String?> resolveActiveHomeId(WidgetRef ref, {bool force = false}) async {
   }
   final cached = box?.get(activeHomeIdKey)?.toString();
 
-  List<Map<String, dynamic>> homes;
+  List<HomeSummary> homes;
   try {
     homes = await ref.read(nodeServiceProvider).listHomes();
   } catch (_) {
@@ -64,8 +65,8 @@ Future<String?> resolveActiveHomeId(WidgetRef ref, {bool force = false}) async {
   }
   if (homes.isEmpty) return null;
 
-  String? idOf(Map<String, dynamic> h) {
-    final v = (h['id'] ?? h['home_id'])?.toString();
+  String? idOf(HomeSummary h) {
+    final v = h.id;
     return (v == null || v.isEmpty) ? null : v;
   }
 

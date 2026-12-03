@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import '../../../core/theme/v3_design_tokens.dart';
 import '../../../core/widgets/she_icon_or_image.dart';
 import '../../scenes/scene_icons.dart';
+import '../../scenes/scene_service.dart' show Scene;
 
 // -----------------------------------------------------------------------------
 // Scenes row — compact tiles + a dashed "create" affordance.
@@ -24,7 +25,7 @@ class ScenesRow extends StatelessWidget {
     required this.onManage,
   });
 
-  final List<Map<String, dynamic>> scenes;
+  final List<Scene> scenes;
   final ValueChanged<String> onActivate;
   final VoidCallback onManage;
 
@@ -40,9 +41,9 @@ class ScenesRow extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(right: 10),
               child: SceneTile(
-                name: s['name']?.toString() ?? 'Scene',
-                icon: s['icon']?.toString() ?? 'scene',
-                onTap: () => onActivate(s['id'].toString()),
+                name: s.name,
+                icon: s.icon ?? 'scene',
+                onTap: () => onActivate(s.id),
               ),
             ),
           Padding(

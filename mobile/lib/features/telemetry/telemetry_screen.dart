@@ -19,9 +19,10 @@ import 'package:fl_chart/fl_chart.dart';
 
 import '../../core/theme/she_theme.dart';
 import '../../l10n/app_localizations.dart';
+import '../device_detail/node_models.dart';
 import '../device_detail/node_service.dart';
 
-final telemetryProvider = FutureProvider.family<Map<String, dynamic>, String>(
+final telemetryProvider = FutureProvider.family<NodeTelemetry, String>(
   (ref, nodeId) => ref.read(nodeServiceProvider).getTelemetry(nodeId),
 );
 
@@ -65,20 +66,20 @@ class _TelemetryScreenState extends ConsumerState<TelemetryScreen> {
             ),
           ),
           data: (data) {
-            final points = _pointsOf(data);
+            final points = data.points;
             if (points.isEmpty) {
               return _EmptyState(l10n: l10n);
             }
 
             // Points arrive ascending by time, so the last one per param is the latest.
-            final latest = <String, Map<String, dynamic>>{};
+            final latest = <String, TelemetryPoint>{};
             for (final p in points) {
-              latest[p['param_name'] as String] = p;
+              latest[p.paramName] = p;
             }
             final params = latest.keys.toList()..sort();
             final selected = _selected ?? _preferred(params);
             final series =
-                points.where((p) => p['param_name'] == selected).toList();
+                points.where((p) => p.paramName == selected).toList();
 
             return RefreshIndicator(
               onRefresh: () async =>
@@ -129,16 +130,8 @@ class _TelemetryScreenState extends ConsumerState<TelemetryScreen> {
     );
   }
 
-  static List<Map<String, dynamic>> _pointsOf(Map<String, dynamic> data) {
-    final raw = data['points'];
-    if (raw is List) {
-      return raw.whereType<Map>().map(Map<String, dynamic>.from).toList();
-    }
-    return const [];
-  }
-
-  static String _unitOf(List<Map<String, dynamic>> series) =>
-      (series.first['unit'] as String?) ?? '';
+  static String _unitOf(List<TelemetryPoint> series) =>
+      series.first.unit ?? '';
 
   /// Prefer RSSI (the most interesting to watch), else the first alphabetically.
   static String _preferred(List<String> params) =>
@@ -146,7 +139,7 @@ class _TelemetryScreenState extends ConsumerState<TelemetryScreen> {
 }
 
 class _LatestGrid extends StatelessWidget {
-  final Map<String, Map<String, dynamic>> latest;
+  final Map<String, TelemetryPoint> latest;
 
   const _LatestGrid({required this.latest});
 
@@ -187,9 +180,9 @@ class _LatestGrid extends StatelessWidget {
     );
   }
 
-  static String _format(Map<String, dynamic> point) {
-    final value = point['value'];
-    final unit = (point['unit'] as String?) ?? '';
+  static String _format(TelemetryPoint point) {
+    final value = point.value;
+    final unit = point.unit ?? '';
     if (value is num) {
       final text = value == value.roundToDouble()
           ? value.toInt().toString()
@@ -201,7 +194,7 @@ class _LatestGrid extends StatelessWidget {
 }
 
 class _TrendChart extends StatelessWidget {
-  final List<Map<String, dynamic>> series;
+  final List<TelemetryPoint> series;
   final String unit;
 
   const _TrendChart({required this.series, required this.unit});
@@ -210,7 +203,7 @@ class _TrendChart extends StatelessWidget {
   Widget build(BuildContext context) {
     final spots = <FlSpot>[];
     for (var i = 0; i < series.length; i++) {
-      final v = series[i]['value'];
+      final v = series[i].value;
       if (v is num) spots.add(FlSpot(i.toDouble(), v.toDouble()));
     }
     if (spots.isEmpty) return const SizedBox.shrink();

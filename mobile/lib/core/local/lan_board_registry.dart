@@ -49,6 +49,7 @@ import 'package:hive/hive.dart';
 
 import 'local_control_service.dart';
 import 'local_first_presence.dart';
+import 'local_models.dart';
 import '../storage/settings_store.dart'; // MOB-06: global PoP fallback (SecureStorage-backed)
 
 /// Same box the pass-5 snapshots use (`she_cache`, opened in main()).
@@ -329,13 +330,11 @@ class LanBoardRegistry extends Notifier<Map<String, LanBoard>> {
     } catch (_) {/* storage error: registry stays in-memory for this session */}
   }
 
-  static Set<String> _namesFromInfo(Map<String, dynamic>? info) {
+  static Set<String> _namesFromInfo(LocalBoardInfo? info) {
     if (info == null) return const <String>{};
-    final devices = info['devices'];
-    if (devices is! List) return const <String>{};
     return {
-      for (final d in devices)
-        if (d is Map && d['name'] != null) d['name'].toString(),
+      for (final d in info.devices)
+        if (d.name != null) d.name!,
     };
   }
 

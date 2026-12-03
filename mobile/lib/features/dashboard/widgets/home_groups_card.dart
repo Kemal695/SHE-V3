@@ -21,13 +21,14 @@ import '../../device_detail/device_detail_screen.dart'
     show nodeDeviceParamsProvider, nodeDevicesProvider;
 import '../../device_detail/device_groups.dart'
     show kGroupIconChoices, nodeDeviceGroupsProvider;
+import '../../device_detail/node_models.dart';
 
 /// Signature of the screen's group-editor opener (dashboard_screen.dart's
 /// `_openGroupEditor`): opens the shared GroupEditorDialog against the node's
 /// devices and persists the result.
 typedef GroupEditorOpener = void Function(
-  List<Map<String, dynamic>> devices, {
-  Map<String, dynamic>? existing,
+  List<NodeDevice> devices, {
+  DeviceGroup? existing,
 });
 
 /// One premium card PER GROUP, each opening its own detail page.
@@ -47,19 +48,19 @@ class HomeGroupsCard extends ConsumerWidget {
     required this.onDeleteGroup,
   });
 
-  final Map<String, dynamic> node;
+  final NodeSummary node;
   final String homeId;
   final GroupEditorOpener onOpenGroupEditor;
-  final Future<void> Function(Map<String, dynamic> group) onDeleteGroup;
+  final Future<void> Function(DeviceGroup group) onDeleteGroup;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final nodeId = node['id']?.toString();
+    final nodeId = node.id;
     if (nodeId == null) return const SizedBox.shrink();
 
     final groupsAsync = ref.watch(nodeDeviceGroupsProvider(homeId));
     final raw = ref.watch(nodeDevicesProvider(nodeId)).valueOrNull ??
-        const <Map<String, dynamic>>[];
+        const <NodeDevice>[];
 
     return groupsAsync.when(
       loading: () => const SizedBox.shrink(),
@@ -110,20 +111,17 @@ class HomeGroupsCard extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     String nodeId,
-    Map<String, dynamic> group,
-    List<Map<String, dynamic>> raw,
+    DeviceGroup group,
+    List<NodeDevice> raw,
   ) {
-    final id = group['id'].toString();
-    final name = group['name']?.toString() ?? 'Group';
-    final rawIds =
-        (group['device_ids'] ?? group['deviceIds']) as List<dynamic>? ??
-            const <dynamic>[];
-    final ids = rawIds.map((e) => e.toString()).toList();
+    final id = group.id ?? '';
+    final name = group.name ?? 'Group';
+    final ids = group.deviceIds;
 
     // Resolve members from the list already loaded, so the card can show a real
     // on-count and the right icon without another round trip.
     final members =
-        raw.where((d) => ids.contains(d['id'].toString())).toList();
+        raw.where((d) => ids.contains(d.id)).toList();
 
     // Live Power per member — the provider `ws_client` invalidates on every
     // node.state event, so the count follows the board rather than the last tap.
@@ -131,9 +129,8 @@ class HomeGroupsCard extends ConsumerWidget {
     var anySocket = false;
     var anyLight = false;
     for (final d in members) {
-      final did = d['id'].toString();
-      final label = (d['device_name'] ?? d['display_name'] ?? '')
-          .toString()
+      final did = d.id ?? '';
+      final label = (d.deviceName ?? d.displayName ?? '')
           .toLowerCase();
       if (label.contains('socket') || label.contains('outlet')) {
         anySocket = true;
@@ -147,11 +144,8 @@ class HomeGroupsCard extends ConsumerWidget {
         onCount++;
       } else if (ws == null) {
         ref.watch(nodeDeviceParamsProvider('$nodeId|$did')).whenData((params) {
-          final p = params.cast<Map<String, dynamic>?>().firstWhere(
-                (x) => x?['param_name'] == 'Power',
-                orElse: () => null,
-              );
-          if (p != null && p['last_value'] == true) onCount++;
+          final p = params.firstByName('Power');
+          if (p != null && p.lastValue == true) onCount++;
         });
       }
     }
@@ -160,7 +154,7 @@ class HomeGroupsCard extends ConsumerWidget {
     // A folder with a plug reads as a socket group, a bulb as a light group —
     // so the icon says what the group actually is — UNLESS the group has an
     // explicit icon chosen in the editor, which wins over the derivation.
-    final String? chosenIconKey = group['icon']?.toString();
+    final String? chosenIconKey = group.icon;
     final icon = (chosenIconKey != null &&
             chosenIconKey != 'auto' &&
             kGroupIconChoices.containsKey(chosenIconKey))

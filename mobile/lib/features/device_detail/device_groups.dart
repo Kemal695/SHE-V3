@@ -14,12 +14,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/media/media_service.dart';
 import '../../core/widgets/she_icon_or_image.dart';
 import '../../core/theme/v3_design_tokens.dart';
+import 'node_models.dart';
 import 'node_service.dart';
 import '../../l10n/app_localizations.dart';
 
 /// Custom device groups for a home (backend: node_groups + node_group_members).
 final nodeDeviceGroupsProvider =
-    FutureProvider.family<List<Map<String, dynamic>>, String>(
+    FutureProvider.family<List<DeviceGroup>, String>(
   (ref, homeId) => ref.read(nodeServiceProvider).listDeviceGroups(homeId),
 );
 
@@ -65,8 +66,8 @@ const Map<String, String> kGroupImageChoices = {
 };
 
 class GroupEditorDialog extends ConsumerStatefulWidget {
-  final List<Map<String, dynamic>> devices;
-  final Map<String, dynamic>? existing;
+  final List<NodeDevice> devices;
+  final DeviceGroup? existing;
 
   const GroupEditorDialog({required this.devices, this.existing});
 
@@ -91,13 +92,10 @@ class GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
   @override
   void initState() {
     super.initState();
-    _name = TextEditingController(
-        text: widget.existing?['name']?.toString() ?? '');
-    final raw = (widget.existing?['device_ids'] ??
-        widget.existing?['deviceIds']) as List<dynamic>? ?? const <dynamic>[];
-    _selected = {...raw.map((e) => e.toString())};
-    _icon = widget.existing?['icon']?.toString() ?? 'auto';
-    _image = widget.existing?['image']?.toString() ?? 'none';
+    _name = TextEditingController(text: widget.existing?.name ?? '');
+    _selected = {...?widget.existing?.deviceIds};
+    _icon = widget.existing?.icon ?? 'auto';
+    _image = widget.existing?.image ?? 'none';
     // An unknown key (say a future upload URL) must not crash the picker —
     // fall back to the permissive default instead of an unselected state.
     // An UPLOADED value (V41) is a valid choice and must survive the reset.
@@ -224,7 +222,7 @@ class GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
   Widget build(BuildContext context) {
     final isEdit = widget.existing != null;
     final selectable =
-        widget.devices.where((d) => !(d['is_service'] ?? false)).toList();
+        widget.devices.where((d) => !d.isService).toList();
 
     return Dialog(
       backgroundColor: V3Colors.surface,
@@ -382,8 +380,8 @@ class GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
                               } else {
                                 _selected
                                   ..clear()
-                                  ..addAll(
-                                      selectable.map((d) => d['id'].toString()));
+                                  ..addAll(selectable
+                                      .map((d) => d.id ?? ''));
                               }
                             }),
                     child: Text(
@@ -408,9 +406,9 @@ class GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
                         itemCount: selectable.length,
                         itemBuilder: (_, i) {
                           final d = selectable[i];
-                          final id = d['id'].toString();
-                          final name = d['display_name'] ??
-                              d['device_name'] ??
+                          final id = d.id ?? '';
+                          final name = d.displayName ??
+                              d.deviceName ??
                               'Device';
                           return CheckboxListTile(
                             dense: true,

@@ -27,6 +27,7 @@ import 'package:multicast_dns/multicast_dns.dart';
 
 import '../storage/settings_store.dart';
 import 'board_cert_pins.dart';
+import 'local_models.dart';
 
 final localControlServiceProvider =
     Provider<LocalControlService>((ref) => LocalControlService(ref));
@@ -456,15 +457,10 @@ class LocalControlService {
     lastReportedPower = null;
     final d = await _deviceEntry(deviceName);
     if (d == null) return null;
-    final params = d['params'];
-    if (params is! List) return null;
-    for (final p in params) {
-      if (p is! Map || p['name']?.toString() != 'Power') continue;
-      final v = p['value'];
-      if (v is bool) {
-        lastReportedPower = v;
-        return v;
-      }
+    final v = d.powerValue;
+    if (v != null) {
+      lastReportedPower = v;
+      return v;
     }
     return null;
   }
@@ -485,23 +481,13 @@ class LocalControlService {
       final res = await _client(host).get<dynamic>('/she/info');
       final data = res.data;
       if (data is! Map) return null;
-      final devices = data['devices'];
-      if (devices is! List) return null;
+      final info = LocalBoardInfo.fromJson(data.cast<String, dynamic>());
       final out = <String, bool>{};
-      for (final d in devices) {
-        if (d is! Map) continue;
-        final name = d['name']?.toString();
+      for (final d in info.devices) {
+        final name = d.name;
         if (name == null || name.isEmpty) continue;
-        final params = d['params'];
-        if (params is! List) continue;
-        for (final p in params) {
-          if (p is Map &&
-              p['name']?.toString() == 'Power' &&
-              p['value'] is bool) {
-            out[name] = p['value'] as bool;
-            break;
-          }
-        }
+        final v = d.powerValue;
+        if (v != null) out[name] = v;
       }
       return out;
     } catch (_) {
@@ -515,9 +501,9 @@ class LocalControlService {
   /// every param), not just Power. While the backend is down `/she/info` is the
   /// only source for that, so it is exposed here rather than re-implemented in
   /// the screen.
-  Future<Map<String, dynamic>?> readInfo() => _serial(_readInfo);
+  Future<LocalBoardInfo?> readInfo() => _serial(_readInfo);
 
-  Future<Map<String, dynamic>?> _readInfo() async {
+  Future<LocalBoardInfo?> _readInfo() async {
     if (!isConfigured) return null;
     final host = await discoverHost();
     if (host == null) return null;
@@ -526,7 +512,7 @@ class LocalControlService {
       final data = res.data;
       if (data is! Map) return null;
       _markOk();
-      return data.cast<String, dynamic>();
+      return LocalBoardInfo.fromJson(data.cast<String, dynamic>());
     } catch (_) {
       _markDown();
       return null;
@@ -537,22 +523,17 @@ class LocalControlService {
   ///
   /// This is the offline equivalent of the backend's device list: same device
   /// NAMES the board addresses, but no cloud ids, rooms or renames.
-  Future<List<Map<String, dynamic>>?> listDevices() async {
+  Future<List<LocalBoardDevice>?> listDevices() async {
     final info = await readInfo();
     if (info == null) return null;
-    final devices = info['devices'];
-    if (devices is! List) return null;
-    return [
-      for (final d in devices)
-        if (d is Map) d.cast<String, dynamic>(),
-    ];
+    return info.devices;
   }
 
   /// One device's entry from `/she/info`, or null when it is not on this board.
-  Future<Map<String, dynamic>?> _deviceEntry(String deviceName) =>
+  Future<LocalBoardDevice?> _deviceEntry(String deviceName) =>
       _serial(() => _deviceEntryUnlocked(deviceName));
 
-  Future<Map<String, dynamic>?> _deviceEntryUnlocked(String deviceName) async {
+  Future<LocalBoardDevice?> _deviceEntryUnlocked(String deviceName) async {
     if (!isConfigured || deviceName.isEmpty) return null;
     final host = await discoverHost();
     if (host == null) return null;
@@ -560,12 +541,9 @@ class LocalControlService {
       final res = await _client(host).get<dynamic>('/she/info');
       final data = res.data;
       if (data is! Map) return null;
-      final devices = data['devices'];
-      if (devices is! List) return null;
-      for (final d in devices) {
-        if (d is Map && d['name']?.toString() == deviceName) {
-          return d.cast<String, dynamic>();
-        }
+      final info = LocalBoardInfo.fromJson(data.cast<String, dynamic>());
+      for (final d in info.devices) {
+        if (d.name == deviceName) return d;
       }
       return null;
     } catch (_) {
@@ -577,8 +555,7 @@ class LocalControlService {
   /// addresses. Null when the board is unreachable or does not know the device.
   Future<int?> deviceChannel(String deviceName) async {
     final d = await _deviceEntry(deviceName);
-    final ch = d?['channel'];
-    return ch is num ? ch.toInt() : null;
+    return d?.channel;
   }
 
   // ---- Device-local schedules (offline automations) -------------------------
@@ -589,7 +566,7 @@ class LocalControlService {
   // The firmware dedups on content, so a later cloud push converges on one slot.
 
   /// GET /she/schedule → the board's schedules (each with its slot `index`).
-  Future<List<Map<String, dynamic>>?> listSchedules() async {
+  Future<List<LocalSchedule>?> listSchedules() async {
     if (!isConfigured) return null;
     final host = await discoverHost();
     if (host == null) return null;
@@ -601,7 +578,7 @@ class LocalControlService {
       if (list is! List) return null;
       return [
         for (final s in list)
-          if (s is Map) s.cast<String, dynamic>(),
+          if (s is Map) LocalSchedule.fromJson(s.cast<String, dynamic>()),
       ];
     } catch (_) {
       return null;
@@ -675,7 +652,7 @@ class LocalControlService {
   // ---- Device-local scenes (firmware kit: local_scenes.c + local_ext.c) ----
 
   /// GET /she/scene → the board's scenes, each with its slot `index`.
-  Future<List<Map<String, dynamic>>?> listScenes() async {
+  Future<List<LocalScene>?> listScenes() async {
     if (!isConfigured) return null;
     final host = await discoverHost();
     if (host == null) return null;
@@ -687,18 +664,19 @@ class LocalControlService {
       if (list is! List) return null;
       return [
         for (final s in list)
-          if (s is Map) s.cast<String, dynamic>(),
+          if (s is Map) LocalScene.fromJson(s.cast<String, dynamic>()),
       ];
     } catch (_) {
       return null;
     }
   }
 
-  /// POST /she/scene. [actions] = [{relay: int, on: bool}, …].
+  /// POST /she/scene. [actions] are the channel writes; each is serialised
+  /// to the board's `{relay: int, on: bool}` body.
   /// Returns the slot index, or null on failure.
   Future<int?> addScene({
     required String name,
-    required List<Map<String, dynamic>> actions,
+    required List<LocalSceneAction> actions,
   }) async {
     lastError = null;
     if (!isConfigured) {
@@ -714,7 +692,7 @@ class LocalControlService {
       try {
         final res = await _client(host).post<dynamic>('/she/scene', data: {
           'name': name,
-          'actions': actions,
+          'actions': [for (final a in actions) a.toJson()],
         });
         final data = res.data;
         if (data is Map && data['accepted'] == true) {
@@ -782,6 +760,11 @@ class LocalControlService {
   // ---- Device-local rules (firmware kit: local_rules.c + local_ext.c) ------
 
   /// GET /she/rules → the board's local automation rules.
+  ///
+  /// Deliberately still raw maps (MOB-15 batch B): nothing reads a rule's
+  /// fields — the only consumer (local_store_sync) PUTs the list back verbatim
+  /// to mirror the board's store to the cloud, so keeping the raw payload is
+  /// the zero-drift option.
   Future<List<Map<String, dynamic>>?> listRules() async {
     if (!isConfigured) return null;
     final host = await discoverHost();
@@ -805,14 +788,15 @@ class LocalControlService {
 
   /// GET /she/clock → {coarse, epoch, iso}. `coarse == true` means the board
   /// lost power and restored a stale time — schedules stay paused until SNTP.
-  Future<Map<String, dynamic>?> readClock() async {
+  Future<LocalClock?> readClock() async {
     if (!isConfigured) return null;
     final host = await discoverHost();
     if (host == null) return null;
     try {
       final res = await _client(host).get<dynamic>('/she/clock');
       final data = res.data;
-      return data is Map ? data.cast<String, dynamic>() : null;
+      if (data is! Map) return null;
+      return LocalClock.fromJson(data.cast<String, dynamic>());
     } catch (_) {
       return null;
     }
@@ -879,8 +863,8 @@ class LocalControlService {
     _hostAt = DateTime.now();        // fresh cache → readInfo skips discovery
     if (pop != null && pop.isNotEmpty) _boundPop = pop;
     final info = await readInfo();
-    lastSku = info?['sku']?.toString();
-    return info?['node_id']?.toString();
+    lastSku = info?.sku;
+    return info?.nodeId;
   }
 
   /// Cheap liveness re-probe + reachability mark — the registry's launch

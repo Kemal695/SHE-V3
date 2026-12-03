@@ -83,10 +83,7 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
         final nodes =
             await ref.read(nodeServiceProvider).listNodesByHome(homeId);
         if (mounted && nodes.isNotEmpty) {
-          final raw = nodes.first['id'] ??
-              nodes.first['node_id'] ??
-              nodes.first['nodeId'];
-          final id = raw?.toString();
+          final id = nodes.first.id ?? nodes.first.nodeId;
           if (id != null && id.isNotEmpty) setState(() => _nodeId = id);
         }
       } catch (_) {

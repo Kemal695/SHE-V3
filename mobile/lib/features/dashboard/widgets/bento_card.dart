@@ -14,6 +14,7 @@ import '../../../core/theme/v3_design_tokens.dart';
 import '../../../core/widgets/she_kit.dart';
 import '../../../core/widgets/she_toggle.dart';
 import '../dashboard_screen.dart' show homeNodesProvider;
+import '../../device_detail/node_models.dart';
 import '../../device_detail/node_service.dart';
 
 // -----------------------------------------------------------------------------
@@ -27,36 +28,28 @@ class BentoCard extends ConsumerWidget {
     required this.onLongPress,
   });
 
-  final Map<String, dynamic> node;
+  final NodeSummary node;
   final VoidCallback onOpen;
   final VoidCallback onLongPress;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final nodeId = node['id']?.toString() ?? '';
-    final isOnline = node['is_online'] == true;
-    final name = node['name']?.toString() ??
-        node['node_id']?.toString() ??
-        'Device';
-    final sku = node['sku']?.toString() ?? '';
+    final nodeId = node.id ?? '';
+    final isOnline = node.isOnline;
+    final name = node.name ?? node.nodeId ?? 'Device';
+    final sku = node.sku ?? '';
 
     // Pull the node's devices so the tile can show a real switch + kind icon.
     final devicesAsync = ref.watch(_nodeDevicesProvider(nodeId));
     final first = devicesAsync.valueOrNull?.firstOrNull;
 
-    final deviceType = first?['device_type']?.toString() ?? '';
+    final deviceType = first?.deviceType ?? '';
     // The device NAME disambiguates relay channels, which all share one type.
-    final deviceName = first?['display_name']?.toString() ??
-        first?['device_name']?.toString() ??
-        '';
+    final deviceName = first?.displayName ?? first?.deviceName ?? '';
     final kind = _kindFromType(deviceType, name: deviceName);
-    final params = (first?['params'] as List<dynamic>? ?? const []);
-    final power = params.cast<Map<String, dynamic>?>().firstWhere(
-          (p) => p?['param_name'] == 'Power',
-          orElse: () => null,
-        );
-    final isOn = power?['last_value'] == true;
-    final deviceId = first?['id']?.toString();
+    final power = first?.params.firstByName('Power');
+    final isOn = power?.lastValue == true;
+    final deviceId = first?.id;
 
     return GestureDetector(
       onLongPress: onLongPress,
@@ -150,7 +143,7 @@ class BentoCard extends ConsumerWidget {
 
 /// Devices of a single node, cached per node id.
 final _nodeDevicesProvider =
-    FutureProvider.family<List<Map<String, dynamic>>, String>((ref, nodeId) {
+    FutureProvider.family<List<NodeDevice>, String>((ref, nodeId) {
   if (nodeId.isEmpty) return Future.value(const []);
   return ref.read(nodeServiceProvider).listDevices(nodeId);
 });

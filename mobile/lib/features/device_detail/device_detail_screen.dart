@@ -20,21 +20,23 @@ import '../../core/widgets/she_kit.dart';
 import '../../core/widgets/she_toggle.dart';
 import '../voice/voice_hold_button.dart';
 import '../../l10n/app_localizations.dart';
+import 'node_models.dart';
 import 'node_service.dart';
 
-final nodeDetailProvider = FutureProvider.family<Map<String, dynamic>, String>(
+final nodeDetailProvider =
+    FutureProvider.family<NodeSummary, String>(
   (ref, nodeId) => ref.read(nodeServiceProvider).getNode(nodeId),
 );
 
 final nodeDevicesProvider =
-    FutureProvider.family<List<Map<String, dynamic>>, String>(
+    FutureProvider.family<List<NodeDevice>, String>(
   (ref, nodeId) => ref.read(nodeServiceProvider).listDevices(nodeId),
 );
 
 /// Per-device params, keyed `'<nodeId>|<deviceId>'`. Invalidated by WsClient on
 /// every `node.state` event, so a switch follows the REAL relay state.
 final nodeDeviceParamsProvider =
-    FutureProvider.family<List<Map<String, dynamic>>, String>((ref, key) {
+    FutureProvider.family<List<NodeDeviceParam>, String>((ref, key) {
   final parts = key.split('|');
   return ref.read(nodeServiceProvider).listParams(parts[0], parts[1]);
 });
@@ -65,8 +67,8 @@ class _DeviceDetailScreenState extends ConsumerState<DeviceDetailScreen> {
               Text(AppLocalizations.of(context)?.device ?? 'Device'),
           error: (_, __) =>
               Text(AppLocalizations.of(context)?.device ?? 'Device'),
-          data: (node) => Text(node['name'] ??
-              node['node_id'] ??
+          data: (node) => Text(node.name ??
+              node.nodeId ??
               AppLocalizations.of(context)?.device ??
               'Device'),
         ),
@@ -123,12 +125,12 @@ class _DeviceDetailScreenState extends ConsumerState<DeviceDetailScreen> {
     );
   }
 
-  Widget _buildDeviceList(BuildContext context,
-      Map<String, dynamic> node, List<Map<String, dynamic>> devices) {
-    final isOnline = node['is_online'] ?? false;
-    final sku = node['sku'] ?? 'SHE-R8';
-    final firmware = node['firmware_version'] ?? 'Unknown';
-    final name = node['name']?.toString() ?? 'Device';
+  Widget _buildDeviceList(
+      BuildContext context, NodeSummary node, List<NodeDevice> devices) {
+    final isOnline = node.isOnline;
+    final sku = node.sku ?? 'SHE-R8';
+    final firmware = node.firmwareVersion ?? 'Unknown';
+    final name = node.name ?? 'Device';
 
     return ListView(
       padding: const EdgeInsets.all(V3Spacing.md),
@@ -191,7 +193,7 @@ class _DeviceDetailScreenState extends ConsumerState<DeviceDetailScreen> {
           )
         else
           ...devices.map((device) => _DeviceCard(
-                key: ValueKey(device['id']),
+                key: ValueKey(device.id),
                 nodeId: widget.nodeId,
                 device: device,
                 isOnline: isOnline,
@@ -203,7 +205,7 @@ class _DeviceDetailScreenState extends ConsumerState<DeviceDetailScreen> {
 
 class _DeviceCard extends ConsumerStatefulWidget {
   final String nodeId;
-  final Map<String, dynamic> device;
+  final NodeDevice device;
   final bool isOnline;
 
   const _DeviceCard({
@@ -221,40 +223,33 @@ class _DeviceCardState extends ConsumerState<_DeviceCard> {
   bool _powerBusy = false;
   bool? _powerOptimistic;
 
-  String get _paramsKey => '${widget.nodeId}|${widget.device['id']}';
+  String get _paramsKey => '${widget.nodeId}|${widget.device.id}';
 
-  static Map<String, dynamic>? _powerParamIn(
-      List<Map<String, dynamic>> params) {
-    for (final p in params) {
-      if (p['param_name'] == 'Power') return p;
-    }
-    return null;
+  static NodeDeviceParam? _powerParamIn(List<NodeDeviceParam> params) {
+    return params.firstByName('Power');
   }
 
   /// While a write is in flight we show the intended value; once it settles the
   /// REAL reported state (REST refetch or a WebSocket node.state event) wins.
-  bool _powerOn(List<Map<String, dynamic>> params) {
+  bool _powerOn(List<NodeDeviceParam> params) {
     if (_powerBusy && _powerOptimistic != null) return _powerOptimistic!;
     final p = _powerParamIn(params);
     if (p != null) {
-      final reported = p['reported_value'];
+      final reported = p.reportedValue;
       if (reported != null) return reported == true;
-      return p['last_value'] == true;
+      return p.lastValue == true;
     }
     return false;
   }
 
-  bool _powerWritable(List<Map<String, dynamic>> params) {
+  bool _powerWritable(List<NodeDeviceParam> params) {
     final p = _powerParamIn(params);
     if (p == null) return false;
-    final props = p['properties'];
-    if (props is List) return props.contains('write');
-    return true;
+    return p.writable;
   }
 
-  String _displayName() =>
-      (widget.device['display_name'] ?? widget.device['device_name'] ?? 'Device')
-          .toString();
+  String get _displayName =>
+      widget.device.displayName ?? widget.device.deviceName ?? 'Device';
 
   Future<void> _writePower(bool value) async {
     setState(() {
@@ -264,7 +259,7 @@ class _DeviceCardState extends ConsumerState<_DeviceCard> {
     try {
       await ref.read(nodeServiceProvider).writeParams(
             widget.nodeId,
-            widget.device['id'],
+            widget.device.id ?? '',
             {'Power': value},
           );
       ref.invalidate(nodeDeviceParamsProvider(_paramsKey));
@@ -286,15 +281,15 @@ class _DeviceCardState extends ConsumerState<_DeviceCard> {
       });
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(
-            AppLocalizations.of(context)?.failedToSwitch(_displayName()) ??
-                'Failed to switch ${_displayName()}'),
+            AppLocalizations.of(context)?.failedToSwitch(_displayName) ??
+                'Failed to switch $_displayName'),
         backgroundColor: V3Colors.error,
       ));
     }
   }
 
   Future<void> _rename() async {
-    final controller = TextEditingController(text: _displayName());
+    final controller = TextEditingController(text: _displayName);
     final result = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -332,7 +327,7 @@ class _DeviceCardState extends ConsumerState<_DeviceCard> {
     try {
       await ref.read(nodeServiceProvider).renameDevice(
             widget.nodeId,
-            widget.device['id'].toString(),
+            widget.device.id ?? '',
             result.isEmpty ? null : result,
           );
       ref.invalidate(nodeDevicesProvider(widget.nodeId));
@@ -348,13 +343,13 @@ class _DeviceCardState extends ConsumerState<_DeviceCard> {
 
   @override
   Widget build(BuildContext context) {
-    final isService = widget.device['is_service'] ?? false;
-    final type = widget.device['device_type']?.toString() ?? '';
+    final isService = widget.device.isService;
+    final type = widget.device.deviceType ?? '';
     final paramsAsync = ref.watch(nodeDeviceParamsProvider(_paramsKey));
-    final params = paramsAsync.valueOrNull ?? const <Map<String, dynamic>>[];
+    final params = paramsAsync.valueOrNull ?? const <NodeDeviceParam>[];
     final canToggle =
         !isService && _powerParamIn(params) != null && _powerWritable(params);
-    final kind = kindFromDeviceType(type, name: _displayName());
+    final kind = kindFromDeviceType(type, name: _displayName);
     final on = _powerOn(params) && widget.isOnline;
 
     return Card(
@@ -371,7 +366,7 @@ class _DeviceCardState extends ConsumerState<_DeviceCard> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    _displayName(),
+                    _displayName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(

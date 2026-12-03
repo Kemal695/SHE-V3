@@ -20,6 +20,7 @@ import '../../../core/offline/group_snapshot.dart';
 import '../../../core/offline/automation_snapshot.dart';
 import '../../../features/device_detail/device_detail_screen.dart'
     show nodeDeviceParamsProvider;
+import '../../../features/device_detail/node_models.dart';
 import '../../../features/device_detail/node_service.dart';
 import '../../../features/scenes/scene_service.dart';
 import '../../../features/automations/automation_service.dart';
@@ -82,17 +83,17 @@ class CommandExecutor {
         final nodeService = ref.read(nodeServiceProvider);
         final nodes = await nodeService.listNodesByHome(homeId);
         for (final n in nodes) {
-          final nodeId = n['id']?.toString();
+          final nodeId = n.id;
           if (nodeId == null) continue;
           final list = await nodeService.listDevices(nodeId);
           for (final d in list) {
-            final deviceId = d['id']?.toString();
-            final name = d['device_name']?.toString();
+            final deviceId = d.id;
+            final name = d.deviceName;
             if (deviceId == null || name == null) continue;
             // Only switch-like devices respond to Power.
-            final type = d['device_type']?.toString() ?? '';
+            final type = d.deviceType ?? '';
             if (type.isNotEmpty && type != 'esp.device.switch') continue;
-            final display = d['display_name']?.toString();
+            final display = d.displayName;
             devices.add(VoiceDevice(
               nodeId: nodeId,
               deviceId: deviceId,
@@ -129,23 +130,29 @@ class CommandExecutor {
     // online and snapshot to Hive; read the snapshot offline so group commands
     // still work with no cloud link.
     final groups = <VoiceGroup>[];
-    List<Map<String, dynamic>> rawGroups = const [];
+    List<DeviceGroup> rawGroups = const [];
     try {
       rawGroups = await ref.read(nodeServiceProvider).listDeviceGroups(homeId);
-      if (rawGroups.isNotEmpty) await writeGroupSnapshot(homeId, rawGroups);
+      // The snapshot persists the wire shape, so cached groups behave exactly
+      // like fetched ones (see group_snapshot.dart).
+      if (rawGroups.isNotEmpty) {
+        await writeGroupSnapshot(
+            homeId, [for (final g in rawGroups) g.toJson()]);
+      }
     } catch (_) {
-      rawGroups = readGroupSnapshot(homeId) ?? const [];
+      rawGroups = [
+        for (final j in readGroupSnapshot(homeId) ?? const <Map<String, dynamic>>[])
+          if (j['id'] != null) DeviceGroup.fromJson(j),
+      ];
     }
     for (final g in rawGroups) {
-      final id = g['id']?.toString();
-      final name = g['name']?.toString();
+      final id = g.id;
+      final name = g.name;
       if (id == null || name == null) continue;
-      final rawIds =
-          (g['device_ids'] ?? g['deviceIds']) as List<dynamic>? ?? const [];
       groups.add(VoiceGroup(
         id: id,
         name: name,
-        deviceIds: rawIds.map((e) => e.toString()).toList(),
+        deviceIds: g.deviceIds,
       ));
     }
 
@@ -345,7 +352,7 @@ class CommandExecutor {
         var total = 0;
         for (final nodeId in nodes) {
           final res = await nodeService.setGroup(nodeId, group, on);
-          total += (res['applied'] as int?) ?? (res['count'] as int?) ?? 0;
+          total += res.drivenCount;
         }
         return CommandResult(
           status: CommandStatus.sent,
@@ -573,8 +580,8 @@ class CommandExecutor {
         nodeDeviceParamsProvider('${d.nodeId}|${d.deviceId}').future,
       );
       for (final p in params) {
-        if (p['param_name'] != 'Power') continue;
-        final v = p['value'] ?? p['last_value'] ?? p['reported_value'];
+        if (p.paramName != 'Power') continue;
+        final v = p.lastValue ?? p.reportedValue;
         if (v is bool) return v;
         if (v is num) return v != 0;
         if (v is String) {

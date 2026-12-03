@@ -39,6 +39,8 @@ import '../device_detail/device_groups.dart'
         GroupEditResult,
         GroupEditorDialog,
         nodeDeviceGroupsProvider;
+import '../device_detail/node_models.dart'
+    show DeviceGroup, NodeDevice, NodeSummary;
 import '../device_detail/node_service.dart';
 import '../notifications/notification_store.dart';
 import '../voice/voice_hold_button.dart';
@@ -52,7 +54,7 @@ import 'widgets/quick_actions_sheet.dart';
 import 'widgets/scenes_row.dart';
 
 final homeNodesProvider =
-    FutureProvider.family<List<Map<String, dynamic>>, String>(
+    FutureProvider.family<List<NodeSummary>, String>(
   (ref, homeId) => ref.read(nodeServiceProvider).listNodesByHome(homeId),
 );
 
@@ -150,10 +152,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
-  Widget _buildContent(List<Map<String, dynamic>> nodes) {
+  Widget _buildContent(List<NodeSummary> nodes) {
     final wsUp = ref.watch(wsConnectedProvider);
     final scenesAsync = ref.watch(homeScenesProvider(_homeId));
-    final online = nodes.where((n) => n['is_online'] == true).length;
+    final online = nodes.where((n) => n.isOnline).length;
     final offline = nodes.length - online;
 
     return CustomScrollView(
@@ -213,13 +215,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   data: (scenes) => scenes.isEmpty
                       ? const SizedBox.shrink()
                       : ScenesRow(
-                          scenes: scenes
-                              .map((s) => {
-                                    'id': s.id,
-                                    'name': s.name,
-                                    'icon': s.icon ?? 'scene',
-                                  })
-                              .toList(),
+                          scenes: scenes,
                           onActivate: (sceneId) =>
                               _activateScene(sceneId, scenes),
                           onManage: () =>
@@ -325,8 +321,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   /// we POST/PATCH the home-scoped groups endpoint, then invalidate so the home
   /// cards (and the node detail page, which watches the same provider) re-fetch.
   void _openGroupEditor(
-    List<Map<String, dynamic>> devices, {
-    Map<String, dynamic>? existing,
+    List<NodeDevice> devices, {
+    DeviceGroup? existing,
   }) {
     showDialog<GroupEditResult>(
       context: context,
@@ -348,7 +344,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           );
         } else {
           await svc.updateDeviceGroup(
-            existing['id'].toString(),
+            existing.id ?? '',
             result.name,
             result.deviceIds,
             icon: result.icon,
@@ -377,9 +373,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   /// Confirm + DELETE a group. Returns from the snackbar so the user knows it
   /// succeeded; surfaces a clean error otherwise.
-  Future<void> _deleteGroup(Map<String, dynamic> group) async {
-    final name = group['name']?.toString() ?? 'this group';
-    final id = group['id'].toString();
+  Future<void> _deleteGroup(DeviceGroup group) async {
+    final name = group.name ?? 'this group';
+    final id = group.id ?? '';
     final l10n = AppLocalizations.of(context);
     final ok = await showDialog<bool>(
           context: context,
@@ -428,7 +424,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   ///
   /// The sheet itself lives in widgets/quick_actions_sheet.dart; this is the
   /// screen-side entry point.
-  void _showQuickActions(Map<String, dynamic> node) {
+  void _showQuickActions(NodeSummary node) {
     showDashboardQuickActions(context, node, _homeId);
   }
 

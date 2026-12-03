@@ -14,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/v3_design_tokens.dart';
 import '../../../l10n/app_localizations.dart';
 import '../dashboard_screen.dart' show homeNodesProvider;
+import '../../device_detail/node_models.dart';
 import '../../device_detail/node_service.dart';
 
 /// Best-effort home sensor reading for the status card's HVAC gauges AND the
@@ -43,9 +44,9 @@ final homeClimateProvider = FutureProvider.family<
     double? alcohol;
     double? co2;
     for (final node in nodes) {
-      final nodeId = node['id']?.toString();
+      final nodeId = node.id;
       if (nodeId == null) continue;
-      List<Map<String, dynamic>> devices;
+      List<NodeDevice> devices;
       try {
         devices = await service.listDevices(nodeId);
       } catch (_) {
@@ -57,21 +58,21 @@ final homeClimateProvider = FutureProvider.family<
       // reported via the board's `params/local` publish into `node_params`.
       //
       // The device LIST (DeviceResponse) carries NO params field, so reading
-      // d['params'] here would always be null and the Climate / Sensors cards
-      // would render "—" forever. We must fetch the params for that device
-      // explicitly through the params endpoint.
+      // the device's params here would always be empty and the Climate /
+      // Sensors cards would render "—" forever. We must fetch the params for
+      // that device explicitly through the params endpoint.
       String? sensorDeviceId;
       for (final d in devices) {
-        final type = (d['device_type']?.toString() ?? '');
-        final name = (d['device_name']?.toString() ?? '');
+        final type = d.deviceType ?? '';
+        final name = d.deviceName ?? '';
         if (type == 'esp.device.sensor' || name == 'Sensors') {
-          sensorDeviceId = d['id']?.toString();
+          sensorDeviceId = d.id;
           break;
         }
       }
       if (sensorDeviceId == null) continue;
 
-      List<Map<String, dynamic>> params;
+      List<NodeDeviceParam> params;
       try {
         params = await service.listParams(nodeId, sensorDeviceId);
       } catch (_) {
@@ -79,9 +80,8 @@ final homeClimateProvider = FutureProvider.family<
       }
 
       for (final p in params) {
-        if (p is! Map) continue;
-        final name = p['param_name']?.toString();
-        final v = p['last_value'];
+        final name = p.paramName;
+        final v = p.lastValue;
         if (v is! num) continue;
         if (name == 'Temperature') {
           temp ??= v.toDouble();

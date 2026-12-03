@@ -11,11 +11,12 @@ import '../../../core/theme/v3_design_tokens.dart';
 import '../../../core/widgets/she_toggle.dart';
 import '../../../core/widgets/haptic_slider.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../device_detail/node_models.dart';
 import 'radial_quick_actions.dart' show RadialAction, showRadialQuickActions;
 
 class DynamicDeviceWidget extends StatelessWidget {
-  final Map<String, dynamic> node;
-  final List<Map<String, dynamic>>? devices;
+  final NodeSummary node;
+  final List<NodeDevice>? devices;
   final Function(String deviceId, String paramName, dynamic value)? onParamWrite;
 
   const DynamicDeviceWidget({
@@ -27,9 +28,9 @@ class DynamicDeviceWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isOnline = node['is_online'] ?? false;
-    final name = node['name'] ?? node['node_id'] ?? 'Unknown';
-    final sku = node['sku'] ?? 'SHE-R8';
+    final isOnline = node.isOnline;
+    final name = node.name ?? node.nodeId ?? 'Unknown';
+    final sku = node.sku ?? 'SHE-R8';
 
     // V3-DESIGN-SYSTEM §1.10 — long-press opens the radial quick-action menu on
     // EVERY device card, whichever typed renderer the switch below picks. Wrapping
@@ -43,13 +44,13 @@ class DynamicDeviceWidget extends StatelessWidget {
 
   /// V3-DESIGN-SYSTEM §1.10 — radial quick actions on long-press.
   void _showQuickActions(BuildContext context, Offset position) {
-    final nodeId = node['id']?.toString() ?? '';
-    final isOnline = node['is_online'] ?? false;
+    final nodeId = node.id ?? '';
+    final isOnline = node.isOnline;
 
     // Find the first switch-type device so "On / Off" can be offered.
-    Map<String, dynamic>? switchDevice;
-    for (final d in devices ?? const <Map<String, dynamic>>[]) {
-      if ((d['device_type'] as String? ?? '') == 'esp.device.switch') {
+    NodeDevice? switchDevice;
+    for (final d in devices ?? const <NodeDevice>[]) {
+      if ((d.deviceType ?? '') == 'esp.device.switch') {
         switchDevice = d;
         break;
       }
@@ -91,8 +92,8 @@ class DynamicDeviceWidget extends StatelessWidget {
     );
   }
 
-  void _writeSwitch(Map<String, dynamic> device, bool value) {
-    final deviceId = device['id']?.toString();
+  void _writeSwitch(NodeDevice device, bool value) {
+    final deviceId = device.id;
     if (deviceId == null) return;
     onParamWrite?.call(deviceId, 'Power', value);
   }
@@ -102,7 +103,7 @@ class DynamicDeviceWidget extends StatelessWidget {
     // If devices list is provided, render the first controllable device
     if (devices != null && devices!.isNotEmpty) {
       final device = devices!.first;
-      final deviceType = device['device_type'] as String? ?? '';
+      final deviceType = device.deviceType ?? '';
 
       return switch (deviceType) {
         'esp.device.switch' => SwitchDeviceCard(
@@ -125,15 +126,15 @@ class DynamicDeviceWidget extends StatelessWidget {
       name: name,
       sku: sku,
       isOnline: isOnline,
-      onTap: () => context.push('/node/${node['id']}'),
+      onTap: () => context.push('/node/${node.id}'),
     );
   }
 }
 
 // ─── Switch device card (esp.device.switch) ────────────────────────────────
 class SwitchDeviceCard extends StatelessWidget {
-  final Map<String, dynamic> node;
-  final Map<String, dynamic> device;
+  final NodeSummary node;
+  final NodeDevice device;
   final bool isOnline;
   final Function(String, String, dynamic)? onParamWrite;
 
@@ -147,18 +148,14 @@ class SwitchDeviceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final name = device['display_name'] ?? device['device_name'] ?? 'Switch';
-    final params = device['params'] as List<dynamic>? ?? [];
-    final powerParam = params.cast<Map<String, dynamic>?>().firstWhere(
-      (p) => p?['param_name'] == 'Power',
-      orElse: () => null,
-    );
-    final isOn = powerParam?['last_value'] == true;
+    final name = device.displayName ?? device.deviceName ?? 'Switch';
+    final powerParam = device.params.firstByName('Power');
+    final isOn = powerParam?.lastValue == true;
 
     return Card(
       child: InkWell(
         borderRadius: BorderRadius.circular(V3Radius.lg),
-        onTap: () => context.push('/node/${node['id']}'),
+        onTap: () => context.push('/node/${node.id}'),
         child: Container(
           padding: const EdgeInsets.all(V3Spacing.md),
           decoration: BoxDecoration(
@@ -196,7 +193,7 @@ class SwitchDeviceCard extends StatelessWidget {
               if (powerParam != null && onParamWrite != null)
                 SHEToggle(
                   value: isOn,
-                  onChanged: (v) => onParamWrite!(device['id'], 'Power', v),
+                  onChanged: (v) => onParamWrite!(device.id ?? '', 'Power', v),
                 ),
             ],
           ),
@@ -208,8 +205,8 @@ class SwitchDeviceCard extends StatelessWidget {
 
 // ─── Lightbulb device card (esp.device.lightbulb — toggle + brightness slider) ────
 class LightbulbDeviceCard extends StatelessWidget {
-  final Map<String, dynamic> node;
-  final Map<String, dynamic> device;
+  final NodeSummary node;
+  final NodeDevice device;
   final bool isOnline;
   final Function(String, String, dynamic)? onParamWrite;
 
@@ -223,19 +220,16 @@ class LightbulbDeviceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final name = device['display_name'] ?? device['device_name'] ?? 'Light';
-    final params = device['params'] as List<dynamic>? ?? [];
-    final powerParam = params.cast<Map<String, dynamic>?>().firstWhere(
-      (p) => p?['param_name'] == 'Power', orElse: () => null);
-    final brightnessParam = params.cast<Map<String, dynamic>?>().firstWhere(
-      (p) => p?['param_name'] == 'Brightness', orElse: () => null);
+    final name = device.displayName ?? device.deviceName ?? 'Light';
+    final powerParam = device.params.firstByName('Power');
+    final brightnessParam = device.params.firstByName('Brightness');
 
-    final isOn = powerParam?['last_value'] == true;
-    final brightness = (brightnessParam?['last_value'] as num?)?.toDouble() ?? 0;
+    final isOn = powerParam?.lastValue == true;
+    final brightness = (brightnessParam?.lastValue as num?)?.toDouble() ?? 0;
 
     return Card(
       child: InkWell(
-        onTap: () => context.push('/node/${node['id']}'),
+        onTap: () => context.push('/node/${node.id}'),
         borderRadius: BorderRadius.circular(V3Radius.lg),
         child: Container(
           padding: const EdgeInsets.all(V3Spacing.md),
@@ -253,7 +247,7 @@ class LightbulbDeviceCard extends StatelessWidget {
                     color: isOn && isOnline ? V3Colors.warning : V3Colors.textSecondary),
                   if (powerParam != null && onParamWrite != null)
                     SHEToggle(value: isOn,
-                      onChanged: (v) => onParamWrite!(device['id'], 'Power', v)),
+                      onChanged: (v) => onParamWrite!(device.id ?? '', 'Power', v)),
                 ],
               ),
               Text(name, style:  TextStyle(color: V3Colors.textPrimary,
@@ -266,7 +260,7 @@ class LightbulbDeviceCard extends StatelessWidget {
                     min: 0, max: 100,
                     snapIncrement: 1.0,
                     label: 'Brightness',
-                    onChanged: (v) => onParamWrite!(device['id'], 'Brightness', v),
+                    onChanged: (v) => onParamWrite!(device.id ?? '', 'Brightness', v),
                   ),
                 ),
             ],
@@ -279,8 +273,8 @@ class LightbulbDeviceCard extends StatelessWidget {
 
 // ─── Fan device card (esp.device.fan — toggle + speed slider 1-5) ────────────
 class FanDeviceCard extends StatelessWidget {
-  final Map<String, dynamic> node;
-  final Map<String, dynamic> device;
+  final NodeSummary node;
+  final NodeDevice device;
   final bool isOnline;
   final Function(String, String, dynamic)? onParamWrite;
 
@@ -294,19 +288,16 @@ class FanDeviceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final name = device['display_name'] ?? device['device_name'] ?? 'Fan';
-    final params = device['params'] as List<dynamic>? ?? [];
-    final powerParam = params.cast<Map<String, dynamic>?>().firstWhere(
-      (p) => p?['param_name'] == 'Power', orElse: () => null);
-    final speedParam = params.cast<Map<String, dynamic>?>().firstWhere(
-      (p) => p?['param_name'] == 'Speed', orElse: () => null);
+    final name = device.displayName ?? device.deviceName ?? 'Fan';
+    final powerParam = device.params.firstByName('Power');
+    final speedParam = device.params.firstByName('Speed');
 
-    final isOn = powerParam?['last_value'] == true;
-    final speed = (speedParam?['last_value'] as num?)?.toInt() ?? 1;
+    final isOn = powerParam?.lastValue == true;
+    final speed = (speedParam?.lastValue as num?)?.toInt() ?? 1;
 
     return Card(
       child: InkWell(
-        onTap: () => context.push('/node/${node['id']}'),
+        onTap: () => context.push('/node/${node.id}'),
         borderRadius: BorderRadius.circular(V3Radius.lg),
         child: Container(
           padding: const EdgeInsets.all(V3Spacing.md),
@@ -326,7 +317,7 @@ class FanDeviceCard extends StatelessWidget {
                     :  Icon(Icons.mode_fan_off, size: 32, color: V3Colors.textSecondary),
                   if (powerParam != null && onParamWrite != null)
                     SHEToggle(value: isOn,
-                      onChanged: (v) => onParamWrite!(device['id'], 'Power', v)),
+                      onChanged: (v) => onParamWrite!(device.id ?? '', 'Power', v)),
                 ],
               ),
               Text(name, style:  TextStyle(color: V3Colors.textPrimary,
@@ -339,7 +330,7 @@ class FanDeviceCard extends StatelessWidget {
                     min: 1, max: 5,
                     snapIncrement: 1.0,
                     label: 'Speed',
-                    onChanged: (v) => onParamWrite!(device['id'], 'Speed', v.toInt()),
+                    onChanged: (v) => onParamWrite!(device.id ?? '', 'Speed', v.toInt()),
                   ),
                 ),
             ],
@@ -352,8 +343,8 @@ class FanDeviceCard extends StatelessWidget {
 
 // ─── Temperature sensor card (read-only) ────────────────────────────────────
 class TempSensorCard extends StatelessWidget {
-  final Map<String, dynamic> node;
-  final Map<String, dynamic> device;
+  final NodeSummary node;
+  final NodeDevice device;
   final bool isOnline;
 
   const TempSensorCard({
@@ -365,15 +356,13 @@ class TempSensorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final name = device['display_name'] ?? device['device_name'] ?? 'Sensor';
-    final params = device['params'] as List<dynamic>? ?? [];
-    final tempParam = params.cast<Map<String, dynamic>?>().firstWhere(
-      (p) => p?['param_name'] == 'Temperature', orElse: () => null);
-    final temp = (tempParam?['last_value'] as num?)?.toDouble() ?? 0;
+    final name = device.displayName ?? device.deviceName ?? 'Sensor';
+    final tempParam = device.params.firstByName('Temperature');
+    final temp = (tempParam?.lastValue as num?)?.toDouble() ?? 0;
 
     return Card(
       child: InkWell(
-        onTap: () => context.push('/node/${node['id']}'),
+        onTap: () => context.push('/node/${node.id}'),
         borderRadius: BorderRadius.circular(V3Radius.lg),
         child: Container(
           padding: const EdgeInsets.all(V3Spacing.md),
@@ -398,8 +387,8 @@ class TempSensorCard extends StatelessWidget {
 
 // ─── Energy meter card (read-only + chart link) ─────────────────────────────
 class EnergyMeterCard extends StatelessWidget {
-  final Map<String, dynamic> node;
-  final Map<String, dynamic> device;
+  final NodeSummary node;
+  final NodeDevice device;
   final bool isOnline;
 
   const EnergyMeterCard({
@@ -411,15 +400,13 @@ class EnergyMeterCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final params = device['params'] as List<dynamic>? ?? [];
-    final powerParam = params.cast<Map<String, dynamic>?>().firstWhere(
-      (p) => p?['param_name'] == 'Power_Consumption' || p?['param_name'] == 'Power',
-      orElse: () => null);
-    final power = (powerParam?['last_value'] as num?)?.toDouble() ?? 0;
+    final powerParam = device.params.firstByName('Power_Consumption') ??
+        device.params.firstByName('Power');
+    final power = (powerParam?.lastValue as num?)?.toDouble() ?? 0;
 
     return Card(
       child: InkWell(
-        onTap: () => context.push('/node/${node['id']}/energy'),
+        onTap: () => context.push('/node/${node.id}/energy'),
         borderRadius: BorderRadius.circular(V3Radius.lg),
         child: Container(
           padding: const EdgeInsets.all(V3Spacing.md),
@@ -448,8 +435,8 @@ class EnergyMeterCard extends StatelessWidget {
 
 // ─── Generic device card (fallback — renders params dynamically) ───────────
 class GenericDeviceCard extends StatelessWidget {
-  final Map<String, dynamic> node;
-  final Map<String, dynamic> device;
+  final NodeSummary node;
+  final NodeDevice device;
   final bool isOnline;
   final Function(String, String, dynamic)? onParamWrite;
 
@@ -463,12 +450,12 @@ class GenericDeviceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final name = device['display_name'] ?? device['device_name'] ?? 'Device';
-    final params = device['params'] as List<dynamic>? ?? [];
+    final name = device.displayName ?? device.deviceName ?? 'Device';
+    final params = device.params;
 
     return Card(
       child: InkWell(
-        onTap: () => context.push('/node/${node['id']}'),
+        onTap: () => context.push('/node/${node.id}'),
         borderRadius: BorderRadius.circular(V3Radius.lg),
         child: Container(
           padding: const EdgeInsets.all(V3Spacing.md),
@@ -479,11 +466,10 @@ class GenericDeviceCard extends StatelessWidget {
                 color: isOnline ? V3Colors.primary : V3Colors.textSecondary),
               Text(name, style:  TextStyle(color: V3Colors.textPrimary,
                 fontSize: V3Typography.titleSize, fontWeight: FontWeight.w600)),
-              ...params.cast<Map<String, dynamic>?>().map((p) {
-                if (p == null) return const SizedBox.shrink();
-                final paramName = p['param_name'] as String? ?? '';
-                final dataType = p['data_type'] as String? ?? 'string';
-                final value = p['last_value'];
+              ...params.map((p) {
+                final paramName = p.paramName ?? '';
+                final dataType = p.dataType ?? 'string';
+                final value = p.lastValue;
 
                 if (dataType == 'bool') {
                   return Row(
@@ -492,7 +478,7 @@ class GenericDeviceCard extends StatelessWidget {
                       Text(paramName, style:  TextStyle(color: V3Colors.textSecondary)),
                       if (onParamWrite != null)
                         SHEToggle(value: value == true,
-                          onChanged: (v) => onParamWrite!(device['id'], paramName, v)),
+                          onChanged: (v) => onParamWrite!(device.id ?? '', paramName, v)),
                     ],
                   );
                 }

@@ -50,6 +50,7 @@ import 'package:geolocator/geolocator.dart';
 import '../dashboard/dashboard_screen.dart' show homeNodesProvider;
 import '../device_detail/device_detail_screen.dart'
     show nodeDetailProvider, nodeDevicesProvider;
+import '../device_detail/node_models.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/ble/bluetooth_preflight.dart';
@@ -230,7 +231,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
   /// Which settings page the "fix it" action opens. Set from the preflight.
   PreflightFix _preflightFix = PreflightFix.appSettings;
 
-  List<Map<String, dynamic>> _homes = [];
+  List<HomeSummary> _homes = [];
   String? _selectedHomeId;
 
   @override
@@ -280,10 +281,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
       if (!mounted) return;
       setState(() {
         _homes = homes;
-        _selectedHomeId = active ??
-            (homes.isNotEmpty
-                ? (homes.first['id'] ?? homes.first['home_id'])?.toString()
-                : null);
+        _selectedHomeId = active ?? (homes.isNotEmpty ? homes.first.id : null);
       });
     } catch (_) {
       // Homes load failure is non-fatal — backend falls back to the user's
@@ -393,9 +391,8 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
   String _homeLabel(String? id) {
     final l10n = AppLocalizations.of(context);
     for (final h in _homes) {
-      final hid = (h['id'] ?? h['home_id'])?.toString();
-      if (hid == id) {
-        return (h['name'] ?? l10n?.homeNameFallback ?? 'Home').toString();
+      if (h.id == id) {
+        return h.name ?? l10n?.homeNameFallback ?? 'Home';
       }
     }
     return l10n?.theSelectedHome ?? 'the selected home';
@@ -1059,8 +1056,8 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
         try {
           final want = _stripMac(mac).toLowerCase();
           for (final n in await nodeService.listNodesByHome(homeId)) {
-            if ((n['normalized_mac'] ?? '').toString().toLowerCase() == want) {
-              baselineSeen = n['last_seen_at']?.toString();
+            if ((n.normalizedMac ?? '').toLowerCase() == want) {
+              baselineSeen = n.lastSeenAt;
               break;
             }
           }
@@ -1080,8 +1077,8 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
       // `node_db_id` is the documented key, but the response has shipped other
       // shapes. Accept them all: an empty id used to be read as "nothing to
       // verify" and the wizard declared success on a claim it never checked.
-      dbId = (result['node_db_id'] ?? result['id'] ?? '').toString();
-      nodeId = (result['node_id'] ?? dbId).toString();
+      dbId = result.nodeDbId ?? '';
+      nodeId = result.nodeId ?? dbId;
 
       // Tell the dashboard which home this node went into. It resolves its own
       // home from `/homes` on first load and the user may have picked a
@@ -1241,8 +1238,8 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
             return true;
           }
           for (final n in await svc.listNodesByHome(homeId)) {
-            if ((n['normalized_mac'] ?? '').toString().toLowerCase() == want) {
-              id = (n['id'] ?? n['node_id'] ?? '').toString();
+            if ((n.normalizedMac ?? '').toLowerCase() == want) {
+              id = n.id ?? n.nodeId ?? '';
               break;
             }
           }
@@ -1258,8 +1255,8 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
           }
         }
         final node = await svc.getNode(id);
-        if (node['is_online'] == true) return true;
-        final seen = node['last_seen_at']?.toString();
+        if (node.isOnline) return true;
+        final seen = node.lastSeenAt;
         if (seen != null && seen.isNotEmpty && seen != baselineSeen) return true;
       } catch (_) {
         // Transient — keep polling.
@@ -1571,11 +1568,11 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
   Widget _buildDetails() {
     final homeItems = <DropdownMenuItem<String>>[];
     for (final h in _homes) {
-      final id = (h['id'] ?? h['home_id'])?.toString();
+      final id = h.id;
       if (id == null || id.isEmpty) continue;
       homeItems.add(DropdownMenuItem(
         value: id,
-        child: Text((h['name'] ?? AppLocalizations.of(context)?.homeNameFallback ?? 'Home').toString()),
+        child: Text(h.name ?? AppLocalizations.of(context)?.homeNameFallback ?? 'Home'),
       ));
     }
     final homeValue =

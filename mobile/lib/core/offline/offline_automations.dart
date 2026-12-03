@@ -395,13 +395,12 @@ class OfflineAutomationService {
     if (list == null) return;
 
     for (final s in list) {
-      if (s['hour'] == old.hour &&
-          s['minute'] == old.minute &&
-          s['days_mask'] == old.daysMask &&
-          s['relay'] == channel &&
-          s['action'] == (old.on ? 1 : 0)) {
-        final idx = s['index'];
-        if (idx is num) await svc.removeSchedule(idx.toInt());
+      if (s.hour == old.hour &&
+          s.minute == old.minute &&
+          s.daysMask == old.daysMask &&
+          s.relay == channel &&
+          s.action == (old.on ? 1 : 0)) {
+        await svc.removeSchedule(s.index);
       }
     }
   }

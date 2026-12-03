@@ -28,7 +28,7 @@ final _sceneHomeIdProvider = FutureProvider<String>((ref) async {
   try {
     final homes = await ref.read(nodeServiceProvider).listHomes();
     if (homes.isEmpty) return '';
-    return (homes.first['id'] ?? homes.first['home_id'])?.toString() ?? '';
+    return homes.first.id ?? '';
   } catch (_) {
     return '';
   }

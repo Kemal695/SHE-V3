@@ -31,7 +31,7 @@ final _firstHomeIdProvider = FutureProvider<String>((ref) async {
   try {
     final homes = await ref.read(nodeServiceProvider).listHomes();
     if (homes.isEmpty) return '';
-    return (homes.first['id'] ?? homes.first['home_id'])?.toString() ?? '';
+    return homes.first.id ?? '';
   } catch (_) {
     return '';
   }
@@ -45,11 +45,9 @@ final _nodeNamesProvider =
     final nodes = await ref.watch(homeNodesProvider(homeId).future);
     final out = <String, String>{};
     for (final n in nodes) {
-      final id = n['id']?.toString();
+      final id = n.id;
       if (id == null) continue;
-      final name = n['display_name']?.toString() ??
-          n['name']?.toString() ??
-          n['node_id']?.toString();
+      final name = n.name ?? n.nodeId;
       if (name != null && name.isNotEmpty) out[id] = name;
     }
     return out;

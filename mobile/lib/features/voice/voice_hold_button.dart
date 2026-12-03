@@ -75,7 +75,7 @@ class _VoiceHoldButtonState extends ConsumerState<VoiceHoldButton> {
       final homes = await ref.read(nodeServiceProvider).listHomes();
       if (homes.isNotEmpty) {
         // Defensive: the key has appeared as both `id` and `home_id`.
-        final id = (homes.first['id'] ?? homes.first['home_id'])?.toString();
+        final id = homes.first.id;
         if (id != null && id.isNotEmpty) resolved = id;
       }
     } catch (_) {

@@ -26,6 +26,7 @@ import '../../core/theme/v3_design_tokens.dart';
 import '../../core/widgets/she_kit.dart';
 import '../../l10n/app_localizations.dart';
 import '../device_detail/device_detail_screen.dart' show nodeDeviceParamsProvider;
+import '../device_detail/node_models.dart';
 import '../device_detail/node_service.dart';
 
 class GateControlScreen extends ConsumerStatefulWidget {
@@ -100,11 +101,11 @@ class _GateControlScreenState extends ConsumerState<GateControlScreen> {
   }
 
   /// The board-reported gate position, or null if it hasn't reported yet.
-  String? _stateFromParams(List<Map<String, dynamic>>? params) {
+  String? _stateFromParams(List<NodeDeviceParam>? params) {
     if (params == null) return null;
     for (final p in params) {
-      if (p['param_name'] == 'state') {
-        final v = p['reported_value'] ?? p['last_value'];
+      if (p.paramName == 'state') {
+        final v = p.reportedValue ?? p.lastValue;
         if (v is String) return v.toLowerCase();
         return null;
       }
@@ -114,7 +115,7 @@ class _GateControlScreenState extends ConsumerState<GateControlScreen> {
 
   /// What to display: the board's `state` when present, otherwise the optimistic
   /// pending action, otherwise 'idle'.
-  String _displayState(List<Map<String, dynamic>>? params) {
+  String _displayState(List<NodeDeviceParam>? params) {
     final s = _stateFromParams(params);
     if (s != null) return s;
     if (_pending != null) return _pending!;

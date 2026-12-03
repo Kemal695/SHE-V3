@@ -28,6 +28,7 @@ import '../../core/theme/v3_palette_shim.dart';
 import '../../core/widgets/sku_icon.dart';
 import '../../core/network/active_home.dart';
 import '../dashboard/dashboard_screen.dart' show homeNodesProvider;
+import '../device_detail/node_models.dart';
 import '../../l10n/app_localizations.dart';
 
 class ParentDevicesScreen extends ConsumerWidget {
@@ -221,18 +222,18 @@ class ParentDevicesScreen extends ConsumerWidget {
 /// (`/devices`) — the R24 board-detail page was removed from this screen, so a
 /// board is just an entry point to "my devices", not its own detail view.
 class _NodeTile extends StatelessWidget {
-  final Map<String, dynamic> node;
+  final NodeSummary node;
   final String homeId;
 
   const _NodeTile({required this.node, required this.homeId});
 
   @override
   Widget build(BuildContext context) {
-    final id = node['id']?.toString() ?? '';
-    final name = (node['name'] ?? node['node_id'] ?? 'Device').toString();
-    final nodeId = (node['node_id'] ?? '').toString();
-    final sku = (node['sku'] ?? 'SHE-R8').toString();
-    final isOnline = node['is_online'] == true;
+    final id = node.id ?? '';
+    final name = node.name ?? node.nodeId ?? 'Device';
+    final nodeId = node.nodeId ?? '';
+    final sku = node.sku ?? 'SHE-R8';
+    final isOnline = node.isOnline;
     final online = isOnline ? context.v3.success : context.v3.textSecondary;
 
     return Card(

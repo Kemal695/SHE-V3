@@ -33,6 +33,7 @@ import '../../l10n/app_localizations.dart';
 import '../dashboard/dashboard_screen.dart' show homeNodesProvider;
 import '../device_detail/device_detail_screen.dart'
     show nodeDeviceParamsProvider;
+import '../device_detail/node_models.dart';
 import '../device_detail/node_service.dart';
 import '../voice/voice_hold_button.dart';
 
@@ -46,8 +47,11 @@ class _DeviceRow {
   final bool isOnline;
   final bool isOn;
 
-  /// The server's raw device map. Kept so the row can be handed to anything that
-  /// needs the original payload rather than the flattened fields.
+  /// The server's raw device map, exactly as the wire sent it. Kept ONLY as
+  /// the offline-snapshot payload (see [_homeDevicesFlatProvider]): the row is
+  /// persisted to Hive through it, and a cached row must behave exactly like a
+  /// fresh one — the toggle needs `device_name` to address the board over local
+  /// control. Typed access goes through [deviceName] / [displayName].
   final Map<String, dynamic> raw;
 
   const _DeviceRow({
@@ -60,9 +64,20 @@ class _DeviceRow {
     required this.raw,
   });
 
+  /// The board's firmware name for this channel — how local control addresses
+  /// it (never the user's rename).
+  String? get deviceName {
+    final name = raw['device_name']?.toString();
+    return (name == null || name.isEmpty) ? null : name;
+  }
+
+  /// The user's rename, when the channel has one.
+  String? get displayName => raw['display_name']?.toString();
+
   /// Snapshot for the offline cache (see [_homeDevicesFlatProvider]). The raw
   /// server map is kept so a cached row behaves exactly like a fresh one — the
-  /// toggle needs `raw['device_name']` to address the board over local control.
+  /// toggle needs the firmware `device_name` to address the board over local
+  /// control.
   Map<String, dynamic> toJson() => {
         'nodeId': nodeId,
         'deviceId': deviceId,
@@ -114,7 +129,7 @@ final _homeDevicesFlatProvider =
     return rows.isEmpty ? null : rows;
   }
 
-  List<Map<String, dynamic>> nodes;
+  List<NodeSummary> nodes;
   try {
     nodes = await ref.watch(homeNodesProvider(homeId).future);
   } catch (_) {
@@ -127,11 +142,11 @@ final _homeDevicesFlatProvider =
   final out = <_DeviceRow>[];
 
   for (final node in nodes) {
-    final nodeId = node['id']?.toString();
+    final nodeId = node.id;
     if (nodeId == null) continue;
-    final isOnline = node['is_online'] == true;
+    final isOnline = node.isOnline;
 
-    List<Map<String, dynamic>> devices;
+    List<NodeDevice> devices;
     try {
       devices = await service.listDevices(nodeId);
     } catch (_) {
@@ -140,26 +155,22 @@ final _homeDevicesFlatProvider =
     }
 
     for (final d in devices) {
-      final deviceId = d['id']?.toString();
+      final deviceId = d.id;
       if (deviceId == null) continue;
 
       // Internal firmware services (the OTA service channel) are not user-facing
       // devices. The detail screen already hides them (`!is_service`), but the
       // flat list was the last place still rendering them as a toggleable "OTA"
       // row — which is also what put "OTA · On" into the command queue.
-      if (d['is_service'] == true) continue;
+      if (d.isService) continue;
 
       // The environmental sensor (DHT22 -> esp.device.sensor) is read-only
       // telemetry, not a relay. It is surfaced on the dashboard's Climate card
       // (Temperature / Humidity), so keep it out of this toggleable relay grid —
       // otherwise it renders as a 25th "Sensors" switch with no Power param.
-      if ((d['device_type']?.toString() ?? '') == 'esp.device.sensor') continue;
+      if ((d.deviceType ?? '') == 'esp.device.sensor') continue;
 
-      final params = (d['params'] as List<dynamic>? ?? const []);
-      final power = params.cast<Map<String, dynamic>?>().firstWhere(
-            (p) => p?['param_name'] == 'Power',
-            orElse: () => null,
-          );
+      final power = d.params.firstByName('Power');
 
       // 🔴 `kind` used to be the RAW `device_type`. The firmware reports every
       // relay channel as `esp.device.switch` (device_profiles.c,
@@ -176,12 +187,10 @@ final _homeDevicesFlatProvider =
       // user rename. Matching either means renaming a device to "bedroom light"
       // still lands it under Lights, and a board that reports a bare "relay_7"
       // still resolves.
-      final displayName = d['display_name']?.toString() ??
-          d['device_name']?.toString() ??
-          'Device';
+      final displayName = d.displayName ?? d.deviceName ?? 'Device';
       final roleName = [
-        d['device_name']?.toString() ?? '',
-        d['display_name']?.toString() ?? '',
+        d.deviceName ?? '',
+        d.displayName ?? '',
       ].where((s) => s.isNotEmpty).join(' ');
 
       out.add(_DeviceRow(
@@ -189,14 +198,14 @@ final _homeDevicesFlatProvider =
         deviceId: deviceId,
         name: displayName,
         kind: _kindFromDeviceType(
-          d['device_type']?.toString() ?? '',
+          d.deviceType ?? '',
           name: roleName,
         ),
         isOnline: isOnline,
         // V38: the DEVICE-reported value is the truth. `last_value` is also
         // written by our own commands, so it could show "on" with no feedback.
-        isOn: power?['reported_value'] == true,
-        raw: d,
+        isOn: power?.reportedValue == true,
+        raw: d.toJson(),
       ));
     }
   }
@@ -353,8 +362,8 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
     final live = ref.read(livePowerProvider);
     final notifier = ref.read(livePowerProvider.notifier);
     for (final r in rows) {
-      final name = r.raw['device_name']?.toString();
-      if (name == null || name.isEmpty) continue;
+      final name = r.deviceName;
+      if (name == null) continue;
       final reported = byName[name];
       if (reported == null) continue;
       if (live[r.deviceId] != reported) notifier.set(r.deviceId, reported);
@@ -519,16 +528,11 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
                           .watch(nodeDeviceParamsProvider(
                               '${d.nodeId}|${d.deviceId}'))
                           .whenData((params) {
-                        final p = params
-                            .cast<Map<String, dynamic>?>()
-                            .firstWhere(
-                              (x) => x?['param_name'] == 'Power',
-                              orElse: () => null,
-                            );
+                        final p = params.firstByName('Power');
                         if (p != null) {
                           // V38 — the switch follows what the DEVICE reported,
                           // not last_value (which our own commands also write).
-                          liveOn[d.deviceId] = p['reported_value'] == true;
+                          liveOn[d.deviceId] = p.reportedValue == true;
                         }
                       });
                     }
@@ -640,15 +644,15 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
             params: {'Power': target},
             label: '${d.name} · ${target ? (l10n?.onLabel ?? 'On') : (l10n?.offLabel ?? 'Off')}',
             // The board's local API addresses a device by its FIRMWARE name.
-            deviceName: d.raw['device_name']?.toString(),
+            deviceName: d.deviceName,
           );
       if (outcome == SendOutcome.queued) {
         // Offline, "queued" means local control did NOT take. Say why — a silent
         // queue makes a broken local-control setup look like a working one, and
         // there is no other way to see the reason on a release build.
         if (!ref.read(wsConnectedProvider) && mounted) {
-          final fwName = d.raw['device_name']?.toString();
-          final why = (fwName == null || fwName.isEmpty)
+          final fwName = d.deviceName;
+          final why = (fwName == null)
               // The board addresses devices by firmware name, so without one
               // local control can never be attempted at all.
               ? 'no device_name in the cloud payload'

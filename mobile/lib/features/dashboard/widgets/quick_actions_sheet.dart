@@ -14,6 +14,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/v3_design_tokens.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../device_detail/node_models.dart' show NodeSummary;
 import 'bento_card.dart' show QuickAction;
 
 /// Long-press quick actions — the redesign keeps V3-DESIGN-SYSTEM §1.10's
@@ -21,13 +22,11 @@ import 'bento_card.dart' show QuickAction;
 /// every tile, matching the prototype's QuickActionSheet.
 void showDashboardQuickActions(
   BuildContext context,
-  Map<String, dynamic> node,
+  NodeSummary node,
   String homeId,
 ) {
-    final nodeId = node['id']?.toString() ?? '';
-    final name = node['name']?.toString() ??
-        node['node_id']?.toString() ??
-        'Device';
+    final nodeId = node.id ?? '';
+    final name = node.name ?? node.nodeId ?? 'Device';
     HapticFeedback.mediumImpact();
 
     showModalBottomSheet<void>(
