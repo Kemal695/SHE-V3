@@ -5,7 +5,7 @@
 // =============================================================================
 
 import { cn } from '@/lib/utils';
-import { ButtonHTMLAttributes, forwardRef } from 'react';
+import { ButtonHTMLAttributes, forwardRef, useEffect, useId, useRef } from 'react';
 
 // ---- Button ----
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -189,6 +189,14 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
 }
 
 // ---- Modal ----
+// ADM-12 — dialog semantics: role="dialog" + aria-modal + aria-labelledby,
+// Escape closes, focus moves into the dialog on open and is restored to the
+// previously focused element on close, and Tab is trapped inside. All pages
+// that use modals (billing, users, tenants, devices, ota, settings) get this
+// for free since they render <Modal> conditionally.
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 export function Modal({ open, onClose, title, children, size = 'md' }: {
   open: boolean;
   onClose: () => void;
@@ -196,14 +204,61 @@ export function Modal({ open, onClose, title, children, size = 'md' }: {
   children: React.ReactNode;
   size?: 'sm' | 'md' | 'lg';
 }) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // Focus the dialog itself (not a guess at an inner field): screen readers
+    // announce the labelled dialog; inner fields stay in their natural order.
+    dialogRef.current?.focus();
+    return () => previouslyFocused?.focus();
+  }, [open]);
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      onClose();
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    // Minimal focus trap: keep Tab cycling inside the dialog.
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const focusables = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+    if (focusables.length === 0) {
+      e.preventDefault();
+      return;
+    }
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
+
   if (!open) return null;
   const maxW = size === 'sm' ? 'max-w-sm' : size === 'lg' ? 'max-w-2xl' : 'max-w-md';
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/60 backdrop-blur-sm" onClick={onClose}>
-      <div className={cn('w-full bg-surface rounded-2xl border border-white/10 shadow-2xl', maxW)} onClick={e => e.stopPropagation()}>
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        onKeyDown={handleKeyDown}
+        className={cn('w-full bg-surface rounded-2xl border border-white/10 shadow-2xl focus:outline-none', maxW)}
+        onClick={e => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between p-5 border-b border-white/5">
-          <h2 className="font-semibold text-lg">{title}</h2>
-          <button onClick={onClose} className="text-text-secondary hover:text-text-primary p-1 rounded-lg hover:bg-white/5">
+          <h2 id={titleId} className="font-semibold text-lg">{title}</h2>
+          <button onClick={onClose} aria-label="Close dialog" className="text-text-secondary hover:text-text-primary p-1 rounded-lg hover:bg-white/5">
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" d="M6 18L18 6M6 6l12 12" /></svg>
           </button>
         </div>
