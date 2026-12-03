@@ -51,7 +51,10 @@ public interface NodeService {
     NodeDtos.NodeResponse update(UUID id, String name, UUID roomId);
 
     /**
-     * DELETE /api/v3/nodes/{id} — soft delete + cert revocation + EMQX disconnect
+     * DELETE /api/v3/nodes/{id} — soft delete only. The row stays reclaimable
+     * (claim() revives it with its factory cert); decommissioning with cert
+     * revocation + quarantine is the admin path (AdminDeviceController).
+     * See NodeServiceImpl.delete for the full rationale (QUA-14).
      */
     void delete(UUID id);
 

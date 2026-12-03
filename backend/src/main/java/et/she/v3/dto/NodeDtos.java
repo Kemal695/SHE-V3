@@ -2,7 +2,6 @@ package et.she.v3.dto;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.Size;
 
 import java.util.Map;
 import java.util.UUID;

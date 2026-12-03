@@ -25,9 +25,12 @@ spring:
 
 she:
   security:
-    # In local dev, RLS can be bypassed by setting app.is_platform_admin=on per request
-    # for fast iteration. This is flagged and enforced via @Profile("!prod") guard.
-    dev-mode-rls-bypass: true
+    # (SEC-16: the old dev-mode-rls-bypass key was removed — it was never read
+    # by any code, and its comments claimed a "@Profile guard" that did not
+    # exist. RLS strictness is a property of the DATABASE policies (P0-5:
+    # ENABLED + FORCED on every tenant table), not a runtime knob; the
+    # app.is_platform_admin GUC the services set per transaction is the only
+    # sanctioned bypass and behaves identically in every profile.)
     # Local dev has no SMTP, so the password-reset token is echoed in the 202
     # body — the only way the flow can work here. Everywhere else it is OFF.
     reset-token-echo: true

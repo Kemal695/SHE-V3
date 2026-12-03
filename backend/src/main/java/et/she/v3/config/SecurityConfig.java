@@ -1,7 +1,6 @@
 package et.she.v3.config;
 
 import et.she.v3.errors.GlobalExceptionHandler;
-import et.she.v3.security.AuthenticatedUser;
 import et.she.v3.security.JwtAuthenticationFilter;
 import et.she.v3.security.JwtService;
 import et.she.v3.security.TokenBlacklistService;
@@ -17,8 +16,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.servlet.HandlerInterceptor;
-import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
-import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
  * Spring Security configuration.
@@ -140,11 +137,15 @@ public class SecurityConfig {
     }
 
     /**
-     * BCrypt cost 12 per V3-DATABASE-DESIGN §4.2.
+     * BCrypt cost — from {@code she.security.bcrypt-cost} (default 12 per
+     * V3-DATABASE-DESIGN §4.2). SEC-16: this used to hardcode 12 while the
+     * yml exposed the knob (and BCRYPT_COST env vars sat in both .env
+     * examples), so changing the setting silently did nothing.
      */
     @Bean
-    public PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder(12);
+    public PasswordEncoder passwordEncoder(
+            @org.springframework.beans.factory.annotation.Value("${she.security.bcrypt-cost:12}") int bcryptCost) {
+        return new BCryptPasswordEncoder(bcryptCost);
     }
 
     // NOTE: TenantContextInterceptor (HandlerInterceptor) was removed — it ran before

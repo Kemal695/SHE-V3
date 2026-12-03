@@ -11,6 +11,8 @@
 # It now refuses to run. Use infra/ca/bootstrap-ca.sh (executed inside the
 # step-ca container on first boot via the compose entrypoint).
 # =============================================================================
+set -euo pipefail
+
 echo "ERROR: bootstrap-ca-local.sh is retired (INF-10)." >&2
 echo "       It produced a CA that does not match the running stack." >&2
 echo "       Use infra/ca/bootstrap-ca.sh (the compose step-ca bootstrap)." >&2

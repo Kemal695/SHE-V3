@@ -101,6 +101,34 @@ class MqttAuthControllerTest {
     }
 
     @Test
+    @DisplayName("Auth: quarantined node → DENY (node_quarantined) — V3-SECURITY-MODEL §4.2, SEC-16")
+    void authQuarantinedNode() {
+        String fp = "ab12cd34" + "e".repeat(56);
+        DeviceCert cert = new DeviceCert();
+        cert.setCn("aabbccddeeff");
+        cert.setFingerprint(fp);
+        cert.setStatus("ACTIVE");
+        cert.setExpiresAt(Instant.now().plusSeconds(86400));
+        when(deviceCertRepository.findActiveByFingerprint(fp)).thenReturn(Optional.of(cert));
+
+        Node quarantined = new Node();
+        quarantined.setNormalizedMac("aabbccddeeff");
+        quarantined.setQuarantined(true);
+        when(nodeRepository.findByNormalizedMac("aabbccddeeff")).thenReturn(Optional.of(quarantined));
+
+        MqttAuthDtos.AuthRequest req = new MqttAuthDtos.AuthRequest(
+                "aabbccddeeff", "aabbccddeeff", fp
+        );
+
+        ResponseEntity<MqttAuthDtos.AuthResponse> resp =
+                controller.authenticate(req, internalRequestWithToken());
+
+        assertEquals(200, resp.getStatusCode().value());
+        assertEquals("deny", resp.getBody().result());
+        assertEquals("node_quarantined", resp.getBody().reason());
+    }
+
+    @Test
     @DisplayName("Auth: clientid != cn → DENY (clientid_cn_mismatch)")
     void authClientidCnMismatch() {
         String fp = "ab12cd34" + "e".repeat(56);

@@ -17,6 +17,8 @@ RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; BLUE='\033[0;34m'; NC
 
 pass() { echo -e "${GREEN}✓ PASS${NC}: $1"; PASS=$((PASS+1)); }
 fail() { echo -e "${RED}✗ FAIL${NC}: $1"; FAIL=$((FAIL+1)); }
+# shellcheck disable=SC2329  # unused here, kept so the helper family matches the
+#                             # other verify-phase*.sh scripts (drop-in reuse)
 skip() { echo -e "${YELLOW}→ SKIP${NC}: $1 (reason: $2)"; SKIP=$((SKIP+1)); }
 info() { echo -e "${BLUE}ℹ INFO${NC}: $1"; }
 section() { echo ""; echo -e "${BLUE}━━━ $1 ━━━${NC}"; }
@@ -205,8 +207,8 @@ if [ "$STATUS" = "UP" ]; then
     pass "/actuator/health = UP"
     DB_STATUS=$(echo "$HEALTH" | jq -r '.components.db.status // "MISSING"')
     REDIS_STATUS=$(echo "$HEALTH" | jq -r '.components.redis.status // "MISSING"')
-    [ "$DB_STATUS" = "UP" ] && pass "  db component = UP" || fail "  db component = $DB_STATUS"
-    [ "$REDIS_STATUS" = "UP" ] && pass "  redis component = UP" || fail "  redis component = $REDIS_STATUS"
+    if [ "$DB_STATUS" = "UP" ]; then pass "  db component = UP"; else fail "  db component = $DB_STATUS"; fi
+    if [ "$REDIS_STATUS" = "UP" ]; then pass "  redis component = UP"; else fail "  redis component = $REDIS_STATUS"; fi
 else
     fail "/actuator/health = $STATUS (expected UP)"
 fi

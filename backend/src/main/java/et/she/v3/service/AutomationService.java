@@ -3,7 +3,6 @@ package et.she.v3.service;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import et.she.v3.dto.NodeDtos;
 import et.she.v3.entity.Automation;
 import et.she.v3.entity.AutomationRule;
 import et.she.v3.entity.NodeDevice;

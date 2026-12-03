@@ -28,9 +28,17 @@ import java.util.*;
 public class NodeServiceImpl implements NodeService {
 
     private static final Logger log = LoggerFactory.getLogger(NodeServiceImpl.class);
-    /** Per-node monotonic seq for params/remote replay protection (H15 fix). */
+    /** Per-node monotonic seq for params/remote replay protection (H15 fix).
+     *
+     * QUA-15 — BOUNDED: nothing ever removed entries, so every deleted or
+     * re-provisioned node leaked its counter for the life of the JVM (the map
+     * is static, so it even outlives the bean). Hard cap far above any real
+     * fleet; clearing is SAFE for replay protection because counters seed from
+     * the wall clock and never return a value below now() — a re-seeded counter
+     * cannot rewind behind a seq a device has already seen. */
     private static final java.util.concurrent.ConcurrentHashMap<UUID, java.util.concurrent.atomic.AtomicLong> SEQ_BY_NODE =
             new java.util.concurrent.ConcurrentHashMap<>();
+    private static final int MAX_SEQ_NODES = 100_000;
 
     private final NodeRepository nodeRepository;
     private final NodeDeviceRepository nodeDeviceRepository;
@@ -326,7 +334,21 @@ public class NodeServiceImpl implements NodeService {
         Node node = getAuthorizedNodeOrThrow(id, "OWNER");
         node.setDeletedAt(Instant.now());
         nodeRepository.save(node);
-        // TODO: revoke cert via step-ca + disconnect from EMQX
+        // QUA-14 (was TODO "revoke cert via step-ca + disconnect from EMQX"):
+        // deliberately NOT revoking here. This delete is the OWNER's
+        // "remove from my app", and claim() REVIVES the soft-deleted row so the
+        // same board can be re-added — which only works while its factory cert
+        // is still ACTIVE (see the revive branch in claim()). Revoking here
+        // would brick every removed-then-re-added device until it goes back to
+        // the factory. Decommissioning (revoke + quarantine) is the ADMIN path:
+        // AdminDeviceController revoke-cert/quarantine.
+        // FIXME(QUA-14): a zombie session can outlive delete — a soft-deleted
+        // node's device keeps its MQTT connection (auth checks the CERT, not
+        // the node row) until it reconnects; ingest drops its data (unknown
+        // MAC). Closing that gap needs either quarantine-on-delete (breaks
+        // revive unless claim() clears it) or an EMQX management API client —
+        // a product decision plus a new dependency, tracked for the FW-08/
+        // quarantine wave.
         log.info("Node soft-deleted: {}", node.getNodeId());
     }
 
@@ -399,9 +421,7 @@ public class NodeServiceImpl implements NodeService {
         Map<String, NodeDtos.ParamAck> acks = new LinkedHashMap<>();
         // Per-node monotonic seq for params/remote replay protection (H15 fix):
         // strictly increasing within this JVM; seeded from wall-clock so restarts move forward.
-        long seq = SEQ_BY_NODE.computeIfAbsent(nodeId,
-                        k -> new java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis()))
-                .updateAndGet(prev -> Math.max(prev + 1, System.currentTimeMillis()));
+        long seq = nextSeq(nodeId);
         // Accumulate params per device — V3-MQTT-STANDARDS §3.4 payload: {"Relay 1":{"Power":true,"Brightness":75}}
         Map<String, Map<String, Object>> deviceParams = new LinkedHashMap<>();
 
@@ -493,6 +513,19 @@ public class NodeServiceImpl implements NodeService {
                    // atomic nor survivable across a dropped connection.
                    "group_set");
 
+    /** Monotonic per-node seq for params/remote replay protection (H15 fix):
+     * strictly increasing within this JVM; seeded from wall-clock so restarts move
+     * forward. Single allocation point for both command paths, so the QUA-15 size
+     * guard is applied everywhere. */
+    private static long nextSeq(UUID nodeId) {
+        if (SEQ_BY_NODE.size() >= MAX_SEQ_NODES) {
+            SEQ_BY_NODE.clear();   // safe — see SEQ_BY_NODE field comment
+        }
+        return SEQ_BY_NODE.computeIfAbsent(nodeId,
+                        k -> new java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis()))
+                .updateAndGet(prev -> Math.max(prev + 1, System.currentTimeMillis()));
+    }
+
     @Override
     public NodeDtos.CommandResponse executeCommand(UUID nodeId, NodeDtos.CommandRequest req) {
         // ADMIN, not MEMBER: factory_reset wipes the device and reboot drops every session.
@@ -511,9 +544,7 @@ public class NodeServiceImpl implements NodeService {
         String homeShort = node.getHomeId() != null ? shortId(node.getHomeId()) : "00000000";
         String roomShort = node.getRoomId() != null ? shortId(node.getRoomId()) : "unassigned";
 
-        long seq = SEQ_BY_NODE.computeIfAbsent(nodeId,
-                        k -> new java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis()))
-                .updateAndGet(prev -> Math.max(prev + 1, System.currentTimeMillis()));
+        long seq = nextSeq(nodeId);
 
         // schedule_add carries the schedule itself. Validate here as well as on the
         // device: failing fast at the API is a much better error than a device that

@@ -69,6 +69,15 @@ char* mqtt_build_topic(const char *direction) {
     size_t len = strlen("she//////") + strlen(g_tenant_short) + strlen(g_home_short) +
                  strlen(room) + strlen(g_mac) + strlen(direction) + 1;
     char *topic = malloc(len);
+    if (topic == NULL) {
+        /* FW-11: callers (mqtt_publish*, the CONNECTED subscribe block) are
+         * written to handle a NULL topic — but the snprintf below used to feed
+         * it a NULL destination first, so the board crashed under exactly the
+         * heap pressure those checks were added for. Return NULL cleanly. */
+        ESP_LOGE(TAG, "Out of memory for an MQTT topic (%u bytes, heap=%u)",
+                 (unsigned)len, (unsigned)esp_get_free_heap_size());
+        return NULL;
+    }
     snprintf(topic, len, "she/%s/%s/%s/%s/%s", g_tenant_short, g_home_short, room, g_mac, direction);
     return topic;
 }
@@ -880,20 +889,30 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base,
 
         /* Subscribe to she/.../{mac}/params/remote (commands) */
         char *params_remote_topic = mqtt_build_topic("params/remote");
-        esp_mqtt_client_subscribe(mqtt_client, params_remote_topic, 1);
-        ESP_LOGI(TAG, "Subscribed to %s", params_remote_topic);
-        free(params_remote_topic);
+        if (params_remote_topic != NULL) {
+            esp_mqtt_client_subscribe(mqtt_client, params_remote_topic, 1);
+            ESP_LOGI(TAG, "Subscribed to %s", params_remote_topic);
+            free(params_remote_topic);
+        } else {
+            ESP_LOGE(TAG, "No memory for the params/remote topic — remote commands will not arrive");
+        }
 
         /* Subscribe to she/.../{mac}/ota/url (OTA trigger) */
         char *ota_url_topic = mqtt_build_topic("ota/url");
-        esp_mqtt_client_subscribe(mqtt_client, ota_url_topic, 1);
-        ESP_LOGI(TAG, "Subscribed to %s", ota_url_topic);
-        free(ota_url_topic);
+        if (ota_url_topic != NULL) {
+            esp_mqtt_client_subscribe(mqtt_client, ota_url_topic, 1);
+            ESP_LOGI(TAG, "Subscribed to %s", ota_url_topic);
+            free(ota_url_topic);
+        } else {
+            ESP_LOGE(TAG, "No memory for the ota/url topic — OTA triggers will not arrive");
+        }
 
         /* Subscribe to she/.../{mac}/command (reboot, factory_reset, etc.) */
         char *command_topic = mqtt_build_topic("command");
-        esp_mqtt_client_subscribe(mqtt_client, command_topic, 1);
-        free(command_topic);
+        if (command_topic != NULL) {
+            esp_mqtt_client_subscribe(mqtt_client, command_topic, 1);
+            free(command_topic);
+        }
         break;
     }
     case MQTT_EVENT_DISCONNECTED:
@@ -1149,6 +1168,14 @@ esp_err_t mqtt_client_start(she_node_t *node) {
 #endif
 
     mqtt_client = esp_mqtt_client_init(&mqtt_cfg);
+    /* FW-11: esp_mqtt_client_init() copies the LWT topic into its own
+     * connection state (esp_mqtt_set_if_config strdups it — verified against
+     * the esp-mqtt commit IDF v5.1.4 pins, e6afdb4025). Unlike the cert/key
+     * pointers below, our lwt_topic copy is dead weight from here on, so free
+     * it on BOTH paths — mqtt_client_start() also runs on every
+     * broker-recovery restart, and the old code leaked one topic string per
+     * client start. */
+    free(lwt_topic);
     if (!mqtt_client) {
         ESP_LOGE(TAG, "Failed to init MQTT client");
         free(cert_pem);
@@ -1478,7 +1505,11 @@ esp_err_t mqtt_publish_scenes(void) {
     char *payload = cJSON_PrintUnformatted(root);
     char *topic = mqtt_build_topic("scenes");
     esp_err_t err = mqtt_publish(topic, payload, 1, false);
-    ESP_LOGI(TAG, "Published scenes: %s", payload);
+    /* FW-11: cJSON_PrintUnformatted returns NULL on OOM — mqtt_publish()
+     * already reported it; never feed that NULL to a %s log. */
+    if (payload != NULL) {
+        ESP_LOGI(TAG, "Published scenes: %s", payload);
+    }
     free(topic);
     free(payload);
     cJSON_Delete(root);
@@ -1524,7 +1555,10 @@ esp_err_t mqtt_publish_rules(void) {
     char *payload = cJSON_PrintUnformatted(root);
     char *topic = mqtt_build_topic("rules");
     esp_err_t err = mqtt_publish(topic, payload, 1, false);
-    ESP_LOGI(TAG, "Published rules: %s", payload);
+    /* FW-11: payload may be NULL (print OOM) — see the scenes publisher. */
+    if (payload != NULL) {
+        ESP_LOGI(TAG, "Published rules: %s", payload);
+    }
     free(topic);
     free(payload);
     cJSON_Delete(root);
@@ -1588,7 +1622,10 @@ esp_err_t mqtt_publish_local_status(void) {
     char *payload = cJSON_PrintUnformatted(root);
     char *topic = mqtt_build_topic("local-status");
     esp_err_t err = mqtt_publish(topic, payload, 1, false);
-    ESP_LOGI(TAG, "Published local status: %s", payload);
+    /* FW-11: payload may be NULL (print OOM) — see the scenes publisher. */
+    if (payload != NULL) {
+        ESP_LOGI(TAG, "Published local status: %s", payload);
+    }
     free(topic);
     free(payload);
     cJSON_Delete(root);

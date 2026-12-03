@@ -103,8 +103,11 @@ public class EnergyController {
         Instant fromInstant = from != null ? IsoTime.parse(from) : Instant.now().minusSeconds(86400);
         Instant toInstant = to != null ? IsoTime.parse(to) : Instant.now();
 
-        // For Phase 1: return a per-node breakdown
-        // TODO: aggregate query across all nodes in the home
+        // FIXME(QUA-14): aggregate query across all nodes in the home — the
+        // response schema (per-home totals? per-node breakdown array?) is a
+        // Phase 4 energy-dashboard product decision; until then the endpoint
+        // answers with an explicit "not aggregated yet" note instead of a
+        // half-guessed shape the app would have to un-break later.
         return ResponseEntity.ok(Map.of("data", Map.of(
                 "homeId", homeId,
                 "from", fromInstant.toString(),

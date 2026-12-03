@@ -10,7 +10,6 @@ import et.she.v3.security.TenantContextInterceptor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import et.she.v3.scheduled.JobLocks;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,7 +20,6 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -29,12 +27,14 @@ import java.util.UUID;
  *
  * V3-PAYMENTS §5-9.
  *
- * Scheduled jobs:
+ * Scheduled sweeps (triggers live in ScheduledJobs since QUA-15; each method
+ * keeps its own QUA-01 advisory-lock guard so direct calls stay single-instance):
  *   - B2B invoice generation: monthly on 25th at 09:00 Addis
  *   - Failed payment retry: daily at 09:00 Addis (Day 1, 3, 7 retry schedule)
- *   - Subscription suspension: daily at 09:00 Addis (7-day grace → SUSPENDED)
  *   - Daily reconciliation: 02:00 UTC (verify Chapa settlements)
- *   - Monthly reconciliation: 1st of month
+ * Subscription suspension/expiry on the failed-payment path is handled here;
+ * the time-driven subscription state machine (lapse/grace/cancel) is
+ * SubscriptionLifecycleService, swept at 02:15 UTC.
  */
 @Service
 @Transactional
@@ -74,7 +74,7 @@ public class BillingService {
     // V3-PAYMENTS §5: "monthly, auto-invoiced on the 25th of each month"
     // =========================================================================
 
-    @Scheduled(cron = "0 0 9 25 * *", zone = "Africa/Addis_Ababa")
+    // Triggered monthly by ScheduledJobs.generateB2BInvoices() (QUA-15).
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void generateB2BInvoices() {
         // QUA-01 — with two instances this sweep double-invoiced every B2B tenant.
@@ -165,8 +165,12 @@ public class BillingService {
         log.info("Invoice generated: tenant={} plan={} amount={}ETB payment_id={}",
                 tenant.getId(), tenant.getPlan(), amount, payment.getId());
 
-        // TODO: generate PDF invoice + email to tenant admin
-        // TODO: upload PDF to MinIO s3://she-invoices/{tenant_id}/{invoice_id}.pdf
+        // FIXME(QUA-14): PDF invoice + delivery — generate a PDF (Apache PDFBox,
+        // a NEW dependency, out of scope for this wave) and email it to the
+        // tenant admin (needs the email service), then upload it to
+        // MinIO s3://she-invoices/{tenant_id}/{invoice_id}.pdf. The DB payment
+        // row above IS the invoice of record until then; the admin JSON detail
+        // endpoint renders it.
     }
 
     // =========================================================================
@@ -174,7 +178,7 @@ public class BillingService {
     // V3-PAYMENTS §5: 3 retries over 7 days (Day 1, 3, 7), then SUSPENDED
     // =========================================================================
 
-    @Scheduled(cron = "0 0 9 * * *", zone = "Africa/Addis_Ababa")
+    // Triggered daily by ScheduledJobs.processFailedPayments() (QUA-15).
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void processFailedPayments() {
         if (!jobLocks.tryAcquire("failed-payment-retry")) return;
@@ -198,11 +202,16 @@ public class BillingService {
         Instant day3 = Instant.now().minusSeconds(3 * 86400L);
         Instant day7 = Instant.now().minusSeconds(7 * 86400L);
 
-        // Day 1: send reminder email (TODO: email service)
+        // Day 1: send reminder email
+        // FIXME(QUA-14): the reminder needs the email service (none is wired);
+        // the log line below is the operator-visible dunning trace until then.
         lists.day1().stream().filter(p -> p.getCreatedAt().isAfter(day3))
                 .forEach(p -> log.info("Day 1 reminder: payment={}", p.getId()));
 
-        // Day 3: send reminder + re-initiate payment (TODO)
+        // Day 3: send reminder + re-initiate payment
+        // FIXME(QUA-14): re-initiation needs the Chapa re-initialize flow with a
+        // fresh tx_ref tied to the same idempotency key (PaymentService today
+        // only initiates NEW payments); reminder delivery same as Day 1.
         lists.day3().stream().filter(p -> p.getCreatedAt().isAfter(day7))
                 .forEach(p -> log.info("Day 3 reminder: payment={}", p.getId()));
 
@@ -263,16 +272,18 @@ public class BillingService {
     // V3-PAYMENTS §9: verify all SUCCESS payments against Chapa
     // =========================================================================
 
-    @Scheduled(cron = "0 0 2 * * *", zone = "UTC")
+    // Triggered daily by ScheduledJobs.dailyReconciliation() (QUA-15).
     public void dailyReconciliation() {
         if (!jobLocks.tryAcquire("daily-reconciliation")) return;
         log.info("=== Daily reconciliation started ===");
 
-        // TODO: for each payment with status=SUCCESS and paid_at in last 24h:
+        // FIXME(QUA-14): the reconciliation body (Phase 5B) — for each payment
+        // with status=SUCCESS and paid_at in last 24h:
         //   1. Call chapaClient.verify(payment.id)
         //   2. If verify status != "success" → log SEV-2 alert + audit_log
         //   3. Generate daily report → email to SUPER_ADMIN
-
-        log.info("=== Daily reconciliation complete (stub — TODO in Phase 5B) ===");
+        // ChapaClient.verify exists; what is missing is the mismatch/alerting
+        // policy (which failures are SEV-2 vs provider lag) and the report.
+        log.info("=== Daily reconciliation complete (stub — FIXME(QUA-14) above) ===");
     }
 }

@@ -52,6 +52,13 @@ public interface DeviceCertRepository extends JpaRepository<DeviceCert, UUID> {
     boolean existsByCertSerial(String certSerial);
 
     /**
+     * All certs of a tenant in a given status — QUA-14: the TERMINATED-tenant
+     * sweep revokes every ACTIVE cert (V3-B2B-WHITELABEL §2.8). Cross-tenant
+     * caller sets the platform-admin GUC first.
+     */
+    java.util.List<DeviceCert> findByTenantIdAndStatus(UUID tenantId, String status);
+
+    /**
      * Latest cert row for a fingerprint regardless of status/expiry — the
      * P2-6 local-status page must surface EXPIRED and REVOKED certs, not
      * hide them. Derived query, no JPQL needed.

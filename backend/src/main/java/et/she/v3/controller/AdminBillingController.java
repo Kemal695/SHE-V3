@@ -25,7 +25,7 @@ import java.util.UUID;
  *   GET  /api/admin/billing/invoices                — invoice list (payments table)
  *   GET  /api/admin/billing/invoices/{id}           — invoice detail
  *   POST /api/admin/billing/invoices/{id}/mark-paid  — manual bank-transfer reconciliation (SUPER_ADMIN)
- *   GET  /api/admin/billing/invoices/{id}/pdf        — download invoice PDF (TODO: PDF generation)
+ *   GET  /api/admin/billing/invoices/{id}/pdf        — NOT IMPLEMENTED (501; PDF generation is open, see downloadPdf)
  *
  * Auth: TENANT_ADMIN+ for own tenant, SUPER_ADMIN for any.
  */
@@ -238,8 +238,11 @@ public class AdminBillingController {
 
     @GetMapping("/invoices/{id}/pdf")
     public ResponseEntity<Map<String, Object>> downloadPdf(@PathVariable UUID id) {
-        // TODO: generate PDF via Apache PDFBox + return as application/pdf
-        // For Phase 3: return placeholder
+        // FIXME(QUA-14): render a real invoice PDF via Apache PDFBox and return
+        // it as application/pdf — needs the PDFBox dependency (out of scope: no
+        // new deps this wave) plus the invoice layout. Until then this endpoint
+        // deliberately answers 501 NOT_IMPLEMENTED and points callers at the
+        // JSON detail endpoint, which renders the same invoice-of-record row.
         throw new SheException("NOT_IMPLEMENTED",
                 "PDF generation not yet implemented — use GET /api/admin/billing/invoices/{id} for JSON", 501);
     }

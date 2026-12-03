@@ -9,9 +9,9 @@ spring:
     user: ${SPRING_DATASOURCE_MIGRATION_USERNAME}
     password: ${SPRING_DATASOURCE_MIGRATION_PASSWORD}
 
-she:
-  security:
-    dev-mode-rls-bypass: false
+# (SEC-16: the old `she.security.dev-mode-rls-bypass: false` line was removed —
+# the key was never read by any code. RLS strictness comes from the DB
+# policies (P0-5), not from a profile flag.)
 
 logging:
   level:

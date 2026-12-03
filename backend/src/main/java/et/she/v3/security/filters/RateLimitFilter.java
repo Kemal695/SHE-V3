@@ -12,7 +12,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -40,9 +39,12 @@ public class RateLimitFilter extends OncePerRequestFilter {
      *
      * The bucket is keyed by IP rather than by user: this filter runs in the
      * servlet chain, BEFORE authentication, so there is no principal to key on
-     * yet. `per-tenant-per-minute` therefore cannot be applied here — it is
-     * enforced per authenticated tenant elsewhere. The value used to be
-     * hardcoded, which silently ignored the documented setting.
+     * yet. The spec's `per-tenant-per-minute` number is NOT enforced anywhere
+     * in the backend (SEC-16 removed the dead yml key that implied it was) —
+     * if a per-tenant limit is ever wanted, it must be built on authenticated
+     * paths (or at the edge, where the real client identity is visible) as
+     * its own change. The value used to be hardcoded, which silently ignored
+     * the documented setting.
      */
     private final int apiPerMinute;
 
