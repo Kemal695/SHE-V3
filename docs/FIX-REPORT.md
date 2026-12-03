@@ -163,6 +163,47 @@ throttle. Landed as:
 
 **FW-07: CLOSED** — live with the next flash/OTA.
 
+### Device flash attempt and dual-stack regression (2026-12-03)
+
+A real board (`10061cae5328`) was flashed over the direct-MQTT OTA path.
+Two environment corrections mattered: the board's LAN address is
+`192.168.1.8` (`192.168.1.21` is the host running EMQX and the firmware
+server), and the bench PoP is `123456789` (the `482917305` in
+`V3-FACTORY-OPS.md` is the documentation example, not this unit's NVS value).
+The current firmware rejects `http://` OTA URLs, so the image was served over
+TLS 1.2 with the pinned SHE CA chain. A Python TLS server negotiated the
+handshake but the board aborted after 73,728 bytes; serving through
+`openssl s_server -HTTP -max_send_frag 4096 -split_send_frag 4096` with an
+explicit `Content-Length` allowed the full download.
+
+The master image (`a9d49f1`, 1,860,960 bytes, SHA-256
+`68b11b6e…5226`) reached terminal `success` at +503.4 s with app-description
+version `pre-f01-201-ga9d49f1`. Running the FW-07 bench against that image
+exposed a real defect: five wrong PoPs followed by the correct PoP still
+returned `200`, so no lock armed. Root cause: lwIP is dual-stack here, so
+`getpeername()` reported IPv4 peers as IPv4-mapped IPv6 (`::ffff:a.b.c.d`);
+`req_src_ip()` only handled `AF_INET` and returned `0`, and
+`auth_backoff_fail()` deliberately ignores the zero/unknown key. Fixed by
+decoding the mapped form in both `local_ctrl.c` and `local_ext.c` through a
+shared `sockaddr_key()` shape. `host-verify/run.sh` section 6 now extracts
+that production function VERBATIM and runs `test_peer_key.c` (plain AF_INET,
+IPv4-mapped IPv6, mapped/AF_INET equivalence, real IPv6 untracked); the
+four-case battery passes in `gcc:bookworm`. Real ESP-IDF 5.1.4 build green:
+1,903,952 bytes (`0x1d0d50`), 3% free, app-description
+`pre-f01-201-ga9d49f1-dirty`.
+
+On the fixed image, the device bench confirmed the security property: after
+five wrong PoPs the next request with the *correct* PoP returned
+`429 {"error":"auth_backoff","retry_after":29}` — the throttle now fires and
+cannot be skipped with the right PoP. The complete six-check transcript is
+**not** claimed: the board's heap-constrained local HTTPS server dropped
+several TLS connections during the escalation waits, and a later OTA of the
+fixed image reached `rebooting` but never emitted terminal `success` within
+a 20-minute listener. The board then went offline (`192.168.1.8` unreachable,
+no EMQX client, last telemetry 2026-12-03 20:17:29 UTC). Physical power
+cycle is required before the full bench and a final health-confirmed flash
+can be recorded. No PARTIAL → CLOSED upgrade is inferred from this attempt.
+
 ## MOB-02 — LAN TLS was verification-off; device-cert pinning (D2-A, 2026-12-03)
 
 `local_control_service.dart` disabled TLS validation on BOTH LAN paths (the

@@ -21,15 +21,16 @@ FINDINGS-REGISTER FW-07; paste it into docs/FIX-REPORT.md under FW-07 and
 flip the row to bench-confirmed.
 """
 import argparse
+import http.client
 import json
 import ssl
 import sys
 import time
-import urllib.error
-import urllib.request
+import urllib.parse
 
 PASS, FAIL = "ok  ", "FAIL"
 failures = 0
+_CONN = None       # one HTTPS connection; the board is heap-fragile
 
 
 def check(name, cond, detail=""):
@@ -41,14 +42,57 @@ def check(name, cond, detail=""):
         print(f"{FAIL} {name}  {detail}")
 
 
-def get(base, ctx, pop):
-    req = urllib.request.Request(base + "/she/info",
-                                 headers={"X-SHE-PoP": pop})
-    try:
-        with urllib.request.urlopen(req, timeout=10, context=ctx) as r:
-            return r.status, r.read(256).decode("utf-8", "replace")
-    except urllib.error.HTTPError as e:
-        return e.code, e.read(256).decode("utf-8", "replace")
+def fresh_conn(base, ctx):
+    """(Re)open one HTTPS connection; the board is heap-fragile."""
+    global _CONN
+    if _CONN is not None:
+        try:
+            _CONN.close()
+        except Exception:
+            pass
+    parts = urllib.parse.urlsplit(base)
+    if parts.scheme == "http":
+        _CONN = http.client.HTTPConnection(parts.hostname, parts.port or 443,
+                                          timeout=10)
+    else:
+        _CONN = http.client.HTTPSConnection(parts.hostname, parts.port or 443,
+                                            timeout=10, context=ctx)
+    return _CONN
+
+
+def get(base, ctx, pop, retry_5xx=False):
+    """One HTTP GET; retry only failures that cannot change auth state.
+
+    The board's local HTTPS server is heap-constrained and can drop a
+    connection before the HTTP response. Retrying a pre-response drop cannot
+    double-count a PoP attempt. A 5xx is retried only for correct-PoP calls
+    (the baseline and the post-lock checks), where the gate either clears
+    state or returns 429 before any new failure can be counted. Wrong-PoP
+    calls are never retried on an HTTP status.
+    """
+    global _CONN
+    transient = None
+    for attempt in range(8):
+        try:
+            conn = _CONN if _CONN is not None else fresh_conn(base, ctx)
+            conn.request("GET", "/she/info", headers={"X-SHE-PoP": pop})
+            r = conn.getresponse()
+            status = r.status
+            body = r.read().decode("utf-8", "replace")[:256]
+            if retry_5xx and 500 <= status < 600:
+                transient = RuntimeError(f"HTTP {status}: {body[:80]}")
+                fresh_conn(base, ctx)   # drop the possibly-poisoned connection
+            else:
+                return status, body
+        except (http.client.HTTPException, OSError) as e:
+            transient = e
+            fresh_conn(base, ctx)
+        if attempt == 7:
+            raise transient
+        print(f"     transient local-server failure; retry {attempt + 1}/7",
+              flush=True)
+        time.sleep(0.8)
+    raise AssertionError("unreachable")
 
 
 def wrong_pop_sequence(base, ctx, count):
@@ -74,7 +118,7 @@ def main():
     print(f"FW-07 LAN backoff bench against {base} (pop={'*' * len(a.pop)})")
 
     # 1. baseline: the correct PoP works (also clears any prior state)
-    code, body = get(base, ctx, a.pop)
+    code, body = get(base, ctx, a.pop, retry_5xx=True)
     check("1 correct PoP -> 200", code == 200, f"got {code}")
 
     # 2. failures 1-4: plain 401s, no lock yet
@@ -89,7 +133,7 @@ def main():
           code == 401 and "invalid_pop" in body, f"got {code}")
 
     # 4. the NEXT request is rate-limited, even with the correct PoP
-    code, body = get(base, ctx, a.pop)
+    code, body = get(base, ctx, a.pop, retry_5xx=True)
     retry = 0
     try:
         retry = int(json.loads(body).get("retry_after", 0))
@@ -106,7 +150,7 @@ def main():
     # burst 2: 5 fresh failures re-arm, then the 6th request shows the
     # ESCALATED lock (30 x 2^1 = 60 s) — proof the ladder grows
     wrong_pop_sequence(base, ctx, 5)
-    code, body = get(base, ctx, a.pop)
+    code, body = get(base, ctx, a.pop, retry_5xx=True)
     retry2 = 0
     try:
         retry2 = int(json.loads(body).get("retry_after", 0))
@@ -118,7 +162,7 @@ def main():
     # 6. wait out the escalated lock; the correct PoP is accepted again
     print(f"     sleeping {retry2 + 3}s ...")
     time.sleep(retry2 + 3)
-    code, body = get(base, ctx, a.pop)
+    code, body = get(base, ctx, a.pop, retry_5xx=True)
     check("6 correct PoP after expiry -> 200", code == 200, f"got {code}")
 
     if failures == 0:
