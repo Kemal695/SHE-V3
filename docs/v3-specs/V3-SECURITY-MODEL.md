@@ -809,3 +809,42 @@ if (user.hasRole(PLATFORM_ADMIN) || user.hasRole(SUPER_ADMIN)) {
 - ADR-004 — cert-based MQTT auth
 - ADR-012 — ESP32 chip selection (C3/S3 for Secure Boot v2)
 - ADR-013 — firmware security (Secure Boot v2 + Flash Encryption)
+
+---
+
+## 12. ADR-015 — LAN PoP stays persistent in `fctry` NVS (decision D1, 2026-12-03)
+
+**Decision (owner, 2026-12-03):** the per-device LAN Proof-of-Possession
+remains a persistent 9-digit CSPRNG secret in the `fctry` NVS partition
+(`SHE_FCTRY_KEY_POP`), and the online brute-force risk is closed by the
+per-source 401 backoff (FW-07's remaining half), not by making the
+credential ephemeral.
+
+**Rationale.**
+
+- *Offline-first is the design center.* LAN control must survive a power
+  cut with no cloud reachable. A credential that survives reboot requires
+  persistent storage; ephemeral PoP (session-key-only in retained RAM)
+  would force a cloud-assisted re-sync after every power cycle and break
+  that guarantee.
+- *Brute force is bounded by the backoff, not the entropy alone.* Online
+  guessing is limited to what the device answers: with the per-source 401
+  backoff (exponential, capped at 60 s), a 30-bit PoP at 1 req/s sustained
+  takes years; at the capped rate the search space is unreachable within
+  any realistic attack window.
+- *At-rest exposure is already mitigated.* The `fctry` partition sits
+  behind flash encryption (Secure Boot v2 + Flash Encryption eFuse chain,
+  §5); a persistent PoP in encrypted NVS is not a plaintext-at-rest
+  credential.
+- *Constant-time verification is already in place* (`local_ctrl.c`,
+  `mbedtls_ct_memcmp`, P1-1), so the comparison does not leak timing.
+
+**Rejected alternatives.** Ephemeral PoP (breaks offline-first; see above);
+longer PoP / rotatable per-home LAN secret (more entropy, but changes
+factory, QR and provisioning for every shipped unit — deferred unless a
+future threat-model revision demands it).
+
+**Companion requirement.** This ADR is valid *only* with the FW-07
+per-source 401 backoff shipped; the backoff patch is therefore the
+remaining FW-07 half and lands as its own wave with a host-verifiable
+harness (the QUA-02 pattern).
