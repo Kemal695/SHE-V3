@@ -128,3 +128,162 @@ echo "== 4. FW-07: per-source auth-backoff battery (module compiled VERBATIM) ==
 cp "$FW/auth_backoff.c" "$FW/auth_backoff.h" .
 gcc -O1 -std=gnu99 -Wall -Wextra -Werror -I. -o test_backoff "$HERE/test_backoff.c" auth_backoff.c
 ./test_backoff
+
+echo "== 5. FW-01: on-chip keygen policy battery (block extracted VERBATIM) =="
+# factory_keygen.c carries a pure-C99 policy block between two marker comments
+# (MAC/CN normalization, slot state machine, PEM acceptance policy, command
+# parsing). Extract it VERBATIM and run the battery in test_fw01.c — same
+# pattern as the FW-04 parser extraction above.
+sed -n '/^\/\* === FW-01 POLICY BLOCK BEGIN/,/^\/\* === FW-01 POLICY BLOCK END/p' \
+    "$FW/factory_keygen.c" > fw01_policy.inc
+grep -q 'fk_normalize_mac' fw01_policy.inc || {
+    echo "FATAL: FW-01 policy extraction matched nothing — factory_keygen.c changed shape?"; exit 1; }
+cp "$HERE/test_fw01.c" .
+gcc -O1 -std=gnu99 -Wall -Wextra -Werror -I. -o test_fw01 test_fw01.c
+./test_fw01
+
+echo "== 5b. FW-01: factory_keygen.c vs the REAL mbedtls headers the local IDF 5.1.4 build uses =="
+# IMPORTANT: the local IDF install bundles mbedtls 3.5.2 (build_info.h
+# MBEDTLS_VERSION 3.5.2), NOT upstream v5.1.4's mbedtls 2.28.8 — the Espressif
+# offline installer shipped a newer components/mbedtls revision. The real
+# xtensa build is authoritative: it REJECTED the 2.28-era calls at -Werror
+# (mbedtls_pk_parse_key and mbedtls_pk_check_pair take RNG args in 3.x). This
+# gate therefore fetches v3.5.2 upstream headers so the firmware compiles with
+# the SAME signatures the board build compiles with. If the local IDF
+# framework is ever re-installed with 2.28, flip this back — the gate will
+# fail loudly either way, which is its job.
+mkdir -p fw01/mbedtls fw01/psa fw01/freertos fw01/driver
+MB="https://raw.githubusercontent.com/Mbed-TLS/mbedtls/v3.5.2/include"
+# Fetch EVERY public header of mbedtls 3.5.2 (include/mbedtls + include/psa) —
+# the config-adjust chain pulls a wide dependency graph, and a pinned-list
+# iteration breaks on every new include.
+for dir in mbedtls psa; do
+    names=$(curl -fsSL --max-time 60 "https://api.github.com/repos/Mbed-TLS/mbedtls/contents/include/$dir?ref=v3.5.2" \
+            | grep -o '"name": "[^"]*[.]h"' | sed 's/"name": "//; s/"$//')
+    test -n "$names" || { echo "FATAL: header listing for $dir failed"; exit 1; }
+    for f in $names; do
+        curl -fsSL --max-time 60 -o "fw01/$dir/$f" "$MB/$dir/$f" \
+            || { echo "FATAL: fetch $dir/$f failed"; exit 1; }
+    done
+done
+# Harness mbedtls config: use the UPSTREAM 3.5.2 DEFAULT config — a
+# hand-written one shaped for 2.28 trips 3.5.2 check_config, and 3.x renamed
+# the config header (config.h -> mbedtls_config.h). The real sdkconfig
+# enables a similar broad set; the default is the closest proxy available
+# without an sdkconfig.h.
+curl -fsSL --max-time 60 -o fw01/mbedtls/mbedtls_config.h \
+    "https://raw.githubusercontent.com/Mbed-TLS/mbedtls/v3.5.2/include/mbedtls/mbedtls_config.h" \
+    || { echo "FATAL: fetch default mbedtls_config.h failed"; exit 1; }
+test -s fw01/mbedtls/mbedtls_config.h || { echo "FATAL: default config empty"; exit 1; }
+# ESP-side stubs (signatures from ESP-IDF v5.1.4 — same sources section 2
+# fetches; factory_keygen.c needs the console + NVS surface).
+cat > fw01/esp_err.h <<'EOF'
+#ifndef STUB_ESP_ERR_H
+#define STUB_ESP_ERR_H
+#include <stdint.h>
+typedef int esp_err_t;
+#define ESP_OK 0
+#define ESP_FAIL -1
+#define ESP_ERR_NO_MEM 0x101
+#define ESP_ERR_INVALID_ARG 0x102
+#define ESP_ERR_INVALID_STATE 0x103
+#define ESP_ERR_NOT_FOUND 0x105
+const char *esp_err_to_name(esp_err_t code);
+#endif
+EOF
+cat > fw01/esp_log.h <<'EOF'
+#ifndef STUB_ESP_LOG_H
+#define STUB_ESP_LOG_H
+#include <stdio.h>
+static inline void __esp_logf(const char *tag, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+static inline void __esp_logf(const char *tag, const char *fmt, ...) { (void)tag; (void)fmt; }
+#define ESP_LOGE(tag, fmt, ...) __esp_logf(tag, fmt, ##__VA_ARGS__)
+#define ESP_LOGW(tag, fmt, ...) __esp_logf(tag, fmt, ##__VA_ARGS__)
+#define ESP_LOGI(tag, fmt, ...) __esp_logf(tag, fmt, ##__VA_ARGS__)
+#endif
+EOF
+cat > fw01/nvs.h <<'EOF'
+#ifndef STUB_NVS_H
+#define STUB_NVS_H
+#include <stdint.h>
+#include <stddef.h>
+#include "esp_err.h"
+typedef uint32_t nvs_handle_t;
+typedef enum { NVS_READONLY, NVS_READWRITE } nvs_open_mode_t;
+esp_err_t nvs_open_from_partition(const char *part_name, const char *ns, nvs_open_mode_t mode, nvs_handle_t *out);
+esp_err_t nvs_get_str(nvs_handle_t h, const char *key, char *out, size_t *length);
+esp_err_t nvs_set_str(nvs_handle_t h, const char *key, const char *value);
+esp_err_t nvs_commit(nvs_handle_t h);
+void nvs_close(nvs_handle_t h);
+#endif
+EOF
+cat > fw01/nvs_flash.h <<'EOF'
+#ifndef STUB_NVS_FLASH_H
+#define STUB_NVS_FLASH_H
+#include "esp_err.h"
+esp_err_t nvs_flash_init_partition(const char *label);
+#endif
+EOF
+cat > fw01/esp_mac.h <<'EOF'
+#ifndef STUB_ESP_MAC_H
+#define STUB_ESP_MAC_H
+#include <stdint.h>
+#include "esp_err.h"
+typedef enum { ESP_MAC_WIFI_STA = 0, ESP_MAC_EFUSE } esp_mac_type_t;
+esp_err_t esp_read_mac(uint8_t *mac, esp_mac_type_t type);
+#endif
+EOF
+cat > fw01/freertos/FreeRTOS.h <<'EOF'
+#ifndef STUB_FREERTOS_H
+#define STUB_FREERTOS_H
+#include <stdint.h>
+typedef uint32_t TickType_t;
+typedef int32_t BaseType_t;
+typedef uint32_t UBaseType_t;
+#define pdTRUE  1
+#define pdPASS  1
+#define pdMS_TO_TICKS(ms) ((TickType_t)(ms))
+#endif
+EOF
+cat > fw01/freertos/task.h <<'EOF'
+#ifndef STUB_FREERTOS_TASK_H
+#define STUB_FREERTOS_TASK_H
+#include "freertos/FreeRTOS.h"
+typedef void *TaskHandle_t;
+typedef uint32_t StackType_t;
+BaseType_t xTaskCreate(void (*fn)(void*), const char *name, uint32_t stack, void *arg, UBaseType_t prio, TaskHandle_t *out);
+void vTaskDelay(TickType_t ticks);
+void vTaskDelete(TaskHandle_t t);
+#endif
+EOF
+cat > fw01/freertos/queue.h <<'EOF'
+#ifndef STUB_FREERTOS_QUEUE_H
+#define STUB_FREERTOS_QUEUE_H
+typedef void *QueueHandle_t;
+#endif
+EOF
+cat > fw01/driver/uart.h <<'EOF'
+#ifndef STUB_DRIVER_UART_H
+#define STUB_DRIVER_UART_H
+#include "esp_err.h"
+#include "freertos/queue.h"
+/* Signature-faithful to the real ESP-IDF v5.1.4 components/driver/uart/
+ * include/driver/uart.h (uart_port_t enum + uart_driver_install). */
+typedef enum { UART_NUM_0 = 0, UART_NUM_1, UART_NUM_2, UART_NUM_MAX } uart_port_t;
+esp_err_t uart_driver_install(uart_port_t uart_num, int rx_buffer_size, int tx_buffer_size, int queue_size, QueueHandle_t *uart_queue, int intr_alloc_flags);
+#endif
+EOF
+cat > fw01/esp_vfs_dev.h <<'EOF'
+#ifndef STUB_ESP_VFS_DEV_H
+#define STUB_ESP_VFS_DEV_H
+/* Signature-faithful to the real ESP-IDF v5.1.4 components/vfs/include/
+ * esp_vfs_dev.h (console UART VFS redirect). */
+void esp_vfs_dev_uart_use_driver(int uart_num);
+void esp_vfs_dev_uart_use_nonblocking(int uart_num);
+#endif
+EOF
+gcc -fsyntax-only -std=gnu17 -Wall -Wextra -Werror=implicit-function-declaration -Wno-unused-parameter \
+    -DCONFIG_SHE_FIRMWARE_VERSION='"3.0.1"' -I fw01 -I "$FW" "$FW/factory_keygen.c"
+gcc -fsyntax-only -std=gnu99  -Wall -Wextra -Werror=implicit-function-declaration -Wno-unused-parameter \
+    -DCONFIG_SHE_FIRMWARE_VERSION='"3.0.1"' -I fw01 -I "$FW" "$FW/factory_keygen.c"
+echo "factory_keygen.c: REAL-mbedtls-3.5.2 (the headers the local IDF 5.1.4 build uses) syntax check clean (gnu17 + gnu99)"
