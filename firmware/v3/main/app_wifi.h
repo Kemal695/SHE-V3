@@ -46,9 +46,9 @@ uint32_t app_wifi_disconnect_count(void);
  *    failures itself (it is what emits WIFI_PROV_CRED_FAIL). A second caller of
  *    esp_wifi_connect() races that accounting, so the manager can be kept
  *    "connecting" indefinitely instead of ever concluding the join failed;
- *  - the backoff below is a vTaskDelay *inside the event handler*, which blocks
- *    the shared event loop — the same loop that delivers WIFI_PROV_EVENT and
- *    IP_EVENT. During provisioning that delays the very events the session needs.
+ *  - the backoff runs in this module's own deferred task (FW-10), so it no
+ *    longer blocks the event loop — but a second esp_wifi_connect() would still
+ *    race the manager's own association attempts during provisioning.
  *
  * Set true by ble_provisioning_start() before wifi_prov_mgr_start_provisioning().
  * A successful provisioning reboots the device, so it never needs clearing.

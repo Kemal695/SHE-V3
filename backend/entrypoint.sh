@@ -1,7 +1,8 @@
 #!/bin/sh
 # SHE V3 backend container entrypoint.
 # Sets JVM flags from JAVA_TOOL_OPTIONS env, then launches the Spring Boot jar.
-set -e
+# POSIX sh (dash) — no `set -o pipefail` here; there are no pipelines anyway.
+set -eu
 
 # Default JVM flags if not overridden
 JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:--XX:MaxRAMPercentage=75 -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError -Djava.security.egd=file:/dev/./urandom}"
