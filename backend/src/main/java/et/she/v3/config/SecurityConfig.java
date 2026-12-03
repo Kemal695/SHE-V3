@@ -15,6 +15,8 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+import org.springframework.security.web.util.matcher.AnyRequestMatcher;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 /**
@@ -119,6 +121,21 @@ public class SecurityConfig {
                 // so); the rest of the console accepts PLATFORM_ADMIN too.
                 .requestMatchers("/api/admin/impersonate/**").hasRole("SUPER_ADMIN")
                 .requestMatchers("/api/admin/tenants/**").hasRole("SUPER_ADMIN")
+                // QUA-12 — whole-route role guards that used to be manual checks
+                // inside controllers live HERE now. Each matcher keeps the moved
+                // guard's exact 403 envelope via the per-matcher handlers below,
+                // so clients see byte-identical denials. POST/DELETE-scoped so
+                // other verbs on the same paths keep their previous routing.
+                //   scene delete  — was isBypassCapable() in SceneController
+                //                   (V3-API-SPECIFICATION §8.1: DELETE is ADMIN+)
+                //   memo          — was isSuperAdmin() in AdminAuditLogController
+                //   reset-mfa     — was isSuperAdmin() in AdminUserController
+                //   mark-paid     — was isSuperAdmin() in AdminBillingController
+                .requestMatchers(HttpMethod.DELETE, "/api/v3/scenes/*")
+                    .hasAnyRole("PLATFORM_ADMIN", "SUPER_ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/admin/audit-log/memo").hasRole("SUPER_ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/admin/users/*/reset-mfa").hasRole("SUPER_ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/admin/billing/invoices/*/mark-paid").hasRole("SUPER_ADMIN")
                 .requestMatchers("/api/admin/**").hasAnyRole("PLATFORM_ADMIN", "SUPER_ADMIN")
                 // Everything else requires authentication
                 .anyRequest().authenticated()
@@ -130,7 +147,33 @@ public class SecurityConfig {
             .addFilterBefore(internalTokenFilter, JwtAuthenticationFilter.class)
             .exceptionHandling(eh -> eh
                 .authenticationEntryPoint(GlobalExceptionHandler::unauthorized)
-                .accessDeniedHandler(GlobalExceptionHandler::forbidden)
+                // QUA-12 — per-endpoint 403 envelopes for the moved guards above:
+                // each keeps the exact code+message its old in-controller
+                // SheException produced. NOTE: the specific matchers must be
+                // registered BEFORE the AnyRequestMatcher fallback —
+                // DelegatingAccessDeniedHandler picks the first match — and the
+                // catch-all must be wired via defaultAccessDeniedHandlerFor,
+                // because an explicit accessDeniedHandler(...) overrides the
+                // per-matcher registry entirely.
+                .defaultAccessDeniedHandlerFor(
+                    (req, resp, ex) -> GlobalExceptionHandler.forbiddenAs(resp, req,
+                            "AUTH_FORBIDDEN", "Only platform admins can delete scenes"),
+                    new AntPathRequestMatcher("/api/v3/scenes/*", "DELETE"))
+                .defaultAccessDeniedHandlerFor(
+                    (req, resp, ex) -> GlobalExceptionHandler.forbiddenAs(resp, req,
+                            "RBAC_SUPER_ADMIN_REQUIRED", "Only SUPER_ADMIN can write audit memos"),
+                    new AntPathRequestMatcher("/api/admin/audit-log/memo", "POST"))
+                .defaultAccessDeniedHandlerFor(
+                    (req, resp, ex) -> GlobalExceptionHandler.forbiddenAs(resp, req,
+                            "RBAC_SUPER_ADMIN_REQUIRED", "Only SUPER_ADMIN can reset MFA"),
+                    new AntPathRequestMatcher("/api/admin/users/*/reset-mfa", "POST"))
+                .defaultAccessDeniedHandlerFor(
+                    (req, resp, ex) -> GlobalExceptionHandler.forbiddenAs(resp, req,
+                            "RBAC_SUPER_ADMIN_REQUIRED", "Only SUPER_ADMIN can manually mark invoices as paid"),
+                    new AntPathRequestMatcher("/api/admin/billing/invoices/*/mark-paid", "POST"))
+                .defaultAccessDeniedHandlerFor(
+                    GlobalExceptionHandler::forbidden,
+                    AnyRequestMatcher.INSTANCE)
             );
 
         return http.build();

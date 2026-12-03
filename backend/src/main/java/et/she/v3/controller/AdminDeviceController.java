@@ -1,13 +1,11 @@
 package et.she.v3.controller;
 
+import et.she.v3.admin.AdminDeviceService;
+import et.she.v3.entity.DeviceCert;
 import et.she.v3.entity.Node;
-import et.she.v3.errors.SheException;
-import et.she.v3.repository.NodeRepository;
-import et.she.v3.security.TenantContextInterceptor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -28,33 +26,18 @@ import java.util.UUID;
 @RequestMapping("/api/admin/devices")
 public class AdminDeviceController {
 
-    private final NodeRepository nodeRepository;
-    private final TenantContextInterceptor tenantContextInterceptor;
-    private final et.she.v3.ca.StepCaClient stepCaClient;
-    private final et.she.v3.repository.DeviceCertRepository deviceCertRepository;
-    /** QUA-14 — post-revocation CRL publication check (same call CaController.revoke makes). */
-    private final et.she.v3.ca.CrlVerificationService crlVerificationService;
+    private final AdminDeviceService adminDeviceService;
 
-    public AdminDeviceController(NodeRepository nodeRepository,
-                                  TenantContextInterceptor tenantContextInterceptor,
-                                  et.she.v3.ca.StepCaClient stepCaClient,
-                                  et.she.v3.repository.DeviceCertRepository deviceCertRepository,
-                                  et.she.v3.ca.CrlVerificationService crlVerificationService) {
-        this.nodeRepository = nodeRepository;
-        this.tenantContextInterceptor = tenantContextInterceptor;
-        this.stepCaClient = stepCaClient;
-        this.deviceCertRepository = deviceCertRepository;
-        this.crlVerificationService = crlVerificationService;
+    public AdminDeviceController(AdminDeviceService adminDeviceService) {
+        this.adminDeviceService = adminDeviceService;
     }
 
     @GetMapping
     public ResponseEntity<Map<String, Object>> list() {
-        // RLS is set by TenantContextAspect — findAll is auto-filtered
-        // For platform admins (cross-tenant), need a separate query path
-        // For now, use tenant-scoped query (TENANT_ADMIN sees own tenant devices)
-        List<Node> nodes = nodeRepository.findAll();
+        // RLS is set by TenantContextAspect — the service's query is
+        // auto-filtered (TENANT_ADMIN sees own tenant devices).
+        List<Node> nodes = adminDeviceService.listActiveNodes();
         var data = nodes.stream()
-                .filter(n -> n.getDeletedAt() == null)
                 .map(this::toResponse)
                 .toList();
         return ResponseEntity.ok(Map.of("data", data));
@@ -62,19 +45,14 @@ public class AdminDeviceController {
 
     @GetMapping("/{id}")
     public ResponseEntity<Map<String, Object>> getById(@PathVariable UUID id) {
-        Node node = nodeRepository.findActiveById(id)
-                .orElseThrow(() -> new SheException("NODE_NOT_FOUND", "Device not found", 404));
+        Node node = adminDeviceService.getActiveNode(id);
         return ResponseEntity.ok(Map.of("data", toResponse(node)));
     }
 
     @PostMapping("/{id}/quarantine")
     public ResponseEntity<Map<String, Object>> quarantine(@PathVariable UUID id,
                                                             @RequestBody(required = false) Map<String, String> body) {
-        Node node = nodeRepository.findActiveById(id)
-                .orElseThrow(() -> new SheException("NODE_NOT_FOUND", "Device not found", 404));
-        // V3-SECURITY-MODEL §4.2 — set is_quarantined=true → EMQX auth backend denies future MQTT connections
-        node.setQuarantined(true);
-        nodeRepository.save(node);
+        adminDeviceService.setQuarantined(id, true);
         return ResponseEntity.ok(Map.of("data", Map.of(
                 "id", id,
                 "status", "quarantined",
@@ -84,10 +62,7 @@ public class AdminDeviceController {
 
     @PostMapping("/{id}/unquarantine")
     public ResponseEntity<Map<String, Object>> unquarantine(@PathVariable UUID id) {
-        Node node = nodeRepository.findActiveById(id)
-                .orElseThrow(() -> new SheException("NODE_NOT_FOUND", "Device not found", 404));
-        node.setQuarantined(false);
-        nodeRepository.save(node);
+        adminDeviceService.setQuarantined(id, false);
         return ResponseEntity.ok(Map.of("data", Map.of(
                 "id", id,
                 "status", "active"
@@ -96,24 +71,13 @@ public class AdminDeviceController {
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable UUID id) {
-        Node node = nodeRepository.findActiveById(id)
-                .orElseThrow(() -> new SheException("NODE_NOT_FOUND", "Device not found", 404));
-        node.setDeletedAt(Instant.now());
-        nodeRepository.save(node);
+        adminDeviceService.softDelete(id);
         return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/{id}/cert")
     public ResponseEntity<Map<String, Object>> getCert(@PathVariable UUID id) {
-        Node node = nodeRepository.findActiveById(id)
-                .orElseThrow(() -> new SheException("NODE_NOT_FOUND", "Device not found", 404));
-        if (node.getCertFingerprint() == null) {
-            throw new SheException("CERT_NOT_FOUND", "Device has no cert fingerprint", 404);
-        }
-        // Set platform-admin GUC for cross-tenant cert lookup
-        tenantContextInterceptor.setRlsGucs(UUID.fromString("00000000-0000-0000-0000-000000000000"), true);
-        var cert = deviceCertRepository.findActiveByFingerprint(node.getCertFingerprint())
-                .orElseThrow(() -> new SheException("CERT_NOT_FOUND", "Cert not found", 404));
+        DeviceCert cert = adminDeviceService.viewCert(id);
         // HashMap, not Map.of — revoked_at is null for active certs and Map.of rejects null values
         Map<String, Object> data = new java.util.HashMap<>();
         data.put("cn", cert.getCn());
@@ -129,43 +93,17 @@ public class AdminDeviceController {
     @PostMapping("/{id}/revoke-cert")
     public ResponseEntity<Map<String, Object>> revokeCert(@PathVariable UUID id,
                                                             @RequestBody(required = false) Map<String, String> body) {
-        Node node = nodeRepository.findActiveById(id)
-                .orElseThrow(() -> new SheException("NODE_NOT_FOUND", "Device not found", 404));
-        if (node.getCertSerial() == null) {
-            throw new SheException("CERT_NOT_FOUND", "Device has no cert serial", 404);
-        }
-
-        // Revoke via step-ca
         String reason = body != null ? body.getOrDefault("reason", "key_compromise") : "key_compromise";
-        stepCaClient.revokeCert(node.getCertSerial(), reason);
-
-        // Update device_certs table
-        tenantContextInterceptor.setRlsGucs(UUID.fromString("00000000-0000-0000-0000-000000000000"), true);
-        var cert = deviceCertRepository.findActiveByCertSerial(node.getCertSerial())
-                .orElseThrow(() -> new SheException("CERT_NOT_FOUND", "Cert not found", 404));
-        cert.setStatus("REVOKED");
-        cert.setRevokedAt(Instant.now());
-        cert.setRevokeReason(reason);
-        deviceCertRepository.save(cert);
-
-        // QUA-14 (was TODO "trigger CRL refresh + EMQX disconnect"):
-        // — CRL: verify the published copy right now. step-ca has already
-        //   regenerated its CRL; publication is refresh-crl.sh/cron's job, and a
-        //   stalled publisher shows up as a STALE warning immediately instead of
-        //   at the next 6-hourly cron — same call CaController.revoke() makes.
-        //   The backend never writes the CRL volume itself (root-owned).
-        // — EMQX disconnect: FIXME(QUA-14) — kicking the device's LIVE session
-        //   needs an EMQX management-API client + credentials (none exists, no
-        //   new dependencies in this wave). Until then the device is denied at
-        //   its next CONNECT: auth looks up only ACTIVE certs and EMQX caches
-        //   auth for ≤300 s (P1-11).
-        crlVerificationService.verify();
+        // QUA-14's post-revocation CRL publication check lives in
+        // AdminDeviceService.revokeCert (carried over from the pr62 controller
+        // when QUA-12 moved the data access into the service).
+        AdminDeviceService.RevokedCert revoked = adminDeviceService.revokeCert(id, reason);
 
         return ResponseEntity.ok(Map.of("data", Map.of(
-                "id", id,
-                "cert_serial", node.getCertSerial(),
+                "id", revoked.nodeId(),
+                "cert_serial", revoked.certSerial(),
                 "status", "revoked",
-                "reason", reason
+                "reason", revoked.reason()
         )));
     }
 

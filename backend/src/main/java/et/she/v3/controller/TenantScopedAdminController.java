@@ -1,12 +1,12 @@
 package et.she.v3.controller;
 
+import et.she.v3.billing.BillingService;
+import et.she.v3.dto.AdminBillingDtos;
 import et.she.v3.entity.ApiKey;
 import et.she.v3.entity.Payment;
 import et.she.v3.entity.Subscription;
 import et.she.v3.entity.Tenant;
 import et.she.v3.errors.SheException;
-import et.she.v3.repository.PaymentRepository;
-import et.she.v3.repository.SubscriptionRepository;
 import et.she.v3.security.AuthenticatedUser;
 import et.she.v3.security.TenantContextInterceptor;
 import et.she.v3.tenant.ApiKeyService;
@@ -53,21 +53,18 @@ import java.util.UUID;
 public class TenantScopedAdminController {
 
     private final TenantService tenantService;
-    private final PaymentRepository paymentRepository;
-    private final SubscriptionRepository subscriptionRepository;
+    private final BillingService billingService;
     private final ApiKeyService apiKeyService;      // kit B5 parameterized variants
     private final TenantContextInterceptor tenantContextInterceptor;
     private final et.she.v3.billing.PlanPricingService planPricing;
 
     public TenantScopedAdminController(TenantService tenantService,
-                                       PaymentRepository paymentRepository,
-                                       SubscriptionRepository subscriptionRepository,
+                                       BillingService billingService,
                                        ApiKeyService apiKeyService,
                                        TenantContextInterceptor tenantContextInterceptor,
                                        et.she.v3.billing.PlanPricingService planPricing) {
         this.tenantService = tenantService;
-        this.paymentRepository = paymentRepository;
-        this.subscriptionRepository = subscriptionRepository;
+        this.billingService = billingService;
         this.apiKeyService = apiKeyService;
         this.tenantContextInterceptor = tenantContextInterceptor;
         this.planPricing = planPricing;
@@ -86,8 +83,8 @@ public class TenantScopedAdminController {
 
         tenantContextInterceptor.setRlsGucs(id, admin.isBypassCapable());
 
-        List<Payment> allPayments = paymentRepository.findAllByTenantId(id);
-        List<Subscription> subs = subscriptionRepository.findAllByTenantId(id);
+        List<Payment> allPayments = billingService.paymentsForTenant(id);
+        List<Subscription> subs = billingService.subscriptionsForTenant(id);
 
         // B-04 (Wave 1): published plan prices via PlanPricingService — the
         // same source checkout charges and AdminBillingController now uses.
@@ -107,30 +104,34 @@ public class TenantScopedAdminController {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         var payments = allPayments.stream()
-                .map(p -> Map.of(
-                        "id", p.getId(),
-                        "amount_etb", p.getAmountEtb().toPlainString(),
-                        "plan", p.getPlan(),
-                        "status", p.getStatus(),
-                        "created_at", p.getCreatedAt().toString(),
-                        "paid_at", p.getPaidAt() != null ? p.getPaidAt().toString() : "",
-                        "chapa_ref", p.getChapaRef() != null ? p.getChapaRef() : ""
+                .map(p -> new AdminBillingDtos.InvoiceOut(
+                        p.getId(),
+                        p.getAmountEtb().toPlainString(),
+                        p.getPlan(),
+                        p.getStatus(),
+                        p.getCreatedAt().toString(),
+                        p.getPaidAt() != null ? p.getPaidAt().toString() : "",
+                        p.getChapaRef() != null ? p.getChapaRef() : ""
                 ))
                 .toList();
 
-        Map<String, Object> body = new HashMap<>();
-        body.put("mrr_etb", mrr.toPlainString());
-        body.put("outstanding_etb", outstanding.toPlainString());
-        body.put("total_payments", allPayments.size());
-        body.put("active_subscription", subs.stream()
+        // active_subscription may be null — the DTO record keeps it an explicit
+        // null on the wire (Map.of would reject it).
+        var activeSub = subs.stream()
                 .filter(s -> "ACTIVE".equals(s.getStatus()))
                 .findFirst()
-                .map(s -> Map.of("plan", s.getPlan(), "expires_at",
+                .map(s -> new AdminBillingDtos.ActiveSubscription(
+                        s.getPlan(),
                         s.getExpiresAt() != null ? s.getExpiresAt().toString() : ""))
-                .orElse(null));
-        body.put("payments", payments);
-        // body is a HashMap (active_subscription may be null — Map.of rejects nulls).
-        return ResponseEntity.ok(Map.of("data", body));
+                .orElse(null);
+
+        return ResponseEntity.ok(Map.of("data", new AdminBillingDtos.TenantBillingOut(
+                mrr.toPlainString(),
+                outstanding.toPlainString(),
+                allPayments.size(),
+                activeSub,
+                payments
+        )));
     }
 
     // ─── API keys ────────────────────────────────────────────────────────────
