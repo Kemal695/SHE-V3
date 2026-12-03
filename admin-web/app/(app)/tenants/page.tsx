@@ -16,6 +16,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Search, Building2, Ban, CheckCircle, XCircle } from 'lucide-react';
+import { friendlyError } from '@/lib/api/errors';
 import { tenantsApi } from '@/lib/api/tenants';
 import type { Tenant } from '@/lib/types';
 import { Card, Badge, Button, Input, Modal, PageHeader, Skeleton, EmptyState, ErrorState } from '@/lib/components/ui';
@@ -35,10 +36,6 @@ const statusBadgeVariant = (status: string) => {
   if (status === 'TERMINATED') return 'error' as const;
   return 'neutral' as const;
 };
-
-function errMessage(e: unknown, fallback: string): string {
-  return e instanceof Error && e.message ? e.message : fallback;
-}
 
 export default function TenantsPage() {
   const router = useRouter();
@@ -62,7 +59,7 @@ export default function TenantsPage() {
   const statusMutation = useMutation({
     mutationFn: ({ id, status }: { id: string; status: string }) => tenantsApi.updateStatus(id, status),
     onSuccess: () => { setStatusTarget(null); setActionError(''); },
-    onError: (e) => setActionError(errMessage(e, 'Failed to update tenant status')),
+    onError: (e) => setActionError(friendlyError(e, 'Failed to update tenant status')),
   });
 
   const confirmStatus = () => {
@@ -98,7 +95,7 @@ export default function TenantsPage() {
       {isLoading ? (
         <Card><div className="p-5 space-y-3">{[1, 2, 3].map(i => <Skeleton key={i} className="h-12" />)}</div></Card>
       ) : isError ? (
-        <Card><ErrorState message={errMessage(error, 'Failed to load tenants')} onRetry={() => refetch()} /></Card>
+        <Card><ErrorState message={friendlyError(error, 'Failed to load tenants')} onRetry={() => refetch()} /></Card>
       ) : tenants.length === 0 ? (
         <Card><EmptyState
           icon={Building2}
@@ -184,7 +181,7 @@ export default function TenantsPage() {
               <Badge variant={statusBadgeVariant(statusAction)}>{statusAction}</Badge>
             </div>
             {statusMutation.isError && (
-              <p className="text-sm text-error">{errMessage(statusMutation.error, 'Failed to update status')}</p>
+              <p className="text-sm text-error">{friendlyError(statusMutation.error, 'Failed to update status')}</p>
             )}
             <div className="flex gap-3 pt-2">
               <Button variant="secondary" className="flex-1" onClick={() => setStatusTarget(null)}>Cancel</Button>
@@ -221,7 +218,7 @@ function CreateTenantModal({ onClose }: { onClose: () => void }) {
       queryClient.invalidateQueries({ queryKey: ['tenants'] });
       onClose();
     },
-    onError: (err) => setError(errMessage(err, 'Failed to create tenant')),
+    onError: (err) => setError(friendlyError(err, 'Failed to create tenant')),
   });
 
   const handleSubmit = (e: React.FormEvent) => {

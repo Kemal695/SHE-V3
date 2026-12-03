@@ -13,10 +13,9 @@
 // storm (the refresh token is single-use and rotates).
 // =============================================================================
 
+import { API_BASE } from './config';
 import { getAccessToken } from './token-store';
 import { refreshAccessToken } from './client';
-
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080';
 
 /**
  * Fetch `path` with the bearer token and save the response body as `filename`.

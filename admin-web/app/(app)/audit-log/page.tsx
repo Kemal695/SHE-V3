@@ -16,6 +16,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Download, Search, ScrollText } from 'lucide-react';
 import { auditApi } from '@/lib/api';
+import { friendlyError } from '@/lib/api/errors';
 import { downloadWithAuth } from '@/lib/api/download';
 import type { AuditLogEntry } from '@/lib/types';
 import { Card, Badge, Button, Input, PageHeader, Skeleton, EmptyState, ErrorState } from '@/lib/components/ui';
@@ -42,7 +43,7 @@ export default function AuditLogPage() {
         `audit-log-${new Date().toISOString().slice(0, 10)}.csv`
       );
     } catch (e) {
-      setExportError(e instanceof Error && e.message ? e.message : 'Export failed');
+      setExportError(friendlyError(e, 'Export failed'));
     } finally {
       setExporting(false);
     }

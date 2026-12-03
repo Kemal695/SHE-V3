@@ -21,6 +21,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Package, Home as HomeIcon, Play, Square, Check, X, Plus, RefreshCw } from 'lucide-react';
+import { friendlyError } from '@/lib/api/errors';
 import { otaApi, validateBatchInput, type OtaBatch, type CreateBatchInput } from '@/lib/api/ota';
 import { Card, CardHeader, Badge, Button, Input, Select, Modal, PageHeader, Skeleton, EmptyState, ErrorState } from '@/lib/components/ui';
 
@@ -47,10 +48,6 @@ const approvalStatusVariant = (s: string) => {
     default: return 'neutral' as const; // PENDING
   }
 };
-
-function errMessage(e: unknown, fallback: string): string {
-  return e instanceof Error && e.message ? e.message : fallback;
-}
 
 export default function OtaPage() {
   const queryClient = useQueryClient();
@@ -79,13 +76,13 @@ export default function OtaPage() {
   const startMutation = useMutation({
     mutationFn: (id: string) => otaApi.startBatch(id),
     onSuccess: () => { invalidate(); setActionError(''); },
-    onError: (e) => setActionError(errMessage(e, 'Failed to start rollout')),
+    onError: (e) => setActionError(friendlyError(e, 'Failed to start rollout')),
   });
 
   const abortMutation = useMutation({
     mutationFn: (id: string) => otaApi.abortBatch(id),
     onSuccess: () => { invalidate(); setActionError(''); },
-    onError: (e) => setActionError(errMessage(e, 'Failed to abort rollout')),
+    onError: (e) => setActionError(friendlyError(e, 'Failed to abort rollout')),
   });
 
   const confirmStart = (b: OtaBatch) => {
@@ -238,7 +235,7 @@ function CreateBatchModal({ homeId, onClose, onCreated }: {
   const mutation = useMutation({
     mutationFn: () => otaApi.createBatch(homeId, form),
     onSuccess: onCreated,
-    onError: (e) => setError(errMessage(e, 'Failed to create batch')),
+    onError: (e) => setError(friendlyError(e, 'Failed to create batch')),
   });
 
   const set = <K extends keyof CreateBatchInput>(k: K, v: CreateBatchInput[K]) =>
@@ -345,7 +342,7 @@ function BatchDetailModal({ batchId, onClose, onChanged }: {
       onChanged();
       setActionError('');
     },
-    onError: (e) => setActionError(errMessage(e, 'Failed to record decision')),
+    onError: (e) => setActionError(friendlyError(e, 'Failed to record decision')),
   });
 
   return (

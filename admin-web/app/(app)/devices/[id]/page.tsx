@@ -36,6 +36,8 @@ import {
   Ban, CheckCircle, Trash2, Copy, Activity, HeartPulse, HardDrive, ShieldCheck,
 } from 'lucide-react';
 import { devicesApi } from '@/lib/api';
+import { ApiError } from '@/lib/api/client';
+import { friendlyError } from '@/lib/api/errors';
 import {
   localStoreApi, isSchedulesPayload, isScenesPayload, isRulesPayload,
   type LocalScene, type LocalRule, type LocalScheduleEntry,
@@ -67,10 +69,6 @@ const TABS = [
 ] as const;
 
 type TabId = (typeof TABS)[number]['id'];
-
-function errMessage(e: unknown, fallback: string): string {
-  return e instanceof Error && e.message ? e.message : fallback;
-}
 
 export default function DeviceDetailPage() {
   const params = useParams<{ id: string }>();
@@ -257,7 +255,7 @@ function ControlTab({ nodeId, online }: { nodeId: string; online: boolean }) {
 
   if (isLoading) return <Skeleton className="h-48" />;
   if (isError) {
-    return <ErrorState message={errMessage(error, 'Failed to load devices')} onRetry={() => refetch()} />;
+    return <ErrorState message={friendlyError(error, 'Failed to load devices')} onRetry={() => refetch()} />;
   }
   if (devices.length === 0) {
     return <EmptyState icon={Cpu} title="No devices registered" description="The board has not claimed with a device manifest (params come from the claim config)" />;
@@ -332,7 +330,7 @@ function ParamRow({ nodeId, deviceId, param }: { nodeId: string; deviceId: strin
         <p className="text-xs text-text-secondary">
           {writable ? 'read/write' : 'read-only'}
           {param.last_reported_at ? ` · reported ${formatRelative(param.last_reported_at)}` : ''}
-          {write.isError ? ` · ${errMessage(write.error, 'write failed')}` : ''}
+          {write.isError ? ` · ${friendlyError(write.error, 'write failed')}` : ''}
         </p>
       </div>
       <div className="flex-shrink-0">
@@ -581,7 +579,7 @@ function TelemetryTab({ nodeId }: { nodeId: string }) {
         {isLoading ? (
           <div className="p-5 space-y-3">{[1, 2, 3, 4].map(i => <Skeleton key={i} className="h-8" />)}</div>
         ) : isError ? (
-          <div className="p-5"><ErrorState message={errMessage(error, 'Failed to load telemetry')} onRetry={() => refetch()} /></div>
+          <div className="p-5"><ErrorState message={friendlyError(error, 'Failed to load telemetry')} onRetry={() => refetch()} /></div>
         ) : sorted.length === 0 ? (
           <EmptyState icon={Activity} title="No telemetry in range" description="The board publishes telemetry while online — nothing buffered while offline" />
         ) : (
@@ -632,8 +630,10 @@ function LocalStatusTab({ nodeId }: { nodeId: string }) {
   // 404 shape: B7's controller is on /api/v3/**, so this only 404s when the
   // backend kit is older than this page — say so instead of a dead end.
   if (isError) {
-    const msg = errMessage(error, 'Failed to load local status');
-    const notDeployed = msg.toLowerCase().includes('not found') || /404/.test(msg);
+    // ADM-15: detect by status code (the friendly message no longer carries
+    // the raw "HTTP 404" text the old string heuristic relied on).
+    const notDeployed = error instanceof ApiError && error.statusCode === 404;
+    const msg = friendlyError(error, 'Failed to load local status');
     return (
       <Card>
         <CardBody>
@@ -979,7 +979,7 @@ function MaintenanceTab({ nodeId, nodeLabel }: { nodeId: string; nodeLabel: stri
             : 'Factory reset queued — NVS (schedules/scenes/rules/relay states) erases on next boot.');
       queryClient.invalidateQueries({ queryKey: ['device', nodeId] });
     },
-    onError: (e) => setFeedback(errMessage(e, 'Command failed')),
+    onError: (e) => setFeedback(friendlyError(e, 'Command failed')),
   });
 
   const ota = useMutation({
@@ -988,7 +988,7 @@ function MaintenanceTab({ nodeId, nodeLabel }: { nodeId: string; nodeLabel: stri
       setOtaMsg(`OTA to ${otaVersion} accepted (PENDING) — the rollout continues through your normal batch/approval flow.`);
       setOtaVersion('');
     },
-    onError: (e) => setOtaMsg(errMessage(e, 'OTA trigger failed')),
+    onError: (e) => setOtaMsg(friendlyError(e, 'OTA trigger failed')),
   });
 
   const runCommand = (cmd: NodeCommand) => {
@@ -1116,7 +1116,7 @@ function SecurityTab({ nodeId, nodeLabel, quarantined }: { nodeId: string; nodeL
       queryClient.invalidateQueries({ queryKey: ['devices'] });
       setQuarantineOpen(false);
     },
-    onError: (e) => setFeedback(errMessage(e, 'Quarantine action failed')),
+    onError: (e) => setFeedback(friendlyError(e, 'Quarantine action failed')),
   });
 
   const revoke = useMutation({
@@ -1126,13 +1126,13 @@ function SecurityTab({ nodeId, nodeLabel, quarantined }: { nodeId: string; nodeL
       setRevokeOpen(false);
       refetchCert();
     },
-    onError: (e) => setFeedback(errMessage(e, 'Revoke failed')),
+    onError: (e) => setFeedback(friendlyError(e, 'Revoke failed')),
   });
 
   const remove = useMutation({
     mutationFn: () => devicesApi.delete(nodeId),
     onSuccess: () => router.push('/devices'),
-    onError: (e) => setFeedback(errMessage(e, 'Delete failed')),
+    onError: (e) => setFeedback(friendlyError(e, 'Delete failed')),
   });
 
   const certExpiring = cert?.expiring ?? false;
@@ -1188,7 +1188,7 @@ function SecurityTab({ nodeId, nodeLabel, quarantined }: { nodeId: string; nodeL
               {certErrorObj && 'statusCode' in certErrorObj && (certErrorObj as { statusCode: number }).statusCode === 404 ? (
                 <p className="text-sm text-text-secondary">This board has no certificate fingerprint on record.</p>
               ) : (
-                <ErrorState message={errMessage(certError, 'Failed to load certificate')} onRetry={() => refetchCert()} />
+                <ErrorState message={friendlyError(certError, 'Failed to load certificate')} onRetry={() => refetchCert()} />
               )}
             </div>
           ) : cert ? (
@@ -1244,7 +1244,7 @@ function SecurityTab({ nodeId, nodeLabel, quarantined }: { nodeId: string; nodeL
                 <option value="certificate_hold">Certificate hold</option>
               </select>
             </div>
-            {revoke.isError && <p className="text-sm text-error">{errMessage(revoke.error, 'Revoke failed')}</p>}
+            {revoke.isError && <p className="text-sm text-error">{friendlyError(revoke.error, 'Revoke failed')}</p>}
             <div className="flex gap-3">
               <Button variant="secondary" className="flex-1" onClick={() => setRevokeOpen(false)}>Cancel</Button>
               <Button variant="danger" className="flex-1" loading={revoke.isPending} onClick={() => revoke.mutate()}>
@@ -1275,7 +1275,7 @@ function SecurityTab({ nodeId, nodeLabel, quarantined }: { nodeId: string; nodeL
                 <option value="admin_console">Other (admin console action)</option>
               </select>
             </div>
-            {quarantine.isError && <p className="text-sm text-error">{errMessage(quarantine.error, 'Quarantine failed')}</p>}
+            {quarantine.isError && <p className="text-sm text-error">{friendlyError(quarantine.error, 'Quarantine failed')}</p>}
             <div className="flex gap-3">
               <Button variant="secondary" className="flex-1" onClick={() => setQuarantineOpen(false)}>Cancel</Button>
               <Button variant="danger" className="flex-1" loading={quarantine.isPending}
