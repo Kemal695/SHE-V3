@@ -153,28 +153,19 @@ echo "== 5b. FW-01: factory_keygen.c vs the REAL mbedtls headers the local IDF 5
 # framework is ever re-installed with 2.28, flip this back — the gate will
 # fail loudly either way, which is its job.
 mkdir -p fw01/mbedtls fw01/psa fw01/freertos fw01/driver
-MB="https://raw.githubusercontent.com/Mbed-TLS/mbedtls/v3.5.2/include"
-# Fetch EVERY public header of mbedtls 3.5.2 (include/mbedtls + include/psa) —
-# the config-adjust chain pulls a wide dependency graph, and a pinned-list
-# iteration breaks on every new include.
-for dir in mbedtls psa; do
-    names=$(curl -fsSL --max-time 60 "https://api.github.com/repos/Mbed-TLS/mbedtls/contents/include/$dir?ref=v3.5.2" \
-            | grep -o '"name": "[^"]*[.]h"' | sed 's/"name": "//; s/"$//')
-    test -n "$names" || { echo "FATAL: header listing for $dir failed"; exit 1; }
-    for f in $names; do
-        curl -fsSL --max-time 60 -o "fw01/$dir/$f" "$MB/$dir/$f" \
-            || { echo "FATAL: fetch $dir/$f failed"; exit 1; }
-    done
-done
-# Harness mbedtls config: use the UPSTREAM 3.5.2 DEFAULT config — a
-# hand-written one shaped for 2.28 trips 3.5.2 check_config, and 3.x renamed
-# the config header (config.h -> mbedtls_config.h). The real sdkconfig
-# enables a similar broad set; the default is the closest proxy available
-# without an sdkconfig.h.
-curl -fsSL --max-time 60 -o fw01/mbedtls/mbedtls_config.h \
-    "https://raw.githubusercontent.com/Mbed-TLS/mbedtls/v3.5.2/include/mbedtls/mbedtls_config.h" \
-    || { echo "FATAL: fetch default mbedtls_config.h failed"; exit 1; }
-test -s fw01/mbedtls/mbedtls_config.h || { echo "FATAL: default config empty"; exit 1; }
+# Fetch mbedtls 3.5.2 as ONE tarball - no per-file API calls (they 403 on
+# shared CI runner IPs once the unauthenticated 60/hr quota is gone).
+curl -fsSL --max-time 300 -o fw01/mbedtls.tar.gz "https://github.com/Mbed-TLS/mbedtls/archive/refs/tags/v3.5.2.tar.gz" || { echo "FATAL: mbedtls tarball fetch failed"; exit 1; }
+# Archive layout: mbedtls-3.5.2/include/{mbedtls,psa}/*.h - strip the first
+# two components so fw01/mbedtls/*.h and fw01/psa/*.h land directly.
+tar -xzf fw01/mbedtls.tar.gz -C fw01 --strip-components=2 mbedtls-3.5.2/include/mbedtls mbedtls-3.5.2/include/psa || { echo "FATAL: mbedtls header extraction failed"; exit 1; }
+rm -f fw01/mbedtls.tar.gz
+test -s fw01/mbedtls/pk.h || { echo "FATAL: pk.h missing after extraction"; exit 1; }
+# Config: the UPSTREAM 3.5.2 DEFAULT config (3.x renamed config.h ->
+# mbedtls_config.h; a hand-written 2.28-shaped one trips check_config). The
+# real sdkconfig enables a similar broad set; the default is the closest
+# proxy without an sdkconfig.h. (Included in the tarball.)
+test -s fw01/mbedtls/mbedtls_config.h || { echo "FATAL: default config missing"; exit 1; }
 # ESP-side stubs (signatures from ESP-IDF v5.1.4 — same sources section 2
 # fetches; factory_keygen.c needs the console + NVS surface).
 cat > fw01/esp_err.h <<'EOF'
