@@ -22,6 +22,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { DollarSign, FileText, Calendar, Receipt, CheckCircle2 } from 'lucide-react';
 import { billingApi } from '@/lib/api';
 import { accountApi } from '@/lib/api/account';
+import { sanitizeExternalUrl } from '@/lib/safe-url';
 import type { Payment } from '@/lib/types';
 import { Card, CardHeader, CardBody, Badge, Button, Select, Modal, StatCard, PageHeader, Skeleton, EmptyState, ErrorState } from '@/lib/components/ui';
 
@@ -218,6 +219,11 @@ function InvoiceDetailModal({ id, onClose }: { id: string; onClose: () => void }
   });
   const inv = data?.data as InvoiceDetail | undefined;
 
+  // ADM-13 — checkout_url is API data; only a sanitized absolute http(s) URL
+  // may become an href (same allow-list idea as the ADM-04 redirect fix).
+  // Anything else renders as inert text so reconciliation info stays visible.
+  const checkoutUrl = inv ? sanitizeExternalUrl(inv.checkout_url) : null;
+
   const rows: [string, React.ReactNode][] = inv ? [
     ['Amount', `${inv.amount_etb} ETB`],
     ['Plan', <Badge key="plan" variant="primary">{inv.plan}</Badge>],
@@ -226,7 +232,9 @@ function InvoiceDetailModal({ id, onClose }: { id: string; onClose: () => void }
     ['Paid at', fmt(inv.paid_at)],
     ['Chapa reference', inv.chapa_ref ? <code className="text-xs text-primary">{inv.chapa_ref}</code> : '—'],
     ['Checkout URL', inv.checkout_url
-      ? <a href={inv.checkout_url} target="_blank" rel="noreferrer" className="text-primary underline break-all text-xs">{inv.checkout_url}</a>
+      ? (checkoutUrl
+          ? <a href={checkoutUrl} target="_blank" rel="noopener noreferrer" className="text-primary underline break-all text-xs">{checkoutUrl}</a>
+          : <span title="Not a valid http(s) link — shown as text" className="break-all text-xs">{inv.checkout_url}</span>)
       : '—'],
   ] : [];
 
