@@ -106,7 +106,7 @@ jobs:
     steps:
 
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # INF-08: pinned to v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # INF-08: pinned to v7.0.1
         with:
           fetch-depth: 0     # full history for git-commit-id plugin
 
@@ -183,7 +183,7 @@ jobs:
     steps:
 
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # INF-08: pinned to v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # INF-08: pinned to v7.0.1
 
       - name: Install shellcheck 0.10.0 (pinned, checksum-verified)
         # Pinned to the exact version the fix commit was verified with, so a
@@ -236,7 +236,7 @@ jobs:
     steps:
 
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # INF-08: pinned to v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # INF-08: pinned to v7.0.1
         with:
           fetch-depth: 0
 
@@ -512,7 +512,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # INF-08: pinned to v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # INF-08: pinned to v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # INF-08: pinned to v7.1.0
         with:
           node-version: 22
@@ -537,7 +537,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # INF-08: pinned to v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # INF-08: pinned to v7.0.1
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2  # INF-08: pinned to v2
         with:
           channel: stable
