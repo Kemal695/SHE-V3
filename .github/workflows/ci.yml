@@ -217,6 +217,40 @@ jobs:
           echo "All ${#scripts[@]} scripts clean."
 
   # ===========================================================================
+  # 1c. FIRMWARE HOST CHECKS (QUA-02 tranche — parallel with Build + Test)
+  # ===========================================================================
+  # The Wave-13 host-verify harness, wired into CI as the firmware half of the
+  # QUA-02 ratchet. Needs no ESP-IDF and no hardware; catches three real bug
+  # classes on every PR:
+  #   1. the FW-04 OTA parser battery (44 cases, parser extracted VERBATIM from
+  #      ota_handler.c so the test always exercises the current file) — the
+  #      pre-fix crash cases (number/null version -> NULL strncpy source) are
+  #      regressions that segfault this test instead of a board;
+  #   2. net_discovery.c syntax-checked against the REAL ESP-IDF v5.1.4
+  #      esp_tls.h headers with -Werror=implicit-function-declaration — this is
+  #      exactly the gate that caught the harness stub drift (invented API
+  #      names) that the real toolchain then failed on;
+  #   3. the she_mqtt.c -> net_discovery.h wiring (field-name/signature drift).
+  # Runs in a gcc:bookworm container (Debian 12, gcc + curl preinstalled —
+  # the same image the harness was verified with locally).
+  # ===========================================================================
+  firmware-host-checks:
+    name: Firmware host checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    container:
+      image: gcc:bookworm
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # INF-08: pinned to v7.0.1
+
+      - name: FW-04 parser battery + FW-08 real-header syntax/wiring checks
+        run: bash firmware/v3/host-verify/run.sh "$GITHUB_WORKSPACE"
+
+  # ===========================================================================
   # 2. DOCKER BUILD + PUSH (master push, only when DEPLOY_ENABLED — see header)
   # ===========================================================================
   docker-build-push:
@@ -484,7 +518,7 @@ jobs:
   # ===========================================================================
   notify:
     name: Notify
-    needs: [build-test, docker-build-push, deploy-staging]
+    needs: [build-test, firmware-host-checks, docker-build-push, deploy-staging]
     if: always()
     runs-on: ubuntu-24.04
     permissions:
@@ -497,6 +531,7 @@ jobs:
           echo "| Job | Status |" >> $GITHUB_STEP_SUMMARY
           echo "|---|---|" >> $GITHUB_STEP_SUMMARY
           echo "| Build+Test | ${{ needs.build-test.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Firmware host checks | ${{ needs.firmware-host-checks.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Docker Build+Push | ${{ needs.docker-build-push.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Deploy Staging | ${{ needs.deploy-staging.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
