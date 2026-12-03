@@ -122,6 +122,21 @@ scripts/_screen.png
 backend/test*.sh
 backend/final-5.sh
 
+# ---- INF-13: bench/diagnostic dumps (kept on disk, never tracked again) ----
+# infra/*.txt are one-off network/serial/firewall captures from bench sessions
+# (ap_scan, comports*, net_now*, mifi_arp*, fw*.txt, ...). They describe one
+# machine's Wi-Fi at one moment and were committed by accident alongside the
+# scripts that produced them. Anchored to infra/ top level only — infra
+# subdirectories (ca/, monitoring/, ...) hold real config, none of it .txt.
+/infra/*.txt
+# step-ca config scratch + a stray copy of the bootstrap fingerprint output
+# (the real one is written to infra/ca/out/ and infra/ca/stack/, both ignored
+# above; nothing reads the top-level copy).
+infra/ca/*.tmp
+infra/ca/root_ca_fingerprint.txt
+# DHT telemetry captured from the bench backend at repo root (data, not source)
+/backend-telemetry-dht.csv
+
 # Python
 __pycache__/
 *.py[cod]
