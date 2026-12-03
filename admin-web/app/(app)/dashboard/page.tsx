@@ -25,6 +25,7 @@ import {
   Server, Wifi, WifiOff, DollarSign, AlertTriangle, Activity, Timer,
 } from 'lucide-react';
 import { auditApi, billingApi, devicesApi } from '@/lib/api';
+import { API_BASE } from '@/lib/api/config';
 import { formatRelative } from '@/lib/local-store-format';
 import {
   Card, CardHeader, CardBody, StatCard, Skeleton, EmptyState, Badge, PageHeader,
@@ -32,8 +33,8 @@ import {
 import type { Device } from '@/lib/types';
 
 // /actuator/health is not behind the typed client (no envelope, no auth header
-// needed) — same direct fetch the repo page used, through the same proxy base.
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080';
+// needed) — same direct fetch the repo page used, through the shared proxy base
+// (lib/api/config.ts, ADM-14 — no more hardcoded localhost fallback).
 
 interface HealthPayload {
   status?: string;

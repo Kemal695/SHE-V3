@@ -139,7 +139,7 @@ export const NUMERIC_OPERATIONS: OverrideOperation[] = ['INCREASE', 'DECREASE', 
  * Keep this list to pairs the product actually couples; a wrong entry here would
  * nag about combinations that are fine.
  */
-export const PAIRED_QUOTA: Record<string, string> = {
+const PAIRED_QUOTA: Record<string, string> = {
   'voice.custom_commands': 'voice.max_custom_commands',
 };
 
