@@ -207,6 +207,37 @@ register now carries all 90 findings with review-matching phases
 (P0=2/P1=20/P2=48/P3=20) and the corrected scoreboard: **67/90
 closed-or-partial** (65 without the two ⚠︎ rows).
 
+## Sprint-3 patch import (2026-12-03)
+
+The `SHE-V3-sprint3-patches` package (six patch series, developed against
+master `0a96952`) was reconciled against this repo's newer master:
+
+- **pr58 (FW-07) / pr59 (MOB-02): SUPERSEDED** — this repo's PRs #58/#59
+  had already closed both findings with independent implementations before
+  the package arrived. The package's FW-07 device-bench idea was adopted
+  instead: `scripts/fw07-lan-backoff-bench.py`, recalibrated to the PR-#58
+  policy (limit 5/60 s window, lock 30 s×2^burst capped 1 h, 429 body
+  `{"error":"auth_backoff","retry_after":N}`). 6 checks: 200 → 4×401 →
+  401 (lock armed) → 429 (correct PoP does NOT skip) → escalation to
+  retry_after≈60 → 200 after expiry. Run after the next board flash.
+- **pr60 (PR #60)** — console: ADM-11/13/14/15 closed, ADM-12 partial.
+  Verified locally: lint clean, typecheck clean, 33/33 tests.
+- **pr61 (PR #61)** — fw/infra: FW-12/13 + INF-13/16 closed, FW-10/11
+  partial. Verified locally: host harness all 4 sections green in
+  gcc:bookworm, real 5.1.4 build green (0x1bfff0, 7% free), shellcheck
+  exit 0. Device soak for FW-10/11 pending next flash.
+- **pr62 (PR #62)** — backend: QUA-14/15 + SEC-16 + INF-15 closed.
+  Verified locally: `mvn -B test` 136/136 (one testcontainers startup
+  flake on the first run, clean on re-run).
+- **pr63**: register diff reworked by hand against the audited 90-row
+  register (the package's diff targeted the pre-audit register). It also
+  surfaced that the MOB-02 row had been left OPEN when PR #59 landed —
+  row fixed; row-based scoreboard now matches the count section.
+
+**Scoreboard after sprint-3: 83/90 closed-or-partial** (76 CLOSED + 2 ⚠︎ +
+5 PARTIAL; 81 without the ⚠︎ rows). Open: FW-01, SEC-06, QUA-02, QUA-12,
+QUA-13, MOB-13, MOB-14, MOB-15.
+
 ## Partial / pending findings
 
 1. **Light-channel ON ack under no load** — expected state cannot be confirmed

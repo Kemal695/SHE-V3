@@ -44,7 +44,7 @@ when it surfaces.
 | INF-02 | High | Infra/CI | Stock infra/.env.example defeats the P0-5 RLS guard | P1 | S | CLOSED | PR #11 env-example hardening |
 | INF-04 | High | Infra/CI | README quickstart cannot be followed on a fresh clone | P1 | S | CLOSED | Wave 8–11 (PR #22) |
 | MOB-01 | High | Mobile | Release builds debug-signed and unoptimised | P2 | S | CLOSED | Wave 8–11 (PR #22) |
-| MOB-02 | High | Mobile | LAN discovery sends device PoP with TLS verification disabled | P2 | M | OPEN | D2 decided 2026-12-03: pin device cert + TOFU grandfather; `local_control_service.dart:296/339` — implementation M, unblocked |
+| MOB-02 | High | Mobile | LAN discovery sends device PoP with TLS verification disabled | P2 | M | CLOSED | PR #59 (2026-12-03): `board_cert_pins.dart` — SHA-256 DER cert pin per host, TOFU grandfather, known-board re-key, ephemeral sweep probes pinned only after node_id proof; 14-case policy battery in CI Mobile job |
 | MOB-03 | High | Mobile | Wi-Fi passphrase/PoP logged to logcat in release; speech transcripts logged | P2 | S | CLOSED | PR #13 (`79c9867` RobiSpeech behind BuildConfig.DEBUG) + Wave 8–11 |
 | MOB-04 | High | Mobile | Phone speech goes to cloud recognizer; privacy spec says on-device | P2 | M | CLOSED | D3 decided 2026-12-03: hybrid voice — on-device default, opt-in cloud for hold-to-talk only, never continuous (`docs/DECISIONS-2026-12-03.md`); closes as a product decision |
 | MOB-05 | High | Mobile | iOS not shippable: no permission strings, no Podfile | P2 | S | CLOSED | Wave 8–11 (PR #22) |
@@ -63,7 +63,7 @@ when it surfaces.
 | FW-04 | Medium | Firmware | OTA robustness gaps around the signature path | P2 | S | CLOSED | PR #52 (strict payload validation) + bench battery 44/44 + real OTA (PR #54 evidence) |
 | FW-05 | Medium | Firmware | relay_test cycles every load, leaves all relays OFF | P2 | S | CLOSED | Wave 8–11 (PR #22) |
 | FW-06 | Medium | Firmware | Relay/scene/rule/schedule state mutated from multiple tasks unlocked | P2 | M | CLOSED | PR #13 (`b9d07f7` mutex) + 48-toggle bench proof (PR #17) |
-| FW-07 | Medium | Firmware | PoP in retained config; no LAN brute-force throttle; weak defaults | P2 | M | CLOSED | PoP persistence confirmed by decision D1 (ADR-015, 2026-12-03). Per-source 401 backoff: `auth_backoff.c` (pure C99) + gate wired into all 15 PoP sites in local_ctrl/local_ext; 9-case host battery in CI (`Firmware host checks`, compiled VERBATIM); real 5.1.4 build green — ships with next OTA/flash |
+| FW-07 | Medium | Firmware | PoP in retained config; no LAN brute-force throttle; weak defaults | P2 | M | CLOSED | PoP persistence confirmed by decision D1 (ADR-015, 2026-12-03). Per-source 401 backoff: `auth_backoff.c` (pure C99) + gate wired into all 15 PoP sites in local_ctrl/local_ext; 9-case host battery in CI (`Firmware host checks`, compiled VERBATIM); real 5.1.4 build green — ships with next OTA/flash; device bench: `scripts/fw07-lan-backoff-bench.py` (6 checks incl. escalation, calibrated to the PR-#58 policy) |
 | FW-08 | Medium | Firmware | Broker hijack via unauthenticated LAN discovery persisted to NVS | P2 | M | PARTIAL | TLS gate landed (PRs #52/#53); bench pending rogue-host session (FW08-BENCH-CARD) → 65/90 |
 | FW-09 | Medium | Firmware | Remote factory_reset and reboot lack a confirmation step | P2 | S | CLOSED | Wave 11 (two-step reboot/factory_reset); firmware live via OTA 2026-12-03 |
 | INF-03 | Medium | Infra/CI | EMQX_KEY_PASSWORD missing from .env.example | P1 | S | CLOSED | Wave 8–11 (PR #22) |
@@ -104,39 +104,52 @@ when it surfaces.
 | SEC-12 | Low | Security | Payment webhook hardening gaps | P2 | S | CLOSED | Wave 8–11 (PR #22) |
 | SEC-13 | Low | Security | OAuth account linking ignores email_verified | P2 | S | CLOSED | Wave 8–11 (PR #22) |
 | SEC-14 | Low | Security | Error and log leakage | P2 | S | CLOSED | Wave 8–11 (PR #22) |
-| ADM-11 | Low | Console | Middleware gate is cookie-presence only | P3 | S | OPEN | P3 hygiene wave candidate |
-| ADM-12 | Low | Console | Accessibility basics missing on forms and modals | P3 | M | OPEN | P3 hygiene wave candidate |
-| ADM-13 | Low | Console | href built from API data | P3 | S | OPEN | P3 hygiene wave candidate |
-| ADM-14 | Low | Console | Hardcoded localhost fallbacks and dead code | P3 | S | OPEN | P3 hygiene wave candidate |
-| ADM-15 | Info | Console | Raw backend errors displayed; dashboard reads public actuator health | P3 | S | OPEN | P3 hygiene wave candidate |
-| FW-10 | Low | Firmware | Wi-Fi event loop blocked; reconnect cap never resets | P3 | S | OPEN | P3 hygiene wave candidate |
-| FW-11 | Low | Firmware | Small leaks and NULL-log sites | P3 | S | OPEN | P3 hygiene wave candidate |
-| FW-12 | Low | Firmware | Stray artifacts and ignore-rule traps | P3 | S | OPEN | P3 hygiene wave candidate |
-| FW-13 | Info | Firmware | Documentation and code drift | P3 | S | OPEN | P3 hygiene wave candidate |
-| INF-13 | Medium | Infra/CI | ~35 bench/diagnostic dumps tracked; machine-specific files at root | P3 | S | OPEN | P3 hygiene wave candidate |
-| INF-15 | Low | Infra/CI | Lock manifest and phase sign-offs are stale | P3 | S | OPEN | P3 hygiene wave candidate (LOCK-MANIFEST rows are being amended per wave) |
-| INF-16 | Low | Infra/CI | Shell posture and wrong-host hazards | P3 | S | OPEN | P3 hygiene wave candidate |
+| ADM-11 | Low | Console | Middleware gate is cookie-presence only | P3 | S | CLOSED | Sprint-3 pr60 (PR #60): middleware gate validates the refresh JWT (shape/claim/exp/Ed25519 via session-gate.ts, 20 tests) instead of cookie presence |
+| ADM-12 | Low | Console | Accessibility basics missing on forms and modals | P3 | M | PARTIAL | Sprint-3 pr60 (PR #60): login form labels + Modal dialog semantics done; remaining form/modal surfaces are M-sized |
+| ADM-13 | Low | Console | href built from API data | P3 | S | CLOSED | Sprint-3 pr60 (PR #60): lib/safe-url.ts sanitizes API-sourced hrefs (5 tests) |
+| ADM-14 | Low | Console | Hardcoded localhost fallbacks and dead code | P3 | S | CLOSED | Sprint-3 pr60 (PR #60): localhost fallbacks + dead exports removed |
+| ADM-15 | Info | Console | Raw backend errors displayed; dashboard reads public actuator health | P3 | S | CLOSED | Sprint-3 pr60 (PR #60): error normalization + health via authenticated channel |
+| FW-10 | Low | Firmware | Wi-Fi event loop blocked; reconnect cap never resets | P3 | S | PARTIAL | Sprint-3 pr61 (PR #61): backoff deferred out of the event loop + retry cap resets on association; serial-log soak on the board still pending |
+| FW-11 | Low | Firmware | Small leaks and NULL-log sites | P3 | S | PARTIAL | Sprint-3 pr61 (PR #61): LWT-topic leak, topic-builder OOM and NULL-log sites fixed; OTA soak on device pending |
+| FW-12 | Low | Firmware | Stray artifacts and ignore-rule traps | P3 | S | CLOSED | Sprint-3 pr61 (PR #61): serial captures untracked, ignore rules fixed |
+| FW-13 | Info | Firmware | Documentation and code drift | P3 | S | CLOSED | Sprint-3 pr61 (PR #61): firmware README + V3-FIRMWARE aligned with master |
+| INF-13 | Medium | Infra/CI | ~35 bench/diagnostic dumps tracked; machine-specific files at root | P3 | S | CLOSED | Sprint-3 pr61 (PR #61): ~30 dumps untracked and git-ignored (files stay on disk) |
+| INF-15 | Low | Infra/CI | Lock manifest and phase sign-offs are stale | P3 | S | CLOSED | Sprint-3 pr62 (PR #62): LOCK-MANIFEST rows amended for PRs #55/#56/#57, ADR drift surfaced |
+| INF-16 | Low | Infra/CI | Shell posture and wrong-host hazards | P3 | S | CLOSED | Sprint-3 pr61 (PR #61): shell posture shellcheck-clean, smoke-test targets parameterized |
 | MOB-13 | Low | Mobile | i18n framework exists but UI ~93% hardcoded English | P3 | M | OPEN | P3 hygiene wave candidate |
 | MOB-14 | Low | Mobile | Static credentials handled loosely | P3 | S | OPEN | P3 hygiene wave candidate |
 | MOB-15 | Info | Mobile | Code hotspots: 2095-line dashboard, 267 untyped maps, 99 swallow-alls | P3 | L | OPEN | L-sized refactor; own tranche |
 | QUA-12 | Low | Backend | Layering drift: five controllers inject repositories; role guard in controller | P3 | M | OPEN | P3 hygiene wave candidate |
 | QUA-13 | Low | Backend | Hand-built response maps and a 16-dependency service | P3 | M | OPEN | P3 hygiene wave candidate |
-| QUA-14 | Low | Backend | 17 TODOs (some security-relevant), unused imports, split test config | P3 | S | OPEN | P3 hygiene wave candidate |
-| QUA-15 | Info | Backend | @Scheduled scattered across five types incl. a controller; unbounded map | P3 | S | OPEN | P3 hygiene wave candidate |
-| SEC-16 | Info | Security | Configuration and comments that do not match behaviour | P3 | S | OPEN | P3 hygiene wave candidate |
+| QUA-14 | Low | Backend | 17 TODOs (some security-relevant), unused imports, split test config | P3 | S | CLOSED | Sprint-3 pr62 (PR #62): 17 TODOs triaged (5 security fixes), unused imports dropped, unified test config |
+| QUA-15 | Info | Backend | @Scheduled scattered across five types incl. a controller; unbounded map | P3 | S | CLOSED | Sprint-3 pr62 (PR #62): @Scheduled consolidated, maps bounded, CRL verify-only service |
+| SEC-16 | Info | Security | Configuration and comments that do not match behaviour | P3 | S | CLOSED | Sprint-3 pr62 (PR #62): config/comments aligned, dead keys dropped, bcrypt-cost wired |
 
 ## Count
 
-- **CLOSED:** 63 (+2 `CLOSED ⚠︎`: SEC-01, SEC-02 — closed per the Wave 8–11
-  closeout, whose README was not committed) · **PARTIAL:** 2 (FW-08,
-  QUA-02) · **OPEN:** 23 (3 bench/schedule-blocked + 20 P3 hygiene).
-  Rows: 90, matching the review's P0=2 / P1=20 / P2=48 / P3=20 split.
-- Closed-or-partial scoreboard: **67/90** (65 without the two ⚠︎ rows).
-  2026-12-03 closures: MOB-04 (decision D3), FW-07 (per-source 401 backoff,
-  PR #58), MOB-02 (device-cert pinning, PR #59).
-- Remaining code work: FW-01 (D4-A canonical key flow, sequenced post-FW-08),
-  SEC-06 graduation (staging + 1 clean shadow week), QUA-02 tranches,
-  MOB-15 (L-sized refactor), P3 hygiene waves. FW-08 bench is the user's
-  next move (rogue-host session).
+- **CLOSED:** 76 (+2 `CLOSED ⚠︎`: SEC-01, SEC-02 — closed per the Wave 8–11
+  closeout, whose README was not committed) · **PARTIAL:** 5 (FW-08, QUA-02,
+  ADM-12, FW-10, FW-11) · **OPEN:** 7 (FW-01, SEC-06, QUA-12, QUA-13,
+  MOB-13, MOB-14, MOB-15). Rows: 90, matching the review's
+  P0=2 / P1=20 / P2=48 / P3=20 split.
+- Closed-or-partial scoreboard: **83/90** (81 without the two ⚠︎ rows).
+- 2026-12-03 closures: MOB-04 (decision D3), FW-07 (per-source 401 backoff,
+  PR #58), MOB-02 (device-cert pinning, PR #59), then the sprint-3 patch
+  series (PRs #60/#61/#62): ADM-11/13/14/15 + FW-12/13 + INF-13/15/16 +
+  QUA-14/15 + SEC-16 CLOSED; ADM-12 + FW-10/11 PARTIAL (device soak or
+  remaining surface named in each row).
+- Sprint-3 patches provenance: applied verbatim from the
+  `SHE-V3-sprint3-patches` package (developed against master `0a96952`).
+  Its pr58 (FW-07) and pr59 (MOB-02) were SUPERSEDED by this repo's PRs
+  #58/#59 (different implementations of the same findings, both landed and
+  verified first); pr63's register diff was reworked by hand against the
+  audited 90-row register. The package's FW-07 device-bench idea was
+  adopted as `scripts/fw07-lan-backoff-bench.py`, recalibrated to the
+  PR-#58 policy (limit 5/60 s, lock 30 s×2^burst, 429 body retry_after).
+- Remaining open: FW-01 (D4-A canonical key flow, post-FW-08), SEC-06
+  graduation (staging + 1 clean shadow week), QUA-02 tranches, QUA-12/13,
+  MOB-13/14, MOB-15 (L-sized refactor). FW-08 bench + FW-07 bench (board
+  flash) are the user's next device-side moves.
 - Path to 90/90: FW-08 bench (+1) → FW-01 → SEC-06 graduation → QUA-02
-  tranches → P3 hygiene waves.
+  tranches → QUA-12/13, MOB-13/14 → MOB-15 → ADM-12/FW-10/FW-11
+  completions.
