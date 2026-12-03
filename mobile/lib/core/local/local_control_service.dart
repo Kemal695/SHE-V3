@@ -26,6 +26,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:multicast_dns/multicast_dns.dart';
 
 import '../storage/settings_store.dart';
+import 'board_cert_pins.dart';
 
 final localControlServiceProvider =
     Provider<LocalControlService>((ref) => LocalControlService(ref));
@@ -293,12 +294,22 @@ class LocalControlService {
     ));
     dio.httpClientAdapter = IOHttpClientAdapter(
       createHttpClient: () => HttpClient()
-        ..badCertificateCallback = (_, __, ___) => true,
+        // MOB-02 (D2-A): PROBE MODE — the sweep talks to every TLS-speaking
+        // host on the subnet, so trust here is EPHEMERAL (nothing is pinned).
+        // Only after /she/info proves a node_id below does the host get a
+        // real pin via trustProbedHost(); a pinned address is still verified
+        // strictly, so a reused IP with a different key rejects here too.
+        ..badCertificateCallback = BoardCertPins.probeOnly,
     );
     try {
       final res = await dio.get<dynamic>('/she/info');
       final data = res.data;
-      return data is Map && data['node_id'] != null;
+      if (data is Map && data['node_id'] != null) {
+        // Proven SHE board: its cert hash becomes the host's pin.
+        BoardCertPins.trustProbedHost(host);
+        return true;
+      }
+      return false;
     } catch (_) {
       return false;
     } finally {
@@ -330,13 +341,17 @@ class LocalControlService {
       sendTimeout: const Duration(seconds: 6),
       headers: {'X-SHE-PoP': _boundPop ?? SettingsStore.localPop},
     ));
-    // The board serves a per-device SELF-SIGNED cert, so validation is disabled
-    // for this LAN-only client. The real gate is the PoP header, which the device
-    // verifies constant-time — a wrong PoP still gets a 401.
+    // The board serves a per-device SELF-SIGNED cert, so CA validation is not
+    // available for this LAN-only client. MOB-02 (decision D2-A) closes the
+    // old "accept any cert" hole: the device cert's SPKI hash is PINNED per
+    // host (TOFU grandfather for pre-existing boards), so a LAN attacker
+    // impersonating the board no longer receives the PoP header — the
+    // handshake itself fails first. The real gate remains the PoP header,
+    // which the device verifies constant-time — a wrong PoP still gets a 401.
     dio.httpClientAdapter = IOHttpClientAdapter(
       createHttpClient: () {
         final c = HttpClient();
-        c.badCertificateCallback = (cert, host, port) => true;
+        c.badCertificateCallback = BoardCertPins.onBadCertificate;
         // Never hold more than one socket to the board, and let it lapse quickly
         // so a connection the board has already dropped is never reused.
         c.maxConnectionsPerHost = 1;

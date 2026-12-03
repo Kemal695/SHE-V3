@@ -30,6 +30,10 @@ dependencies:
   flutter_riverpod: ^2.5.1
   riverpod_annotation: ^2.3.5
 
+  # SHA-256 of the board's device cert for LAN pinning (MOB-02, D2-A).
+  # Already a transitive dep; promoted to direct so the import is honest.
+  crypto: ^3.0.3
+
   # ---- Routing ----
   go_router: ^14.2.0
 

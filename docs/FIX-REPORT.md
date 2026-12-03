@@ -163,6 +163,50 @@ throttle. Landed as:
 
 **FW-07: CLOSED** — live with the next flash/OTA.
 
+## MOB-02 — LAN TLS was verification-off; device-cert pinning (D2-A, 2026-12-03)
+
+`local_control_service.dart` disabled TLS validation on BOTH LAN paths (the
+discovery sweep and the pooled command client): `badCertificateCallback =
+(_, __, ___) => true` meant any host on the LAN could impersonate the board
+and phish the PoP header. Decision D2-A: pin the device cert, TOFU
+grandfather. Landed in `mobile/lib/core/local/board_cert_pins.dart`:
+
+- **Pin** = SHA-256 over the presented cert's DER bytes (`crypto` promoted
+  to a direct dependency). This SDK's `X509Certificate` exposes no
+  `spkiSha256` (only der/pem/sha1 — caught by the local
+  `scripts/analyze_flutter.py` pass before CI); the whole-cert hash is the
+  safer substitute for a self-signed device cert: a reissued cert re-TOFUs
+  instead of silently trusting a new key.
+- **Three-branch verify**: pinned host → strict match or hard reject
+  (rejection never overwrites the pin); unpinned host whose cert matches an
+  existing pin → same board at a new IP, re-keyed without a new trust
+  decision; otherwise → TOFU, accept and pin (grandfather for existing
+  boards).
+- **Sweep discipline**: the subnet sweep talks to every TLS-speaking host
+  (routers, NAS, printers), so probes run in EPHEMERAL trust mode and a
+  host is pinned only after its `/she/info` proves a `node_id`. Without
+  this the table would fill with printer pins and a later DHCP collision
+  would hard-reject the real board.
+- **Policy is pure logic** (`CertPinPolicy`, string-in/bool-out) — 14-case
+  battery in `mobile/test/cert_pin_policy_test.dart` runs in the CI Mobile
+  job; the Hive-backed facade persists pins in the settings box (a
+  fingerprint is public metadata, not a credential).
+
+Residual risk, documented: the callback only fires for certs that FAIL
+chain validation — a chain-validating attacker (trusted CA on the phone)
+bypasses the pin; that is the FW-08/SEC threat model, not this patch's.
+
+**MOB-02: CLOSED** — live with the next app install.
+
+## Register audit (2026-12-03)
+
+While landing MOB-02, the findings register was audited ID-by-ID against the
+review PDF: the first cut had **89 rows** — ADM-02 (closed in Wave 9,
+`d55aaef`) had been dropped and SEC-06 was mislabeled P1. Both fixed; the
+register now carries all 90 findings with review-matching phases
+(P0=2/P1=20/P2=48/P3=20) and the corrected scoreboard: **67/90
+closed-or-partial** (65 without the two ⚠︎ rows).
+
 ## Partial / pending findings
 
 1. **Light-channel ON ack under no load** — expected state cannot be confirmed
