@@ -24,6 +24,8 @@ pass() { echo -e "${GREEN}✓ PASS${NC}: $1"; PASS=$((PASS+1)); }
 fail() { echo -e "${RED}✗ FAIL${NC}: $1"; FAIL=$((FAIL+1)); }
 info() { echo -e "${BLUE}ℹ INFO${NC}: $1"; }
 # `skip` was called below but never defined in the original — undefined command.
+# shellcheck disable=SC2329  # no call sites remain in this script; kept for
+#                             # symmetry with the other verify-phase*.sh helpers
 skip() { echo -e "${YELLOW}− SKIP${NC}: $1 ${2:+($2)}"; SKIP=$((SKIP+1)); }
 section() { echo ""; echo -e "${BLUE}━━━ $1 ━━━${NC}"; }
 

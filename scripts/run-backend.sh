@@ -8,7 +8,7 @@
 # .env is parsed rather than `source`d so that CRLF endings and base64 values
 # containing '=' are handled correctly.
 
-set -u
+set -euo pipefail
 
 # Derive the repo root from this script's own location. This used to be a
 # hardcoded `cd /d/she-v3/backend`, which broke the moment the checkout moved

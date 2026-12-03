@@ -66,11 +66,11 @@ section() { echo ""; echo -e "${BLUE}━━━ $1 ━━━${NC}"; }
 # =============================================================================
 section "Pre-flight checks"
 
-command -v openssl >/dev/null 2>&1 && pass "openssl is available" || fail "openssl not found"
-command -v curl >/dev/null 2>&1 && pass "curl is available" || fail "curl not found"
-command -v step >/dev/null 2>&1 && pass "step CLI is available" || skip "step CLI not found" "install from https://smallstep.com/docs/step-cli/"
-command -v docker >/dev/null 2>&1 && pass "docker is available" || fail "docker not found"
-command -v jq >/dev/null 2>&1 && pass "jq is available" || fail "jq not found"
+if command -v openssl >/dev/null 2>&1; then pass "openssl is available"; else fail "openssl not found"; fi
+if command -v curl   >/dev/null 2>&1; then pass "curl is available";   else fail "curl not found";   fi
+if command -v step   >/dev/null 2>&1; then pass "step CLI is available"; else skip "step CLI not found" "install from https://smallstep.com/docs/step-cli/"; fi
+if command -v docker >/dev/null 2>&1; then pass "docker is available"; else fail "docker not found"; fi
+if command -v jq     >/dev/null 2>&1; then pass "jq is available";     else fail "jq not found";     fi
 
 # =============================================================================
 # Criterion 5: All V3 docs + ADRs locked
@@ -84,7 +84,7 @@ if [ -f "${LOCK_MANIFEST}" ]; then
     # These globs previously pointed at docs/v3-docs-final/V3-ADR — a directory
     # that has never existed under that name — so the count was always 0 and the
     # check failed no matter how many ADRs were actually present.
-    ADR_COUNT=$(ls "${PROJECT_ROOT}"/docs/ADRs/[0-9][0-9][0-9]-*.md 2>/dev/null | wc -l)
+    ADR_COUNT=$(find "${PROJECT_ROOT}/docs/ADRs" -maxdepth 1 -name '[0-9][0-9][0-9]-*.md' 2>/dev/null | wc -l)
     if [ "${ADR_COUNT}" -ge 14 ]; then
         pass "ADRs present (${ADR_COUNT} found; 001-014 required, extras allowed)"
     else
@@ -92,7 +92,7 @@ if [ -f "${LOCK_MANIFEST}" ]; then
     fi
 
     # The spec set is docs/v3-specs (there is no docs/v3-docs-final).
-    DOCS_COUNT=$(ls "${PROJECT_ROOT}"/docs/v3-specs/V3-*.md 2>/dev/null | wc -l)
+    DOCS_COUNT=$(find "${PROJECT_ROOT}/docs/v3-specs" -maxdepth 1 -name 'V3-*.md' 2>/dev/null | wc -l)
     if [ "${DOCS_COUNT}" -ge 32 ]; then
         pass "All V3-* docs present (${DOCS_COUNT} files)"
     else
