@@ -390,11 +390,63 @@ control-flow change allowed in that batch): `offline_automations
 systemic failure. Next-tranche items.
 
 **Final scoreboard: 89/90 closed-or-partial** (80 CLOSED + 2 ⚠︎ + 7
-PARTIAL; 87 without the ⚠︎ rows). The only OPEN finding is **SEC-06** —
-time-gated (staging deploy + 1 clean shadow week → ENFORCE flip per
-SEC06-GRADUATION-CARD), not code-gated. Every PARTIAL → CLOSED upgrade
-needs hardware or people: FW-08 bench, FW-01 factory-floor run, FW-10/11
-device soak, ADM-12 surfaces, MOB-13 Amharic review, QUA-02 tranches.
+PARTIAL; 87 without the ⚠︎ rows). The only OPEN finding was **SEC-06** —
+closed the next day, below.
+
+## SEC-06 — entitlements graduated to ENFORCE (2026-12-04)
+
+Trigger: the product owner asked why a non-paying account could use every
+feature — all seven entitlement checkpoints shipped in SHADOW (engine runs,
+disagreements logged, nothing blocked), so Free-plan users sailed past every
+quota. The owner directed that every feature resolve per the customer's
+paid plan; the staged "one clean shadow week" graduation was superseded by
+that decision.
+
+What changed:
+
+1. **All seven points default `enforce`** (`ent.check.*.mode` in
+   `application.yml`; `devices`, `devices_per_home`, `automations`,
+   `scenes`, `members`, `homes`, `energy`). Rollback stays an env var per
+   point (`ENT_CHECK_<POINT>_MODE=shadow|off`), seconds, no deploy; the
+   fail-closed mode parsing from the earlier SEC-06 fix still guards the
+   lever (a typo refuses to boot the point).
+2. **Plan visibility** — `GET /api/v3/me/entitlements` now carries a `plan`
+   block (`id`, `tier`, `name`, `source`, `status`, `periodEnd`,
+   `graceUntil`, `priceEtb`, `priceEtbAnnual`, `effectiveTier`, `isFree`),
+   resolved by the same loader the engine uses, with the subscription-status
+   matrix applied: an expired/past-grace paid plan reports
+   `effectiveTier: FREE`. The key list under `data` is unchanged
+   (backward compatible).
+3. **Mobile** — Settings shows the plan card (tier, status, renewal, usage
+   vs limit for the counted quotas, upgrade button to the plan picker), and
+   the creation flows advise-gate with the existing upsell sheet before the
+   backend has to 403 (scene create, device claim, member invite, energy
+   views, voice premium toggles — wake word, background listening, custom
+   commands). The app has no home-creation flow, so `homes.max_homes` is
+   backend-enforced only. The backend stays the gate; the app layer only
+   saves a doomed round-trip.
+4. **Tests** — `EntitlementGuardTest` (mode parsing, fail-closed, both
+   denial shapes, advisory-lock transaction requirement, clamp semantics),
+   `EnergyEnforceWebTest` (end-to-end 403 `ENTITLEMENT_LOCKED` through
+   controller → guard → error envelope + the history-days clamp),
+   `EntitlementMeWebTest` (wire shapes: paid, free-fallback, expired).
+5. **Docs** — `V3-STAGING-ACCEPTANCE` rewritten for the enforce default
+   (403-on-exhausted-Free-quota is the pass condition now; §3 is the
+   wrong-denial triage path), `infra/.env.example` documents the seven
+   mode vars.
+
+Noted for the owner, unchanged on purpose (catalog data, not code): the
+Free tier currently includes **no energy monitoring at all**
+(`energy.basic_monitoring` is absent from `plan_free` v2, and
+`energy.history_days` is 0) and **zero automations** (`max_rules` 0 since
+V47). If Free should include basic energy or a couple of automations,
+change the plan via the admin plan publishing flow — no code involved.
+
+**Final scoreboard: 90/90 closed-or-partial** (81 CLOSED + 2 ⚠︎ + 7
+PARTIAL; 88 without the ⚠︎ rows). **No OPEN findings.** Every PARTIAL →
+CLOSED upgrade needs hardware or people: FW-08 bench, FW-01 factory-floor
+run, FW-10/11 device soak, ADM-12 surfaces, MOB-13 Amharic review, QUA-02
+tranches.
 
 ## Partial / pending findings
 

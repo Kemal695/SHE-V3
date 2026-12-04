@@ -1,0 +1,278 @@
+// =============================================================================
+// SHE V3 — Plan card (SEC-06)
+// =============================================================================
+// "Which plan am I on?" answered from the same endpoint the app already calls
+// for limits: GET /api/v3/me/entitlements now carries a `plan` block next to
+// the key list, and this card renders it at the top of Settings.
+//
+// Failure policy: the card is purely informational, so if the entitlements
+// fetch fails (or an older backend sends no plan block) it simply does not
+// build — Settings must never be blocked by a monetisation read.
+//
+// The quota rows are ADVISORY display, not enforcement: the backend decides
+// what a request may do; this only shows the customer where they stand.
+// =============================================================================
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/entitlements/entitlement_service.dart';
+import '../../core/theme/v3_design_tokens.dart';
+import '../../core/widgets/she_kit.dart';
+import '../../l10n/app_localizations.dart';
+
+/// Current plan: name + tier, renewal/expiry line, usage vs limits, upgrade CTA.
+class PlanCard extends ConsumerWidget {
+  const PlanCard({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(entitlementsProvider);
+
+    // Hidden while loading and hidden on failure — never a spinner, never an
+    // error, never in the way of the rest of Settings.
+    final ents = async.valueOrNull;
+    final plan = ents?.plan;
+    if (ents == null || plan == null) return const SizedBox.shrink();
+
+    final l10n = AppLocalizations.of(context);
+
+    // The counted quotas the plan defines, in card order. Keys the plan does
+    // not list are skipped — the card shows what the customer's plan measures,
+    // not a fixed template.
+    final quotas = <(String, String)>[
+      ('devices.total', l10n?.devices ?? 'Devices'),
+      ('scenes.max_scenes', l10n?.scenes ?? 'Scenes'),
+      ('automations.max_rules', l10n?.automations ?? 'Automations'),
+      ('members.max_members', l10n?.members ?? 'Members'),
+      ('homes.max_homes', l10n?.homes ?? 'Homes'),
+    ];
+    final rows = <Widget>[
+      for (final (key, label) in quotas)
+        if (ents[key] != null) _quotaRow(context, ents[key]!, label),
+    ];
+
+    final upgrade =
+        plan.isFree || !plan.isActive; // Free, or paid but no longer ACTIVE.
+
+    return SHECard(
+      padding: const EdgeInsets.all(V3Spacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n?.yourPlan ?? 'Your plan',
+                      style: TextStyle(
+                        color: V3Colors.dim,
+                        fontSize: V3Typography.overlineSize,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      plan.name,
+                      style: TextStyle(
+                        color: V3Colors.ink,
+                        fontSize: V3Typography.titleSize,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: V3Spacing.sm),
+              _tierBadge(context, plan.tier),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            _statusLine(plan, l10n),
+            style: TextStyle(
+              color: _statusColor(plan),
+              fontSize: V3Typography.body,
+            ),
+          ),
+          if (rows.isNotEmpty) ...[
+            const SizedBox(height: V3Spacing.md),
+            Text(
+              l10n?.planUsage ?? 'Usage',
+              style: TextStyle(
+                color: V3Colors.dim,
+                fontSize: V3Typography.overlineSize,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 1.2,
+              ),
+            ),
+            const SizedBox(height: V3Spacing.sm),
+            ...rows,
+          ],
+          if (upgrade) ...[
+            const SizedBox(height: V3Spacing.md),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () => context.push('/plans'),
+                child: Text(
+                  // status == null is the Free fallback (nothing was ever
+                  // subscribed to) — that customer upgrades. A paid plan that
+                  // lapsed still names a plan, so it gets "View plans".
+                  plan.status == null
+                      ? (l10n?.upgrade ?? 'Upgrade')
+                      : (l10n?.viewPlans ?? 'View plans'),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Small pill with the tier code (FREE / STANDARD / PREMIUM...). The tier is
+  /// a stable catalog code, not prose, so it is shown verbatim.
+  Widget _tierBadge(BuildContext context, String tier) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: V3Colors.primary.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(V3Radius.full),
+        border: Border.all(color: V3Colors.primary.withValues(alpha: 0.4)),
+      ),
+      child: Text(
+        tier,
+        style: TextStyle(
+          color: V3Colors.primary,
+          fontSize: V3Typography.badge,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.8,
+        ),
+      ),
+    );
+  }
+
+  /// "Renews 2027-01-04" / "Expires ..." / the lapsed status / "Free plan".
+  String _statusLine(PlanInfo plan, AppLocalizations? l10n) {
+    if (plan.isFree && plan.status == null) {
+      return l10n?.planStatusFree ?? 'Free plan';
+    }
+    final end = plan.periodEnd;
+    final date = end == null ? null : _formatDate(end.toLocal());
+    switch (plan.status) {
+      case 'ACTIVE':
+        // CANCELED keeps entitlements until periodEnd, so "renews" would be a
+        // lie — that case is handled below.
+        if (date != null) {
+          return l10n?.planRenewsOn(date) ?? 'Renews $date';
+        }
+        return l10n?.planStatusActive ?? 'Active';
+      case 'TRIALING':
+        return date != null
+            ? (l10n?.planRenewsOn(date) ?? 'Renews $date')
+            : (l10n?.planStatusTrialing ?? 'Trial');
+      case 'CANCELED':
+        // Cancellation requested but the paid period still runs.
+        return date != null
+            ? (l10n?.planExpiresOn(date) ?? 'Expires $date')
+            : (l10n?.planStatusCanceled ?? 'Cancelled');
+      case 'PAST_DUE':
+        return l10n?.planStatusPastDue ?? 'Payment past due';
+      case 'EXPIRED':
+        return l10n?.planStatusExpired ?? 'Expired';
+      case 'PAUSED':
+        return l10n?.planStatusPaused ?? 'Paused';
+      default:
+        return plan.status ?? (l10n?.planStatusFree ?? 'Free plan');
+    }
+  }
+
+  Color _statusColor(PlanInfo plan) {
+    if (plan.isFree && plan.status == null) return V3Colors.text2;
+    return switch (plan.status) {
+      'ACTIVE' || 'TRIALING' => V3Colors.successAlt,
+      'CANCELED' => V3Colors.warningAlt,
+      'PAST_DUE' => V3Colors.warningAlt,
+      'EXPIRED' || 'PAUSED' => V3Colors.errorAlt,
+      _ => V3Colors.text2,
+    };
+  }
+
+  /// "Label   used / limit" plus a thin bar. Unlimited (-1) shows no bar —
+  /// there is nothing to fill; a missing `used` shows the limit only.
+  Widget _quotaRow(BuildContext context, Entitlement e, String label) {
+    final l10n = AppLocalizations.of(context);
+    final limit = e.limit;
+    if (limit == null) return const SizedBox.shrink();
+
+    final String value;
+    double? progress;
+    if (limit < 0) {
+      value = l10n?.planQuotaUnlimited ?? 'Unlimited';
+    } else if (e.used == null) {
+      value = '$limit';
+    } else {
+      value = l10n?.planQuotaUsedOfLimit('${e.used}', '$limit') ??
+          '${e.used} / $limit';
+      progress = limit > 0 ? (e.used! / limit).clamp(0.0, 1.0) : 1.0;
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: V3Spacing.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    color: V3Colors.text2,
+                    fontSize: V3Typography.body,
+                  ),
+                ),
+              ),
+              Text(
+                value,
+                style: TextStyle(
+                  color: progress != null && progress >= 1.0
+                      ? V3Colors.warningAlt
+                      : V3Colors.ink,
+                  fontSize: V3Typography.body,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          if (progress != null) ...[
+            const SizedBox(height: 4),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(V3Radius.full),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 3,
+                backgroundColor: V3Colors.fill,
+                color: progress >= 1.0 ? V3Colors.warningAlt : V3Colors.primary,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Manual yyyy-MM-dd (ISO 8601 calendar date). The app depends on intl but
+  /// never initialises its date-symbol data, so DateFormat with a non-default
+  /// locale would throw; a plain calendar date needs none of that.
+  static String _formatDate(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-'
+      '${d.month.toString().padLeft(2, '0')}-'
+      '${d.day.toString().padLeft(2, '0')}';
+}

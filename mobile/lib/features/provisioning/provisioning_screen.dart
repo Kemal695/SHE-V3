@@ -54,6 +54,7 @@ import '../device_detail/node_models.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/ble/bluetooth_preflight.dart';
+import '../../core/entitlements/entitlement_service.dart';
 import '../../core/network/active_home.dart';
 import '../../core/network/base_url_provider.dart';
 import '../../core/storage/secure_storage.dart';
@@ -955,6 +956,20 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
   /// permanently "active" step.
   Future<void> _startProvisioning() async {
     final l10n = AppLocalizations.of(context);
+    // Entitlement pre-check (SEC-06): the claim must fit under devices.total.
+    // Advisory only — the backend enforces the quota at claim time — but the
+    // round-trip it saves here is the expensive one: without this the board
+    // gets Wi-Fi credentials sent over BLE and joins the network before the
+    // claim is refused. If the entitlement list could not be loaded the wizard
+    // proceeds and the server decides.
+    final ents = await readEntitlementsOrNull(ref);
+    if (ents != null && !ents.hasRoom('devices.total')) {
+      if (mounted) {
+        await showEntitlementLock(context, ents['devices.total'],
+            featureLabel: l10n?.featureDevices ?? 'devices');
+      }
+      return;
+    }
     try {
       await _runProvisioning();
     } on Object catch (e) {

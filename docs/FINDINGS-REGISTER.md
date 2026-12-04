@@ -50,7 +50,7 @@ when it surfaces.
 | MOB-05 | High | Mobile | iOS not shippable: no permission strings, no Podfile | P2 | S | CLOSED | Wave 8–11 (PR #22) |
 | QUA-01 | High | Backend | Scheduled jobs unsafe on the declared two-instance deployment | P2 | M | CLOSED | Wave 8–11 (PR #22) |
 | QUA-02 | High | Backend | Critical services lack behavioural tests; no repository/RLS tests | P2 | L | PARTIAL | Tranche 1 (PR #34), CI ratchet for firmware harness (PR #55); remaining tranches = test-writing L |
-| SEC-06 | Medium | Security | Entitlements shadow-only, fail open; payment completion unaudited | P2 | S | OPEN | ENFORCE flip after staging + 1 clean shadow week (SEC06-GRADUATION-CARD) |
+| SEC-06 | Medium | Security | Entitlements shadow-only, fail open; payment completion unaudited | P2 | S | CLOSED | ENFORCE graduated by product decision 2026-12-04 (the owner directed that every feature resolve per the customer's paid plan): all seven enforcement points now default `enforce` (`ent.check.*.mode` in application.yml; per-point rollback stays an env var — seconds, no deploy), the payment-completion audit row landed earlier with QUA-11 (PR #22 lineage), and the fail-open mode-parsing hole the finding named was already closed (unknown mode refuses to boot the point). Plan visibility so customers can see what they are on: `GET /api/v3/me/entitlements` now carries a `plan` block (id/tier/name/source/status/periodEnd/prices/effectiveTier — the engine's subscription-status matrix mirrored, so an expired paid plan reports `effectiveTier: FREE`), and the mobile app surfaces it (Settings plan card + advisory gates with the upsell sheet on scene-create, device claim, member invite, energy and voice premium toggles — the app has no home-creation flow; homes.max_homes is backend-enforced). Contract pinned by `EntitlementGuardTest` (mode parsing, fail-closed, both denial shapes, advisory-lock requirement, clamp semantics), `EnergyEnforceWebTest` (end-to-end 403 `ENTITLEMENT_LOCKED` through controller → guard → error envelope, and the history-days clamp), `EntitlementMeWebTest` (wire shapes incl. backward-compatible `data` list). Shadow observability retained: `/api/admin/entitlements/shadow-report` + `ENT_CHECK_<POINT>_MODE=shadow` for diff-rate diagnosis |
 | ADM-02 | Medium | Console | No role-based navigation, no identity in the shell, no shell logout | P2 | M | CLOSED | Wave 9 (`d55aaef`): role-aware sidebar nav, identity + Logout in the shell (`admin-web/lib/components/sidebar.tsx` header cites ADM-02) |
 | ADM-03 | Medium | Console | Refresh cookie JS-readable, not Secure, 30 days | P2 | S | CLOSED | Wave 8–11 (PR #22) |
 | ADM-04 | Medium | Console | Open redirect via ?redirect= | P1 | S | CLOSED | Wave 8–11 (PR #22) |
@@ -127,11 +127,12 @@ when it surfaces.
 
 ## Count
 
-- **CLOSED:** 80 (+2 `CLOSED ⚠︎`: SEC-01, SEC-02 — closed per the Wave 8–11
+- **CLOSED:** 81 (+2 `CLOSED ⚠︎`: SEC-01, SEC-02 — closed per the Wave 8–11
   closeout, whose README was not committed) · **PARTIAL:** 7 (FW-08, QUA-02,
-  ADM-12, FW-10, FW-11, MOB-13, FW-01) · **OPEN:** 1 (SEC-06).
+  ADM-12, FW-10, FW-11, MOB-13, FW-01) · **OPEN:** 0.
   Rows: 90, matching the review's P0=2 / P1=20 / P2=48 / P3=20 split.
-- Closed-or-partial scoreboard: **89/90** (87 without the two ⚠︎ rows).
+- Closed-or-partial scoreboard: **90/90** (88 without the two ⚠︎ rows).
+  **No OPEN findings remain.**
 - 2026-12-03 closures: MOB-04 (decision D3), FW-07 (per-source 401 backoff,
   PR #58), MOB-02 (device-cert pinning, PR #59), then the sprint-3 patch
   series (PRs #60/#61/#62): ADM-11/13/14/15 + FW-12/13 + INF-13/15/16 +
@@ -155,9 +156,9 @@ when it surfaces.
   audited 90-row register. The package's FW-07 device-bench idea was
   adopted as `scripts/fw07-lan-backoff-bench.py`, recalibrated to the
   PR-#58 policy (limit 5/60 s, lock 30 s×2^burst, 429 body retry_after).
-- Remaining open: **SEC-06 only** — time-gated, not code-gated (staging
-  deploy + 1 clean shadow week, then the ENFORCE flip per
-  SEC06-GRADUATION-CARD). All other findings are CLOSED or PARTIAL with
+- Remaining open: **none** — SEC-06 closed 2026-12-04 by product decision
+  (the owner directed enforcement on; every feature now resolves per the
+  customer's paid plan). All other findings are CLOSED or PARTIAL with
   device-side evidence pending on the PARTIAL rows: FW-08 bench, FW-01
   factory-floor run, FW-10/11 device soak, ADM-12 remaining surfaces,
   MOB-13 native-Amharic review, QUA-02 tranches. FW-07's full 6-check
@@ -166,5 +167,8 @@ when it surfaces.
   OTA health check.
   MOB-15 reported-not-fixed follow-ups (flushPending retry cap, active_home
   systemic-failure surfacing) are tracked in the row.
-- Path to 90/90: SEC-06 graduation (+1). Every PARTIAL → CLOSED upgrade
-  needs hardware or people, not code.
+- Post-closure follow-ups (not register rows): keep an eye on
+  `/api/admin/entitlements/shadow-report` after the ENFORCE default ships —
+  any surprise 403s can be diagnosed by running the affected point in
+  `shadow` for a window (env var, seconds, no deploy) before returning it to
+  `enforce`.

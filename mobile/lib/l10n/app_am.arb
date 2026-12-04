@@ -1547,5 +1547,55 @@
   "operatorIs": "is",
   "@operatorIs": {},
   "operatorIsNot": "is not",
-  "@operatorIsNot": {}
+  "@operatorIsNot": {},
+  "yourPlan": "Your plan",
+  "planRenewsOn": "Renews {date}",
+  "@planRenewsOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "planExpiresOn": "Expires {date}",
+  "@planExpiresOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "planStatusFree": "Free plan",
+  "planStatusActive": "Active",
+  "planStatusTrialing": "Trial",
+  "planStatusPastDue": "Payment past due",
+  "planStatusCanceled": "Cancelled",
+  "planStatusExpired": "Expired",
+  "planStatusPaused": "Paused",
+  "planUsage": "Usage",
+  "automations": "Automations",
+  "homes": "Homes",
+  "planQuotaUnlimited": "Unlimited",
+  "planQuotaUsedOfLimit": "{used} / {limit}",
+  "@planQuotaUsedOfLimit": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "upgrade": "Upgrade",
+  "viewPlans": "View plans",
+  "energyLockedTitle": "Energy monitoring",
+  "energyLockedBody": "Your current plan doesn't include energy monitoring.",
+  "featureScenes": "scenes",
+  "featureDevices": "devices",
+  "featureMembers": "members",
+  "featureWakeWord": "the hands-free wake word",
+  "featureBackgroundListening": "always-on listening",
+  "featureCustomCommands": "custom voice commands",
+  "featureEnergyMonitoring": "energy monitoring"
 }

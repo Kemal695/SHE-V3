@@ -4941,6 +4941,162 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'is not'**
   String get operatorIsNot;
+
+  /// No description provided for @yourPlan.
+  ///
+  /// In en, this message translates to:
+  /// **'Your plan'**
+  String get yourPlan;
+
+  /// No description provided for @planRenewsOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Renews {date}'**
+  String planRenewsOn(String date);
+
+  /// No description provided for @planExpiresOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Expires {date}'**
+  String planExpiresOn(String date);
+
+  /// No description provided for @planStatusFree.
+  ///
+  /// In en, this message translates to:
+  /// **'Free plan'**
+  String get planStatusFree;
+
+  /// No description provided for @planStatusActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get planStatusActive;
+
+  /// No description provided for @planStatusTrialing.
+  ///
+  /// In en, this message translates to:
+  /// **'Trial'**
+  String get planStatusTrialing;
+
+  /// No description provided for @planStatusPastDue.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment past due'**
+  String get planStatusPastDue;
+
+  /// No description provided for @planStatusCanceled.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get planStatusCanceled;
+
+  /// No description provided for @planStatusExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Expired'**
+  String get planStatusExpired;
+
+  /// No description provided for @planStatusPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused'**
+  String get planStatusPaused;
+
+  /// No description provided for @planUsage.
+  ///
+  /// In en, this message translates to:
+  /// **'Usage'**
+  String get planUsage;
+
+  /// No description provided for @automations.
+  ///
+  /// In en, this message translates to:
+  /// **'Automations'**
+  String get automations;
+
+  /// No description provided for @homes.
+  ///
+  /// In en, this message translates to:
+  /// **'Homes'**
+  String get homes;
+
+  /// No description provided for @planQuotaUnlimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlimited'**
+  String get planQuotaUnlimited;
+
+  /// No description provided for @planQuotaUsedOfLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'{used} / {limit}'**
+  String planQuotaUsedOfLimit(String used, String limit);
+
+  /// No description provided for @upgrade.
+  ///
+  /// In en, this message translates to:
+  /// **'Upgrade'**
+  String get upgrade;
+
+  /// No description provided for @viewPlans.
+  ///
+  /// In en, this message translates to:
+  /// **'View plans'**
+  String get viewPlans;
+
+  /// No description provided for @energyLockedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Energy monitoring'**
+  String get energyLockedTitle;
+
+  /// No description provided for @energyLockedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your current plan doesn\'t include energy monitoring.'**
+  String get energyLockedBody;
+
+  /// No description provided for @featureScenes.
+  ///
+  /// In en, this message translates to:
+  /// **'scenes'**
+  String get featureScenes;
+
+  /// No description provided for @featureDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'devices'**
+  String get featureDevices;
+
+  /// No description provided for @featureMembers.
+  ///
+  /// In en, this message translates to:
+  /// **'members'**
+  String get featureMembers;
+
+  /// No description provided for @featureWakeWord.
+  ///
+  /// In en, this message translates to:
+  /// **'the hands-free wake word'**
+  String get featureWakeWord;
+
+  /// No description provided for @featureBackgroundListening.
+  ///
+  /// In en, this message translates to:
+  /// **'always-on listening'**
+  String get featureBackgroundListening;
+
+  /// No description provided for @featureCustomCommands.
+  ///
+  /// In en, this message translates to:
+  /// **'custom voice commands'**
+  String get featureCustomCommands;
+
+  /// No description provided for @featureEnergyMonitoring.
+  ///
+  /// In en, this message translates to:
+  /// **'energy monitoring'**
+  String get featureEnergyMonitoring;
 }
 
 class _AppLocalizationsDelegate

@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/entitlements/entitlement_service.dart';
 import '../../core/media/media_service.dart';
 import '../../core/network/api_error.dart';
 import '../../core/theme/v3_design_tokens.dart';
@@ -529,6 +530,25 @@ class _ScenesScreenState extends ConsumerState<ScenesScreen> {
   IconData _sceneIcon(String? name) => sceneIconFor(name);
 
   Future<void> _openEditor(BuildContext context, Scene? existing) async {
+    // Entitlement pre-check (SEC-06): creating a new scene must fit under
+    // scenes.max_scenes. Advisory only — the backend enforces the quota at
+    // its own enforcement point; this saves the user from filling in the
+    // whole editor only to have the save refused. Editing an existing scene
+    // never adds a row, so it is not gated. If the entitlement list could
+    // not be loaded the dialog opens as before and the server decides.
+    if (existing == null) {
+      final ents = await readEntitlementsOrNull(ref);
+      if (ents != null && !ents.hasRoom('scenes.max_scenes')) {
+        if (context.mounted) {
+          await showEntitlementLock(context, ents['scenes.max_scenes'],
+              featureLabel: AppLocalizations.of(context)?.featureScenes ??
+                  'scenes');
+        }
+        return;
+      }
+      if (!context.mounted) return;
+    }
+
     final result = await showDialog<_EditorResult>(
       context: context,
       builder: (ctx) => _SceneEditorDialog(homeId: _homeId, existing: existing),

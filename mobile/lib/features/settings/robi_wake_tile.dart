@@ -14,19 +14,21 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/entitlements/entitlement_service.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import '../../core/voice/robi_wake.dart';
 import '../../l10n/app_localizations.dart';
 
-class RobiWakeTile extends StatefulWidget {
+class RobiWakeTile extends ConsumerStatefulWidget {
   const RobiWakeTile({super.key});
 
   @override
-  State<RobiWakeTile> createState() => _RobiWakeTileState();
+  ConsumerState<RobiWakeTile> createState() => _RobiWakeTileState();
 }
 
-class _RobiWakeTileState extends State<RobiWakeTile> {
+class _RobiWakeTileState extends ConsumerState<RobiWakeTile> {
   RobiWakeState _state = RobiWakeState.off;
   bool _busy = false;
 
@@ -116,6 +118,21 @@ class _RobiWakeTileState extends State<RobiWakeTile> {
       });
       return;
     }
+
+    // Entitlement pre-check (SEC-06): the wake word is voice.wake_word.
+    // Advisory only — if the entitlement list cannot be loaded the switch
+    // proceeds and the backend decides at its own enforcement point. The
+    // toggle is left off when locked.
+    final ents = await readEntitlementsOrNull(ref);
+    if (ents != null && !ents.allows('voice.wake_word')) {
+      if (mounted) {
+        await showEntitlementLock(context, ents['voice.wake_word'],
+            featureLabel: AppLocalizations.of(context)?.featureWakeWord ??
+                'the hands-free wake word');
+      }
+      return;
+    }
+    if (!mounted) return;
 
     final agreed = await showDialog<bool>(
       context: context,
@@ -255,6 +272,25 @@ class _RobiWakeTileState extends State<RobiWakeTile> {
         trailing: Switch(
           value: _continuous,
           onChanged: (v) async {
+            // Entitlement pre-check (SEC-06): always-on listening is
+            // voice.background_listening. Advisory only — a failed load lets
+            // the toggle through and the backend decides. Turning it OFF is
+            // never gated; when locked the sheet shows and the toggle stays
+            // off.
+            if (v) {
+              final ents = await readEntitlementsOrNull(ref);
+              if (ents != null && !ents.allows('voice.background_listening')) {
+                if (mounted) {
+                  await showEntitlementLock(
+                      context, ents['voice.background_listening'],
+                      featureLabel: AppLocalizations.of(context)
+                              ?.featureBackgroundListening ??
+                          'always-on listening');
+                }
+                return;
+              }
+              if (!mounted) return;
+            }
             setState(() => _continuous = v);
             // No stop/start pair: the service releases the mic itself when it is
             // started with continuous=false. Stopping first raced with onDestroy

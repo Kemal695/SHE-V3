@@ -2701,4 +2701,89 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get operatorIsNot => 'is not';
+
+  @override
+  String get yourPlan => 'Your plan';
+
+  @override
+  String planRenewsOn(String date) {
+    return 'Renews $date';
+  }
+
+  @override
+  String planExpiresOn(String date) {
+    return 'Expires $date';
+  }
+
+  @override
+  String get planStatusFree => 'Free plan';
+
+  @override
+  String get planStatusActive => 'Active';
+
+  @override
+  String get planStatusTrialing => 'Trial';
+
+  @override
+  String get planStatusPastDue => 'Payment past due';
+
+  @override
+  String get planStatusCanceled => 'Cancelled';
+
+  @override
+  String get planStatusExpired => 'Expired';
+
+  @override
+  String get planStatusPaused => 'Paused';
+
+  @override
+  String get planUsage => 'Usage';
+
+  @override
+  String get automations => 'Automations';
+
+  @override
+  String get homes => 'Homes';
+
+  @override
+  String get planQuotaUnlimited => 'Unlimited';
+
+  @override
+  String planQuotaUsedOfLimit(String used, String limit) {
+    return '$used / $limit';
+  }
+
+  @override
+  String get upgrade => 'Upgrade';
+
+  @override
+  String get viewPlans => 'View plans';
+
+  @override
+  String get energyLockedTitle => 'Energy monitoring';
+
+  @override
+  String get energyLockedBody =>
+      'Your current plan doesn\'t include energy monitoring.';
+
+  @override
+  String get featureScenes => 'scenes';
+
+  @override
+  String get featureDevices => 'devices';
+
+  @override
+  String get featureMembers => 'members';
+
+  @override
+  String get featureWakeWord => 'the hands-free wake word';
+
+  @override
+  String get featureBackgroundListening => 'always-on listening';
+
+  @override
+  String get featureCustomCommands => 'custom voice commands';
+
+  @override
+  String get featureEnergyMonitoring => 'energy monitoring';
 }

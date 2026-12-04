@@ -7,6 +7,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -270,10 +271,140 @@ public class EntitlementService {
     }
 
     // ───────────────────────────────────────────────────────────────────────────
+    // Plan view (what the customer is on — the /me companion to the key list)
+    // ───────────────────────────────────────────────────────────────────────────
+
+    /**
+     * The customer's plan, resolved exactly the way the engine resolves it.
+     *
+     * <p>Added for SEC-06 closure (product decision 2026-12-04): with enforcement
+     * on, "what plan am I on?" must be answerable from the same source of truth
+     * that denies the request — not from a second code path that can disagree.
+     * {@code effectiveTier} applies the same status matrix as
+     * {@link EntitlementEngine#resolveBaseline}: a PAST_DUE subscription past
+     * grace evaluates as FREE even though the row still names the paid plan.
+     *
+     * @param planId           catalog id, e.g. {@code plan_premium}
+     * @param tier             {@code FREE | BASIC | STANDARD | PREMIUM | BUSINESS}
+     * @param name             display name, e.g. {@code Premium}
+     * @param legacyPlan       the {@code subscriptions.plan} value, e.g. {@code B2C_PREMIUM}
+     * @param source           {@code SUBSCRIPTION | TENANT | FREE_FALLBACK}
+     * @param status           raw subscription status, null when no row exists
+     * @param periodEnd        paid-through date, null when no row / non-recurring
+     * @param graceUntil       dunning grace deadline, null when not in dunning
+     * @param priceEtb         monthly price of the resolved published version
+     * @param priceEtbAnnual   annual price, null when annual billing is not offered
+     * @param effectiveTier    what the engine applies right now — the honest answer
+     */
+    public record PlanView(
+            String planId,
+            String tier,
+            String name,
+            String legacyPlan,
+            String source,
+            String status,
+            Instant periodEnd,
+            Instant graceUntil,
+            BigDecimal priceEtb,
+            BigDecimal priceEtbAnnual,
+            String effectiveTier) {}
+
+    @Transactional(readOnly = true)
+    public PlanView planOf(UUID customerUserId) {
+        UUID tenantId = tenantOf(customerUserId);
+        tenantContext.setRlsGucs(tenantId, false);
+
+        SubscriptionRow subRow = loadSubscription(customerUserId, tenantId);
+
+        // No row at all: the engine's baseline is Free (D-26), whatever the
+        // tenants.plan column says — report Free, not a plan that is not applied.
+        if (subRow == null) {
+            return freeView("FREE_FALLBACK", null, null, null);
+        }
+
+        String legacyPlan = subRow.plan != null ? subRow.plan : tenantPlan(tenantId);
+        String source = subRow.customerUserId == null ? "TENANT" : "SUBSCRIPTION";
+        if (legacyPlan == null || legacyPlan.isBlank()) {
+            return freeView(source, subRow.status,
+                    toInstant(subRow.periodEnd), toInstant(subRow.graceUntil));
+        }
+
+        PlanRow row = loadPlanRow(legacyPlan, subRow.planVersion);
+        if (row == null) {
+            // Unknown legacy_plan: loadPlanEntitlements returns null and the
+            // engine substitutes the Free baseline — mirror that here.
+            return freeView(source, subRow.status,
+                    toInstant(subRow.periodEnd), toInstant(subRow.graceUntil));
+        }
+
+        String effectiveTier = effectiveTier(parseStatus(subRow.status),
+                row.tier(), subRow.periodEnd(), subRow.graceUntil());
+        return new PlanView(row.id(), row.tier(), row.name(), legacyPlan, source,
+                subRow.status, toInstant(subRow.periodEnd), toInstant(subRow.graceUntil),
+                row.priceEtb(), row.priceEtbAnnual(), effectiveTier);
+    }
+
+    private PlanView freeView(String source, String status,
+                              Instant periodEnd, Instant graceUntil) {
+        PlanRow free = loadPlanRow("B2C_FREE", 2);
+        String name = free != null ? free.name() : "Free";
+        BigDecimal zero = BigDecimal.ZERO;
+        return new PlanView(free != null ? free.id() : FREE_PLAN_ID, "FREE", name,
+                "B2C_FREE", source, status, periodEnd, graceUntil,
+                free != null && free.priceEtb() != null ? free.priceEtb() : zero,
+                free != null ? free.priceEtbAnnual() : zero,
+                "FREE");
+    }
+
+    /** The engine's status matrix (resolveBaseline), expressed on the tier. */
+    private String effectiveTier(SubscriptionStatus status, String paidTier,
+                                 OffsetDateTime periodEnd, OffsetDateTime graceUntil) {
+        Instant now = Instant.now();
+        return switch (status) {
+            case TRIALING, ACTIVE -> paidTier;
+            // Missing graceUntil means "still within grace" — fail safe to paid.
+            case PAST_DUE -> (graceUntil == null || now.isBefore(graceUntil.toInstant()))
+                    ? paidTier : "FREE";
+            case CANCELED -> (periodEnd != null && now.isBefore(periodEnd.toInstant()))
+                    ? paidTier : "FREE";
+            case EXPIRED, PAUSED -> "FREE";
+        };
+    }
+
+    private record PlanRow(String id, String tier, String name,
+                           BigDecimal priceEtb, BigDecimal priceEtbAnnual) {}
+
+    /** Plans row + the published version the subscription pins (same preference
+     *  order as {@link #loadPlanEntitlements}: pinned version, else newest). */
+    private PlanRow loadPlanRow(String legacyPlan, int pinnedVersion) {
+        List<PlanRow> rows = jdbc.query("""
+                SELECT p.id, p.tier, p.name, v.price_etb, v.price_etb_annual
+                  FROM plans p
+                  LEFT JOIN LATERAL (
+                        SELECT price_etb, price_etb_annual
+                          FROM plan_versions
+                         WHERE plan_id = p.id AND published_at IS NOT NULL
+                         ORDER BY (version = ?) DESC, version DESC
+                         LIMIT 1
+                  ) v ON true
+                 WHERE p.legacy_plan = ?
+                 LIMIT 1
+                """, (rs, i) -> new PlanRow(
+                        rs.getString("id"),
+                        rs.getString("tier"),
+                        rs.getString("name"),
+                        rs.getBigDecimal("price_etb"),
+                        rs.getBigDecimal("price_etb_annual")),
+                pinnedVersion, legacyPlan);
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    // ───────────────────────────────────────────────────────────────────────────
     // Loading
     // ───────────────────────────────────────────────────────────────────────────
 
-    private record SubscriptionRow(String plan, int planVersion, String status,
+    private record SubscriptionRow(UUID customerUserId, String plan, int planVersion,
+                                   String status,
                                    OffsetDateTime periodEnd, OffsetDateTime graceUntil) {}
 
     private UUID tenantOf(UUID customerUserId) {
@@ -314,7 +445,7 @@ public class EntitlementService {
      */
     private SubscriptionRow loadSubscription(UUID customerUserId, UUID tenantId) {
         List<SubscriptionRow> rows = jdbc.query("""
-                SELECT plan, plan_version, status,
+                SELECT customer_user_id, plan, plan_version, status,
                        COALESCE(period_end, expires_at) AS period_end, grace_until
                   FROM subscriptions
                  WHERE customer_user_id = ?
@@ -322,6 +453,7 @@ public class EntitlementService {
                  ORDER BY (customer_user_id IS NOT NULL) DESC, updated_at DESC
                  LIMIT 1
                 """, (rs, i) -> new SubscriptionRow(
+                        rs.getObject("customer_user_id", UUID.class),
                         rs.getString("plan"),
                         rs.getInt("plan_version"),
                         rs.getString("status"),

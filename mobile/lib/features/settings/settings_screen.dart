@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme/v3_design_tokens.dart';
+import 'plan_card.dart';
 import 'robi_wake_tile.dart';
 import '../../core/storage/secure_storage.dart';
 import '../../core/network/base_url_provider.dart';
@@ -40,6 +41,14 @@ class SettingsScreen extends ConsumerWidget {
           child: ListView(
             children: [
               const SizedBox(height: V3Spacing.sm),
+
+              // ---- Plan card (SEC-06): current plan, renewal, usage vs limits.
+              // Renders nothing when the entitlements fetch fails, so a
+              // monetisation read can never block Settings.
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: V3Spacing.lg),
+                child: PlanCard(),
+              ),
 
               // ---- Account section ----
               _sectionHeader(context, AppLocalizations.of(context)?.account ?? 'Account'),

@@ -21,6 +21,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/entitlements/entitlement_service.dart';
 import '../../core/theme/she_theme.dart';
 import '../../l10n/app_localizations.dart';
 import 'home_members_service.dart';
@@ -84,6 +85,22 @@ class _MembersScreenState extends ConsumerState<MembersScreen> {
 
   Future<void> _addMember() async {
     final l10n = AppLocalizations.of(context);
+
+    // Entitlement pre-check (SEC-06): a new member must fit under
+    // members.max_members. Advisory only — the backend enforces the quota at
+    // POST /homes/{id}/members; this stops the user from typing an invite the
+    // server is going to refuse. If the entitlement list could not be loaded
+    // the dialog opens as before and the server decides.
+    final ents = await readEntitlementsOrNull(ref);
+    if (ents != null && !ents.hasRoom('members.max_members')) {
+      if (mounted) {
+        await showEntitlementLock(context, ents['members.max_members'],
+            featureLabel: l10n?.featureMembers ?? 'members');
+      }
+      return;
+    }
+    if (!mounted) return;
+
     final emailController = TextEditingController();
     String role = 'MEMBER';
     final formKey = GlobalKey<FormState>();
