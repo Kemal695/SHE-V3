@@ -420,9 +420,11 @@ What changed:
 3. **Mobile** — Settings shows the plan card (tier, status, renewal, usage
    vs limit for the counted quotas, upgrade button to the plan picker), and
    the creation flows advise-gate with the existing upsell sheet before the
-   backend has to 403 (scenes, device claim, members, homes, energy, voice
-   premium toggles). The backend stays the gate; the app layer only saves a
-   doomed round-trip.
+   backend has to 403 (scene create, device claim, member invite, energy
+   views, voice premium toggles — wake word, background listening, custom
+   commands). The app has no home-creation flow, so `homes.max_homes` is
+   backend-enforced only. The backend stays the gate; the app layer only
+   saves a doomed round-trip.
 4. **Tests** — `EntitlementGuardTest` (mode parsing, fail-closed, both
    denial shapes, advisory-lock transaction requirement, clamp semantics),
    `EnergyEnforceWebTest` (end-to-end 403 `ENTITLEMENT_LOCKED` through
