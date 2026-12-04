@@ -195,14 +195,46 @@ four-case battery passes in `gcc:bookworm`. Real ESP-IDF 5.1.4 build green:
 On the fixed image, the device bench confirmed the security property: after
 five wrong PoPs the next request with the *correct* PoP returned
 `429 {"error":"auth_backoff","retry_after":29}` — the throttle now fires and
-cannot be skipped with the right PoP. The complete six-check transcript is
-**not** claimed: the board's heap-constrained local HTTPS server dropped
-several TLS connections during the escalation waits, and a later OTA of the
-fixed image reached `rebooting` but never emitted terminal `success` within
-a 20-minute listener. The board then went offline (`192.168.1.8` unreachable,
-no EMQX client, last telemetry 2026-12-03 20:17:29 UTC). Physical power
-cycle is required before the full bench and a final health-confirmed flash
-can be recorded. No PARTIAL → CLOSED upgrade is inferred from this attempt.
+cannot be skipped with the right PoP. The remaining OTA failure was then
+captured over USB serial: MQTT-connect published `status=online` and the
+7.9 KB `config` payload **twice** (the duplicate pair was introduced in
+`97202ed`). The second publish drove heap from ~21 KB to `412` bytes /
+`168`-byte largest block, mDNS and MQTT TLS allocation failed, the OTA health
+check saw a link-down and rolled back to the factory image. Removing the
+duplicate pair in `she_mqtt.c` fixed it; the rebuilt image is 1,903,904 bytes
+(`0x1d0d20`), SHA-256 `65b7dcbf…35fb`, app-description
+`pre-f01-203-gbd3d77c-dirty`.
+
+With USB restored, the corrected image was flashed directly into the factory
+app partition with `flash-esp32.py --port COM3 --no-reset` (no erase, so
+`fctry`/NVS, certs and PoP were preserved). The boot log shows `boot:0x17`,
+app `pre-f01-203-gbd3d77c-dirty`, `Step 12: No OTA pending`, and one config
+publish leaving `heap=26272`. The full device bench then passed 6/6:
+
+```text
+FW-07 LAN backoff bench against https://192.168.1.8:443
+ok  1 correct PoP -> 200  got 200
+ok  2 wrong PoP x4 -> 401 invalid_pop  got [401, 401, 401, 401]
+ok  3 wrong PoP #5 -> 401 (lock armed on this fail)  got 401
+ok  4 next request -> 429 auth_backoff (right PoP does NOT skip it)  got 429 retry_after=30
+ok  5 escalation: burst 2 -> retry_after ~60 (2x base)  got 429 retry_after=60
+ok  6 correct PoP after expiry -> 200  got 200
+FW-07 BENCH: ALL 6 CHECKS PASSED
+```
+
+**FW-07: bench-confirmed on hardware.** The earlier "board offline / power
+cycle required" state was resolved by USB recovery; it is retained here as
+the diagnostic chain that found the duplicated publish.
+
+A follow-up OTA confirmation attempt (version `3.0.14`, same corrected image)
+downloaded in 193.7 s and reached `{"status":"rebooting"}`, but emitted no
+terminal `success`/`failed` inside the 900 s listener window. After that
+reboot the bench board answered ICMP at `192.168.1.8` but exposed no local
+HTTPS/MQTT service, and `COM3` disappeared from the host, so the post-OTA
+boot state could not be serial-captured. **No terminal health-confirmed OTA
+is claimed from that attempt**; the FW-07 CLOSED status rests on the USB
+flash plus the 6/6 device bench above, and the board needs USB reconnected
+(or a physical power cycle) before any further OTA confirmation.
 
 ## MOB-02 — LAN TLS was verification-off; device-cert pinning (D2-A, 2026-12-03)
 

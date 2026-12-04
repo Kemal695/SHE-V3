@@ -291,3 +291,20 @@ grep -q 'v4_mapped_prefix' peer_key_extracted.inc || {
 cp "$HERE/test_peer_key.c" .
 gcc -O1 -std=gnu17 -Wall -Wextra -Werror -I. -o test_peer_key test_peer_key.c
 ./test_peer_key
+
+echo "== 7. FW-03: one status + one config publish on MQTT connect =="
+# A duplicate config publish was added in 97202ed. On the R24 profile the
+# second ~8 KB cJSON payload dropped free heap from ~21 KB to 412 bytes and
+# broke OTA health checks. Extract the real connect block and count calls.
+sed -n '/case MQTT_EVENT_CONNECTED:/,/case MQTT_EVENT_DISCONNECTED:/p' \
+    "$FW/she_mqtt.c" > mqtt_connect_extracted.inc
+grep -q 'MQTT_EVENT_CONNECTED' mqtt_connect_extracted.inc || {
+    echo "FATAL: MQTT_EVENT_CONNECTED extraction matched nothing"; exit 1; }
+status_calls=$(grep -c 'mqtt_publish_status(true)' mqtt_connect_extracted.inc || true)
+config_calls=$(grep -c 'mqtt_publish_config(g_node)' mqtt_connect_extracted.inc || true)
+if [ "$status_calls" -ne 1 ] || [ "$config_calls" -ne 1 ]; then
+    echo "FATAL: expected 1 status + 1 config publish on connect, got " \
+         "$status_calls status + $config_calls config"
+    exit 1
+fi
+echo "MQTT connect block: 1 status + 1 config publish"
