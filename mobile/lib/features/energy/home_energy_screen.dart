@@ -19,6 +19,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/entitlements/entitlement_service.dart';
 import '../../core/logging/app_logger.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import '../../core/widgets/she_kit.dart';
@@ -127,14 +128,32 @@ class _HomeEnergyScreenState extends ConsumerState<HomeEnergyScreen> {
   static const _defaultHomeId = '00000000-0000-0000-0000-000000000001';
   late String _homeId;
 
+  /// SEC-06 energy gate (energy.basic_monitoring). Until the advisory check
+  /// resolves the screen shows its loading skeleton instead of watching
+  /// [_homeEnergyProvider], so a locked plan never fires the per-board reads
+  /// at all. Advisory only — when the entitlement list cannot be loaded the
+  /// gate opens and the backend decides (the reads would 403 there instead).
+  bool _gateChecked = false;
+  bool _gateOpen = false;
+
   @override
   void initState() {
     super.initState();
     final initial = widget.homeId;
     _homeId = (initial != null && initial.isNotEmpty) ? initial : _defaultHomeId;
-    if (initial == null || initial.isEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _resolveHome());
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (initial == null || initial.isEmpty) _resolveHome();
+      _checkEntitlement();
+    });
+  }
+
+  Future<void> _checkEntitlement() async {
+    final ents = await readEntitlementsOrNull(ref);
+    if (!mounted) return;
+    setState(() {
+      _gateChecked = true;
+      _gateOpen = ents == null || ents.allows('energy.basic_monitoring');
+    });
   }
 
   Future<void> _resolveHome() async {
@@ -151,6 +170,55 @@ class _HomeEnergyScreenState extends ConsumerState<HomeEnergyScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // SEC-06: while the advisory gate is unresolved the skeleton shows (no
+    // energy reads go out); when it is closed the locked placeholder shows —
+    // the upsell surface instead of a screenful of 403s.
+    if (!_gateChecked) {
+      return Scaffold(
+        backgroundColor: V3Colors.background,
+        body: SafeArea(
+          bottom: false,
+          child: ListView(
+            children: [
+              SHEAppBar(
+                  title: AppLocalizations.of(context)?.energy ?? 'Energy',
+                  large: true),
+              const Padding(
+                padding: EdgeInsets.all(V3Spacing.md),
+                child: SHESkeleton(height: 200),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (!_gateOpen) {
+      return Scaffold(
+        backgroundColor: V3Colors.background,
+        body: SafeArea(
+          bottom: false,
+          child: ListView(
+            children: [
+              SHEAppBar(
+                  title: AppLocalizations.of(context)?.energy ?? 'Energy',
+                  large: true),
+              SHEEmptyState(
+                icon: Icons.lock_outline,
+                tone: V3Colors.warningAlt,
+                title: AppLocalizations.of(context)?.energyLockedTitle ??
+                    'Energy monitoring',
+                body: AppLocalizations.of(context)?.energyLockedBody ??
+                    "Your current plan doesn't include energy monitoring.",
+                actionLabel:
+                    AppLocalizations.of(context)?.viewPlans ?? 'View plans',
+                onAction: () => context.push('/plans'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     final async = ref.watch(_homeEnergyProvider(_homeId));
 
     return Scaffold(

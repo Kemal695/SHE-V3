@@ -17,6 +17,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/entitlements/entitlement_service.dart';
 import '../../../core/network/active_home.dart';
 import '../../../core/logging/app_logger.dart';
 import '../../../core/storage/secure_storage.dart';
@@ -149,6 +150,24 @@ class _CustomCommandsScreenState extends ConsumerState<CustomCommandsScreen> {
   }
 
   Future<void> _edit([CustomVoiceCommand? existing]) async {
+    // Entitlement pre-check (SEC-06): creating a command is voice.custom_commands.
+    // Advisory only — if the entitlement list cannot be loaded the editor opens
+    // as before and the backend decides. Editing an existing command is not
+    // gated: it changes no quota.
+    if (existing == null) {
+      final ents = await readEntitlementsOrNull(ref);
+      if (ents != null && !ents.allows('voice.custom_commands')) {
+        if (mounted) {
+          await showEntitlementLock(context, ents['voice.custom_commands'],
+              featureLabel:
+                  AppLocalizations.of(context)?.featureCustomCommands ??
+                      'custom voice commands');
+        }
+        return;
+      }
+      if (!mounted) return;
+    }
+
     final result = await showDialog<CustomVoiceCommand>(
       context: context,
       builder: (_) => _CommandEditorDialog(

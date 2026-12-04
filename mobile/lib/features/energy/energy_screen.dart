@@ -11,8 +11,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/entitlements/entitlement_service.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import '../../core/utils/etb_formatter.dart';
+import '../../core/widgets/she_kit.dart';
 import '../device_detail/node_models.dart';
 import '../device_detail/node_service.dart';
 import '../../l10n/app_localizations.dart';
@@ -34,27 +36,69 @@ class EnergyScreen extends ConsumerStatefulWidget {
 class _EnergyScreenState extends ConsumerState<EnergyScreen> {
   int _selectedDays = 7; // 7, 14, or 30
 
+  /// SEC-06 energy gate (energy.basic_monitoring) — same pattern as the Energy
+  /// tab: while the advisory check is unresolved the spinner shows (no energy
+  /// read goes out), and when the key is locked a placeholder with the upsell
+  /// surface shows instead of a failed load. Advisory only — a failed
+  /// entitlement load opens the gate and the backend decides.
+  bool _gateChecked = false;
+  bool _gateOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkEntitlement());
+  }
+
+  Future<void> _checkEntitlement() async {
+    final ents = await readEntitlementsOrNull(ref);
+    if (!mounted) return;
+    setState(() {
+      _gateChecked = true;
+      _gateOpen = ents == null || ents.allows('energy.basic_monitoring');
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (!_gateChecked) {
+      return Scaffold(
+        appBar: _appBar(context),
+        body: SafeArea(
+          child: Center(
+            child: CircularProgressIndicator(
+                color: V3Colors.primary, strokeWidth: 3),
+          ),
+        ),
+      );
+    }
+    if (!_gateOpen) {
+      return Scaffold(
+        appBar: _appBar(context),
+        body: SafeArea(
+          child: ListView(
+            children: [
+              SHEEmptyState(
+                icon: Icons.lock_outline,
+                tone: V3Colors.warningAlt,
+                title: AppLocalizations.of(context)?.energyLockedTitle ??
+                    'Energy monitoring',
+                body: AppLocalizations.of(context)?.energyLockedBody ??
+                    "Your current plan doesn't include energy monitoring.",
+                actionLabel:
+                    AppLocalizations.of(context)?.viewPlans ?? 'View plans',
+                onAction: () => context.push('/plans'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     final energyAsync = ref.watch(energyProvider(widget.nodeId));
 
     return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          icon:  Icon(Icons.arrow_back, color: V3Colors.textPrimary),
-          onPressed: () {
-            // The per-node device page is gone; return to wherever this was
-            // opened from (dashboard long-press, or the Energy tab).
-            final nav = Navigator.of(context);
-            if (nav.canPop()) {
-              nav.pop();
-            } else {
-              context.go('/devices');
-            }
-          },
-        ),
-        title: Text(AppLocalizations.of(context)?.energy ?? 'Energy'),
-      ),
+      appBar: _appBar(context),
       body: SafeArea(
         child: energyAsync.when(
           loading: () =>  Center(
@@ -85,6 +129,26 @@ class _EnergyScreenState extends ConsumerState<EnergyScreen> {
           data: (data) => _buildContent(context, data),
         ),
       ),
+    );
+  }
+
+  /// Shared by every branch of [build]: the plain Energy app bar, popping back
+  /// to wherever this was opened from (dashboard long-press, or the Energy
+  /// tab) and falling back to /devices when there is nothing to pop.
+  PreferredSizeWidget _appBar(BuildContext context) {
+    return AppBar(
+      leading: IconButton(
+        icon: Icon(Icons.arrow_back, color: V3Colors.textPrimary),
+        onPressed: () {
+          final nav = Navigator.of(context);
+          if (nav.canPop()) {
+            nav.pop();
+          } else {
+            context.go('/devices');
+          }
+        },
+      ),
+      title: Text(AppLocalizations.of(context)?.energy ?? 'Energy'),
     );
   }
 
