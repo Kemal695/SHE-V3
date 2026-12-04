@@ -24,6 +24,45 @@ Dockerfile*   text eol=lf
 .gitattributes text eol=lf
 .gitignore     text eol=lf
 
+# --- App source: always LF --------------------------------------------------
+# The rules above covered scripts/config but not the app source types, so
+# core.autocrlf rewrote dart/ts/native files to CRLF on every checkout while
+# the toolchains (flutter gen-l10n, flutter pub get, next dev/build) rewrite
+# them back with LF -- git then showed phantom diffs after every build (the
+# "modified" app_localizations*.dart, flutter plugin registrants and
+# next-env.d.ts after applying the SEC-06 series were exactly this). Pinning
+# eol=lf makes the working tree match what the toolchains write, so the
+# churn stops regardless of autocrlf. All tracked blobs are already LF
+# (verified), so this only changes checkout behavior; nothing renormalizes.
+*.dart        text eol=lf
+*.arb         text eol=lf
+*.java        text eol=lf
+*.ts          text eol=lf
+*.tsx         text eol=lf
+*.js          text eol=lf
+*.jsx         text eol=lf
+*.mjs         text eol=lf
+*.cjs         text eol=lf
+*.css         text eol=lf
+*.scss        text eol=lf
+*.html        text eol=lf
+*.htm         text eol=lf
+*.sql         text eol=lf
+*.xml         text eol=lf
+*.properties  text eol=lf
+*.gradle      text eol=lf
+*.kts         text eol=lf
+*.swift       text eol=lf
+*.c           text eol=lf
+*.cc          text eol=lf
+*.cpp         text eol=lf
+*.cxx         text eol=lf
+*.h           text eol=lf
+*.hpp         text eol=lf
+*.cmake       text eol=lf
+*.patch       text eol=lf
+*.diff        text eol=lf
+
 # --- Windows-native scripts: keep CRLF -------------------------------------
 *.bat         text eol=crlf
 *.cmd         text eol=crlf
