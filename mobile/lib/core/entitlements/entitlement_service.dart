@@ -80,11 +80,102 @@ class Entitlement {
   }
 }
 
+/// The customer's plan, as reported next to the entitlement list
+/// (GET /api/v3/me/entitlements → body['plan']). Jackson serialises with
+/// NON_NULL, so absent fields (status/periodEnd on the Free fallback) are
+/// simply omitted on the wire — [fromJson] treats every field as optional
+/// except the identity ones the backend always sends.
+class PlanInfo {
+  const PlanInfo({
+    required this.id,
+    required this.tier,
+    required this.name,
+    this.legacyPlan,
+    this.source,
+    this.status,
+    this.periodEnd,
+    this.graceUntil,
+    this.priceEtb,
+    this.priceEtbAnnual,
+    required this.effectiveTier,
+    this.isFree = false,
+  });
+
+  /// e.g. 'plan_free', 'plan_premium'.
+  final String id;
+
+  /// e.g. 'FREE' | 'STANDARD' | 'PREMIUM' — the paid tier the row names.
+  final String tier;
+
+  /// Display name, e.g. 'Free', 'Premium'.
+  final String name;
+
+  /// Pre-V46 plan code (B2C_FREE...), informational.
+  final String? legacyPlan;
+
+  /// 'SUBSCRIPTION' | 'TENANT' | 'FREE_FALLBACK'.
+  final String? source;
+
+  /// Subscription lifecycle: ACTIVE | TRIALING | PAST_DUE | CANCELED | EXPIRED
+  /// | PAUSED. Null on the Free fallback (nothing was ever subscribed to).
+  final String? status;
+
+  /// When the current paid period ends / renewed. Null on Free.
+  final DateTime? periodEnd;
+
+  /// Dunning grace deadline while PAST_DUE, null otherwise.
+  final DateTime? graceUntil;
+
+  /// Monthly price in ETB (0 for Free).
+  final double? priceEtb;
+
+  /// Annual price in ETB (0 for Free).
+  final double? priceEtbAnnual;
+
+  /// What the engine actually applies right now — an EXPIRED/PAST_DUE-beyond-
+  /// grace subscription reports 'FREE' here even though [tier] still names the
+  /// plan the customer bought.
+  final String effectiveTier;
+
+  /// True for the Free fallback AND for paid plans that have lapsed to FREE
+  /// (see [effectiveTier] — the backend sets this flag from that matrix).
+  final bool isFree;
+
+  /// Convenience: a live, paying subscription. Free fallback is never ACTIVE.
+  bool get isActive => status == 'ACTIVE';
+
+  factory PlanInfo.fromJson(Map<String, dynamic> j) {
+    DateTime? parse(Object? v) =>
+        v is String && v.isNotEmpty ? DateTime.tryParse(v) : null;
+
+    return PlanInfo(
+      id: (j['id'] ?? '') as String,
+      tier: (j['tier'] ?? '') as String,
+      name: (j['name'] ?? '') as String,
+      legacyPlan: j['legacyPlan'] as String?,
+      source: j['source'] as String?,
+      status: j['status'] as String?,
+      periodEnd: parse(j['periodEnd']),
+      graceUntil: parse(j['graceUntil']),
+      priceEtb: j['priceEtb'] is num ? (j['priceEtb'] as num).toDouble() : null,
+      priceEtbAnnual:
+          j['priceEtbAnnual'] is num ? (j['priceEtbAnnual'] as num).toDouble() : null,
+      effectiveTier: (j['effectiveTier'] ?? '') as String,
+      isFree: j['isFree'] == true,
+    );
+  }
+}
+
 /// The customer's whole entitlement set, keyed for lookup.
 class Entitlements {
-  const Entitlements(this.byKey);
+  /// [plan] is optional so pre-plan callers (and tests) keep compiling; it is
+  /// null when the response carried no plan block or the fetch failed.
+  const Entitlements(this.byKey, [this.plan]);
 
   final Map<String, Entitlement> byKey;
+
+  /// The plan block, when the endpoint supplied one.
+  final PlanInfo? plan;
 
   Entitlement? operator [](String key) => byKey[key];
 
@@ -130,7 +221,15 @@ final entitlementsProvider = FutureProvider<Entitlements>((ref) async {
       if (e.key.isNotEmpty) map[e.key] = e;
     }
   }
-  return Entitlements(map);
+
+  // The plan block (SEC-06) sits next to `data`. Older backends omit it —
+  // a null plan simply means "no card to show", never an error.
+  PlanInfo? plan;
+  if (body is Map && body['plan'] is Map) {
+    plan = PlanInfo.fromJson(Map<String, dynamic>.from(body['plan'] as Map));
+  }
+
+  return Entitlements(map, plan);
 });
 
 /// Read the entitlements without letting a network failure block the caller.
