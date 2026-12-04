@@ -41,13 +41,40 @@ public class EntitlementController {
 
     // ── customer-facing ───────────────────────────────────────────────────────
 
+    /**
+     * GET /api/v3/me/entitlements — the key list (unchanged shape, still under
+     * {@code data}) plus a {@code plan} block: which plan the customer is on,
+     * what the engine applies right now, and when it renews. The plan block is
+     * the answer to "how do I know which plan I'm on" without a second endpoint
+     * or a support ticket (SEC-06 closure, 2026-12-04).
+     */
     @GetMapping("/api/v3/me/entitlements")
     public ResponseEntity<Map<String, Object>> me() {
         AuthenticatedUser user = currentUser();
         List<Map<String, Object>> entries = entitlements.me(user.userId()).stream()
                 .map(EntitlementController::toEntry)
                 .toList();
-        return ResponseEntity.ok(Map.of("data", entries));
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("data", entries);
+        body.put("plan", toPlanBlock(entitlements.planOf(user.userId())));
+        return ResponseEntity.ok(body);
+    }
+
+    private static Map<String, Object> toPlanBlock(EntitlementService.PlanView p) {
+        Map<String, Object> plan = new LinkedHashMap<>();
+        plan.put("id", p.planId());
+        plan.put("tier", p.tier());
+        plan.put("name", p.name());
+        plan.put("legacyPlan", p.legacyPlan());
+        plan.put("source", p.source());
+        plan.put("status", p.status());
+        plan.put("periodEnd", p.periodEnd());
+        plan.put("graceUntil", p.graceUntil());
+        plan.put("priceEtb", p.priceEtb());
+        plan.put("priceEtbAnnual", p.priceEtbAnnual());
+        plan.put("effectiveTier", p.effectiveTier());
+        plan.put("isFree", "FREE".equals(p.effectiveTier()));
+        return plan;
     }
 
     // ── internal ──────────────────────────────────────────────────────────────
