@@ -63,7 +63,7 @@ import 'app_localizations_en.dart';
 /// property.
 abstract class AppLocalizations {
   AppLocalizations(String locale)
-      : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
 
   final String localeName;
 
@@ -86,16 +86,16 @@ abstract class AppLocalizations {
   /// of delegates is preferred or required.
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
-    delegate,
-    GlobalMaterialLocalizations.delegate,
-    GlobalCupertinoLocalizations.delegate,
-    GlobalWidgetsLocalizations.delegate,
-  ];
+        delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+      ];
 
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[
     Locale('am'),
-    Locale('en')
+    Locale('en'),
   ];
 
   /// No description provided for @appTitle.
@@ -1849,7 +1849,11 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{name} partly applied · {ok} ok, {failedCount} failed: {failedList}'**
   String scenePartlyApplied(
-      String name, int ok, int failedCount, String failedList);
+    String name,
+    int ok,
+    int failedCount,
+    String failedList,
+  );
 
   /// No description provided for @sceneActivateFailed.
   ///
@@ -3722,7 +3726,11 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'When {name}.{param} {comparator} {value}'**
   String whenParamValue(
-      String name, String param, String comparator, String value);
+    String name,
+    String param,
+    String comparator,
+    String value,
+  );
 
   /// No description provided for @whenWord.
   ///
@@ -5097,6 +5105,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'energy monitoring'**
   String get featureEnergyMonitoring;
+
+  /// No description provided for @planGrants.
+  ///
+  /// In en, this message translates to:
+  /// **'Active bonuses'**
+  String get planGrants;
+
+  /// No description provided for @planBonus.
+  ///
+  /// In en, this message translates to:
+  /// **'Bonus'**
+  String get planBonus;
+
+  /// No description provided for @planGift.
+  ///
+  /// In en, this message translates to:
+  /// **'Gift'**
+  String get planGift;
+
+  /// No description provided for @planGrantUntil.
+  ///
+  /// In en, this message translates to:
+  /// **'until {date}'**
+  String planGrantUntil(String date);
 }
 
 class _AppLocalizationsDelegate
@@ -5126,8 +5158,9 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
   }
 
   throw FlutterError(
-      'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
-      'an issue with the localizations generation tool. Please file an issue '
-      'on GitHub with a reproducible sample app and the gen-l10n configuration '
-      'that was used.');
+    'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+    'an issue with the localizations generation tool. Please file an issue '
+    'on GitHub with a reproducible sample app and the gen-l10n configuration '
+    'that was used.',
+  );
 }

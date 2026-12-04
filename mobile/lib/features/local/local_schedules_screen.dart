@@ -23,6 +23,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/local/local_control_service.dart';
 import '../../core/local/local_models.dart';
+import '../../core/entitlements/entitlement_service.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import '../../core/widgets/she_kit.dart';
 import '../../l10n/app_localizations.dart';
@@ -83,6 +84,24 @@ class _LocalSchedulesScreenState extends ConsumerState<LocalSchedulesScreen> {
   }
 
   Future<void> _add() async {
+    // Advisory plan gate (2026-12-05). The board runs this schedule offline, so
+    // the backend never sees the creation — the app layer is the only place a
+    // gate can exist for local schedules. Advisory like every other gate:
+    // null entitlements (offline, signed-out, older backend) = proceed — this
+    // path is deliberately usable signed-out. Signed in on a plan without
+    // schedules, the upsell sheet shows instead of a doomed save.
+    final ents = await readEntitlementsOrNull(ref);
+    if (!mounted) return;
+    if (ents != null && !ents.allows('automations.schedules')) {
+      await showEntitlementLock(
+        context,
+        ents['automations.schedules'],
+        featureLabel:
+            AppLocalizations.of(context)?.schedules ?? 'Schedules',
+      );
+      return;
+    }
+
     final created = await showDialog<_ScheduleDraft>(
       context: context,
       builder: (_) => _ScheduleEditorDialog(devices: _devices),

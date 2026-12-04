@@ -1596,5 +1596,16 @@
   "featureWakeWord": "the hands-free wake word",
   "featureBackgroundListening": "always-on listening",
   "featureCustomCommands": "custom voice commands",
-  "featureEnergyMonitoring": "energy monitoring"
+  "featureEnergyMonitoring": "energy monitoring",
+  "planGrants": "Active bonuses",
+  "planBonus": "Bonus",
+  "planGift": "Gift",
+  "planGrantUntil": "until {date}",
+  "@planGrantUntil": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  }
 }

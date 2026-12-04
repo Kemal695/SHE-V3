@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -939,7 +940,11 @@ class AppLocalizationsAm extends AppLocalizations {
 
   @override
   String scenePartlyApplied(
-      String name, int ok, int failedCount, String failedList) {
+    String name,
+    int ok,
+    int failedCount,
+    String failedList,
+  ) {
     return '$name partly applied · $ok ok, $failedCount failed: $failedList';
   }
 
@@ -1978,7 +1983,11 @@ class AppLocalizationsAm extends AppLocalizations {
 
   @override
   String whenParamValue(
-      String name, String param, String comparator, String value) {
+    String name,
+    String param,
+    String comparator,
+    String value,
+  ) {
     return 'When $name.$param $comparator $value';
   }
 
@@ -2778,4 +2787,18 @@ class AppLocalizationsAm extends AppLocalizations {
 
   @override
   String get featureEnergyMonitoring => 'energy monitoring';
+
+  @override
+  String get planGrants => 'የንቁ ስጦታዎች';
+
+  @override
+  String get planBonus => 'ስጦታ';
+
+  @override
+  String get planGift => 'ስጦታ';
+
+  @override
+  String planGrantUntil(String date) {
+    return 'እስከ $date';
+  }
 }

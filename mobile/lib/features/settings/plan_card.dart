@@ -114,6 +114,24 @@ class PlanCard extends ConsumerWidget {
             const SizedBox(height: V3Spacing.sm),
             ...rows,
           ],
+          if (ents.grants.isNotEmpty) ...[
+            const SizedBox(height: V3Spacing.md),
+            Text(
+              l10n?.planGrants ?? 'Active bonuses',
+              style: TextStyle(
+                color: V3Colors.dim,
+                fontSize: V3Typography.overlineSize,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 1.2,
+              ),
+            ),
+            const SizedBox(height: V3Spacing.sm),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [for (final g in ents.grants) _grantChip(context, g, l10n)],
+            ),
+          ],
           if (upgrade) ...[
             const SizedBox(height: V3Spacing.md),
             SizedBox(
@@ -203,6 +221,68 @@ class PlanCard extends ConsumerWidget {
       _ => V3Colors.text2,
     };
   }
+
+  /// A chip for one grant beyond the plan: "Bonus · Devices · 10 · until
+  /// 2027-01-04". Customers should be able to SEE what they were given — a
+  /// gift nobody notices is a gift support has to re-explain on every call.
+  Widget _grantChip(
+      BuildContext context, EntitlementGrant g, AppLocalizations? l10n) {
+    final parts = <String>[
+      g.isCampaign ? (g.name ?? (l10n?.planGift ?? 'Gift')) : (l10n?.planBonus ?? 'Bonus'),
+      _grantFeatureLabel(g),
+      if (_grantValueLabel(g, l10n) case final v?) v,
+      if (g.expiresAt case final at?)
+        (l10n?.planGrantUntil(_plainDate(at)) ?? 'until ${_plainDate(at)}'),
+    ];
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: V3Colors.success.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(V3Radius.full),
+        border: Border.all(color: V3Colors.success.withValues(alpha: 0.4)),
+      ),
+      child: Text(
+        parts.join(' · '),
+        style: TextStyle(
+          color: V3Colors.success,
+          fontSize: V3Typography.badge,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+
+  String _grantFeatureLabel(EntitlementGrant g) {
+    const labels = {
+      'devices.total': 'Devices',
+      'scenes.max_scenes': 'Scenes',
+      'automations.max_rules': 'Automations',
+      'automations.schedules': 'Schedules',
+      'members.max_members': 'Members',
+      'homes.max_homes': 'Homes',
+      'energy.basic_monitoring': 'Energy monitoring',
+      'energy.history_days': 'Energy history (days)',
+      'voice.wake_word': 'Wake word',
+      'voice.background_listening': 'Background listening',
+      'voice.custom_commands': 'Custom commands',
+      'voice.max_custom_commands': 'Custom commands',
+    };
+    return labels[g.key] ??
+        g.key.split('.').last.replaceAll('_', ' ');
+  }
+
+  /// Numeric grants show the value; booleans are carried by the label itself
+  /// ("Energy monitoring" says on; "off" would be a restriction, shown as such).
+  String? _grantValueLabel(EntitlementGrant g, AppLocalizations? l10n) {
+    final v = g.value;
+    if (v is bool) return v ? null : 'off';
+    if (v is num) return v == -1 ? (l10n?.planQuotaUnlimited ?? 'Unlimited') : '$v';
+    return null;
+  }
+
+  /// Dates stay plain yyyy-MM-dd, like every other date on this card (intl's
+  /// date symbols are never initialised — DateFormat would throw).
+  String _plainDate(String iso) => iso.split('T').first;
 
   /// "Label   used / limit" plus a thin bar. Unlimited (-1) shows no bar —
   /// there is nothing to fill; a missing `used` shows the limit only.

@@ -166,16 +166,64 @@ class PlanInfo {
   }
 }
 
+/// One benefit currently granted beyond the plan — a support boost or a
+/// campaign giveaway ("Holiday bundle"). Mirrors the backend's GrantView.
+class EntitlementGrant {
+  const EntitlementGrant({
+    required this.source,
+    required this.key,
+    this.operation,
+    this.value,
+    this.grantedAt,
+    this.expiresAt,
+    this.reason,
+    this.name,
+  });
+
+  /// `OVERRIDE` (a support grant/restriction) or `CAMPAIGN` (a giveaway).
+  final String source;
+  final String key;
+  final String? operation;
+
+  /// `int` for numeric keys, `bool` for booleans.
+  final Object? value;
+  final String? grantedAt;
+  final String? expiresAt;
+  final String? reason;
+
+  /// Campaign name when [source] is `CAMPAIGN`.
+  final String? name;
+
+  bool get isCampaign => source == 'CAMPAIGN';
+
+  factory EntitlementGrant.fromJson(Map<String, dynamic> j) {
+    return EntitlementGrant(
+      source: (j['source'] ?? '') as String,
+      key: (j['key'] ?? '') as String,
+      operation: j['operation'] as String?,
+      value: j['value'],
+      grantedAt: j['grantedAt'] as String?,
+      expiresAt: j['expiresAt'] as String?,
+      reason: j['reason'] as String?,
+      name: j['name'] as String?,
+    );
+  }
+}
+
 /// The customer's whole entitlement set, keyed for lookup.
 class Entitlements {
-  /// [plan] is optional so pre-plan callers (and tests) keep compiling; it is
-  /// null when the response carried no plan block or the fetch failed.
-  const Entitlements(this.byKey, [this.plan]);
+  /// [plan] and [grants] are optional so pre-plan callers (and tests) keep
+  /// compiling; they are empty/null when the response carried no plan block
+  /// or no grants, or the fetch failed.
+  const Entitlements(this.byKey, [this.plan, this.grants = const []]);
 
   final Map<String, Entitlement> byKey;
 
   /// The plan block, when the endpoint supplied one.
   final PlanInfo? plan;
+
+  /// Active grants beyond the plan (support overrides + campaign giveaways).
+  final List<EntitlementGrant> grants;
 
   Entitlement? operator [](String key) => byKey[key];
 
@@ -229,7 +277,18 @@ final entitlementsProvider = FutureProvider<Entitlements>((ref) async {
     plan = PlanInfo.fromJson(Map<String, dynamic>.from(body['plan'] as Map));
   }
 
-  return Entitlements(map, plan);
+  // Grants beyond the plan (dynamic entitlements): each active support
+  // override or campaign giveaway, per key. Older backends omit the array.
+  var grants = const <EntitlementGrant>[];
+  if (body is Map && body['grants'] is List) {
+    grants = (body['grants'] as List)
+        .whereType<Map>()
+        .map((g) => EntitlementGrant.fromJson(Map<String, dynamic>.from(g)))
+        .where((g) => g.key.isNotEmpty)
+        .toList();
+  }
+
+  return Entitlements(map, plan, grants);
 });
 
 /// Read the entitlements without letting a network failure block the caller.
