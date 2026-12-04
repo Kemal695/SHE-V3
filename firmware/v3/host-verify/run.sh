@@ -296,7 +296,7 @@ echo "== 7. FW-03: one status + one config publish on MQTT connect =="
 # A duplicate config publish was added in 97202ed. On the R24 profile the
 # second ~8 KB cJSON payload dropped free heap from ~21 KB to 412 bytes and
 # broke OTA health checks. Extract the real connect block and count calls.
-sed -n '/ESP_LOGI(TAG, "MQTT connected/,/FULL-STATE SYNC ON RECONNECT/p' \
+sed -n '/case MQTT_EVENT_CONNECTED:/,/case MQTT_EVENT_DISCONNECTED:/p' \
     "$FW/she_mqtt.c" > mqtt_connect_extracted.inc
 grep -q 'MQTT_EVENT_CONNECTED' mqtt_connect_extracted.inc || {
     echo "FATAL: MQTT_EVENT_CONNECTED extraction matched nothing"; exit 1; }
