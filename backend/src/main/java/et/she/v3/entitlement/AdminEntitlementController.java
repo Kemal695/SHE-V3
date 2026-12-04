@@ -63,7 +63,27 @@ public class AdminEntitlementController {
     public ResponseEntity<Map<String, Object>> customerEntitlements(
             @PathVariable UUID customerId) {
         currentUser();
-        return ResponseEntity.ok(snapshot(entitlements.evaluate(customerId)));
+        Map<String, Object> body = snapshot(entitlements.evaluate(customerId));
+        // The grants mirror lets the console show WHAT is lifting this customer
+        // beyond the plan ("+5 devices, support, until Jan 5") next to the
+        // merged values — the same rows the plan card shows the customer.
+        body.put("grants", entitlements.activeGrants(customerId).stream()
+                .map(AdminEntitlementController::grantToMap)
+                .toList());
+        return ResponseEntity.ok(body);
+    }
+
+    private static Map<String, Object> grantToMap(EntitlementService.GrantView g) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("source", g.source());
+        m.put("key", g.key());
+        m.put("operation", g.operation());
+        m.put("value", g.value());
+        m.put("grantedAt", g.grantedAt());
+        m.put("expiresAt", g.expiresAt());
+        m.put("reason", g.reason());
+        m.put("name", g.name());
+        return m;
     }
 
     /**

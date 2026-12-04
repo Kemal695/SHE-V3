@@ -271,6 +271,89 @@ public class EntitlementService {
     }
 
     // ───────────────────────────────────────────────────────────────────────────
+    // Active grants (what the customer was given beyond — or had restricted from — the plan)
+    // ───────────────────────────────────────────────────────────────────────────
+
+    /**
+     * One row per benefit currently lifting or restricting this customer
+     * beyond their plan: active customer-scope overrides and active campaign
+     * enrollments, with campaign packages exploded per key so a plan card can
+     * render "+5 devices · until Jan 5" without re-deriving the merge.
+     *
+     * <p>Overrides are listed even when they DISABLE something — "support set
+     * your automation limit to 0" is information the customer may need. The
+     * engine remains the enforcement authority; this is the visibility mirror
+     * of the same two tables.
+     */
+    public record GrantView(String source, String key, String operation, Object value,
+                            Instant grantedAt, Instant expiresAt, String reason, String name) {}
+
+    @Transactional(readOnly = true)
+    public List<GrantView> activeGrants(UUID customerUserId) {
+        UUID tenantId = tenantOf(customerUserId);
+        tenantContext.setRlsGucs(tenantId, false);
+        Instant now = Instant.now();
+        List<GrantView> out = new ArrayList<>();
+
+        // 1. Support overrides on this customer (grants and restrictions alike)
+        List<Map<String, Object>> overrides = jdbc.queryForList("""
+                SELECT entitlement_key, operation, value, created_at, expires_at, reason
+                  FROM entitlement_overrides
+                 WHERE scope_type = 'CUSTOMER' AND scope_id = ?
+                   AND status = 'ACTIVE'
+                   AND (expires_at IS NULL OR expires_at > ?)
+                 ORDER BY created_at DESC
+                """, customerUserId, OffsetDateTime.ofInstant(now, java.time.ZoneOffset.UTC));
+        for (Map<String, Object> r : overrides) {
+            out.add(new GrantView("OVERRIDE",
+                    (String) r.get("entitlement_key"),
+                    (String) r.get("operation"),
+                    parseStoredValue(r.get("value")),
+                    toInstant(r.get("created_at")),
+                    toInstant(r.get("expires_at")),
+                    (String) r.get("reason"),
+                    null));
+        }
+
+        // 2. Campaign giveaways — one row per package key, named after the campaign
+        List<Map<String, Object>> enrollments = jdbc.queryForList("""
+                SELECT ce.package_snapshot, ce.granted_at, ce.expires_at, pc.name
+                  FROM campaign_enrollments ce
+                  JOIN promotion_campaigns pc ON pc.id = ce.campaign_id
+                 WHERE ce.customer_user_id = ?
+                   AND ce.status = 'ACTIVE'
+                   AND ce.expires_at > ?
+                 ORDER BY ce.granted_at DESC
+                """, customerUserId, OffsetDateTime.ofInstant(now, java.time.ZoneOffset.UTC));
+        for (Map<String, Object> r : enrollments) {
+            Map<String, Object> pkg;
+            try {
+                pkg = json.readValue(String.valueOf(r.get("package_snapshot")),
+                        new com.fasterxml.jackson.core.type.TypeReference<
+                                LinkedHashMap<String, Object>>() {});
+            } catch (Exception malformedSnapshot) {
+                continue;   // one bad row must not take the whole grants read down
+            }
+            for (Map.Entry<String, Object> e : pkg.entrySet()) {
+                out.add(new GrantView("CAMPAIGN", e.getKey(), null, e.getValue(),
+                        toInstant(r.get("granted_at")), toInstant(r.get("expires_at")),
+                        null, (String) r.get("name")));
+            }
+        }
+        return out;
+    }
+
+    /** JSONB scalar from {@code entitlement_overrides.value}: number or boolean. */
+    private Object parseStoredValue(Object raw) {
+        if (raw == null) return null;
+        try {
+            return json.readValue(String.valueOf(raw), Object.class);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    // ───────────────────────────────────────────────────────────────────────────
     // Plan view (what the customer is on — the /me companion to the key list)
     // ───────────────────────────────────────────────────────────────────────────
 
@@ -608,5 +691,14 @@ public class EntitlementService {
 
     private Instant toInstant(OffsetDateTime odt) {
         return odt == null ? null : odt.toInstant();
+    }
+
+    /** JDBC returns TIMESTAMPTZ as Timestamp/OffsetDateTime depending on the driver path. */
+    private Instant toInstant(Object ts) {
+        if (ts == null) return null;
+        if (ts instanceof java.sql.Timestamp t) return t.toInstant();
+        if (ts instanceof OffsetDateTime odt) return odt.toInstant();
+        if (ts instanceof java.time.LocalDateTime ldt) return ldt.toInstant(java.time.ZoneOffset.UTC);
+        return Instant.parse(String.valueOf(ts));
     }
 }

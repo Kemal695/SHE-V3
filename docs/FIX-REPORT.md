@@ -472,3 +472,51 @@ tranches.
 
 **With this PR, Wave 7's last open items (FW-06 hardware runtime proof, OTA
 retry) are closed. Wave 7 is formally complete.**
+
+## Dynamic entitlements — giveaways without plan edits (2026-12-05)
+
+Trigger: the owner reported that after the SEC-06 enforce flip a Free account
+still showed 14 paired devices and could still "schedule a device", and asked
+for a flexible way to grant, revoke, boost or temporarily hand out individual
+benefits without touching the customer's plan.
+
+**Diagnosis (no enforcement bug found):**
+
+1. **14 devices on Free** — enforcement gates *creation*; it never deletes
+   devices paired before the gate shipped. All 14 predate the enforce merge;
+   usage correctly reports `14/5` and the next claim is refused. Retroactive
+   deletion would be the hostile behavior, so none was added.
+2. **"Scheduling worked"** — two different features share the name. Server
+   automation rules with a SCHEDULE trigger are fully gated
+   (`automations.schedules=false`, `max_rules=0` on Free v2). **Local
+   schedules** run on the board over LAN with no internet by design
+   (offline-first); the server only mirrors them and cannot veto an offline
+   creation. The gap was that the *app* offered local schedule/scene creation
+   with no advisory check at all — now added (same upsell-sheet pattern as the
+   other creation flows; null entitlements = proceed, so the signed-out
+   local-first path is untouched).
+
+**What was built (the giveaway layer the engine already knew how to read):**
+
+- **Backend** — `CampaignService` + `AdminCampaignController`
+  (`/api/admin/campaigns`: create/activate/end/cancel, idempotent per-customer
+  enrollment, revoke; exclusive campaigns replace other active gifts; cancel
+  revokes gifts). `GET /api/v3/me/entitlements` and the admin customer
+  snapshot now carry `grants` — every active support override and campaign
+  giveaway, per key, with expiry. `EntitlementGuard` merge artifact cleaned.
+  Tests: `CampaignServiceTest` (13 — validation, lifecycle guards, idempotent
+  enrollment, exclusive replacement, window guard) + `MeGrantsWebTest` (2 —
+  wire shape + empty-array backward compatibility). Suite: 210/0/0/4.
+- **Admin console** — Giveaways page (campaign list, benefit-package editor,
+  window/duration, enrollment with revoke) + override modal upgrades:
+  plain-language operations, expiry presets (7/30/90 days) available for
+  **every** operation — the engine always accepted `expiresAt` on INCREASE,
+  only the UI hid it — and a before → after result preview.
+- **Mobile** — plan card renders active bonuses as chips
+  ("Bonus · Devices · 10 · until 2027-01-04"), and the local schedules/scenes
+  creation flows gained the advisory gate.
+
+Design rules preserved: overrides always beat campaigns in the engine; a
+support restriction is never undone by a giveaway; campaign packages are
+absolute values snapshotted at grant time (D-06/D-14), so editing a campaign
+never changes gifts already handed out.

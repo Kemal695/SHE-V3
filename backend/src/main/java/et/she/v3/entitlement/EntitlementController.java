@@ -57,7 +57,23 @@ public class EntitlementController {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("data", entries);
         body.put("plan", toPlanBlock(entitlements.planOf(user.userId())));
+        body.put("grants", entitlements.activeGrants(user.userId()).stream()
+                .map(EntitlementController::toGrant)
+                .toList());
         return ResponseEntity.ok(body);
+    }
+
+    private static Map<String, Object> toGrant(EntitlementService.GrantView g) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("source", g.source());
+        m.put("key", g.key());
+        m.put("operation", g.operation());
+        m.put("value", g.value());
+        m.put("grantedAt", g.grantedAt());
+        m.put("expiresAt", g.expiresAt());
+        m.put("reason", g.reason());
+        m.put("name", g.name());
+        return m;
     }
 
     private static Map<String, Object> toPlanBlock(EntitlementService.PlanView p) {

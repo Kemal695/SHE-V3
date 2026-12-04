@@ -81,6 +81,12 @@ function formatValue(v: number | boolean | null | undefined): string {
   return String(v);
 }
 
+/** datetime-local inputs want local wall-clock, not an ISO Z string. */
+function toLocalInput(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 function shortId(id: string | null | undefined): string {
   return id ? `${id.slice(0, 8)}…` : '—';
 }
@@ -241,7 +247,32 @@ export default function EntitlementsPage() {
               onRetry={() => snapshotQuery.refetch()}
             />
           ) : (
-            <div className="overflow-x-auto">
+            <>
+              {(snapshotQuery.data?.grants?.length ?? 0) > 0 && (
+                <div className="mb-4 flex flex-wrap gap-2">
+                  {snapshotQuery.data!.grants!.map((g, i) => (
+                    <span
+                      key={`${g.source}-${g.key}-${i}`}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs"
+                      title={g.reason ?? g.name ?? ''}
+                    >
+                      <span className="font-medium">
+                        {g.source === 'CAMPAIGN' ? `Giveaway: ${g.name ?? 'campaign'}` : `Support: ${g.operation ?? 'grant'}`}
+                      </span>
+                      <span className="text-text-secondary">·</span>
+                      <code>{g.key}</code>
+                      <span className="text-text-secondary">= {formatValue(g.value)}</span>
+                      {g.expiresAt && (
+                        <>
+                          <span className="text-text-secondary">·</span>
+                          <span className="text-text-secondary">until {new Date(g.expiresAt).toLocaleDateString()}</span>
+                        </>
+                      )}
+                    </span>
+                  ))}
+                </div>
+              )}
+              <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-white/5 text-xs uppercase tracking-wider text-text-secondary">
@@ -284,6 +315,7 @@ export default function EntitlementsPage() {
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </CardBody>
       </Card>
@@ -419,6 +451,7 @@ function CreateOverrideModal({
   const [value, setValue] = useState('');
   const [priority, setPriority] = useState('100');
   const [expiresAt, setExpiresAt] = useState('');
+  const [expiryDays, setExpiryDays] = useState(-1);
   const [reason, setReason] = useState('');
   const [approvedBy, setApprovedBy] = useState('');
 
@@ -439,6 +472,46 @@ function CreateOverrideModal({
     }
     return null;
   }, [selectedKey, takesValue, numericOnly, operation]);
+
+  /**
+   * "What will this customer actually see?" — the current effective value
+   * against the value after the override, with the expiry spelled out. A
+   * giveaway tool that surprises the operator is how restrictions get handed
+   * out by accident.
+   */
+  function previewText(): string {
+    if (!selectedKey) return 'pick an entitlement key';
+    const cur = effective[entitlementKey];
+    const show = (v: number | boolean | null | undefined) =>
+      v === undefined ? '—' : v === -1 ? 'unlimited' : String(v);
+    const num = Number(value);
+    let next: string;
+    switch (operation) {
+      case 'ENABLE':
+        next = 'true';
+        break;
+      case 'DISABLE':
+        next = 'false';
+        break;
+      case 'SET_UNLIMITED':
+        next = 'unlimited';
+        break;
+      case 'INCREASE':
+        next = Number.isNaN(num) || typeof cur !== 'number' ? '—'
+            : cur === -1 ? 'unlimited' : String(cur + num);
+        break;
+      case 'DECREASE':
+        next = Number.isNaN(num) || typeof cur !== 'number' ? '—'
+            : cur === -1 ? '—' : String(Math.max(0, cur - num));
+        break;
+      default:
+        next = show(selectedKey.type === 'BOOLEAN' ? value === 'true' : Number(value));
+    }
+    const until = expiresAt
+      ? ` · until ${new Date(expiresAt).toLocaleDateString()}`
+      : ' · permanent';
+    return `${entitlementKey}: ${show(cur)} → ${next}${until}`;
+  }
 
   // A gate without its allowance: the override succeeds, the feature does not
   // work. Warn before it is created rather than after the customer complains.
@@ -468,7 +541,7 @@ function CreateOverrideModal({
     if (takesValue) {
       body.value = selectedKey?.type === 'BOOLEAN' ? value === 'true' : Number(value);
     }
-    if (operation === 'TEMPORARY_GRANT') {
+    if (expiresAt) {
       body.expiresAt = new Date(expiresAt).toISOString();
     }
     if (approvalRequired && approvedBy.trim()) {
@@ -531,13 +604,13 @@ function CreateOverrideModal({
               onChange={(e) => setOperation(e.target.value as OverrideOperation)}
               className="mt-1 w-full"
             >
-              <option value="REPLACE">REPLACE (absolute)</option>
-              <option value="ENABLE">ENABLE</option>
-              <option value="DISABLE">DISABLE</option>
-              <option value="INCREASE">INCREASE</option>
-              <option value="DECREASE">DECREASE</option>
-              <option value="SET_UNLIMITED">SET_UNLIMITED</option>
-              <option value="TEMPORARY_GRANT">TEMPORARY_GRANT</option>
+              <option value="REPLACE">Set the limit to a value</option>
+              <option value="ENABLE">Turn a feature on</option>
+              <option value="DISABLE">Turn a feature off</option>
+              <option value="INCREASE">Add to the current limit (+N)</option>
+              <option value="DECREASE">Remove from the current limit (−N)</option>
+              <option value="SET_UNLIMITED">Make it unlimited</option>
+              <option value="TEMPORARY_GRANT">Grant temporarily (expiry required)</option>
             </Select>
           </label>
 
@@ -574,17 +647,47 @@ function CreateOverrideModal({
           </label>
         </div>
 
-        {operation === 'TEMPORARY_GRANT' && (
-          <label className="block">
-            <span className="text-xs text-text-secondary">Expires at (required)</span>
+        <div className="rounded-lg border border-white/10 bg-white/5 p-3">
+          <p className="text-xs text-text-secondary">
+            <strong className="text-text-primary">Result:</strong> {previewText()}
+          </p>
+        </div>
+
+        <div>
+          <span className="text-xs text-text-secondary">
+            Expires{' '}
+            {operation === 'TEMPORARY_GRANT'
+              ? '(required)'
+              : '(optional — leave empty to make it permanent)'}
+          </span>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            {[
+              { label: 'Permanent', days: 0 },
+              { label: '7 days', days: 7 },
+              { label: '30 days', days: 30 },
+              { label: '90 days', days: 90 },
+            ].map((p) => (
+              <Button
+                key={p.label}
+                variant="ghost"
+                size="sm"
+                className={expiryDays === p.days ? 'ring-1 ring-primary' : ''}
+                onClick={() => {
+                  setExpiryDays(p.days);
+                  setExpiresAt(p.days === 0 ? '' : toLocalInput(new Date(Date.now() + p.days * 86_400_000)));
+                }}
+              >
+                {p.label}
+              </Button>
+            ))}
             <Input
               type="datetime-local"
               value={expiresAt}
-              onChange={(e) => setExpiresAt(e.target.value)}
-              className="mt-1 w-full"
+              onChange={(e) => { setExpiresAt(e.target.value); setExpiryDays(-1); }}
+              className="w-56"
             />
-          </label>
-        )}
+          </div>
+        </div>
 
         <label className="block">
           <span className="text-xs text-text-secondary">Reason (required, goes into the audit log)</span>

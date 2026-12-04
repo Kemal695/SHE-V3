@@ -23,6 +23,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/local/local_control_service.dart';
 import '../../core/local/local_models.dart';
+import '../../core/entitlements/entitlement_service.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import '../../core/widgets/she_kit.dart';
 import '../../l10n/app_localizations.dart';
@@ -84,6 +85,21 @@ class _LocalScenesScreenState extends ConsumerState<LocalScenesScreen> {
   }
 
   Future<void> _add() async {
+    // Advisory plan gate (2026-12-05), same reasoning as local schedules: the
+    // board runs these scenes offline, so this is the only gate there is.
+    // hasRoom('scenes.max_scenes') is advisory (it counts server scenes);
+    // null entitlements = proceed, keeping the signed-out local path intact.
+    final ents = await readEntitlementsOrNull(ref);
+    if (!mounted) return;
+    if (ents != null && !ents.hasRoom('scenes.max_scenes')) {
+      await showEntitlementLock(
+        context,
+        ents['scenes.max_scenes'],
+        featureLabel: AppLocalizations.of(context)?.scenes ?? 'Scenes',
+      );
+      return;
+    }
+
     final created = await showDialog<_SceneDraft>(
       context: context,
       builder: (_) => _SceneEditorDialog(devices: _devices),

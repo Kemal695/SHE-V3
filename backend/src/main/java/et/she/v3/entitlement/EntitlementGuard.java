@@ -222,7 +222,8 @@ public class EntitlementGuard {
     }
 
     /** Boolean gate for feature flags that belong to a tier rather than a quota. */
-    public void assertFeature(UUID customerUserId, String point, String key) {        Mode mode = modeFor(point);
+    public void assertFeature(UUID customerUserId, String point, String key) {
+        Mode mode = modeFor(point);
         if (mode == Mode.OFF) {
             return;
         }
