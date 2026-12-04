@@ -69,8 +69,68 @@ export interface EntitlementSnapshot {
   customerId: string;
   effective: Record<string, EntitlementScalar>;
   lineage: Record<string, KeyLineage>;
+  /** Active grants beyond the plan: support overrides + campaign giveaways, per key. */
+  grants?: GrantRow[];
   evaluatedAt: string;
   warnings: string[];
+}
+
+/** One benefit currently lifting/restricting a customer beyond their plan. */
+export interface GrantRow {
+  source: 'OVERRIDE' | 'CAMPAIGN';
+  key: string;
+  operation: OverrideOperation | null;
+  value: EntitlementScalar | null;
+  grantedAt: string | null;
+  expiresAt: string | null;
+  reason: string | null;
+  /** Campaign name when source === 'CAMPAIGN'. */
+  name: string | null;
+}
+
+// ---- Campaigns (giveaway layer, 2026-12-05) ----------------------------------
+
+export type CampaignStatus = 'DRAFT' | 'ACTIVE' | 'ENDED' | 'CANCELED';
+
+export type CampaignType =
+  | 'HOLIDAY' | 'BIRTHDAY' | 'SIGNUP' | 'REFERRAL' | 'LOYALTY'
+  | 'COMPENSATION' | 'BETA' | 'TENANT_EXCLUSIVE';
+
+export interface Campaign {
+  id: string;
+  name: string;
+  type: CampaignType;
+  segmentPlans: string[];
+  entitlementPackage: Record<string, EntitlementScalar>;
+  durationDays: number;
+  startsAt: string;
+  endsAt: string;
+  exclusive: boolean;
+  status: CampaignStatus;
+  createdAt: string;
+}
+
+export interface CampaignEnrollment {
+  id: string;
+  campaignId: string;
+  customerUserId: string;
+  grantedAt: string;
+  expiresAt: string;
+  packageSnapshot: Record<string, EntitlementScalar>;
+  source: 'AUTO' | 'MANUAL' | 'CODE';
+  status: 'ACTIVE' | 'EXPIRED' | 'CANCELED';
+}
+
+export interface CreateCampaignBody {
+  name: string;
+  type: CampaignType;
+  segmentPlans: string[];
+  entitlementPackage: Record<string, EntitlementScalar>;
+  durationDays: number;
+  startsAt: string;
+  endsAt: string;
+  exclusive?: boolean;
+  status?: 'DRAFT' | 'ACTIVE';
 }
 
 export interface CreateOverrideBody {
@@ -117,6 +177,37 @@ export const entitlementsApi = {
 
   customer: (customerId: string) =>
     api.get<EntitlementSnapshot>(`/api/admin/customers/${customerId}/entitlements`),
+};
+
+// ---- Campaigns API ------------------------------------------------------------
+
+export const campaignsApi = {
+  list: (status?: CampaignStatus | '') => {
+    const qs = status ? `?status=${status}` : '';
+    return api.get<ApiSuccess<Campaign[]>>(`/api/admin/campaigns${qs}`);
+  },
+
+  create: (body: CreateCampaignBody) =>
+    api.post<ApiSuccess<Campaign>>('/api/admin/campaigns', body),
+
+  activate: (id: string) =>
+    api.post<ApiSuccess<Campaign>>(`/api/admin/campaigns/${id}/activate`, {}),
+
+  end: (id: string) =>
+    api.post<ApiSuccess<Campaign>>(`/api/admin/campaigns/${id}/end`, {}),
+
+  cancel: (id: string) =>
+    api.post<ApiSuccess<Campaign>>(`/api/admin/campaigns/${id}/cancel`, {}),
+
+  enrollments: (id: string) =>
+    api.get<ApiSuccess<CampaignEnrollment[]>>(`/api/admin/campaigns/${id}/enrollments`),
+
+  /** Idempotent: an active enrollment is returned untouched on retry. */
+  enroll: (id: string, customerId: string) =>
+    api.post<ApiSuccess<CampaignEnrollment>>(`/api/admin/campaigns/${id}/enrollments`, { customerId }),
+
+  cancelEnrollment: (id: string, customerId: string) =>
+    api.delete<ApiSuccess<CampaignEnrollment>>(`/api/admin/campaigns/${id}/enrollments/${customerId}`),
 };
 
 // ---- Helpers -----------------------------------------------------------------
