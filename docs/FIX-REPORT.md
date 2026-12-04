@@ -226,15 +226,39 @@ FW-07 BENCH: ALL 6 CHECKS PASSED
 cycle required" state was resolved by USB recovery; it is retained here as
 the diagnostic chain that found the duplicated publish.
 
-A follow-up OTA confirmation attempt (version `3.0.14`, same corrected image)
-downloaded in 193.7 s and reached `{"status":"rebooting"}`, but emitted no
-terminal `success`/`failed` inside the 900 s listener window. After that
-reboot the bench board answered ICMP at `192.168.1.8` but exposed no local
-HTTPS/MQTT service, and `COM3` disappeared from the host, so the post-OTA
-boot state could not be serial-captured. **No terminal health-confirmed OTA
-is claimed from that attempt**; the FW-07 CLOSED status rests on the USB
-flash plus the 6/6 device bench above, and the board needs USB reconnected
-(or a physical power cycle) before any further OTA confirmation.
+The first follow-up OTA attempt (version `3.0.14`, same corrected image)
+downloaded in 193.7 s and reached `rebooting` but emitted no terminal status.
+That was **not** a firmware regression: the local stack had been restarted
+without the Spring backend, so EMQX's HTTP authn webhook
+(`http://she-backend:8080/internal/mqtt/auth`) failed with `econnrefused`;
+after the backend was restored, the bench node was still flagged
+`is_quarantined=true` with no audit record, and the backend logged
+`MQTT auth DENY: node is quarantined — cn=10061cae5328`. The stale flag was
+released through the local DB (the original provisioning record had
+`is_quarantined=false`), MQTT auth logged `ALLOW`, and the board reconnected.
+Its DHCP lease had also moved from `192.168.1.8` to `192.168.1.15`, which
+explains the earlier false "board offline" reading.
+
+The confirmation was re-run with a live auth chain (version `3.0.15`, same
+1,903,904-byte image):
+
+```text
+[+   0.5s] RX {"status":"downloading","version":"3.0.15","error":null}
+[+ 193.3s] RX {"status":"rebooting","version":"3.0.15","error":null}
+[+ 510.1s] RX {"status":"success","version":"pre-f01-203-gbd3d77c-dirty","error":null}
+TERMINAL: {"status":"success","version":"pre-f01-203-gbd3d77c-dirty","error":null}
+RESULT: OTA OK — new image booted and passed the health check
+```
+
+The simultaneous serial capture shows the OTA partition boot
+(`rst:0xc`, `boot:0x17`, app loaded at `0x1f0000`,
+`pre-f01-203-gbd3d77c-dirty`), `Step 12: OTA PENDING_VERIFY — starting 5-min
+health check task`, exactly **one** config publish (7,880 bytes, `heap=22256`),
+and `HEAP ota_health/window` staying around `40,324` bytes free / `32,768`
+largest block across the whole 300 s window. The full FW-07 bench was then
+repeated against the OTA-committed image at `192.168.1.15`: **6/6 passed**
+again (`retry_after=29`, escalation `59`, correct PoP `200` after expiry).
+**FW-07 is now both hardware-bench-confirmed and terminal-OTA-confirmed.**
 
 ## MOB-02 — LAN TLS was verification-off; device-cert pinning (D2-A, 2026-12-03)
 

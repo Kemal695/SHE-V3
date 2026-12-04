@@ -63,7 +63,7 @@ when it surfaces.
 | FW-04 | Medium | Firmware | OTA robustness gaps around the signature path | P2 | S | CLOSED | PR #52 (strict payload validation) + bench battery 44/44 + real OTA (PR #54 evidence) |
 | FW-05 | Medium | Firmware | relay_test cycles every load, leaves all relays OFF | P2 | S | CLOSED | Wave 8–11 (PR #22) |
 | FW-06 | Medium | Firmware | Relay/scene/rule/schedule state mutated from multiple tasks unlocked | P2 | M | CLOSED | PR #13 (`b9d07f7` mutex) + 48-toggle bench proof (PR #17) |
-| FW-07 | Medium | Firmware | PoP in retained config; no LAN brute-force throttle; weak defaults | P2 | M | CLOSED | PoP persistence confirmed by decision D1 (ADR-015, 2026-12-03). Per-source 401 backoff: `auth_backoff.c` (pure C99) + gate wired into all 15 PoP sites in local_ctrl/local_ext; 9-case host battery + dual-stack peer-key regression in CI (`Firmware host checks`, production code extracted VERBATIM); real 5.1.4 build green. Device bench on board `10061cae5328` exposed the IPv4-mapped-IPv6 peer-key bug; after fix the FULL 6-CHECK BENCH PASSED on hardware (429 retry_after 30 then 60; correct PoP cannot skip lock; 200 after expiry). Corrected image flashed via USB with NVS preserved; OTA health cause (duplicate 7.9 KB config publish) also fixed |
+| FW-07 | Medium | Firmware | PoP in retained config; no LAN brute-force throttle; weak defaults | P2 | M | CLOSED | PoP persistence confirmed by decision D1 (ADR-015, 2026-12-03). Per-source 401 backoff: `auth_backoff.c` (pure C99) + gate wired into all 15 PoP sites in local_ctrl/local_ext; 9-case host battery + dual-stack peer-key regression in CI (`Firmware host checks`, production code extracted VERBATIM); real 5.1.4 build green. Device bench on board `10061cae5328` exposed the IPv4-mapped-IPv6 peer-key bug; after fix the FULL 6-CHECK BENCH PASSED on hardware (429 retry_after 29/30 then 59/60; correct PoP cannot skip lock; 200 after expiry). Corrected image flashed via USB with NVS preserved; OTA health cause (duplicate 7.9 KB config publish) fixed and TERMINAL OTA SUCCESS captured at +510 s (`pre-f01-203-gbd3d77c-dirty`) with one config publish and ~40 KB heap through the 300 s health window; bench repeated 6/6 on the OTA-committed image |
 | FW-08 | Medium | Firmware | Broker hijack via unauthenticated LAN discovery persisted to NVS | P2 | M | PARTIAL | TLS gate landed (PRs #52/#53); bench pending rogue-host session (FW08-BENCH-CARD) → 65/90 |
 | FW-09 | Medium | Firmware | Remote factory_reset and reboot lack a confirmation step | P2 | S | CLOSED | Wave 11 (two-step reboot/factory_reset); firmware live via OTA 2026-12-03 |
 | INF-03 | Medium | Infra/CI | EMQX_KEY_PASSWORD missing from .env.example | P1 | S | CLOSED | Wave 8–11 (PR #22) |
@@ -161,8 +161,9 @@ when it surfaces.
   device-side evidence pending on the PARTIAL rows: FW-08 bench, FW-01
   factory-floor run, FW-10/11 device soak, ADM-12 remaining surfaces,
   MOB-13 native-Amharic review, QUA-02 tranches. FW-07's full 6-check
-  escalation bench passed on hardware after USB recovery and the duplicate
-  MQTT config-publish fix.
+  escalation bench passed on hardware (twice — after USB recovery and again
+  after the OTA), and the duplicate MQTT config-publish fix passed a terminal
+  OTA health check.
   MOB-15 reported-not-fixed follow-ups (flushPending retry cap, active_home
   systemic-failure surfacing) are tracked in the row.
 - Path to 90/90: SEC-06 graduation (+1). Every PARTIAL → CLOSED upgrade
