@@ -58,6 +58,69 @@ final _profileEmailProvider = FutureProvider<String?>((ref) async {
 final _voiceLocaleProvider =
     FutureProvider<String?>((ref) => SecureStorage.getVoiceLocale());
 
+/// The current user's role in the active home, straight from
+/// `GET /api/v3/homes` → `HomeResponse.role`. Do NOT derive this by comparing
+/// ownerUserId with the signed-in id: that makes every non-owner a MEMBER and
+/// silently mislabels an ADMIN or GUEST.
+final _activeHomeRoleProvider =
+    FutureProvider.family<String?, String>((ref, homeId) async {
+  final homes = await ref.read(nodeServiceProvider).listHomes();
+  for (final h in homes) {
+    if (h.id == homeId) return h.role;
+  }
+  return null;
+});
+
+/// Small role pill shown beside the home name in the identity header.
+///
+/// Hidden (rather than showing a wrong label) when the backend predates the
+/// `role` field or the caller has no membership — a platform admin may read
+/// any home in the tenant without belonging to it.
+class _RoleBadge extends StatelessWidget {
+  const _RoleBadge(this.role);
+
+  final String? role;
+
+  @override
+  Widget build(BuildContext context) {
+    final raw = role?.trim();
+    if (raw == null || raw.isEmpty) return const SizedBox.shrink();
+    final upper = raw.toUpperCase();
+    final label = upper[0] + upper.substring(1).toLowerCase();
+    final Color fg;
+    switch (upper) {
+      case 'OWNER':
+        fg = V3Colors.warning;
+        break;
+      case 'ADMIN':
+        fg = V3Colors.primary;
+        break;
+      case 'MEMBER':
+        fg = V3Colors.successAlt;
+        break;
+      default:
+        fg = V3Colors.dim;
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: fg.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: fg.withOpacity(0.35)),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: fg,
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.3,
+        ),
+      ),
+    );
+  }
+}
+
 class MoreScreen extends ConsumerStatefulWidget {
   const MoreScreen({super.key});
 
@@ -103,6 +166,7 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final emailAsync = ref.watch(_profileEmailProvider);
+    final roleAsync = ref.watch(_activeHomeRoleProvider(_homeId));
     final queuedCount = ref.watch(commandQueueProvider).length;
     final profileImage = ref.watch(profileImageProvider);
 
@@ -137,13 +201,27 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          l?.dashboard ?? 'My Home',
-                          style: TextStyle(
-                            color: V3Colors.ink,
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                          ),
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                l?.dashboard ?? 'My Home',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: V3Colors.ink,
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: V3Spacing.sm),
+                            roleAsync.when(
+                              data: _RoleBadge.new,
+                              loading: () => const SizedBox.shrink(),
+                              error: (_, __) => const SizedBox.shrink(),
+                            ),
+                          ],
                         ),
                         const SizedBox(height: 2),
                         emailAsync.when(

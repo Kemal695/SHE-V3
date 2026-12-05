@@ -17,9 +17,16 @@ public class HomeDtos {
     public record UpdateHomeRequest(@Size(max = 100) String name, String address,
                                     Double latitude, Double longitude) {}
 
+    /**
+     * @param role the CALLING user's role in this home — OWNER / ADMIN / MEMBER /
+     *             GUEST — so the app can show it without inferring identity from
+     *             {@code owner_user_id}. Null when the caller has no membership
+     *             (a platform or tenant admin looking at someone else's home).
+     */
     public record HomeResponse(UUID id, String name, String address,
                                Double latitude, Double longitude,
-                               UUID owner_user_id, String created_at) {}
+                               UUID owner_user_id, String created_at,
+                               String role) {}
 
     // ─── Room ────────────────────────────────────────────────────────────────
     public record CreateRoomRequest(@NotBlank @Size(max = 100) String name, String icon, Integer sort_order) {}
