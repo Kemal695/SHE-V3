@@ -31,6 +31,8 @@ import '../../core/network/active_home.dart';
 import '../../features/device_detail/node_service.dart';
 import '../../features/settings/robi_wake_tile.dart';
 import '../../features/settings/plan_card.dart';
+import '../../features/settings/server_settings_dialog.dart';
+import '../../core/network/base_url_provider.dart';
 import '../../core/storage/secure_storage.dart';
 import '../../core/storage/settings_store.dart';
 import '../../core/providers/profile_provider.dart';
@@ -291,15 +293,16 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
                   ? '/node/$_nodeId/telemetry'
                   : '/devices?homeId=$_homeId'),
             ),
-            // Settings existed as a route with no entry point, so the two
-            // things that live ONLY there — voice language and the server
-            // base URL — could not be reached at all. The rest of that screen
-            // is mirrored here, so this is the one tile it still needs.
+            // The only thing SettingsScreen had that More did not: the server
+            // base URL. Everything else on that page (plan card, profile,
+            // subscription, voice language, Robi, version, logout) is already
+            // here, so the duplicate screen is gone and this is its one useful
+            // row, moved into Preferences where it belongs.
             _tile(
-              icon: Icons.settings_outlined,
-              title: AppLocalizations.of(context)?.settings ?? 'Settings',
-              subtitle: 'Voice language, server & version',
-              onTap: () => context.push('/settings'),
+              icon: Icons.dns_outlined,
+              title: AppLocalizations.of(context)?.server ?? 'Server',
+              subtitle: ref.watch(apiBaseUrlProvider),
+              onTap: () => showServerSettingsDialog(context, ref),
             ),
             const Divider(indent: 16, endIndent: 16),
 
