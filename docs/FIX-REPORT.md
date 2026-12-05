@@ -520,3 +520,97 @@ Design rules preserved: overrides always beat campaigns in the engine; a
 support restriction is never undone by a giveaway; campaign packages are
 absolute values snapshotted at grant time (D-06/D-14), so editing a campaign
 never changes gifts already handed out.
+
+---
+
+## 2026-12-06 — Quota conformance: every client strictly per plan (V53)
+
+**Product rule (user, verbatim):** *"every client must get our services
+according to their preferred plan, there must be no additional plan if there
+is any give away."* Two readings, both implemented:
+
+1. Every client's **existing** footprint must match their plan — the
+   grandfathering left by SEC-06's creation-only gating (28 devices on a
+   5-device plan) has to end, without deleting customer data.
+2. A giveaway may only ever **add**. A gift that *replaces* a value could
+   take away what the customer already paid for (a "10 devices" gift on a
+   Premium customer with 15 = a hidden downgrade), which would make the gift
+   a plan change in disguise — exactly what must never happen.
+
+**Engine change — giveaways only lift.** `EntitlementEngine` now merges each
+campaign key additively (`lift`): numbers take the max, booleans OR, a gift
+smaller-or-equal to the current value changes nothing (value *and* lineage
+stay PLAN). Ported golden test T11 to the new semantics; T21–T23 pin the
+rule. Pinned in `CampaignServiceTest`: enrollment writes
+`campaign_enrollments` only — never `subscriptions`, never `plan_versions`.
+A giveaway is never a plan.
+
+**Conformance sweep (V53).** Migration adds `quota_locks`, `quota_states`,
+`quota_keepers` (RLS like every customer table). `QuotaSweepService`
+reconciles the five countable keys per customer:
+
+- **Grace.** First sight of over-quota stamps `over_since`/`grace_until`
+  (`ENT_QUOTA_GRACE_DAYS`, default 14). Nothing pauses during the window;
+  `GET /api/v3/me/quota` shows the customer where they stand.
+- **Soft lock.** After grace (and only in `ENT_CHECK_SWEEP_MODE=enforce`),
+  the excess *pauses*: `quota_locks` rows — never a delete, never a domain
+  column. Everything auto-releases the moment the customer conforms again
+  (upgrade, a new gift, or deleting other resources).
+- **Keepers.** The customer picks what survives (`PUT
+  /api/v3/me/quota/keepers`); the sweep pauses non-keepers first (newest
+  first), and a keeper change realigns existing locks immediately. Without a
+  choice the oldest resources survive.
+- **Ordering.** Homes sweep first: locking an excess home freezes its
+  contents and stops them counting, releasing headroom for the keys after it.
+
+**Usage semantics.** `UsageResolver` counts ACTIVE resources (locks and
+locked-home contents excluded) — so a paused device stops consuming quota,
+the plan card shows `5/5` instead of `28/5`, and deleting/unlocking frees a
+slot. Without an RLS context the lock rows are invisible and counts fall
+back to the pre-V53 numbers (fail open to grandfathering, never to phantom
+locks).
+
+**Runtime gates (QuotaLocks, `403 RESOURCE_LOCKED`).** SEC-06 gates creation;
+this gates operation: device writes (user, scene fan-out and automation
+alike), node commands (a node with any paused device is inoperable —
+`group_set` is not a side door), scene activation, manual automation trigger
+(scheduled/sensor paths skip paused rules silently), and creates inside a
+paused home (claim/scene/automation/member/room — a paused home must not
+become an uncounted free store). A paused member loses operational access to
+the home; the owner is never counted, so never locked.
+
+**Nightly job.** `ScheduledJobs.quotaConformanceSweep()` 03:30 UTC (after the
+02:15 subscription lifecycle sweep, so same-night downgrades are picked up),
+per-customer transactions, QUA-01 job lock, per-customer advisory lock
+(D-03 idiom). Admin can run it per customer on demand.
+
+**Rollout lever**, same D-07 idiom as the seven creation points:
+`ENT_CHECK_SWEEP_MODE` = off | shadow | enforce (default **enforce** — this
+is the point of the feature; shadow logs what would pause). Grace days:
+`ENT_QUOTA_GRACE_DAYS` (default 14). Both documented in `infra/.env.example`.
+
+**Console** — Entitlements gains a "Plan conformance" card per customer:
+per key the plan limit, active/paused counts, state badge
+(WITHIN/GRACE/ENFORCED), grace window, expandable resource list with
+paused/keeper badges; "Run sweep now" with an inline outcome summary; and a
+per-key "Release" support lever (starts a FRESH grace window — never disables
+conformance). Sweep mode and grace days are surfaced with a warning when the
+lever is not enforce.
+
+**Mobile** — over-quota banner on the plan card ("Devices · 6/5 · the excess
+pauses on 2026-12-20", or "23 paused" once enforced) opening the keeper
+picker: checkable resource list, count/limit chip, paused/keeping badges,
+save per changed key. Same failure policy as the rest of the card: no fetch,
+no banner — the backend stays the gate. ARB strings en + am.
+
+**Verification.** Backend suite 231/0/0/4 (19 new: sweep state machine,
+keeper ordering/validation, auto-release, engine lift T21–T23, campaign
+plan-table invariant, `/me/quota` + keepers wire shape). Console: eslint 0,
+tsc clean, 33/33 tests, production build. Mobile: flutter analyze 0 new
+issues (104 baseline), 220/220 tests.
+
+**What is deliberately NOT done:** no retroactive deletion, ever (a paused
+resource keeps its history, its automations' definitions and its data); no
+device-tile lock badges in the device list (the 403 dialog already explains
+the pause; the quota banner + keeper sheet carry the affordance) — both are
+candidates for a follow-up if wanted.
