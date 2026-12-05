@@ -1607,5 +1607,42 @@
         "type": "String"
       }
     }
-  }
+  },
+  "planQuotaOverTitle": "Over your plan limit",
+  "planQuotaOverUntil": "The excess pauses on {date}.",
+  "@planQuotaOverUntil": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "planQuotaChooseCta": "Choose what stays active",
+  "quotaKeepersTitle": "Choose what stays active",
+  "quotaKeepersHint": "Unchecked resources pause when the grace window ends. Nothing is deleted — upgrading, a bonus or deleting others brings them back.",
+  "quotaKeepersSelected": "{count} / {limit} selected",
+  "@quotaKeepersSelected": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "quotaKeepersSave": "Save choices",
+  "quotaKeepersSaved": "Saved — your choices apply immediately",
+  "quotaKeepersFailed": "Could not save — try again",
+  "quotaPausedBadge": "paused",
+  "quotaKeeperBadge": "keeping",
+  "quotaPausedCount": "{n} paused",
+  "@quotaPausedCount": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  },
+  "quotaAllWithin": "You're within your plan — nothing to choose."
 }

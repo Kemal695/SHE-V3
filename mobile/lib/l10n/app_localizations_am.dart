@@ -2801,4 +2801,50 @@ class AppLocalizationsAm extends AppLocalizations {
   String planGrantUntil(String date) {
     return 'እስከ $date';
   }
+
+  @override
+  String get planQuotaOverTitle => 'ከእቅድዎ ገደብ በላይ';
+
+  @override
+  String planQuotaOverUntil(String date) {
+    return 'ተጨማሪዎቹ በ$date ይቆማሉ።';
+  }
+
+  @override
+  String get planQuotaChooseCta => 'የሚቀጥሉትን ይምረጡ';
+
+  @override
+  String get quotaKeepersTitle => 'የሚቀጥሉትን ይምረጡ';
+
+  @override
+  String get quotaKeepersHint =>
+      'ያልተመረጡት በሚሰጠው ችሮታ ጊዜ ሲያበቃ ይቆማሉ። ምንም አይሰረዝም — እቅድን ማሳደግ፣ ጉርሻ ወይም ሌሎችን ማጥፋት ሲመለሱ ይነሳሉ።';
+
+  @override
+  String quotaKeepersSelected(String count, String limit) {
+    return '$count / $limit ተመርጧል';
+  }
+
+  @override
+  String get quotaKeepersSave => 'ምርጫዎን አስቀምጡ';
+
+  @override
+  String get quotaKeepersSaved => 'ተቀምጧል — ምርጫዎ ወዲያውኑ ይተገበራል';
+
+  @override
+  String get quotaKeepersFailed => 'ማስቀመጥ አልተቻለም — እንደገና ይሞክሩ';
+
+  @override
+  String get quotaPausedBadge => 'ቆሟል';
+
+  @override
+  String get quotaKeeperBadge => 'ይቀጥላል';
+
+  @override
+  String quotaPausedCount(String n) {
+    return '$n ቆሟል';
+  }
+
+  @override
+  String get quotaAllWithin => 'በእቅድዎ ውስጥ ነዎት — ለመምረጥ ምንም የለም።';
 }

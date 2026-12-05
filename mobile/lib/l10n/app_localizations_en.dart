@@ -2809,4 +2809,50 @@ class AppLocalizationsEn extends AppLocalizations {
   String planGrantUntil(String date) {
     return 'until $date';
   }
+
+  @override
+  String get planQuotaOverTitle => 'Over your plan limit';
+
+  @override
+  String planQuotaOverUntil(String date) {
+    return 'The excess pauses on $date.';
+  }
+
+  @override
+  String get planQuotaChooseCta => 'Choose what stays active';
+
+  @override
+  String get quotaKeepersTitle => 'Choose what stays active';
+
+  @override
+  String get quotaKeepersHint =>
+      'Unchecked resources pause when the grace window ends. Nothing is deleted — upgrading, a bonus or deleting others brings them back.';
+
+  @override
+  String quotaKeepersSelected(String count, String limit) {
+    return '$count / $limit selected';
+  }
+
+  @override
+  String get quotaKeepersSave => 'Save choices';
+
+  @override
+  String get quotaKeepersSaved => 'Saved — your choices apply immediately';
+
+  @override
+  String get quotaKeepersFailed => 'Could not save — try again';
+
+  @override
+  String get quotaPausedBadge => 'paused';
+
+  @override
+  String get quotaKeeperBadge => 'keeping';
+
+  @override
+  String quotaPausedCount(String n) {
+    return '$n paused';
+  }
+
+  @override
+  String get quotaAllWithin => 'You\'re within your plan — nothing to choose.';
 }
