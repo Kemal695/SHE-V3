@@ -33,7 +33,7 @@ class SettingsScreen extends ConsumerWidget {
         appBar: AppBar(
           leading: IconButton(
             icon:  Icon(Icons.arrow_back, color: V3Colors.textPrimary),
-            onPressed: () => context.go('/dashboard'),
+            onPressed: () => context.canPop() ? context.pop() : context.go('/dashboard'),
           ),
           title: Text(AppLocalizations.of(context)?.settings ?? 'Settings'),
         ),

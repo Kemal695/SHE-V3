@@ -291,6 +291,16 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
                   ? '/node/$_nodeId/telemetry'
                   : '/devices?homeId=$_homeId'),
             ),
+            // Settings existed as a route with no entry point, so the two
+            // things that live ONLY there — voice language and the server
+            // base URL — could not be reached at all. The rest of that screen
+            // is mirrored here, so this is the one tile it still needs.
+            _tile(
+              icon: Icons.settings_outlined,
+              title: AppLocalizations.of(context)?.settings ?? 'Settings',
+              subtitle: 'Voice language, server & version',
+              onTap: () => context.push('/settings'),
+            ),
             const Divider(indent: 16, endIndent: 16),
 
             // ---- Security ----
