@@ -30,6 +30,7 @@ import '../../l10n/app_localizations.dart';
 import '../../core/network/active_home.dart';
 import '../../features/device_detail/node_service.dart';
 import '../../features/settings/robi_wake_tile.dart';
+import '../../features/settings/plan_card.dart';
 import '../../core/storage/secure_storage.dart';
 import '../../core/storage/settings_store.dart';
 import '../../core/providers/profile_provider.dart';
@@ -166,6 +167,16 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
                   ),
                 ],
               ),
+            ),
+
+            // ---- Current plan (SEC-06) ----
+            // The plan card was mounted only on SettingsScreen, and this build's
+            // More tab has no route to /settings — so the card existed but was
+            // unreachable, and "which plan am I on?" had no answer in the app.
+            // Surface it here, next to the Subscription tile that sells it.
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: V3Spacing.lg),
+              child: PlanCard(),
             ),
 
             // ---- Account ----
