@@ -155,6 +155,39 @@ class CampaignServiceTest {
                 eq(CAMPAIGN), eq(TENANT));
     }
 
+    // ── read-back shape (live defect 2026-12-05, req-aa2bf6f8) ─────────────────
+
+    @Test
+    @DisplayName("segment_plans as java.sql.Array (PgArray) maps instead of throwing ClassCastException")
+    void pgArraySegmentPlans() {
+        jdbc.segmentPlans = pgArrayLike("B2C_FREE", "B2C_PREMIUM");
+        assertEquals(List.of("B2C_FREE", "B2C_PREMIUM"), svc.get(TENANT, CAMPAIGN).segmentPlans());
+    }
+
+    @Test
+    @DisplayName("segment_plans in Postgres literal text form {A,B} still maps")
+    void literalSegmentPlans() {
+        jdbc.segmentPlans = "{B2C_FREE,B2C_PREMIUM}";
+        assertEquals(List.of("B2C_FREE", "B2C_PREMIUM"), svc.get(TENANT, CAMPAIGN).segmentPlans());
+    }
+
+    /** Stand-in for {@code org.postgresql.jdbc.PgArray}: {@code getArray()} yields String[]. */
+    private static java.sql.Array pgArrayLike(String... values) {
+        return new java.sql.Array() {
+            @Override public String getBaseTypeName() { return "text"; }
+            @Override public int getBaseType() { return java.sql.Types.VARCHAR; }
+            @Override public Object getArray() { return values; }
+            @Override public Object getArray(Map<String, Class<?>> map) { return values; }
+            @Override public Object getArray(long index, int count) { return values; }
+            @Override public Object getArray(long index, int count, Map<String, Class<?>> map) { return values; }
+            @Override public java.sql.ResultSet getResultSet() { throw new UnsupportedOperationException(); }
+            @Override public java.sql.ResultSet getResultSet(Map<String, Class<?>> map) { throw new UnsupportedOperationException(); }
+            @Override public java.sql.ResultSet getResultSet(long index, int count) { throw new UnsupportedOperationException(); }
+            @Override public java.sql.ResultSet getResultSet(long index, int count, Map<String, Class<?>> map) { throw new UnsupportedOperationException(); }
+            @Override public void free() { }
+        };
+    }
+
     // ── enrollment ─────────────────────────────────────────────────────────────
 
     @Test
@@ -215,6 +248,7 @@ class CampaignServiceTest {
         boolean campaignExclusive = false;
         Instant campaignEndsAt = Instant.now().plusSeconds(30L * 24 * 3600);
         String existingEnrollmentStatus;                 // null = no row at all
+        Object segmentPlans = new String[]{"B2C_FREE"};  // shape the driver returns
 
         JdbcTemplateStub() {
             when(this.mock.queryForList(anyString(), any(Object[].class)))
@@ -244,7 +278,7 @@ class CampaignServiceTest {
             r.put("id", CAMPAIGN);
             r.put("name", "Holiday giveaway");
             r.put("type", "HOLIDAY");
-            r.put("segment_plans", new String[]{"B2C_FREE"});
+            r.put("segment_plans", segmentPlans);
             r.put("package", "{\"devices.total\":10}");
             r.put("duration_days", 30);
             r.put("starts_at", OffsetDateTime.now(ZoneOffset.UTC).minusDays(1));
