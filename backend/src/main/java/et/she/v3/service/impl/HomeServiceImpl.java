@@ -81,16 +81,21 @@ public class HomeServiceImpl implements HomeService {
         AuthenticatedUser user = currentUser();
         // Scope to homes the current user is an active member of — NOT all homes
         // in the tenant (findAllByTenantId leaks other users' homes across B2C users).
-        List<UUID> memberHomeIds = homeMemberRepository.findActiveByUserId(user.userId()).stream()
-                .map(HomeMember::getHomeId)
-                .toList();
-        if (memberHomeIds.isEmpty()) {
+        List<HomeMember> memberships = homeMemberRepository.findActiveByUserId(user.userId());
+        if (memberships.isEmpty()) {
             return List.of();
         }
-        return homeRepository.findAllById(memberHomeIds).stream()
+        // Keep the role from the membership rows we already loaded: resolving it
+        // per home in toResponse() would be one extra query per home, and a dev
+        // account can own dozens.
+        Map<UUID, String> roleByHome = new java.util.HashMap<>();
+        for (HomeMember m : memberships) {
+            roleByHome.put(m.getHomeId(), normaliseRole(m.getRole()));
+        }
+        return homeRepository.findAllById(roleByHome.keySet()).stream()
                 .filter(h -> h.getDeletedAt() == null)
                 .sorted((a, b) -> b.getCreatedAt().compareTo(a.getCreatedAt()))
-                .map(this::toResponse)
+                .map(h -> toResponse(h, roleByHome.get(h.getId())))
                 .toList();
     }
 
@@ -355,10 +360,43 @@ public class HomeServiceImpl implements HomeService {
     }
 
     private HomeDtos.HomeResponse toResponse(Home h) {
+        return toResponse(h, resolveCallerRole(h));
+    }
+
+    private HomeDtos.HomeResponse toResponse(Home h, String role) {
         return new HomeDtos.HomeResponse(h.getId(), h.getName(), h.getAddress(),
                 h.getLatitude(), h.getLongitude(),
                 h.getOwnerUserId(),
-                h.getCreatedAt() != null ? h.getCreatedAt().toString() : null);
+                h.getCreatedAt() != null ? h.getCreatedAt().toString() : null,
+                role);
+    }
+
+    /**
+     * The calling user's role in this home, for display.
+     *
+     * <p>Prefers the membership row, because that is what every guard actually
+     * enforces ({@link #roleLevel}). The owner fallback covers a home whose
+     * membership row is missing or not yet written — without it the owner of a
+     * freshly created home would briefly see no role at all.
+     *
+     * <p>Returns null when the caller has no membership: a platform or tenant
+     * admin may read any home in the tenant ({@link #getAuthorizedHomeOrThrow})
+     * without being a member of it, and "GUEST" would be a lie in that case.
+     */
+    private String resolveCallerRole(Home h) {
+        AuthenticatedUser user = currentUser();
+        if (h.getOwnerUserId() != null && h.getOwnerUserId().equals(user.userId())) {
+            return "OWNER";
+        }
+        return homeMemberRepository.findActiveByHomeAndUser(h.getId(), user.userId())
+                .map(HomeMember::getRole)
+                .map(HomeServiceImpl::normaliseRole)
+                .orElse(null);
+    }
+
+    /** Roles are stored uppercase, but the API and the app compare on one form. */
+    private static String normaliseRole(String role) {
+        return role == null || role.isBlank() ? null : role.toUpperCase();
     }
 
     private HomeDtos.RoomResponse toRoomResponse(Room r) {

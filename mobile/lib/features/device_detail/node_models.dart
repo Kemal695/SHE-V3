@@ -26,6 +26,12 @@ class HomeSummary {
   final String? ownerUserId;
   final String? createdAt;
 
+  /// The CALLING user's role in this home — OWNER / ADMIN / MEMBER / GUEST.
+  /// Null on an older backend that does not send `role`, or for a platform
+  /// admin viewing a home they are not a member of. Never infer this from
+  /// ownerUserId: that would silently mislabel an ADMIN as a plain MEMBER.
+  final String? role;
+
   const HomeSummary({
     this.id,
     this.name,
@@ -34,6 +40,7 @@ class HomeSummary {
     this.longitude,
     this.ownerUserId,
     this.createdAt,
+    this.role,
   });
 
   factory HomeSummary.fromJson(Map<String, dynamic> json) => HomeSummary(
@@ -44,6 +51,7 @@ class HomeSummary {
         longitude: (json['longitude'] as num?)?.toDouble(),
         ownerUserId: json['owner_user_id']?.toString(),
         createdAt: json['created_at']?.toString(),
+        role: json['role']?.toString(),
       );
 }
 
