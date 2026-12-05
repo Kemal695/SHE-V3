@@ -235,6 +235,21 @@ class CampaignServiceTest {
         assertEquals("CONFLICT_CAMPAIGN_STATE", ended.getCode());
     }
 
+    @Test
+    @DisplayName("a giveaway is never a plan: enrollment writes campaign_enrollments only")
+    void enrollNeverTouchesPlanTables() {
+        // Product rule (2026-12-06): gifts are per-benefit grants layered on the
+        // plan. If an enrollment ever mutated subscriptions or plan_versions it
+        // would be a plan change in disguise — this pins that it cannot.
+        jdbc.campaignStatus = "ACTIVE";
+        jdbc.existingEnrollmentStatus = null;
+        svc.enroll(TENANT, CAMPAIGN, CUSTOMER);
+        verify(jdbc.mock).update(contains("INSERT INTO campaign_enrollments"), any(Object[].class));
+        verify(jdbc.mock, never()).update(contains("subscriptions"), any(Object[].class));
+        verify(jdbc.mock, never()).update(contains("plan_versions"), any(Object[].class));
+        verify(jdbc.mock, never()).update(contains("plan_publish"), any(Object[].class));
+    }
+
     /**
      * Minimal JdbcTemplate stand-in: the service's reads are answered by
      * inspecting the SQL, so tests state intent ("campaign is ACTIVE") instead

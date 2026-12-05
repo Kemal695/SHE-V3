@@ -6,6 +6,7 @@ import et.she.v3.billing.SubscriptionLifecycleService;
 import et.she.v3.ca.CrlVerificationService;
 import et.she.v3.config.SheProperties;
 import et.she.v3.energy.EnergyService;
+import et.she.v3.entitlement.QuotaSweepService;
 import et.she.v3.ota.OtaRollupService;
 import et.she.v3.service.AutomationService;
 import org.slf4j.Logger;
@@ -18,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * Scheduled jobs — retention, compression stats, audit-log hash chain verification,
@@ -48,6 +50,7 @@ public class ScheduledJobs {
     private final SubscriptionLifecycleService subscriptionLifecycleService;
     private final EnergyService energyService;
     private final CrlVerificationService crlVerificationService;
+    private final QuotaSweepService quotaSweepService;
 
     public ScheduledJobs(JdbcTemplate jdbcTemplate, AuditService auditService,
                          OtaRollupService otaRollupService,
@@ -57,7 +60,8 @@ public class ScheduledJobs {
                          BillingService billingService,
                          SubscriptionLifecycleService subscriptionLifecycleService,
                          EnergyService energyService,
-                         CrlVerificationService crlVerificationService) {
+                         CrlVerificationService crlVerificationService,
+                         QuotaSweepService quotaSweepService) {
         this.jdbcTemplate = jdbcTemplate;
         this.auditService = auditService;
         this.otaRollupService = otaRollupService;
@@ -68,6 +72,7 @@ public class ScheduledJobs {
         this.subscriptionLifecycleService = subscriptionLifecycleService;
         this.energyService = energyService;
         this.crlVerificationService = crlVerificationService;
+        this.quotaSweepService = quotaSweepService;
     }
 
     // =========================================================================
@@ -397,5 +402,37 @@ public class ScheduledJobs {
     @Scheduled(fixedRate = 5 * 60 * 1000)    // every 5 minutes
     public void detectEnergyAnomalies() {
         energyService.detectAnomalies();
+    }
+
+    // =========================================================================
+    // Quota conformance sweep — 03:30 UTC daily, after the subscription
+    // lifecycle sweep (02:15) so downgrades processed that night are picked
+    // up immediately (V53). Per-customer transactions: one failing customer
+    // must not roll back the others.
+    // =========================================================================
+
+    @Scheduled(cron = "0 30 3 * * *", zone = "UTC")
+    public void quotaConformanceSweep() {
+        if (!jobLocks.tryAcquire("quota-conformance")) return;
+        int customers = 0;
+        int lockedNow = 0;
+        int released = 0;
+        int failed = 0;
+        for (UUID ownerId : quotaSweepService.homeOwnerIds()) {
+            customers++;
+            try {
+                for (QuotaSweepService.SweepOutcome o : quotaSweepService.sweepCustomer(ownerId, "GRACE_EXPIRED")) {
+                    lockedNow += o.lockedNow();
+                    released += o.released();
+                }
+            } catch (Exception e) {
+                failed++;
+                log.error("Quota conformance sweep failed for customer {}: {}", ownerId, e.getMessage());
+            }
+        }
+        if (lockedNow > 0 || released > 0 || failed > 0) {
+            log.info("Quota conformance sweep: {} customer(s), {} resource(s) locked, "
+                    + "{} released, {} failure(s)", customers, lockedNow, released, failed);
+        }
     }
 }

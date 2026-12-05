@@ -32,17 +32,20 @@ public class HomeServiceImpl implements HomeService {
     private final UserRepository userRepository;
     private final AuditService auditService;
     private final et.she.v3.entitlement.EntitlementGuard entitlementGuard;
+    private final et.she.v3.entitlement.QuotaLocks quotaLocks;
 
     public HomeServiceImpl(HomeRepository homeRepository, RoomRepository roomRepository,
                            HomeMemberRepository homeMemberRepository, UserRepository userRepository,
                            AuditService auditService,
-                           et.she.v3.entitlement.EntitlementGuard entitlementGuard) {
+                           et.she.v3.entitlement.EntitlementGuard entitlementGuard,
+                           et.she.v3.entitlement.QuotaLocks quotaLocks) {
         this.homeRepository = homeRepository;
         this.roomRepository = roomRepository;
         this.homeMemberRepository = homeMemberRepository;
         this.userRepository = userRepository;
         this.auditService = auditService;
         this.entitlementGuard = entitlementGuard;
+        this.quotaLocks = quotaLocks;
     }
 
     @Override
@@ -131,9 +134,12 @@ public class HomeServiceImpl implements HomeService {
     // =========================================================================
 
     @Override
+    @Transactional
     public HomeDtos.RoomResponse createRoom(UUID homeId, HomeDtos.CreateRoomRequest req) {
         AuthenticatedUser user = currentUser();
         getAuthorizedHomeOrThrow(homeId, "ADMIN");
+        // Quota conformance (V53): a paused home is read-only — no new rooms.
+        quotaLocks.assertHomeOperable(homeId);
 
         Room room = new Room();
         room.setTenantId(user.tenantId());
@@ -211,6 +217,9 @@ public class HomeServiceImpl implements HomeService {
         // Enforcement point 6 ("invite member"). The cap belongs to the home owner,
         // not to the person doing the inviting.
         entitlementGuard.assertWithinQuotaForHome(homeId, "members", "members.max_members");
+        // Quota conformance (V53): members of a paused home stop counting
+        // against the owner's quota, so inviting into one would bypass the cap.
+        quotaLocks.assertHomeOperable(homeId);
         if (!req.role().matches("^(OWNER|ADMIN|MEMBER|GUEST)$")) {
             throw new SheException("VALIDATION_FAILED", "role must be OWNER|ADMIN|MEMBER|GUEST", 422);
         }
@@ -340,6 +349,13 @@ public class HomeServiceImpl implements HomeService {
         if (minRole != null && !hasSufficientRole(member.getRole(), minRole)) {
             throw new SheException("RBAC_INSUFFICIENT_ROLE", "Required role: " + minRole, 403);
         }
+
+        // Quota conformance (V53): a member paused by the owner's over-quota
+        // sweep loses operational access to the home. Reads would be harmless,
+        // but every operational path funnels through this check, so gating here
+        // is the one place that covers them all. The owner (never counted, so
+        // never locked) and tenant admins return above and never reach this.
+        quotaLocks.assertMemberOperable(member.getId());
         return home;
     }
 

@@ -169,8 +169,10 @@ public final class EntitlementEngine {
     /**
      * Merge baseline → one override per key → campaign enrollments.
      *
-     * <p>Campaigns are applied in {@code grantedAt} ascending order, so a later
-     * grant wins a key collision (D-13). They never touch a key an override set.
+     * <p>Campaigns are applied in {@code grantedAt} ascending order. They never
+     * touch a key an override set, and they only ever LIFT a value ({@link #lift}):
+     * a gift that is smaller than what the customer already has changes nothing,
+     * which is what keeps a giveaway from behaving like a plan change.
      */
     public static EvaluationResult evaluate(EvaluationInput in) {
         List<String> warnings = new ArrayList<>();
@@ -220,13 +222,62 @@ public final class EntitlementEngine {
                 if (overriddenKeys.contains(pkg.getKey())) {
                     continue;                   // a campaign never beats a support override
                 }
-                effective.put(pkg.getKey(), pkg.getValue());
-                lineage.put(pkg.getKey(), new KeyLineage(pkg.getKey(), pkg.getValue(),
+                // Quota-conformance rule (2026-12-06): a giveaway may only LIFT,
+                // never reduce. Packages still hold absolute values (D-14), but
+                // the merge takes the max for numbers and OR for booleans — a
+                // "10 devices" gift handed to a Premium customer on 15 must not
+                // take 5 away, and a package that carries a false boolean must
+                // not switch a plan feature off. A gift that adds nothing leaves
+                // the plan's own value and lineage completely untouched.
+                EntitlementValue current = effective.get(pkg.getKey());
+                EntitlementValue lifted = lift(current, pkg.getValue());
+                if (lifted == current) {
+                    continue;                   // no lift: the plan value stands
+                }
+                effective.put(pkg.getKey(), lifted);
+                lineage.put(pkg.getKey(), new KeyLineage(pkg.getKey(), lifted,
                         LineageSource.CAMPAIGN, e.campaignId(), null, null));
             }
         }
 
         return new EvaluationResult(in.customerUserId(), effective, lineage, now, warnings, false);
+    }
+
+    /**
+     * Additive-merge one gift value onto the current value of a key.
+     *
+     * <ul>
+     *   <li>{@code current == null} → the gift (a key the plan does not define —
+     *       granting it is the whole point of a giveaway);</li>
+     *   <li>both numbers → the larger, unlimited beats everything;</li>
+     *   <li>both booleans → OR (a gift can switch a feature ON, never off);</li>
+     *   <li>type mismatch → the current value, unchanged (creation-time
+     *       validation makes this unreachable; kept defensive).</li>
+     * </ul>
+     *
+     * <p>Returns the exact {@code current} instance when the gift adds nothing,
+     * which is how the caller recognises "leave the plan alone".
+     */
+    static EntitlementValue lift(EntitlementValue current, EntitlementValue gift) {
+        if (current == null) {
+            return gift;
+        }
+        if (gift instanceof EntitlementValue.Num g) {
+            if (!(current instanceof EntitlementValue.Num c)) {
+                return current;             // number onto boolean: defensive no-op
+            }
+            if (c.isUnlimited()) {
+                return current;
+            }
+            return g.value() > c.value() ? gift : current;
+        }
+        if (gift instanceof EntitlementValue.Flag g) {
+            if (!(current instanceof EntitlementValue.Flag c)) {
+                return current;             // boolean onto number: defensive no-op
+            }
+            return g.value() && !c.value() ? gift : current;
+        }
+        return current;
     }
 
     // ───────────────────────────────────────────────────────────────────────────

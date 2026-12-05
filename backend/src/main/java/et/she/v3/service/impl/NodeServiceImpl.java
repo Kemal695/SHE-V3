@@ -55,6 +55,7 @@ public class NodeServiceImpl implements NodeService {
     private final AuditService auditService;
     private final et.she.v3.websocket.WsEventBus wsEventBus;
     private final et.she.v3.entitlement.EntitlementGuard entitlementGuard;
+    private final et.she.v3.entitlement.QuotaLocks quotaLocks;
 
     public NodeServiceImpl(NodeRepository nodeRepository,
                            NodeDeviceRepository nodeDeviceRepository,
@@ -70,7 +71,8 @@ public class NodeServiceImpl implements NodeService {
                            SheProperties props,
                            AuditService auditService,
                            et.she.v3.websocket.WsEventBus wsEventBus,
-                           et.she.v3.entitlement.EntitlementGuard entitlementGuard) {
+                           et.she.v3.entitlement.EntitlementGuard entitlementGuard,
+                           et.she.v3.entitlement.QuotaLocks quotaLocks) {
         this.nodeRepository = nodeRepository;
         this.nodeDeviceRepository = nodeDeviceRepository;
         this.nodeParamRepository = nodeParamRepository;
@@ -86,6 +88,7 @@ public class NodeServiceImpl implements NodeService {
         this.props = props;
         this.auditService = auditService;
         this.entitlementGuard = entitlementGuard;
+        this.quotaLocks = quotaLocks;
     }
 
     // =========================================================================
@@ -148,6 +151,11 @@ public class NodeServiceImpl implements NodeService {
         // devices.total because it counts WITHIN one home, not across the
         // customer. Runs after home resolution and before any mutation.
         entitlementGuard.assertHomeScopedQuota(homeId, "devices_per_home", "devices.per_home");
+
+        // Quota conformance (V53): a paused home must not become a free store —
+        // its contents stop counting against every quota, so claiming into it
+        // would bypass the customer's device cap entirely.
+        quotaLocks.assertHomeOperable(homeId);
 
         // Look up the node by normalized_mac (should exist from factory registration)
         // RLS: this is a cross-tenant lookup (node is unclaimed) — set platform_admin=on
@@ -425,6 +433,12 @@ public class NodeServiceImpl implements NodeService {
         NodeDevice device = nodeDeviceRepository.findById(deviceId)
                 .orElseThrow(() -> new SheException("NODE_DEVICE_NOT_FOUND", "Device " + deviceId + " not found", 404));
 
+        // Quota conformance (V53): a locked device refuses writes from every
+        // caller — user, scene activation or automation alike. This is the
+        // system path too, so a scene fanning out to a paused device gets a
+        // per-device refusal instead of silently commanding it.
+        quotaLocks.assertDeviceOperable(device.getId(), node.getHomeId());
+
         if (!device.getNodeId().equals(nodeId)) {
             throw new SheException("NODE_DEVICE_NOT_FOUND", "Device does not belong to node", 404);
         }
@@ -542,6 +556,11 @@ public class NodeServiceImpl implements NodeService {
     public NodeDtos.CommandResponse executeCommand(UUID nodeId, NodeDtos.CommandRequest req) {
         // ADMIN, not MEMBER: factory_reset wipes the device and reboot drops every session.
         Node node = getAuthorizedNodeOrThrow(nodeId, "ADMIN");
+
+        // Quota conformance (V53): node commands act on every channel at once,
+        // so a node with ANY paused device (or in a paused home) is inoperable —
+        // group_set must not be a side door around a single device lock.
+        quotaLocks.assertNodeOperable(nodeId, node.getHomeId());
 
         String cmd = req.cmd() == null ? "" : req.cmd().trim().toLowerCase();
         if (!ALLOWED_COMMANDS.contains(cmd)) {
@@ -787,6 +806,10 @@ public class NodeServiceImpl implements NodeService {
         if (minRole != null && roleLevel(membership.getRole()) < roleLevel(minRole)) {
             throw new SheException("RBAC_INSUFFICIENT_ROLE", "Required home role: " + minRole, 403);
         }
+        // Quota conformance (V53): a member paused by the owner's over-quota
+        // sweep loses access to the home's nodes as well — device control is
+        // the service being limited, not just the member list.
+        quotaLocks.assertMemberOperable(membership.getId());
     }
 
     private int roleLevel(String role) {

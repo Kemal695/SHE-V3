@@ -75,6 +75,7 @@ public class AutomationService {
 
     private final JdbcTemplate jdbcTemplate;
     private final et.she.v3.entitlement.EntitlementGuard entitlementGuard;
+    private final et.she.v3.entitlement.QuotaLocks quotaLocks;
 
     /**
      * Used ONLY to persist {@code last_fired_at} in its own transaction — see
@@ -92,7 +93,8 @@ public class AutomationService {
                              ObjectMapper objectMapper,
                              JdbcTemplate jdbcTemplate,
                              PlatformTransactionManager txManager,
-                             et.she.v3.entitlement.EntitlementGuard entitlementGuard) {
+                             et.she.v3.entitlement.EntitlementGuard entitlementGuard,
+                             et.she.v3.entitlement.QuotaLocks quotaLocks) {
         this.automationRepository = automationRepository;
         this.ruleRepository = ruleRepository;
         this.nodeDeviceRepository = nodeDeviceRepository;
@@ -103,6 +105,7 @@ public class AutomationService {
         this.markFiredTx.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
         this.objectMapper = objectMapper;
         this.entitlementGuard = entitlementGuard;
+        this.quotaLocks = quotaLocks;
     }
 
     // ─── DTOs ────────────────────────────────────────────────────────────────
@@ -166,6 +169,9 @@ public class AutomationService {
     public AutomationOut create(UUID homeId, CreateAutomationRequest req) {
         // Enforcement point 3 ("create automation rule"). Off by default.
         entitlementGuard.assertWithinQuotaForHome(homeId, "automations", "automations.max_rules");
+        // Quota conformance (V53): automations in a paused home stop counting
+        // against the owner's quota, so creating there would bypass the cap.
+        quotaLocks.assertHomeOperable(homeId);
         assertAutomationFeatures(homeId, req.trigger(), req.actions());
         if (req.name() == null || req.name().isBlank()) {
             throw new SheException("VALIDATION_ERROR", "Automation name is required", 422);
@@ -222,6 +228,10 @@ public class AutomationService {
     @Transactional
     public TriggerResult trigger(UUID id) {
         Automation a = requireAutomation(id);
+        // Quota conformance (V53): manual triggering of a paused automation (or
+        // one in a paused home) is refused. The system paths below SKIP instead
+        // of throwing — one paused rule must not abort the whole sweep.
+        quotaLocks.assertAutomationOperable(a.getId(), a.getHomeId());
         return execute(a);
     }
 
@@ -240,6 +250,11 @@ public class AutomationService {
                                  Object oldValue, Object newValue) {
         if (nodeId == null || paramName == null) return;
 
+        // Quota conformance (V53): skip paused automations silently — a system
+        // path must not throw past one customer's over-quota rule.
+        java.util.Set<UUID> pausedAutomations = quotaLocks.pausedIds("automation");
+        java.util.Set<UUID> pausedHomes = quotaLocks.pausedIds("home");
+
         // Fire only on a TRANSITION INTO the matching region: the new value must
         // match the trigger while the previous one did not.
         //
@@ -253,6 +268,10 @@ public class AutomationService {
         for (Automation a : automationRepository.findAllEnabled()) {
             JsonNode t = a.getTriggerConfig();
             if (t == null || !"NODE_STATE".equalsIgnoreCase(t.path("type").asText())) continue;
+            if (pausedAutomations.contains(a.getId())
+                    || (a.getHomeId() != null && pausedHomes.contains(a.getHomeId()))) {
+                continue;                       // paused by quota conformance (V53)
+            }
 
             String trigNode = t.path("node_id").asText(null);
             if (trigNode == null || !trigNode.equalsIgnoreCase(String.valueOf(nodeId))) continue;
@@ -297,9 +316,18 @@ public class AutomationService {
         ZoneId zone = ZoneId.systemDefault();
         LocalDateTime nowMinute = LocalDateTime.now(zone).truncatedTo(ChronoUnit.MINUTES);
 
+        // Quota conformance (V53): skip paused automations silently — one
+        // customer's over-quota rule must not abort the minute sweep.
+        java.util.Set<UUID> pausedAutomations = quotaLocks.pausedIds("automation");
+        java.util.Set<UUID> pausedHomes = quotaLocks.pausedIds("home");
+
         for (Automation a : automationRepository.findAllEnabled()) {
             JsonNode t = a.getTriggerConfig();
             if (t == null) continue;
+            if (pausedAutomations.contains(a.getId())
+                    || (a.getHomeId() != null && pausedHomes.contains(a.getHomeId()))) {
+                continue;                       // paused by quota conformance (V53)
+            }
 
             // SOLAR — "At sunrise or sunset". The time moves through the year, so
             // it cannot be a fixed cron; compute today's time for the home's
