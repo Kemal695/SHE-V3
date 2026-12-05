@@ -58,7 +58,7 @@ enum ShellTab {
     label: 'More',
     icon: Icons.person_outline,
     activeIcon: Icons.person,
-    family: ['/more', '/settings', '/voice', '/payments', '/home'],
+    family: ['/more', '/voice', '/payments', '/home'],
   );
 
   const ShellTab({

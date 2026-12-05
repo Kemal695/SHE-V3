@@ -52,7 +52,6 @@ import '../features/local/local_mode_screen.dart';
 import '../features/local/local_schedules_screen.dart';
 import '../features/local/local_scenes_screen.dart';
 import '../features/auth/mfa_enroll_screen.dart';
-import '../features/settings/settings_screen.dart';
 import '../features/voice/voice_screen.dart';
 import '../features/robi/presentation/voice_commands_screen.dart';
 import '../features/robi/presentation/custom_commands_screen.dart';
@@ -223,10 +222,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           final homeId = state.uri.queryParameters['homeId'] ?? '';
           return ParentDevicesScreen(homeId: homeId);
         },
-      ),
-      GoRoute(
-        path: '/settings',
-        builder: (context, state) => const SettingsScreen(),
       ),
       GoRoute(
         path: '/settings/mfa',

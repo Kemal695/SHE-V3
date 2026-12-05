@@ -30,6 +30,9 @@ import '../../l10n/app_localizations.dart';
 import '../../core/network/active_home.dart';
 import '../../features/device_detail/node_service.dart';
 import '../../features/settings/robi_wake_tile.dart';
+import '../../features/settings/plan_card.dart';
+import '../../features/settings/server_settings_dialog.dart';
+import '../../core/network/base_url_provider.dart';
 import '../../core/storage/secure_storage.dart';
 import '../../core/storage/settings_store.dart';
 import '../../core/providers/profile_provider.dart';
@@ -168,6 +171,16 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
               ),
             ),
 
+            // ---- Current plan (SEC-06) ----
+            // The plan card was mounted only on SettingsScreen, and this build's
+            // More tab has no route to /settings — so the card existed but was
+            // unreachable, and "which plan am I on?" had no answer in the app.
+            // Surface it here, next to the Subscription tile that sells it.
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: V3Spacing.lg),
+              child: PlanCard(),
+            ),
+
             // ---- Account ----
             _sectionHeader(AppLocalizations.of(context)?.account ?? 'Account'),
             _tile(
@@ -279,6 +292,17 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
               onTap: () => context.push(_nodeId != null
                   ? '/node/$_nodeId/telemetry'
                   : '/devices?homeId=$_homeId'),
+            ),
+            // The only thing SettingsScreen had that More did not: the server
+            // base URL. Everything else on that page (plan card, profile,
+            // subscription, voice language, Robi, version, logout) is already
+            // here, so the duplicate screen is gone and this is its one useful
+            // row, moved into Preferences where it belongs.
+            _tile(
+              icon: Icons.dns_outlined,
+              title: AppLocalizations.of(context)?.server ?? 'Server',
+              subtitle: ref.watch(apiBaseUrlProvider),
+              onTap: () => showServerSettingsDialog(context, ref),
             ),
             const Divider(indent: 16, endIndent: 16),
 
