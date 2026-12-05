@@ -373,7 +373,7 @@ public class CampaignService {
                 (UUID) r.get("id"),
                 (String) r.get("name"),
                 (String) r.get("type"),
-                fromArrayLiteral((String[]) r.get("segment_plans")),
+                fromArrayLiteral(r.get("segment_plans")),
                 parseJson(String.valueOf(r.get("package"))),
                 ((Number) r.get("duration_days")).intValue(),
                 toInstant(r.get("starts_at")),
@@ -440,7 +440,57 @@ public class CampaignService {
         return "{" + String.join(",", clean) + "}";
     }
 
-    private static List<String> fromArrayLiteral(String[] arr) {
-        return arr == null ? List.of() : List.of(arr);
+    /**
+     * Read a Postgres {@code text[]} column whatever shape the driver hands back.
+     *
+     * <p>{@code JdbcTemplate.queryForList} over {@code SELECT *} yields
+     * {@code org.postgresql.jdbc.PgArray} for array columns; casting straight to
+     * {@code String[]} throws {@link ClassCastException}. That was a live failure
+     * on {@code POST /api/admin/campaigns} (2026-12-05, req-aa2bf6f8) — the insert
+     * succeeded inside the transaction, then the read-back blew up and rolled the
+     * whole thing back, so the campaign silently vanished. Accept every shape the
+     * driver can produce so the mapping never depends on the fetch path.
+     */
+    private static List<String> fromArrayLiteral(Object raw) {
+        if (raw == null) return List.of();
+
+        if (raw instanceof java.sql.Array sqlArray) {
+            try {
+                return fromArrayLiteral(sqlArray.getArray());
+            } catch (java.sql.SQLException e) {
+                throw new IllegalStateException("Cannot read segment_plans array", e);
+            }
+        }
+
+        if (raw instanceof Object[] arr) {
+            List<String> out = new ArrayList<>(arr.length);
+            for (Object o : arr) {
+                if (o != null) out.add(String.valueOf(o));
+            }
+            return out;
+        }
+
+        if (raw instanceof java.util.Collection<?> c) {
+            List<String> out = new ArrayList<>(c.size());
+            for (Object o : c) {
+                if (o != null) out.add(String.valueOf(o));
+            }
+            return out;
+        }
+
+        // Postgres array literal text form: {FREE,PREMIUM} or {"A","B"}
+        String s = String.valueOf(raw).trim();
+        if (s.startsWith("{") && s.endsWith("}")) {
+            String body = s.substring(1, s.length() - 1).trim();
+            if (body.isEmpty()) return List.of();
+            List<String> out = new ArrayList<>();
+            for (String part : body.split(",")) {
+                String v = part.trim().replaceAll("^\"|\"$", "");
+                if (!v.isEmpty()) out.add(v);
+            }
+            return out;
+        }
+
+        return s.isEmpty() ? List.of() : List.of(s);
     }
 }
