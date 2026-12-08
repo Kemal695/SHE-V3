@@ -75,6 +75,10 @@ class _DeviceRow {
   /// The user's rename, when the channel has one.
   String? get displayName => raw['display_name']?.toString();
 
+  /// V53 — paused by quota conformance (directly, or because its home is).
+  /// Read off the raw wire map so a cached offline row keeps the flag.
+  bool get isLocked => raw['is_locked'] == true;
+
   /// Snapshot for the offline cache (see [_homeDevicesFlatProvider]). The raw
   /// server map is kept so a cached row behaves exactly like a fresh one — the
   /// toggle needs the firmware `device_name` to address the board over local
@@ -878,79 +882,125 @@ class _DeviceTile extends StatelessWidget {
     // Pass the display name too: relay channels all share `esp.device.switch`,
     // so the name is what distinguishes a light from a socket (see the mapper).
     final kind = _kindFromDeviceType(device.kind, name: device.name);
+    // V53 — a paused device is listed but not operable: the server answers
+    // 403 RESOURCE_LOCKED to every command, so the switch is disabled and the
+    // row is dimmed. Showing a live-looking toggle here was the reason the
+    // user believed nothing had changed after the quota sweep ran.
+    final locked = device.isLocked;
+    final canOperate = device.isOnline && !locked;
     return SHECard(
       // Toggle-only row: the card is deliberately NOT tappable, so the switch
       // owns the whole gesture and flips instantly (no gesture-arena delay from
       // a competing card onTap), and there is no second "device page" to open.
-      raised: isOn && device.isOnline,
+      raised: isOn && canOperate,
       padding: const EdgeInsets.all(12),
-      child: Row(
-        children: [
-          DeviceIcon(
-            kind: kind,
-            on: isOn && device.isOnline,
-            size: 44,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  device.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style:  TextStyle(
-                    color: V3Colors.ink,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Row(
-                  children: [
-                    if (queued)
-                      const SHEStatusBadge(cmdState: 'queued')
-                    else
-                      SHEStatusBadge(online: device.isOnline),
-                    if (isOn && device.isOnline && !queued) ...[
-                      const SizedBox(width: 6),
-                       Text(
-                        AppLocalizations.of(context)?.onLabel ?? 'On',
-                        style: TextStyle(
-                          color: V3Colors.primary,
-                          fontSize: V3Typography.meta,
-                          fontWeight: FontWeight.w600,
+      child: Opacity(
+        opacity: locked ? 0.55 : 1,
+        child: Row(
+          children: [
+            DeviceIcon(
+              kind: kind,
+              on: isOn && canOperate,
+              size: 44,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      if (locked) ...[
+                        Icon(Icons.lock_outline,
+                            size: 13, color: V3Colors.warning),
+                        const SizedBox(width: 4),
+                      ],
+                      Flexible(
+                        child: Text(
+                          device.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: V3Colors.ink,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ],
-                  ],
-                ),
-              ],
+                  ),
+                  const SizedBox(height: 3),
+                  Row(
+                    children: [
+                      if (locked)
+                        _PausedBadge()
+                      else if (queued)
+                        const SHEStatusBadge(cmdState: 'queued')
+                      else
+                        SHEStatusBadge(online: device.isOnline),
+                      if (isOn && canOperate && !queued) ...[
+                        const SizedBox(width: 6),
+                        Text(
+                          AppLocalizations.of(context)?.onLabel ?? 'On',
+                          style: TextStyle(
+                            color: V3Colors.primary,
+                            fontSize: V3Typography.meta,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(width: V3Spacing.sm),
-          // Rename lives here rather than on the card tap: the card is
-          // deliberately not tappable so the switch owns the gesture.
-          if (onRename != null)
-            IconButton(
-              tooltip: AppLocalizations.of(context)?.renameDevice ??
-                  'Rename device',
-              onPressed: onRename,
-              iconSize: 18,
-              visualDensity: VisualDensity.compact,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-              icon:  Icon(Icons.edit_outlined,
-                  color: V3Colors.textSecondary),
+            const SizedBox(width: V3Spacing.sm),
+            // Rename lives here rather than on the card tap: the card is
+            // deliberately not tappable so the switch owns the gesture.
+            if (onRename != null)
+              IconButton(
+                tooltip: AppLocalizations.of(context)?.renameDevice ??
+                    'Rename device',
+                onPressed: onRename,
+                iconSize: 18,
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                icon: Icon(Icons.edit_outlined,
+                    color: V3Colors.textSecondary),
+              ),
+            SHEToggle(
+              value: isOn,
+              enabled: canOperate,
+              onChanged: (_) => onToggle(),
             ),
-          SHEToggle(
-            value: isOn,
-            enabled: device.isOnline,
-            onChanged: (_) => onToggle(),
-          ),
-        ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "Paused" chip for a device the quota sweep locked (V53).
+class _PausedBadge extends StatelessWidget {
+  const _PausedBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: V3Colors.warning.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        'Paused',
+        style: TextStyle(
+          color: V3Colors.warning,
+          fontSize: V3Typography.meta,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     );
   }

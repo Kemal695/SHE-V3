@@ -235,6 +235,12 @@ class _NodeTile extends StatelessWidget {
     final sku = node.sku ?? 'SHE-R8';
     final isOnline = node.isOnline;
     final online = isOnline ? context.v3.success : context.v3.textSecondary;
+    // V53 — the board's home is paused by quota conformance. The tile stays
+    // tappable (the devices are still listed) but says so instead of claiming
+    // the controller is ready to use.
+    final locked = node.isLocked;
+    final statusColor = locked ? context.v3.warning : online;
+    final statusLabel = locked ? 'Paused' : (isOnline ? 'Online' : 'Offline');
 
     return Card(
       margin: const EdgeInsets.only(bottom: V3Spacing.sm),
@@ -257,16 +263,20 @@ class _NodeTile extends StatelessWidget {
               ),
             ),
             const SizedBox(width: V3Spacing.sm),
-            Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(color: online, shape: BoxShape.circle),
-            ),
+            if (locked)
+              Icon(Icons.lock_outline, size: 12, color: statusColor)
+            else
+              Container(
+                width: 8,
+                height: 8,
+                decoration:
+                    BoxDecoration(color: statusColor, shape: BoxShape.circle),
+              ),
             const SizedBox(width: 4),
             Text(
-              isOnline ? 'Online' : 'Offline',
+              statusLabel,
               style: TextStyle(
-                  color: online, fontSize: V3Typography.captionSize),
+                  color: statusColor, fontSize: V3Typography.captionSize),
             ),
           ],
         ),

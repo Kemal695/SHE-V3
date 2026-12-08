@@ -155,14 +155,18 @@ public class QuotaSweepService {
         EntitlementValue v = result.effective().get(key);
         if (v instanceof EntitlementValue.Num num && !num.isUnlimited()) {
             limit = num.value();
-            overBy = Math.max(0, active - limit);
+            // Measured against the FULL count, not the unlocked one: a customer
+            // whose excess is already paused is still over their plan, and the
+            // panel has to say so or the banner disappears the moment the sweep
+            // does its job.
+            overBy = Math.max(0, total - limit);
         }
 
         StateRow state = loadState(customerUserId, key);
         String stateName;
         Instant overSince = null;
         Instant graceUntil = null;
-        if (limit == null || active <= limit) {
+        if (limit == null || total <= limit) {
             stateName = "WITHIN";
         } else if (state != null) {
             stateName = state.state();           // GRACE or ENFORCED
@@ -215,7 +219,6 @@ public class QuotaSweepService {
         List<ResourceRow> rows = listRows(customerUserId, key);
         int total = rows.size();
         int locked = (int) rows.stream().filter(ResourceRow::locked).count();
-        int active = total - locked;
 
         EntitlementValue v = result.effective().get(key);
         Integer limit = v instanceof EntitlementValue.Num num && !num.isUnlimited()
@@ -232,7 +235,7 @@ public class QuotaSweepService {
             return new SweepOutcome(key, "WITHIN", 0, released);
         }
 
-        if (active <= limit) {
+        if (total <= limit) {
             int released = releaseKey(customerUserId, key, rows);
             if (released > 0) {
                 log.info("QUOTA-SWEEP customer={} key={} back within {} — released {} lock(s)",
@@ -240,7 +243,6 @@ public class QuotaSweepService {
             }
             return new SweepOutcome(key, "WITHIN", 0, released);
         }
-
         // Over quota. Start (or keep) the grace clock.
         StateRow state = loadState(customerUserId, key);
         if (state == null) {
@@ -251,19 +253,30 @@ public class QuotaSweepService {
                         "quota_states row vanished mid-sweep for " + customerUserId);
             }
             log.info("QUOTA-SWEEP customer={} key={} over quota ({}/{}), grace until {}",
-                    customerUserId, key, active, limit, state.graceUntil());
+                    customerUserId, key, total, limit, state.graceUntil());
         }
         if (now.isBefore(state.graceUntil())) {
             return new SweepOutcome(key, "GRACE", 0, 0);
         }
 
-        // Grace elapsed.
-        int toLock = active - limit;
+        // Grace elapsed. Conformance means EXACTLY (total - limit) resources are
+        // paused, so the target is computed from the FULL count — never from the
+        // active one. Using `active` here was the lock/release flap: locking a
+        // resource drops it out of `active`, which made `active <= limit` true on
+        // the very next pass, and the sweep released every lock it had just
+        // written. The customer saw the excess re-enabled within a minute.
+        int toLock = total - limit;
+        int need = toLock - locked;          // how many MORE to pause
         if ("shadow".equals(mode)) {
             log.warn("QUOTA-SWEEP-SHADOW customer={} key={} would lock {} resource(s) "
-                            + "({}/{} active/limit) — allowing",
-                    customerUserId, key, toLock, active, limit);
+                            + "({}/{} total/limit, {} already locked) — allowing",
+                    customerUserId, key, Math.max(need, 0), total, limit, locked);
             return new SweepOutcome(key, "GRACE", 0, 0);
+        }
+        if (need <= 0) {
+            // Already conformant (locks may come from a paused parent home).
+            markEnforced(customerUserId, key);
+            return new SweepOutcome(key, "ENFORCED", 0, 0);
         }
 
         // Lock order: non-keepers first, newest first — the customer's explicit
@@ -273,13 +286,13 @@ public class QuotaSweepService {
                 .filter(r -> !r.locked())
                 .sorted(Comparator.comparing(ResourceRow::keeper)
                         .thenComparing(ResourceRow::created, Comparator.reverseOrder()))
-                .limit(toLock)
+                .limit(need)
                 .map(ResourceRow::id)
                 .toList();
         insertLocks(customerUserId, key, RESOURCE_TYPES.get(key), victims, lockReason);
         markEnforced(customerUserId, key);
-        log.info("QUOTA-SWEEP customer={} key={} ENFORCED: locked {} of {} active (limit {})",
-                customerUserId, key, victims.size(), active, limit);
+        log.info("QUOTA-SWEEP customer={} key={} ENFORCED: locked {} more, {} of {} total paused (limit {})",
+                customerUserId, key, victims.size(), locked + victims.size(), total, limit);
         return new SweepOutcome(key, "ENFORCED", victims.size(), 0);
     }
 

@@ -77,6 +77,10 @@ class NodeSummary {
   final String? homeId;
   final String? roomId;
 
+  /// V53 — the controller's home is paused by quota conformance. Commands
+  /// answer 403 RESOURCE_LOCKED, so the UI greys the board out.
+  final bool isLocked;
+
   const NodeSummary({
     this.id,
     this.nodeId,
@@ -91,6 +95,7 @@ class NodeSummary {
     this.provisionedAt,
     this.homeId,
     this.roomId,
+    this.isLocked = false,
   });
 
   factory NodeSummary.fromJson(Map<String, dynamic> json) => NodeSummary(
@@ -107,6 +112,7 @@ class NodeSummary {
         provisionedAt: json['provisioned_at']?.toString(),
         homeId: json['home_id']?.toString(),
         roomId: json['room_id']?.toString(),
+        isLocked: json['is_locked'] == true,
       );
 }
 
@@ -137,6 +143,11 @@ class NodeDevice {
   /// be rendered as user-facing devices.
   final bool isService;
 
+  /// V53 — this device is paused by the quota sweep, either directly or
+  /// because its home is paused. The row is shown greyed out and its toggle
+  /// is disabled; the server would answer 403 RESOURCE_LOCKED anyway.
+  final bool isLocked;
+
   /// The device's params. The list endpoint does NOT include them (the wire
   /// DeviceResponse has no params field), so this is empty unless a future
   /// payload carries them — readers already treat "no params" as "nothing to
@@ -151,6 +162,7 @@ class NodeDevice {
     this.channelIndex,
     this.attributes,
     required this.isService,
+    this.isLocked = false,
     this.params = const [],
   });
 
@@ -163,6 +175,7 @@ class NodeDevice {
         attributes: (json['attributes'] as Map?)
             ?.cast<String, dynamic>(),
         isService: json['is_service'] == true,
+        isLocked: json['is_locked'] == true,
         params: (json['params'] as List<dynamic>? ?? const [])
             .whereType<Map>()
             .map((p) => NodeDeviceParam.fromJson(p.cast<String, dynamic>()))
@@ -180,6 +193,7 @@ class NodeDevice {
         if (channelIndex != null) 'channel_index': channelIndex,
         if (attributes != null) 'attributes': attributes,
         'is_service': isService,
+        'is_locked': isLocked,
       };
 }
 

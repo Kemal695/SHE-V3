@@ -2,6 +2,7 @@ package et.she.v3.service;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import et.she.v3.dto.NodeDtos;
+import et.she.v3.entity.Node;
 import et.she.v3.entity.NodeDevice;
 import et.she.v3.entity.NodeGroup;
 import et.she.v3.entity.NodeGroupMember;
@@ -42,17 +43,20 @@ public class DeviceGroupService {
     private final NodeDeviceRepository nodeDeviceRepository;
     private final NodeRepository nodeRepository;
     private final NodeService nodeService;
+    private final et.she.v3.entitlement.QuotaLocks quotaLocks;
 
     public DeviceGroupService(NodeGroupRepository groupRepository,
                               NodeGroupMemberRepository memberRepository,
                               NodeDeviceRepository nodeDeviceRepository,
                               NodeRepository nodeRepository,
-                              NodeService nodeService) {
+                              NodeService nodeService,
+                              et.she.v3.entitlement.QuotaLocks quotaLocks) {
         this.groupRepository = groupRepository;
         this.memberRepository = memberRepository;
         this.nodeDeviceRepository = nodeDeviceRepository;
         this.nodeRepository = nodeRepository;
         this.nodeService = nodeService;
+        this.quotaLocks = quotaLocks;
     }
 
     // ─── DTOs ────────────────────────────────────────────────────────────────
@@ -173,7 +177,8 @@ public class DeviceGroupService {
     /** Rename one device — writes node_devices.display_name. */
     @Transactional
     public NodeDtos.DeviceResponse renameDevice(UUID nodeId, UUID deviceId, String displayName) {
-        nodeService.requireNodeAccess(nodeId, "MEMBER");
+        Node node = nodeService.requireActiveNode(nodeId, "MEMBER");
+        UUID homeId = node.getHomeId();
 
         NodeDevice d = nodeDeviceRepository.findById(deviceId)
                 .orElseThrow(() -> new SheException("DEVICE_NOT_FOUND", "Device not found", 404));
@@ -184,7 +189,8 @@ public class DeviceGroupService {
         nodeDeviceRepository.save(d);
 
         return new NodeDtos.DeviceResponse(d.getId(), d.getDeviceName(), d.getDeviceType(),
-                d.getDisplayName(), d.getChannelIndex(), d.getAttributes(), d.isService());
+                d.getDisplayName(), d.getChannelIndex(), d.getAttributes(), d.isService(),
+                !quotaLocks.isDeviceOperable(d.getId(), homeId));
     }
 
     // ─── Helpers ─────────────────────────────────────────────────────────────

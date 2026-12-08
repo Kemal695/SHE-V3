@@ -384,7 +384,10 @@ public class HomeServiceImpl implements HomeService {
                 h.getLatitude(), h.getLongitude(),
                 h.getOwnerUserId(),
                 h.getCreatedAt() != null ? h.getCreatedAt().toString() : null,
-                role);
+                role,
+                // V53 — surfaced so the app can badge a paused home instead of
+                // letting the user discover it through a 403 on the first tap.
+                quotaLocks.isHomeLocked(h.getId()));
     }
 
     /**

@@ -26,7 +26,11 @@ public class HomeDtos {
     public record HomeResponse(UUID id, String name, String address,
                                Double latitude, Double longitude,
                                UUID owner_user_id, String created_at,
-                               String role) {}
+                               String role,
+                               // V53 — true when quota conformance has paused this
+                               // home (over homes.max_homes). Contents stay visible
+                               // but every command answers 403 RESOURCE_LOCKED.
+                               boolean is_locked) {}
 
     // ─── Room ────────────────────────────────────────────────────────────────
     public record CreateRoomRequest(@NotBlank @Size(max = 100) String name, String icon, Integer sort_order) {}

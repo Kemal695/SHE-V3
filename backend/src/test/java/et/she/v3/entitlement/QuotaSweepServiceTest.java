@@ -260,7 +260,41 @@ class QuotaSweepServiceTest {
         givenTenant();
         givenOtherKeysEmpty();
         givenEffective(devices(5));
-        // 5 active + 23 locked = within: the 23 locks must go.
+        // The customer upgraded from a 3-device plan: 2 of their 5 devices are
+        // still paused. 5 total now FITS a limit of 5, so both locks must go.
+        List<QuotaSweepService.ResourceRow> rows = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            rows.add(row(UUID.randomUUID(), false, false, T0.minusSeconds(100 + i)));
+        }
+        for (int i = 0; i < 2; i++) {
+            rows.add(row(UUID.randomUUID(), true, false, T0.minusSeconds(1000 + i)));
+        }
+        givenRows("devices.total", rows);
+        when(jdbc.update(contains("DELETE FROM quota_locks"), eq(CUSTOMER), eq("devices.total")))
+                .thenReturn(2);
+
+        List<QuotaSweepService.SweepOutcome> out = svc().sweepCustomer(CUSTOMER, "GRACE_EXPIRED");
+
+        QuotaSweepService.SweepOutcome devices = outcome(out, "devices.total");
+        assertEquals("WITHIN", devices.state());
+        assertEquals(2, devices.released());
+        verify(jdbc).update(contains("DELETE FROM quota_states"), eq(CUSTOMER), eq("devices.total"));
+    }
+
+    @Test
+    @DisplayName("still over the limit with the excess already paused: locks are KEPT, not released")
+    void overQuotaStaysLockedInsteadOfFlapping() {
+        // Regression (2026-12-08): the release test used to be `active <= limit`,
+        // where active = total - locked. Locking a resource therefore dropped it
+        // out of `active`, making the very next sweep believe the customer was
+        // back within their plan and delete every lock it had just written — so
+        // the excess flapped paused/enabled on every pass and never stayed off.
+        env.setProperty("ent.check.sweep.mode", "enforce");
+        env.setProperty("ent.quota.grace-days", "0");
+        givenTenant();
+        givenOtherKeysEmpty();
+        givenEffective(devices(5));
+        // 28 devices on a 5-device plan, 23 of them already paused.
         List<QuotaSweepService.ResourceRow> rows = new ArrayList<>();
         for (int i = 0; i < 5; i++) {
             rows.add(row(UUID.randomUUID(), false, false, T0.minusSeconds(100 + i)));
@@ -269,15 +303,42 @@ class QuotaSweepServiceTest {
             rows.add(row(UUID.randomUUID(), true, false, T0.minusSeconds(1000 + i)));
         }
         givenRows("devices.total", rows);
-        when(jdbc.update(contains("DELETE FROM quota_locks"), eq(CUSTOMER), eq("devices.total")))
-                .thenReturn(23);
+        givenState("devices.total", new QuotaSweepService.StateRow(
+                T0.minusSeconds(30L * 24 * 3600), T0.minusSeconds(16L * 24 * 3600), "ENFORCED"));
 
         List<QuotaSweepService.SweepOutcome> out = svc().sweepCustomer(CUSTOMER, "GRACE_EXPIRED");
 
         QuotaSweepService.SweepOutcome devices = outcome(out, "devices.total");
-        assertEquals("WITHIN", devices.state());
-        assertEquals(23, devices.released());
-        verify(jdbc).update(contains("DELETE FROM quota_states"), eq(CUSTOMER), eq("devices.total"));
+        assertEquals("ENFORCED", devices.state());
+        assertEquals(0, devices.released(), "must not release the locks it depends on");
+        assertEquals(0, devices.lockedNow(), "already conformant — nothing more to lock");
+        verify(jdbc, never())
+                .update(contains("DELETE FROM quota_locks"), eq(CUSTOMER), eq("devices.total"));
+    }
+
+    @Test
+    @DisplayName("over quota with the excess NOT yet paused: exactly total-limit get locked")
+    void overQuotaLocksTheExactExcess() {
+        env.setProperty("ent.check.sweep.mode", "enforce");
+        env.setProperty("ent.quota.grace-days", "0");
+        givenTenant();
+        givenOtherKeysEmpty();
+        givenEffective(devices(5));
+        List<QuotaSweepService.ResourceRow> rows = new ArrayList<>();
+        for (int i = 0; i < 7; i++) {
+            rows.add(row(UUID.randomUUID(), false, false, T0.minusSeconds(100 + i)));
+        }
+        givenRows("devices.total", rows);
+        givenState("devices.total", new QuotaSweepService.StateRow(
+                T0.minusSeconds(30L * 24 * 3600), T0.minusSeconds(16L * 24 * 3600), "ENFORCED"));
+
+        List<QuotaSweepService.SweepOutcome> out = svc().sweepCustomer(CUSTOMER, "GRACE_EXPIRED");
+
+        QuotaSweepService.SweepOutcome devices = outcome(out, "devices.total");
+        assertEquals("ENFORCED", devices.state());
+        assertEquals(2, devices.lockedNow(), "7 total - 5 allowed = 2");
+        verify(jdbc, org.mockito.Mockito.times(2))
+                .update(contains("INSERT INTO quota_locks"), any(Object[].class));
     }
 
     @Test

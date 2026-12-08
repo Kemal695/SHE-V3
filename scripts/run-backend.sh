@@ -29,9 +29,25 @@ while IFS='=' read -r k v; do
   k="${k#"${k%%[![:space:]]*}"}"; k="${k%"${k##*[![:space:]]}"}"
   v="${v#"${v%%[![:space:]]*}"}"; v="${v%"${v##*[![:space:]]}"}"
   case "$k" in ''|'#'*) continue ;; esac
+  # .env quotes multi-line/JSON values (e.g. JWT_SIGNING_PUBLIC_KEYS is
+  # wrapped in single quotes). Exporting the quotes verbatim makes Jackson
+  # fail with "Unexpected character (''' (code 39))", so strip one matching
+  # pair of surrounding quotes.
+  case "$v" in
+    \'*\') v="${v#\'}"; v="${v%\'}" ;;
+    \"*\") v="${v#\"}"; v="${v%\"}" ;;
+  esac
+  # Remember .env's own port separately: the variable is exported below, which
+  # would otherwise make an inherited value indistinguishable from .env's.
+  if [ "$k" = "SERVER_PORT" ]; then ENV_SERVER_PORT="$v"; fi
   export "$k=$v"
 done < .env
 set +a
+
+# The IDE injects SERVER_PORT into every shell it spawns (for its own dev-server
+# integration), so without this the backend binds that random port and
+# http://localhost:8080 answers 502. .env still wins when it sets the key.
+export SERVER_PORT="${ENV_SERVER_PORT:-8080}"
 
 export SPRING_PROFILES_ACTIVE=local
 
