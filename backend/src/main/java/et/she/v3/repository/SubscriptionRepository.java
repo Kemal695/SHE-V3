@@ -36,6 +36,22 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, UUID
     @Query("SELECT s FROM Subscription s WHERE s.tenantId = :tenantId AND s.status = :status")
     Optional<Subscription> findByTenantIdAndStatus(@Param("tenantId") UUID tenantId, @Param("status") String status);
 
+    /**
+     * Same lookup, but safe when the tenant holds more than one customer.
+     *
+     * <p>{@link #findByTenantIdAndStatus} returns a single row, so it throws
+     * {@code IncorrectResultSizeDataAccessException} as soon as a tenant has two
+     * ACTIVE subscriptions — which is the normal case for a household or a
+     * tenant seeded with test accounts. {@code GET /api/v3/subscriptions/current}
+     * answered 500 for exactly that reason (33 rows in the dev tenant). Callers
+     * that only need "the tenant's most recent row" should use this and take the
+     * first element.
+     */
+    @Query("SELECT s FROM Subscription s WHERE s.tenantId = :tenantId AND s.status = :status "
+            + "ORDER BY s.updatedAt DESC")
+    List<Subscription> findAllByTenantIdAndStatus(@Param("tenantId") UUID tenantId,
+                                                  @Param("status") String status);
+
     @Query("SELECT s FROM Subscription s WHERE s.tenantId = :tenantId ORDER BY s.createdAt DESC")
     List<Subscription> findAllByTenantId(@Param("tenantId") UUID tenantId);
 

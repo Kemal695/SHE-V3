@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -133,9 +134,15 @@ public class ManualActivationService {
                     OffsetDateTime.ofInstant(base.plusSeconds(days * 86400), ZoneOffset.UTC));
         } else {
             subscriptionId = (UUID) existing.get(0).get("id");
-            OffsetDateTime ends = (OffsetDateTime) existing.get(0).get("ends");
-            if (ends != null && ends.toInstant().isAfter(base)) {
-                base = ends.toInstant();
+            // `queryForList` returns a raw Map, and pgjdbc hands back a
+            // java.sql.Timestamp for a timestamptz column — NOT the
+            // OffsetDateTime this used to cast to. That cast threw
+            // ClassCastException on every renewal of an existing subscription,
+            // so activating a plan for a customer who already had one always
+            // answered 500. Read the value defensively instead.
+            Instant ends = toInstant(existing.get(0).get("ends"));
+            if (ends != null && ends.isAfter(base)) {
+                base = ends;
             }
             OffsetDateTime newEnd = OffsetDateTime.ofInstant(
                     base.plusSeconds(days * 86400), ZoneOffset.UTC);
@@ -197,5 +204,33 @@ public class ManualActivationService {
         out.put("endsAt", OffsetDateTime.ofInstant(
                 base.plusSeconds(days * 86400), ZoneOffset.UTC));
         return out;
+    }
+
+    /**
+     * Normalise whatever pgjdbc handed back for a timestamptz column.
+     *
+     * <p>{@code JdbcTemplate.queryForList} returns the driver's default mapping,
+     * which is {@link Timestamp} — not the {@link OffsetDateTime} (or
+     * {@link Instant}) the caller expects. Accepting all three keeps this
+     * working if the driver version or the query shape ever changes.
+     */
+    private static Instant toInstant(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Timestamp ts) {
+            return ts.toInstant();
+        }
+        if (value instanceof OffsetDateTime odt) {
+            return odt.toInstant();
+        }
+        if (value instanceof Instant instant) {
+            return instant;
+        }
+        if (value instanceof java.time.LocalDateTime ldt) {
+            return ldt.toInstant(ZoneOffset.UTC);
+        }
+        throw new IllegalStateException(
+                "Unexpected timestamp type from JDBC: " + value.getClass().getName());
     }
 }

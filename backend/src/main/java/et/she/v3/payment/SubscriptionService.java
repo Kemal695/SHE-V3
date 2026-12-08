@@ -48,7 +48,18 @@ public class SubscriptionService {
             return new CurrentSubscriptionResponse(null, "B2C_FREE", "ACTIVE", null, null, true);
         }
 
-        Optional<Subscription> sub = subscriptionRepository.findByTenantIdAndStatus(user.tenantId(), "ACTIVE");
+        // Scope to the PAYER, not the tenant: one tenant can hold several
+        // customers, and the tenant-wide lookup threw
+        // IncorrectResultSizeDataAccessException (33 rows in dev) — which is why
+        // this endpoint answered 500 and the app could not show the plan or the
+        // upgrade screen. Legacy rows with no customer_user_id still fall back to
+        // the tenant's most recent ACTIVE row.
+        Optional<Subscription> sub = (user.userId() == null
+                ? Optional.<Subscription>empty()
+                : subscriptionRepository.findByCustomerUserIdAndStatus(user.userId(), "ACTIVE"))
+                .or(() -> subscriptionRepository
+                        .findAllByTenantIdAndStatus(user.tenantId(), "ACTIVE")
+                        .stream().findFirst());
         if (sub.isEmpty()) {
             // No active subscription — default to FREE
             return new CurrentSubscriptionResponse(null, "B2C_FREE", "ACTIVE", null, null, true);
@@ -91,7 +102,9 @@ public class SubscriptionService {
         Optional<Subscription> sub = (user.userId() == null
                 ? Optional.<Subscription>empty()
                 : subscriptionRepository.findByCustomerUserIdAndStatus(user.userId(), "ACTIVE"))
-                .or(() -> subscriptionRepository.findByTenantIdAndStatus(user.tenantId(), "ACTIVE"));
+                .or(() -> subscriptionRepository
+                        .findAllByTenantIdAndStatus(user.tenantId(), "ACTIVE")
+                        .stream().findFirst());
 
         Subscription s = sub.orElseThrow(() -> new SheException("NOT_FOUND",
                 "There is no active subscription to cancel", 404));

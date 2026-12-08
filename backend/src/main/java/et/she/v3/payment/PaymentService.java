@@ -679,8 +679,9 @@ public class PaymentService {
         var existing = (payment.getUserId() == null
                         ? java.util.Optional.<Subscription>empty()
                         : subscriptionRepository.findByCustomerUserId(payment.getUserId()))
-                .or(() -> subscriptionRepository.findByTenantIdAndStatus(
-                        payment.getTenantId(), "ACTIVE"));
+                .or(() -> subscriptionRepository
+                        .findAllByTenantIdAndStatus(payment.getTenantId(), "ACTIVE")
+                        .stream().findFirst());
 
         // What the customer just bought, from the plan matrix the checkout
         // itself used. Null plan (legacy data) keeps whatever the row has.
