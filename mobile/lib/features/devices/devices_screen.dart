@@ -428,7 +428,18 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
               title: l?.device ?? 'Devices',
               subtitle: devicesAsync.maybeWhen(
                 data: (list) {
-                  final online = list.where((d) => d.isOnline).length;
+                  // V53 — a paused device is still listed, but it is not
+                  // "online and available": counting it as online made the
+                  // header read "24 Online" directly above rows marked Paused,
+                  // which is what made the quota sweep look like it had done
+                  // nothing. Paused wins over the online/offline split.
+                  final paused = list.where((d) => d.isLocked).length;
+                  final online =
+                      list.where((d) => d.isOnline && !d.isLocked).length;
+                  if (paused > 0) {
+                    return '$online ${l?.online ?? 'online'} · '
+                        '$paused paused';
+                  }
                   return '$online ${l?.online ?? 'online'} · '
                       '${list.length - online} ${l?.offline ?? 'offline'}';
                 },

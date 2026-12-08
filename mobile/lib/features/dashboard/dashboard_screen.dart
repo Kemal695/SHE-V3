@@ -156,8 +156,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Widget _buildContent(List<NodeSummary> nodes) {
     final wsUp = ref.watch(wsConnectedProvider);
     final scenesAsync = ref.watch(homeScenesProvider(_homeId));
-    final online = nodes.where((n) => n.isOnline).length;
-    final offline = nodes.length - online;
+    // V53 — a paused board is physically reachable but not operable, so it
+    // counts as neither "online" nor "offline". Counting it as online is what
+    // made the free plan look untouched.
+    final online = nodes.where((n) => n.isOnline && !n.isLocked).length;
+    final offline = nodes.where((n) => !n.isOnline).length;
 
     return CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
