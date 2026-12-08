@@ -1608,5 +1608,42 @@
         "type": "String"
       }
     }
-  }
+  },
+  "planQuotaOverTitle": "ከእቅድዎ ገደብ በላይ",
+  "planQuotaOverUntil": "ተጨማሪዎቹ በ{date} ይቆማሉ።",
+  "@planQuotaOverUntil": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "planQuotaChooseCta": "የሚቀጥሉትን ይምረጡ",
+  "quotaKeepersTitle": "የሚቀጥሉትን ይምረጡ",
+  "quotaKeepersHint": "ያልተመረጡት በሚሰጠው ችሮታ ጊዜ ሲያበቃ ይቆማሉ። ምንም አይሰረዝም — እቅድን ማሳደግ፣ ጉርሻ ወይም ሌሎችን ማጥፋት ሲመለሱ ይነሳሉ።",
+  "quotaKeepersSelected": "{count} / {limit} ተመርጧል",
+  "@quotaKeepersSelected": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "quotaKeepersSave": "ምርጫዎን አስቀምጡ",
+  "quotaKeepersSaved": "ተቀምጧል — ምርጫዎ ወዲያውኑ ይተገበራል",
+  "quotaKeepersFailed": "ማስቀመጥ አልተቻለም — እንደገና ይሞክሩ",
+  "quotaPausedBadge": "ቆሟል",
+  "quotaKeeperBadge": "ይቀጥላል",
+  "quotaPausedCount": "{n} ቆሟል",
+  "@quotaPausedCount": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  },
+  "quotaAllWithin": "በእቅድዎ ውስጥ ነዎት — ለመምረጥ ምንም የለም።"
 }

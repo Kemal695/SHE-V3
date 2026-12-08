@@ -369,3 +369,13 @@ ent:
       mode: ${ENT_CHECK_HOMES_MODE:enforce}
     energy:
       mode: ${ENT_CHECK_ENERGY_MODE:enforce}
+    # Quota conformance sweep (V53): brings EXISTING over-quota resources back
+    # in line with the plan — grace window first, then a soft lock that never
+    # deletes. off keeps the pre-V53 grandfathering behaviour; shadow records
+    # the grace clock and logs what would lock; enforce writes the locks.
+    sweep:
+      mode: ${ENT_CHECK_SWEEP_MODE:enforce}
+  quota:
+    # Days between "over quota first seen" and "excess pauses". 0 enforces
+    # the moment the nightly sweep (03:30 UTC) sees the overage.
+    grace-days: ${ENT_QUOTA_GRACE_DAYS:14}

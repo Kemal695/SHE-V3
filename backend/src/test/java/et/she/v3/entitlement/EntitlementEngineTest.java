@@ -242,16 +242,21 @@ class EntitlementEngineTest {
     @Test
     @DisplayName("T11 campaign fills untouched keys but never beats an override")
     void t11_campaignVsOverride() {
+        // Ported 2026-12-06 for the lift rule (V53): a campaign value now only
+        // ever LIFTS a key an override did not touch. The "campaign applied"
+        // leg therefore uses a lifting value (20 over the plan's 10); a false
+        // gift on a plan-true boolean is covered by T22.
         EvaluationResult r = EntitlementEngine.evaluate(input(activeSub(), PLAN_BASE,
                 List.of(ov().key("voice.secret_commands")
                         .operation(OverrideOperation.DISABLE).build()),
                 List.of(),
                 List.of(enroll().snapshot(Map.of(
                         "voice.secret_commands", EntitlementValue.flag(true),
-                        "voice.custom_commands", EntitlementValue.flag(false))).build())));
+                        "voice.max_custom_commands", EntitlementValue.num(20))).build())));
 
         assertFalse(boolValue(r, "voice.secret_commands"));   // override wins
-        assertFalse(boolValue(r, "voice.custom_commands"));   // campaign applied
+        assertEquals(20, intValue(r, "voice.max_custom_commands"));   // campaign applied
+        assertEquals(LineageSource.CAMPAIGN, r.lineage().get("voice.max_custom_commands").source());
     }
 
     @Test
@@ -397,5 +402,52 @@ class EntitlementEngineTest {
         assertEquals(25, intValue(r, "automations.max_rules"));
         assertEquals("loyalty apology", r.lineage().get("devices.total").reason());
         assertEquals(LineageSource.CAMPAIGN, r.lineage().get("voice.secret_commands").source());
+    }
+
+    // ── quota conformance (V53): a giveaway only ever lifts ───────────────────
+
+    @Test
+    @DisplayName("T21 a gift smaller than the plan changes nothing — value AND lineage stay PLAN")
+    void t21_giftNeverReduces() {
+        // Premium has 40 devices; a "10 devices" giveaway must not take 30 away.
+        EvaluationResult r = EntitlementEngine.evaluate(input(activeSub(), PLAN_BASE,
+                List.of(), List.of(),
+                List.of(enroll().snapshot(Map.of(
+                        "devices.total", EntitlementValue.num(10),
+                        "automations.max_rules", EntitlementValue.num(20))).build())));
+
+        assertEquals(40, intValue(r, "devices.total"));
+        assertEquals(LineageSource.PLAN, r.lineage().get("devices.total").source());
+        // Equal-to-plan gifts are also no-ops: the plan value and lineage stand.
+        assertEquals(20, intValue(r, "automations.max_rules"));
+        assertEquals(LineageSource.PLAN, r.lineage().get("automations.max_rules").source());
+    }
+
+    @Test
+    @DisplayName("T22 a gift can enable a plan-off boolean but never disable a plan-on one")
+    void t22_giftBooleansOnlyLift() {
+        EvaluationResult r = EntitlementEngine.evaluate(input(activeSub(), PLAN_BASE,
+                List.of(), List.of(),
+                // plan false → the true gift lifts it; plan true → the false gift is a no-op
+                List.of(enroll().snapshot(Map.of(
+                        "voice.secret_commands", EntitlementValue.flag(true),
+                        "voice.custom_commands", EntitlementValue.flag(false))).build())));
+
+        assertTrue(boolValue(r, "voice.secret_commands"));
+        assertEquals(LineageSource.CAMPAIGN, r.lineage().get("voice.secret_commands").source());
+        assertTrue(boolValue(r, "voice.custom_commands"));
+        assertEquals(LineageSource.PLAN, r.lineage().get("voice.custom_commands").source());
+    }
+
+    @Test
+    @DisplayName("T23 a gift on a key the plan does not define grants it (the Free-customer case)")
+    void t23_giftGrantsUndefinedKey() {
+        EvaluationResult r = EntitlementEngine.evaluate(input(activeSub(), PLAN_BASE,
+                List.of(), List.of(),
+                List.of(enroll().snapshot(Map.of(
+                        "energy.basic_monitoring", EntitlementValue.flag(true))).build())));
+
+        assertTrue(boolValue(r, "energy.basic_monitoring"));
+        assertEquals(LineageSource.CAMPAIGN, r.lineage().get("energy.basic_monitoring").source());
     }
 }

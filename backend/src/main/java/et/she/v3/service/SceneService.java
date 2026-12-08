@@ -49,19 +49,22 @@ public class SceneService {
     private final NodeService nodeService;
     private final ObjectMapper objectMapper;
     private final et.she.v3.entitlement.EntitlementGuard entitlementGuard;
+    private final et.she.v3.entitlement.QuotaLocks quotaLocks;
 
     public SceneService(SceneRepository sceneRepository,
                         SceneActionRepository sceneActionRepository,
                         NodeDeviceRepository nodeDeviceRepository,
                         NodeService nodeService,
                         ObjectMapper objectMapper,
-                        et.she.v3.entitlement.EntitlementGuard entitlementGuard) {
+                        et.she.v3.entitlement.EntitlementGuard entitlementGuard,
+                        et.she.v3.entitlement.QuotaLocks quotaLocks) {
         this.sceneRepository = sceneRepository;
         this.sceneActionRepository = sceneActionRepository;
         this.nodeDeviceRepository = nodeDeviceRepository;
         this.nodeService = nodeService;
         this.objectMapper = objectMapper;
         this.entitlementGuard = entitlementGuard;
+        this.quotaLocks = quotaLocks;
     }
 
     // ─── DTOs ────────────────────────────────────────────────────────────────
@@ -103,6 +106,9 @@ public class SceneService {
         // to the home owner, and the advisory lock inside the guard protects the
         // count-then-insert window (D-03).
         entitlementGuard.assertWithinQuotaForHome(homeId, "scenes", "scenes.max_scenes");
+        // Quota conformance (V53): scenes in a paused home stop counting against
+        // the owner's quota, so creating there would bypass the cap.
+        quotaLocks.assertHomeOperable(homeId);
         if (req.name() == null || req.name().isBlank()) {
             throw new SheException("VALIDATION_ERROR", "Scene name is required", 422);
         }
@@ -145,6 +151,11 @@ public class SceneService {
     @Transactional
     public ActivationResult activate(UUID id) {
         Scene scene = requireScene(id);
+        // Quota conformance (V53): a paused scene (or one inside a paused home)
+        // must not run. Its devices refuse writes individually as well; this
+        // gate makes the refusal about the scene, not a confusing per-device
+        // failure list.
+        quotaLocks.assertSceneOperable(scene.getId(), scene.getHomeId());
         List<SceneAction> actions = sceneActionRepository.findAllBySceneId(scene.getId());
         if (actions.isEmpty()) {
             return new ActivationResult(UUID.randomUUID(), 0, List.of());

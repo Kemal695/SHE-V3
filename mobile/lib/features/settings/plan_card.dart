@@ -18,9 +18,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/entitlements/entitlement_service.dart';
+import '../../core/entitlements/quota_service.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import '../../core/widgets/she_kit.dart';
 import '../../l10n/app_localizations.dart';
+import 'quota_keeper_sheet.dart';
 
 /// Current plan: name + tier, renewal/expiry line, usage vs limits, upgrade CTA.
 class PlanCard extends ConsumerWidget {
@@ -37,6 +39,14 @@ class PlanCard extends ConsumerWidget {
     if (ents == null || plan == null) return const SizedBox.shrink();
 
     final l10n = AppLocalizations.of(context);
+
+    // Quota conformance (V53): same failure policy — no fetch, no banner. The
+    // banner only exists to offer the keeper choice, so a customer who is
+    // within their plan never sees it.
+    final quota = ref.watch(quotaProvider).valueOrNull;
+    final overKey = quota == null || !quota.overLimit
+        ? null
+        : (quota.actionable.isNotEmpty ? quota.actionable.first : null);
 
     // The counted quotas the plan defines, in card order. Keys the plan does
     // not list are skipped — the card shows what the customer's plan measures,
@@ -132,6 +142,10 @@ class PlanCard extends ConsumerWidget {
               children: [for (final g in ents.grants) _grantChip(context, g, l10n)],
             ),
           ],
+          if (overKey != null) ...[
+            const SizedBox(height: V3Spacing.md),
+            _overQuotaBanner(context, overKey, l10n),
+          ],
           if (upgrade) ...[
             const SizedBox(height: V3Spacing.md),
             SizedBox(
@@ -149,6 +163,79 @@ class PlanCard extends ConsumerWidget {
               ),
             ),
           ],
+        ],
+      ),
+    );
+  }
+
+  /// The V53 conformance banner: "$label · active/limit — the excess pauses on
+  /// <date> / n paused", with the keeper picker behind the CTA. Paused is a
+  /// soft state — nothing was deleted — so the tone is a warning, not an
+  /// error.
+  Widget _overQuotaBanner(
+      BuildContext context, QuotaKeyStatus k, AppLocalizations? l10n) {
+    final label = quotaKeyLabel(k.key, l10n);
+    final detail = k.state == 'ENFORCED'
+        ? (l10n?.quotaPausedCount('${k.locked}') ?? '${k.locked} paused')
+        : (k.graceDate != null
+            ? (l10n?.planQuotaOverUntil(k.graceDate!) ??
+                'The excess pauses on ${k.graceDate}.')
+            : (l10n?.planQuotaOverTitle ?? 'Over your plan limit'));
+
+    return Container(
+      padding: const EdgeInsets.all(V3Spacing.md),
+      decoration: BoxDecoration(
+        color: V3Colors.warning.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(V3Radius.md),
+        border: Border.all(color: V3Colors.warningAlt.withValues(alpha: 0.4)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.pause_circle_outline_rounded,
+                color: V3Colors.warningAlt,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n?.planQuotaOverTitle ?? 'Over your plan limit',
+                      style: TextStyle(
+                        color: V3Colors.warningAlt,
+                        fontSize: V3Typography.body,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '$label · ${k.active}/${k.limit} · $detail',
+                      style: TextStyle(
+                        color: V3Colors.text2,
+                        fontSize: V3Typography.body,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: V3Spacing.sm),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.tonal(
+              onPressed: () => showQuotaKeeperSheet(context),
+              child: Text(
+                l10n?.planQuotaChooseCta ?? 'Choose what stays active',
+              ),
+            ),
+          ),
         ],
       ),
     );

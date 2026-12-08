@@ -24,6 +24,17 @@ import java.util.UUID;
  * invited members and excludes the OWNER row.
  *
  * <p>Soft-deleted homes are excluded everywhere ({@code deleted_at IS NULL}).
+ *
+ * <p><b>Quota conformance (V53, 2026-12-06):</b> usage is the count of ACTIVE
+ * resources. A resource paused by the conformance sweep ({@code quota_locks})
+ * stops counting — that is the whole mechanism by which a lock releases
+ * headroom: 28 devices with 23 locked count as 5, the customer is back within
+ * their plan, and deleting or unlocking any of them frees a slot. A locked
+ * HOME freezes everything in it: its devices, scenes, automations and members
+ * stop counting for the owner too. When no RLS context is set the
+ * {@code quota_locks} policy hides every row, {@code NOT EXISTS} is true, and
+ * counts fall back to the pre-V53 numbers — failing open to grandfathering,
+ * never to phantom locks.
  */
 @Component
 public class UsageResolver {
@@ -65,7 +76,12 @@ public class UsageResolver {
                 SELECT count(*)
                   FROM node_devices d
                   JOIN nodes n ON n.id = d.node_id
-                 WHERE n.home_id = ? AND n.deleted_at IS NULL
+                 WHERE n.home_id = ?
+                   AND n.deleted_at IS NULL
+                   AND NOT EXISTS (SELECT 1 FROM quota_locks ql
+                                    WHERE ql.resource_type = 'device' AND ql.resource_id = d.id)
+                   AND NOT EXISTS (SELECT 1 FROM quota_locks ql
+                                    WHERE ql.resource_type = 'home' AND ql.resource_id = n.home_id)
                 """, Integer.class, homeId);
         return n == null ? 0 : n;
     }
@@ -81,14 +97,20 @@ public class UsageResolver {
                  WHERE h.owner_user_id = ?
                    AND h.deleted_at IS NULL
                    AND n.deleted_at IS NULL
+                   AND NOT EXISTS (SELECT 1 FROM quota_locks ql
+                                    WHERE ql.resource_type = 'device' AND ql.resource_id = d.id)
+                   AND NOT EXISTS (SELECT 1 FROM quota_locks ql
+                                    WHERE ql.resource_type = 'home' AND ql.resource_id = h.id)
                 """, Integer.class, customerUserId);
         return n == null ? 0 : n;
     }
 
     private int countHomes(UUID customerUserId) {
         Integer n = jdbc.queryForObject("""
-                SELECT count(*) FROM homes
-                 WHERE owner_user_id = ? AND deleted_at IS NULL
+                SELECT count(*) FROM homes h
+                 WHERE h.owner_user_id = ? AND h.deleted_at IS NULL
+                   AND NOT EXISTS (SELECT 1 FROM quota_locks ql
+                                    WHERE ql.resource_type = 'home' AND ql.resource_id = h.id)
                 """, Integer.class, customerUserId);
         return n == null ? 0 : n;
     }
@@ -101,6 +123,10 @@ public class UsageResolver {
                  WHERE h.owner_user_id = ?
                    AND h.deleted_at IS NULL
                    AND a.deleted_at IS NULL
+                   AND NOT EXISTS (SELECT 1 FROM quota_locks ql
+                                    WHERE ql.resource_type = 'automation' AND ql.resource_id = a.id)
+                   AND NOT EXISTS (SELECT 1 FROM quota_locks ql
+                                    WHERE ql.resource_type = 'home' AND ql.resource_id = h.id)
                 """, Integer.class, customerUserId);
         return n == null ? 0 : n;
     }
@@ -113,6 +139,10 @@ public class UsageResolver {
                  WHERE h.owner_user_id = ?
                    AND h.deleted_at IS NULL
                    AND s.deleted_at IS NULL
+                   AND NOT EXISTS (SELECT 1 FROM quota_locks ql
+                                    WHERE ql.resource_type = 'scene' AND ql.resource_id = s.id)
+                   AND NOT EXISTS (SELECT 1 FROM quota_locks ql
+                                    WHERE ql.resource_type = 'home' AND ql.resource_id = h.id)
                 """, Integer.class, customerUserId);
         return n == null ? 0 : n;
     }
@@ -127,6 +157,10 @@ public class UsageResolver {
                    AND h.deleted_at IS NULL
                    AND m.revoked_at IS NULL
                    AND m.role <> 'OWNER'
+                   AND NOT EXISTS (SELECT 1 FROM quota_locks ql
+                                    WHERE ql.resource_type = 'member' AND ql.resource_id = m.id)
+                   AND NOT EXISTS (SELECT 1 FROM quota_locks ql
+                                    WHERE ql.resource_type = 'home' AND ql.resource_id = h.id)
                 """, Integer.class, customerUserId);
         return n == null ? 0 : n;
     }

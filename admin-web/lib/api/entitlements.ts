@@ -210,6 +210,76 @@ export const campaignsApi = {
     api.delete<ApiSuccess<CampaignEnrollment>>(`/api/admin/campaigns/${id}/enrollments/${customerId}`),
 };
 
+// ---- Quota conformance (V53, 2026-12-06) --------------------------------------
+
+export type QuotaKeyState = 'WITHIN' | 'GRACE' | 'ENFORCED';
+
+export interface QuotaResource {
+  id: string;
+  name: string;
+  locked: boolean;
+  keeper: boolean;
+}
+
+export interface QuotaKeyStatus {
+  key: string;
+  resourceType: 'device' | 'scene' | 'automation' | 'home' | 'member';
+  limit: number | null;          // null = unlimited / not capped
+  total: number;
+  active: number;
+  locked: number;
+  state: QuotaKeyState;
+  overSince: string | null;
+  graceUntil: string | null;
+  overBy: number;
+  resources: QuotaResource[];
+}
+
+export interface QuotaSnapshot {
+  mode: 'off' | 'shadow' | 'enforce';
+  graceDays: number;
+  overLimit: boolean;
+  keys: QuotaKeyStatus[];
+}
+
+export interface SweepOutcome {
+  key: string;
+  state: QuotaKeyState;
+  lockedNow: number;
+  released: number;
+}
+
+const quotaApi = {
+  /** Live conformance status for one customer — the same view their app shows. */
+  customer: (customerId: string) =>
+    api.get<QuotaSnapshot>(`/api/admin/customers/${customerId}/quota`),
+
+  /** Run the sweep for one customer now (nightly job does this at 03:30 UTC). */
+  sweep: (customerId: string) =>
+    api.post<{ outcomes: SweepOutcome[]; quota: QuotaSnapshot }>(
+      `/api/admin/customers/${customerId}/quota/sweep`, {}),
+
+  /**
+   * Support lever: release every lock for one key. If the customer is still
+   * over quota the next sweep stamps a FRESH grace window — this grants them
+   * another window, it never disables conformance.
+   */
+  release: (customerId: string, key: string) =>
+    api.delete<ApiSuccess<QuotaKeyStatus>>(
+      `/api/admin/customers/${customerId}/quota/locks/${encodeURIComponent(key)}`),
+};
+
+export { quotaApi };
+
+/** Human labels for the five countable keys the sweep reconciles. */
+export const QUOTA_KEY_LABELS: Record<string, string> = {
+  'devices.total': 'Devices',
+  'scenes.max_scenes': 'Scenes',
+  'automations.max_rules': 'Automations',
+  'members.max_members': 'Home members',
+  'homes.max_homes': 'Homes',
+};
+
 // ---- Helpers -----------------------------------------------------------------
 
 /** Operations that take no value — the form hides the value input for these. */

@@ -19,13 +19,15 @@
 
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ShieldCheck, Plus, X, RefreshCw, Users as UsersIcon, KeyRound } from 'lucide-react';
+import { ShieldCheck, Plus, X, RefreshCw, Users as UsersIcon, KeyRound, Gauge } from 'lucide-react';
 import { usersApi } from '@/lib/api';
 import { friendlyError } from '@/lib/api/errors';
 import {
   entitlementsApi,
   needsApproval,
   NUMERIC_OPERATIONS,
+  quotaApi,
+  QUOTA_KEY_LABELS,
   quotaBlocksFeature,
   VALUELESS_OPERATIONS,
   type CatalogKey,
@@ -34,6 +36,7 @@ import {
   type EntitlementScalar,
   type OverrideOperation,
   type OverrideRow,
+  type QuotaKeyState,
 } from '@/lib/api/entitlements';
 import {
   Badge,
@@ -319,6 +322,9 @@ export default function EntitlementsPage() {
           )}
         </CardBody>
       </Card>
+
+      {/* ── plan conformance (V53) ─────────────────────────────────────────── */}
+      <ConformanceCard customerId={activeCustomerId} />
 
       {/* ── override manager ───────────────────────────────────────────────── */}
       <Card className="overflow-hidden">
@@ -742,5 +748,199 @@ function CreateOverrideModal({
         </div>
       </div>
     </Modal>
+  );
+}
+
+// ── plan conformance card (V53) ───────────────────────────────────────────────
+
+const QUOTA_STATE_VARIANT: Record<QuotaKeyState, 'success' | 'warning' | 'error'> = {
+  WITHIN: 'success',
+  GRACE: 'warning',
+  ENFORCED: 'error',
+};
+
+function formatDay(iso: string | null): string {
+  if (!iso) return '—';
+  return new Date(iso).toLocaleDateString(undefined, {
+    year: 'numeric', month: 'short', day: 'numeric',
+  });
+}
+
+/**
+ * The reconciliation view: does this customer's EXISTING footprint match their
+ * plan? SEC-06 blocks new over-quota creates; the sweep (nightly at 03:30 UTC,
+ * or the "Run sweep now" button) pauses the excess after the grace window.
+ *
+ * Support levers here: run the sweep for this customer, and release the locks
+ * for one key (which starts a FRESH grace window — never disables conformance).
+ * The keeper choice is the customer's, from their app.
+ */
+function ConformanceCard({ customerId }: { customerId: string }) {
+  const queryClient = useQueryClient();
+
+  const quotaQuery = useQuery({
+    queryKey: ['quota', customerId],
+    queryFn: () => quotaApi.customer(customerId),
+    enabled: customerId.length > 0,
+  });
+
+  const sweepMutation = useMutation({
+    mutationFn: () => quotaApi.sweep(customerId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['quota', customerId] }),
+  });
+
+  const releaseMutation = useMutation({
+    mutationFn: (key: string) => quotaApi.release(customerId, key),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['quota', customerId] }),
+  });
+
+  if (!customerId) return null;
+  const quota = quotaQuery.data;
+
+  return (
+    <Card className="mb-6">
+      <CardHeader>
+        <div className="flex flex-wrap items-center gap-3">
+          <Gauge className="w-4 h-4 text-primary" />
+          <span className="text-sm font-medium">Plan conformance</span>
+          {quota && (
+            <Badge variant={quota.mode === 'enforce' ? 'success' : quota.mode === 'shadow' ? 'warning' : 'neutral'}>
+              sweep: {quota.mode}
+            </Badge>
+          )}
+          {quota && (
+            <span className="text-xs text-text-secondary">grace {quota.graceDays} days</span>
+          )}
+          <div className="ml-auto">
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={sweepMutation.isPending}
+              onClick={() => sweepMutation.mutate()}
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${sweepMutation.isPending ? 'animate-spin' : ''}`} />
+              Run sweep now
+            </Button>
+          </div>
+        </div>
+      </CardHeader>
+      <CardBody>
+        {quotaQuery.isLoading ? (
+          <div className="space-y-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-9" />)}</div>
+        ) : quotaQuery.isError ? (
+          <ErrorState
+            message={friendlyError(quotaQuery.error, 'Could not load the conformance status')}
+            onRetry={() => quotaQuery.refetch()}
+          />
+        ) : !quota ? null : (
+          <>
+            {quota.mode !== 'enforce' && (
+              <p className="mb-3 text-xs text-warning">
+                The sweep is in <strong>{quota.mode}</strong> mode — over-quota resources are only
+                reported, nothing pauses. Set <code>ENT_CHECK_SWEEP_MODE=enforce</code> to enforce.
+              </p>
+            )}
+            {sweepMutation.data && (
+              <div className="mb-3 rounded-md border border-white/10 bg-white/5 p-2 text-xs">
+                Sweep result:{' '}
+                {sweepMutation.data.outcomes
+                  .map((o) =>
+                    `${QUOTA_KEY_LABELS[o.key] ?? o.key}: ${o.state}` +
+                    (o.lockedNow > 0 ? ` (${o.lockedNow} paused)` : '') +
+                    (o.released > 0 ? ` (${o.released} released)` : ''))
+                  .join(' · ')}
+              </div>
+            )}
+            {sweepMutation.isError && (
+              <p className="mb-3 text-xs text-error">
+                {friendlyError(sweepMutation.error, 'The sweep failed')}
+              </p>
+            )}
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-white/5 text-xs uppercase tracking-wider text-text-secondary">
+                    <th className="text-left p-3 font-medium">Resource</th>
+                    <th className="text-left p-3 font-medium">Plan limit</th>
+                    <th className="text-left p-3 font-medium">Active</th>
+                    <th className="text-left p-3 font-medium">Paused</th>
+                    <th className="text-left p-3 font-medium">State</th>
+                    <th className="text-left p-3 font-medium">Window</th>
+                    <th className="text-left p-3 font-medium" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {quota.keys.map((k) => (
+                    <tr key={k.key} className="border-b border-white/5 last:border-0 align-top">
+                      <td className="p-3">
+                        <div className="font-medium">{QUOTA_KEY_LABELS[k.key] ?? k.key}</div>
+                        <code className="text-[11px] text-text-secondary">{k.key}</code>
+                        {k.resources.length > 0 && (
+                          <details className="mt-1">
+                            <summary className="cursor-pointer text-xs text-text-secondary">
+                              {k.resources.length} resource{k.resources.length === 1 ? '' : 's'}
+                            </summary>
+                            <ul className="mt-1 space-y-1">
+                              {k.resources.map((r) => (
+                                <li key={r.id} className="flex flex-wrap items-center gap-2 text-xs">
+                                  <span>{r.name}</span>
+                                  {r.locked && <Badge variant="error">paused</Badge>}
+                                  {r.keeper && <Badge variant="success">keeper</Badge>}
+                                </li>
+                              ))}
+                            </ul>
+                          </details>
+                        )}
+                      </td>
+                      <td className="p-3">{k.limit == null ? 'Unlimited' : k.limit}</td>
+                      <td className="p-3">
+                        {k.active}
+                        {k.limit != null && <span className="text-text-secondary"> / {k.limit}</span>}
+                      </td>
+                      <td className="p-3">
+                        {k.locked > 0 ? <span className="text-error">{k.locked}</span> : '0'}
+                      </td>
+                      <td className="p-3">
+                        <Badge variant={QUOTA_STATE_VARIANT[k.state]}>{k.state}</Badge>
+                      </td>
+                      <td className="p-3 text-xs text-text-secondary">
+                        {k.state === 'GRACE'
+                          ? `grace until ${formatDay(k.graceUntil)}`
+                          : k.state === 'ENFORCED'
+                            ? `over since ${formatDay(k.overSince)}`
+                            : '—'}
+                      </td>
+                      <td className="p-3">
+                        {k.locked > 0 && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={releaseMutation.isPending}
+                            onClick={() => releaseMutation.mutate(k.key)}
+                            title="Release the pauses for this key. If the customer is still over quota, the next sweep starts a fresh grace window."
+                          >
+                            Release
+                          </Button>
+                        )}
+                        {releaseMutation.isError && releaseMutation.variables === k.key && (
+                          <p className="mt-1 text-xs text-error">
+                            {friendlyError(releaseMutation.error, 'Could not release')}
+                          </p>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-3 text-xs text-text-secondary">
+              Paused resources are never deleted — they auto-release the moment the customer is
+              back within their plan (upgrade, a new giveaway, or deleting others). The customer
+              chooses which resources survive from the app.
+            </p>
+          </>
+        )}
+      </CardBody>
+    </Card>
   );
 }

@@ -5129,6 +5129,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'until {date}'**
   String planGrantUntil(String date);
+
+  /// No description provided for @planQuotaOverTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Over your plan limit'**
+  String get planQuotaOverTitle;
+
+  /// No description provided for @planQuotaOverUntil.
+  ///
+  /// In en, this message translates to:
+  /// **'The excess pauses on {date}.'**
+  String planQuotaOverUntil(String date);
+
+  /// No description provided for @planQuotaChooseCta.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose what stays active'**
+  String get planQuotaChooseCta;
+
+  /// No description provided for @quotaKeepersTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose what stays active'**
+  String get quotaKeepersTitle;
+
+  /// No description provided for @quotaKeepersHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Unchecked resources pause when the grace window ends. Nothing is deleted — upgrading, a bonus or deleting others brings them back.'**
+  String get quotaKeepersHint;
+
+  /// No description provided for @quotaKeepersSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} / {limit} selected'**
+  String quotaKeepersSelected(String count, String limit);
+
+  /// No description provided for @quotaKeepersSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save choices'**
+  String get quotaKeepersSave;
+
+  /// No description provided for @quotaKeepersSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved — your choices apply immediately'**
+  String get quotaKeepersSaved;
+
+  /// No description provided for @quotaKeepersFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save — try again'**
+  String get quotaKeepersFailed;
+
+  /// No description provided for @quotaPausedBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'paused'**
+  String get quotaPausedBadge;
+
+  /// No description provided for @quotaKeeperBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'keeping'**
+  String get quotaKeeperBadge;
+
+  /// No description provided for @quotaPausedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{n} paused'**
+  String quotaPausedCount(String n);
+
+  /// No description provided for @quotaAllWithin.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re within your plan — nothing to choose.'**
+  String get quotaAllWithin;
 }
 
 class _AppLocalizationsDelegate
