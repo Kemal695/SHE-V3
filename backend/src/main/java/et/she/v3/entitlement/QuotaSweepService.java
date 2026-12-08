@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -510,7 +511,9 @@ public class QuotaSweepService {
                     (tenant_id, customer_user_id, entitlement_key, over_since, grace_until, state)
                 VALUES ((SELECT tenant_id FROM users WHERE id = ?), ?, ?, ?, ?, 'GRACE')
                 ON CONFLICT (customer_user_id, entitlement_key) DO NOTHING
-                """, customerUserId, customerUserId, key, overSince, graceUntil);
+                """, customerUserId, customerUserId, key,
+                OffsetDateTime.ofInstant(overSince, ZoneOffset.UTC),
+                OffsetDateTime.ofInstant(graceUntil, ZoneOffset.UTC));
     }
 
     private void markEnforced(UUID customerUserId, String key) {
