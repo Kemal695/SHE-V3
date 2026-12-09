@@ -614,3 +614,60 @@ resource keeps its history, its automations' definitions and its data); no
 device-tile lock badges in the device list (the 403 dialog already explains
 the pause; the quota banner + keeper sheet carry the affordance) — both are
 candidates for a follow-up if wanted.
+
+## 2026-12-10 — Plan offering management: edit a plan without a migration file
+
+**The gap.** `plan_versions` was append-only by design (D-05/D-06) but the
+only writer was a developer: V46/V47/V49 seeded every version there has ever
+been, `AdminPlanController` could list and publish, and "Free should get 8
+devices" or "Premium's price is wrong" had no operator path at all. Changing
+an offering meant a new SQL migration, a deploy, and — for existing
+subscribers — a hand-written `UPDATE subscriptions` (what V47 did for Free
+v2).
+
+**The flow added** (backend `PlanPublishService` + `AdminPlanController`,
+console Plans page) is the one the schema was built for:
+
+1. **Draft** — `POST /api/admin/plans/{id}/versions` creates the next
+   version number as a draft and CLONES the newest version's entitlements,
+   so the operator edits a diff, not 50 keys. One open draft per plan (409
+   `DRAFT_EXISTS`); changelog defaults to "Draft prepared from v{n}".
+2. **Edit** — `PUT .../versions/{v}` (drafts only; a published version is
+   409 `PUBLISHED_IMMUTABLE` — history is the audit trail). Entitlements
+   pass the same gate as campaign packages: unknown key → 422 (D-17),
+   typed absolute values only, −1 the only legal negative (D-14).
+   `DELETE .../versions/{v}` removes an abandoned draft; published versions
+   can never be deleted.
+3. **Publish** — unchanged semantics (price required unless custom pricing,
+   one-way, stamps `published_by`). New customers and renewals resolve to
+   the new version immediately; existing subscribers keep their pinned
+   version (snapshot isolation).
+4. **Apply** — `POST .../versions/{v}/apply` is the V47-style subscriber
+   migration as a guarded admin action: `GET .../subscribers` previews who
+   sits on which version; a BREAKING version requires
+   `confirmBreaking: true` (422 otherwise) because grandfathering is the
+   safe default for a paying customer mid-cycle.
+5. **Deprecate / restore** — `plans.status` → DEPRECATED hides the plan
+   from checkout (D-19: existing subscribers keep everything); the Free
+   tier refuses deprecation — it is the fallback every customer resolves to.
+
+**Console** — a new Plans page (sidebar, after Billing): one card per plan
+(status, price, subscribers, version history with per-version subscriber
+counts), New version → catalog-driven entitlement editor grouped by
+category with "(was …)" markers and a "takes away: …" warning computed
+client-side before anything is saved, Publish with an explicit
+what-happens-to-subscribers confirm, Apply modal with the per-version
+breakdown and the BREAKING checkbox, Deprecate/Restore. Writes are gated to
+platform admins (the same RBAC as publish); reads stay open to any admin.
+
+**Relation to giveaways.** This page is the only place the plan baseline
+changes. Campaigns (Giveaways page) remain per-key bonuses layered on top
+of the plan — nothing here can create a second plan for a customer, and a
+campaign package still cannot impersonate a plan.
+
+**Verification.** Backend 251/0/0/4 (20 new: clone-on-create, validation
+D-14/D-17, one-draft rule, published immutability, draft delete, apply
+guards incl. BREAKING confirmation, deprecate guards, publish regressions).
+Console: eslint 0 errors, tsc clean, 33/33 tests, production build. Mobile:
+no change needed — plan cards read `sellablePlans()`, which already serves
+the newest published version.
