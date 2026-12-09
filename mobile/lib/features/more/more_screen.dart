@@ -22,6 +22,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/network/dio_client.dart';
+import '../../core/entitlements/entitlement_service.dart';
+import '../../core/entitlements/quota_service.dart';
 import '../../core/logging/app_logger.dart';
 import '../../core/offline/command_queue.dart';
 import '../../core/theme/v3_design_tokens.dart';
@@ -29,6 +31,7 @@ import '../../core/widgets/she_kit.dart';
 import '../../l10n/app_localizations.dart';
 import '../../core/network/active_home.dart';
 import '../../features/device_detail/node_service.dart';
+import '../../features/payments/subscription_provider.dart';
 import '../../features/settings/robi_wake_tile.dart';
 import '../../features/settings/plan_card.dart';
 import '../../features/settings/server_settings_dialog.dart';
@@ -136,7 +139,16 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _resolveContext());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // A purchase can complete while the app is backgrounded (Chapa webhook),
+      // so the subscription_activated WS event may be missed. Refresh the
+      // plan/quota caches on entry rather than showing the old tier until the
+      // next cold start.
+      ref.invalidate(currentSubscriptionProvider);
+      ref.invalidate(entitlementsProvider);
+      ref.invalidate(quotaProvider);
+      _resolveContext();
+    });
   }
 
   /// Resolve the ACTIVE home (not `homes.first`, which is arbitrary for a

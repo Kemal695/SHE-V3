@@ -13,6 +13,7 @@ import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/entitlements/entitlement_service.dart';
+import '../../core/entitlements/quota_service.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import 'payment_service.dart';
 import 'subscription_provider.dart';
@@ -82,6 +83,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
         // new plan without a restart.
         ref.invalidate(entitlementsProvider);
         ref.invalidate(currentSubscriptionProvider);
+        ref.invalidate(quotaProvider);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
               content: Text(AppLocalizations.of(context)?.paymentConfirmed ??
