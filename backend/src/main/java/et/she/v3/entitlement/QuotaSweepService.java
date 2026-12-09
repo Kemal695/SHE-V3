@@ -386,6 +386,36 @@ public class QuotaSweepService {
         return keyStatus(customerUserId, key, entitlements.evaluate(customerUserId), Instant.now());
     }
 
+    /**
+     * Release (or re-apply) the pause the moment a plan changes.
+     *
+     * <p>Without this an upgrade only takes effect at the 03:30 UTC sweep: the
+     * customer pays, the entitlement engine immediately allows more devices, but
+     * every lock stays in place until the next night — so the app keeps showing
+     * "Paused" for hours after a successful payment. That reads as "I paid and
+     * nothing happened".
+     *
+     * <p>Best-effort by design: a conformance failure must never roll back a
+     * payment or an activation. The nightly sweep is still the backstop.
+     */
+    public void reconcileAfterPlanChange(UUID customerUserId) {
+        if (customerUserId == null) {
+            return;
+        }
+        try {
+            List<SweepOutcome> outcomes = sweepCustomer(customerUserId, "PLAN_CHANGE");
+            long released = outcomes.stream().mapToLong(SweepOutcome::released).sum();
+            long locked = outcomes.stream().mapToLong(SweepOutcome::lockedNow).sum();
+            if (released > 0 || locked > 0) {
+                log.info("QUOTA-SWEEP after plan change: customer={} released {} lock(s), locked {}",
+                        customerUserId, released, locked);
+            }
+        } catch (Exception e) {
+            log.warn("QUOTA-SWEEP after plan change failed for {} (payment unaffected): {}",
+                    customerUserId, e.getMessage());
+        }
+    }
+
     /** Every home owner — the customer set the nightly sweep walks. */
     @Transactional(readOnly = true)
     public List<UUID> homeOwnerIds() {

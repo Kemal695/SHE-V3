@@ -46,12 +46,15 @@ public class ManualActivationService {
     private final JdbcTemplate jdbc;
     private final AuditService audit;
     private final TenantContextInterceptor tenantContext;
+    private final et.she.v3.entitlement.QuotaSweepService quotaSweep;
 
     public ManualActivationService(JdbcTemplate jdbc, AuditService audit,
-                                   TenantContextInterceptor tenantContext) {
+                                   TenantContextInterceptor tenantContext,
+                                   et.she.v3.entitlement.QuotaSweepService quotaSweep) {
         this.jdbc = jdbc;
         this.audit = audit;
         this.tenantContext = tenantContext;
+        this.quotaSweep = quotaSweep;
     }
 
     // ───────────────────────────────────────────────────────────────────────────
@@ -192,6 +195,10 @@ public class ManualActivationService {
 
         log.info("Manual activation: customer={} plan={} {}x{} days amount={} by={}",
                 customerUserId, req.plan(), months, days, amount, actorUserId);
+
+        // An upgrade must take effect NOW, not at the 03:30 UTC sweep — the
+        // customer has just paid and expects their paused devices back.
+        quotaSweep.reconcileAfterPlanChange(customerUserId);
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("subscriptionId", subscriptionId);

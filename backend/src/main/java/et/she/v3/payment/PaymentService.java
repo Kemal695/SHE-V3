@@ -73,6 +73,7 @@ public class PaymentService {
     private final et.she.v3.billing.PlanPricingService planPricing;
     private final org.springframework.transaction.support.TransactionTemplate txTemplate;
     private final AuditService auditService;
+    private final et.she.v3.entitlement.QuotaSweepService quotaSweep;
     /** QUA-11 fix — one shared mapper; the webhook body used to build a new one per call. */
     private final com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
 
@@ -98,7 +99,8 @@ public class PaymentService {
                           NotificationService notificationService,
                           et.she.v3.billing.PlanPricingService planPricing,
                           org.springframework.transaction.PlatformTransactionManager txManager,
-                          AuditService auditService) {
+                          AuditService auditService,
+                          et.she.v3.entitlement.QuotaSweepService quotaSweep) {
         this.chapaClient = chapaClient;
         this.paymentRepository = paymentRepository;
         this.subscriptionRepository = subscriptionRepository;
@@ -111,6 +113,7 @@ public class PaymentService {
         this.notificationService = notificationService;
         this.planPricing = planPricing;
         this.auditService = auditService;
+        this.quotaSweep = quotaSweep;
         this.txTemplate = new org.springframework.transaction.support.TransactionTemplate(txManager);
     }
 
@@ -764,6 +767,10 @@ public class PaymentService {
                     payment.getTenantId(), sub.getPlan(), sub.getPlanVersion(), sub.getExpiresAt());
         }
         subscriptionRepository.save(sub);
+
+        // An upgrade must take effect NOW, not at the 03:30 UTC sweep — the
+        // customer has just paid and expects their paused devices back.
+        quotaSweep.reconcileAfterPlanChange(payment.getUserId());
     }
 
     /**
