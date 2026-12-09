@@ -235,13 +235,32 @@ public class QuotaSweepService {
             return new SweepOutcome(key, "WITHIN", 0, released);
         }
 
-        if (total <= limit) {
-            int released = releaseKey(customerUserId, key, rows);
-            if (released > 0) {
-                log.info("QUOTA-SWEEP customer={} key={} back within {} — released {} lock(s)",
-                        customerUserId, key, limit, released);
+        int targetLocked = Math.max(0, total - limit);
+
+        // A plan upgrade can leave us OVER quota but with TOO MANY locks: e.g.
+        // 28 devices on a 5-device plan has 23 locks, and moving to a 15-device
+        // plan should leave 13 — releasing 10. Releasing only when
+        // `total <= limit` left those customers paying for headroom they could
+        // not use. `locked` includes indirect locks from a paused parent home,
+        // so release only rows that carry a direct lock for this key.
+        if (locked > targetLocked) {
+            if (targetLocked == 0) {
+                int released = releaseKey(customerUserId, key, rows);
+                if (released > 0) {
+                    log.info("QUOTA-SWEEP customer={} key={} back within {} — released {} lock(s)",
+                            customerUserId, key, limit, released);
+                }
+                return new SweepOutcome(key, "WITHIN", 0, released);
             }
-            return new SweepOutcome(key, "WITHIN", 0, released);
+            int surplus = locked - targetLocked;
+            int released = releaseSomeLocks(customerUserId, key, rows, surplus);
+            markEnforced(customerUserId, key);
+            if (released > 0) {
+                log.info("QUOTA-SWEEP customer={} key={} plan raised: released {} lock(s), "
+                                + "{} of {} total still paused (limit {})",
+                        customerUserId, key, released, targetLocked, total, limit);
+            }
+            return new SweepOutcome(key, "ENFORCED", 0, released);
         }
         // Over quota. Start (or keep) the grace clock.
         StateRow state = loadState(customerUserId, key);
@@ -265,8 +284,7 @@ public class QuotaSweepService {
         // resource drops it out of `active`, which made `active <= limit` true on
         // the very next pass, and the sweep released every lock it had just
         // written. The customer saw the excess re-enabled within a minute.
-        int toLock = total - limit;
-        int need = toLock - locked;          // how many MORE to pause
+        int need = targetLocked - locked;    // how many MORE to pause
         if ("shadow".equals(mode)) {
             log.warn("QUOTA-SWEEP-SHADOW customer={} key={} would lock {} resource(s) "
                             + "({}/{} total/limit, {} already locked) — allowing",
@@ -589,6 +607,33 @@ public class QuotaSweepService {
                     + "AND resource_id NOT IN (" + placeholders + ")", params);
         }
         return released;
+    }
+
+    /**
+     * Release up to {@code count} DIRECT locks for this key; never touches locks
+     * inherited from a paused parent home. Releases the oldest locked rows first
+     * so they stay at the tail of the original newest-first lock order.
+     */
+    private int releaseSomeLocks(UUID customerUserId, String key,
+                                 List<ResourceRow> rows, int count) {
+        List<UUID> ids = rows.stream()
+                .filter(ResourceRow::lockedDirect)
+                .sorted(Comparator.comparing(ResourceRow::created))
+                .limit(Math.max(count, 0))
+                .map(ResourceRow::id)
+                .toList();
+        if (ids.isEmpty()) {
+            return 0;
+        }
+        String placeholders = String.join(",", ids.stream().map(r -> "?").toList());
+        Object[] params = new Object[2 + ids.size()];
+        params[0] = customerUserId;
+        params[1] = key;
+        for (int i = 0; i < ids.size(); i++) {
+            params[2 + i] = ids.get(i);
+        }
+        return jdbc.update("DELETE FROM quota_locks WHERE customer_user_id = ? "
+                + "AND entitlement_key = ? AND resource_id IN (" + placeholders + ")", params);
     }
 
     private void insertLocks(UUID customerUserId, String key, String resourceType,

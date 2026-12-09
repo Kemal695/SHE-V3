@@ -282,6 +282,43 @@ class QuotaSweepServiceTest {
     }
 
     @Test
+    @DisplayName("plan raised but still over quota: release only the surplus locks")
+    void partialUpgradeReleasesOnlySurplusLocks() {
+        // Regression (2026-12-09): a Basic upgrade on 28 devices with 23 locks
+        // left everything paused. 28 - 15 = 13 must stay locked, so 10 come back.
+        env.setProperty("ent.check.sweep.mode", "enforce");
+        env.setProperty("ent.quota.grace-days", "0");
+        givenTenant();
+        givenOtherKeysEmpty();
+        givenEffective(devices(15));
+        List<QuotaSweepService.ResourceRow> rows = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            rows.add(row(UUID.randomUUID(), false, false, T0.minusSeconds(100 + i)));
+        }
+        for (int i = 0; i < 23; i++) {
+            rows.add(row(UUID.randomUUID(), true, false, T0.minusSeconds(1000 + i)));
+        }
+        givenRows("devices.total", rows);
+        givenState("devices.total", new QuotaSweepService.StateRow(
+                T0.minusSeconds(30L * 24 * 3600), T0.minusSeconds(16L * 24 * 3600), "ENFORCED"));
+        when(jdbc.update(contains("DELETE FROM quota_locks"), any(Object[].class)))
+                .thenReturn(10);
+
+        List<QuotaSweepService.SweepOutcome> out = svc().sweepCustomer(CUSTOMER, "PLAN_CHANGE");
+
+        QuotaSweepService.SweepOutcome devices = outcome(out, "devices.total");
+        assertEquals("ENFORCED", devices.state());
+        assertEquals(10, devices.released(), "23 locked - 13 target = 10 must be released");
+        assertEquals(0, devices.lockedNow(), "no new locks needed on an upgrade");
+        org.mockito.ArgumentCaptor<Object[]> params =
+                org.mockito.ArgumentCaptor.forClass(Object[].class);
+        verify(jdbc).update(contains("resource_id IN"), params.capture());
+        assertEquals(12, params.getValue().length, "customer + key + 10 lock ids");
+        verify(jdbc).update(contains("UPDATE quota_states SET state = 'ENFORCED'"),
+                any(Object[].class));
+    }
+
+    @Test
     @DisplayName("still over the limit with the excess already paused: locks are KEPT, not released")
     void overQuotaStaysLockedInsteadOfFlapping() {
         // Regression (2026-12-08): the release test used to be `active <= limit`,

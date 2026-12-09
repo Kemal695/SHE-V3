@@ -770,7 +770,24 @@ public class PaymentService {
 
         // An upgrade must take effect NOW, not at the 03:30 UTC sweep — the
         // customer has just paid and expects their paused devices back.
-        quotaSweep.reconcileAfterPlanChange(payment.getUserId());
+        // This MUST run after commit: the plan above was saved through JPA, and
+        // the sweep reads entitlements through JdbcTemplate, which does not
+        // trigger Hibernate's auto-flush. Running it inline made the sweep
+        // re-evaluate the OLD plan and leave every lock in place.
+        final java.util.UUID payingUser = payment.getUserId();
+        if (org.springframework.transaction.support.TransactionSynchronizationManager
+                .isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager
+                    .registerSynchronization(
+                            new org.springframework.transaction.support.TransactionSynchronization() {
+                                @Override
+                                public void afterCommit() {
+                                    quotaSweep.reconcileAfterPlanChange(payingUser);
+                                }
+                            });
+        } else {
+            quotaSweep.reconcileAfterPlanChange(payingUser);
+        }
     }
 
     /**
