@@ -20,7 +20,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import {
   LayoutDashboard, Building2, Users, ScrollText, CreditCard, Flag,
-  Settings, Home, CircuitBoard, Package, ShieldCheck, LogOut, Gift,
+  Settings, Home, CircuitBoard, Package, ShieldCheck, LogOut, Gift, Layers,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useSession } from '@/lib/hooks/use-session';
@@ -47,6 +47,7 @@ const navItems: NavItem[] = [
   { href: '/users', label: 'Users', icon: Users },
   { href: '/audit-log', label: 'Audit Log', icon: ScrollText },
   { href: '/billing', label: 'Billing', icon: CreditCard },
+  { href: '/plans', label: 'Plans', icon: Layers },
   { href: '/feature-flags', label: 'Feature Flags', icon: Flag },
   { href: '/entitlements', label: 'Entitlements', icon: ShieldCheck },
   { href: '/promotions', label: 'Giveaways', icon: Gift },
