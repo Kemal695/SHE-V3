@@ -25,6 +25,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../routing/app_router.dart';
 import '../network/active_home.dart';
+import '../entitlements/entitlement_service.dart';
 import '../logging/app_logger.dart';
 import '../../features/voice/voice_service.dart';
 import '../../features/robi/application/command_executor.dart';
@@ -75,6 +76,11 @@ class _RobiWakeListenerState extends ConsumerState<RobiWakeListener> {
     // Warm the TTS engine at app start so the first "Yes?" after a wake is not
     // delayed by TextToSpeech initialisation.
     unawaited(RobiTts.instance.warmUp());
+    // The entitlement is checked when the switch is flipped, but a customer can
+    // downgrade (or a giveaway can expire) while Robi is already running. The
+    // native service outlives the Dart session, so re-check at startup and stop
+    // the hands-free mic if the plan no longer allows it.
+    unawaited(_enforceWakeEntitlement());
     _sub = robiWake.events().listen((e) {
       final now = DateTime.now();
       if (e.event == 'open_voice') {
@@ -103,6 +109,16 @@ class _RobiWakeListenerState extends ConsumerState<RobiWakeListener> {
         return;
       }
     });
+  }
+
+  /// Stop Robi when the current plan does not include the wake word.
+  Future<void> _enforceWakeEntitlement() async {
+    final ents = await readEntitlementsOrNull(ref);
+    if (ents == null) return; // offline: the plan is unknown, leave the switch alone
+    if (!ents.allows('voice.wake_word')) {
+      VoiceLog.log('wake: entitlement revoked — stopping the wake service');
+      await robiWake.stop();
+    }
   }
 
   /// Open the voice screen and start listening immediately.

@@ -781,6 +781,10 @@
     }
   },
   "chooseAPlan": "Choose a Plan",
+  "planDetailsInPlans": "See the full plan details under Plans",
+  "billedMonthly": "Billed monthly",
+  "billedAnnually": "Billed once a year",
+  "currentPlan": "Current plan",
   "chooseFromGallery": "Choose from gallery",
   "chooseWatchDevice": "Choose the device this automation watches.",
   "close": "Close",
@@ -1594,6 +1598,7 @@
   "featureDevices": "devices",
   "featureMembers": "members",
   "featureWakeWord": "the hands-free wake word",
+  "featureVoiceControl": "voice control",
   "featureBackgroundListening": "always-on listening",
   "featureCustomCommands": "custom voice commands",
   "featureEnergyMonitoring": "energy monitoring",

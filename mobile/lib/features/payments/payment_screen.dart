@@ -39,26 +39,56 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
   bool _openingCheckout = false;
 
   // Shown on the card. Filled from the server, never hardcoded — the old screen
-  // said "150 ETB" while checkout charged 900.
+  // said "150 ETB" while checkout charged 900, printed the plan CODE
+  // ("B2C_BASIC"), and listed the same five features for every tier.
   String _planName = '';
   String _planPrice = '';
+  List<String> _highlights = const [];
+  String _billingCycle = 'MONTHLY';
 
-  /// Backend plan codes are machine names; the card shows a human label.
+  /// Fallback label when the quote has not answered yet: backend plan codes are
+  /// machine names, and the card should never read "SHE B2C_BASIC".
   static String _planLabel(String plan) {
     switch (plan) {
+      case 'B2C_FREE':
+        return 'Free';
+      case 'B2C_BASIC':
+        return 'Basic';
+      case 'B2C_STANDARD':
+        return 'Standard';
       case 'B2C_PREMIUM':
         return 'Premium';
       case 'B2C_FAMILY':
         return 'Family';
       default:
-        return plan;
+        return plan.startsWith('B2B_') ? 'Business' : plan;
     }
+  }
+
+  /// "400 ETB / month" — one formatter, so the price can never disagree with
+  /// the amount checkout charges.
+  static String? _formatQuote(Map<String, dynamic> q) {
+    final raw = q['amount'];
+    final num? amount = raw is num
+        ? raw
+        : raw is String
+            ? num.tryParse(raw)
+            : null;
+    if (amount == null) return null;
+    final currency = (q['currency'] ?? 'ETB').toString();
+    final value = amount == amount.roundToDouble()
+        ? amount.toStringAsFixed(0)
+        : amount.toStringAsFixed(2);
+    final cycle = (q['billingCycle'] ?? '').toString().toUpperCase();
+    final suffix = cycle == 'ANNUAL' ? ' / year' : ' / month';
+    return '$value $currency$suffix';
   }
 
   @override
   void initState() {
     super.initState();
     _planName = _planLabel(widget.plan);
+    _billingCycle = widget.cycle;
     _loadQuote();
     _initiatePayment();
   }
@@ -106,7 +136,9 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
     }
   }
 
-  /// What checkout WILL charge, fetched before the payment starts.
+  /// What checkout WILL charge, fetched before the payment starts. The quote
+  /// also carries the plan's display name and entitlement-derived highlights,
+  /// so the card describes the plan being bought instead of a generic list.
   Future<void> _loadQuote() async {
     try {
       final q = await ref
@@ -114,8 +146,15 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
           .quote(widget.plan, billingCycle: widget.cycle);
       if (!mounted) return;
       setState(() {
-        _planPrice = '${q['amount']} ${q['currency'] ?? 'ETB'}';
-        if (widget.cycle == 'ANNUAL') _planPrice = '$_planPrice / year';
+        final formatted = _formatQuote(q);
+        if (formatted != null) _planPrice = formatted;
+        final name = q['planName'];
+        if (name is String && name.trim().isNotEmpty) _planName = name.trim();
+        final highlights = q['highlights'];
+        if (highlights is List) {
+          _highlights = highlights.map((e) => e.toString()).toList();
+        }
+        _billingCycle = (q['billingCycle'] ?? widget.cycle).toString().toUpperCase();
       });
     } catch (_) {
       // The quote is cosmetic and intentionally ignored on failure — the
@@ -253,24 +292,35 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
                         child: const Icon(Icons.workspace_premium, color: Colors.white, size: 28),
                       ),
                       const SizedBox(height: V3Spacing.md),
-                      Text('SHE $planName', style: Theme.of(context).textTheme.headlineMedium),
+                      Text(_planName, style: Theme.of(context).textTheme.headlineMedium),
                       const SizedBox(height: V3Spacing.xs),
                       Text(planPrice, style:  TextStyle(
                         color: V3Colors.primary,
                         fontSize: V3Typography.titleSize,
                         fontWeight: FontWeight.w700,
                       )),
+                      const SizedBox(height: V3Spacing.xs),
+                      Text(
+                        _billingCycle == 'ANNUAL'
+                            ? (AppLocalizations.of(context)?.billedAnnually ??
+                                'Billed once a year')
+                            : (AppLocalizations.of(context)?.billedMonthly ??
+                                'Billed monthly'),
+                        style: TextStyle(
+                          color: V3Colors.textSecondary,
+                          fontSize: V3Typography.captionSize,
+                        ),
+                      ),
                       const SizedBox(height: V3Spacing.lg),
-                      // Features
-                      _featureRow('Unlimited devices'),
-                      _featureRow('Automations + scenes'),
-                      _featureRow('OTA updates'),
-                      _featureRow('Energy monitoring'),
-                      _featureRow('Anomaly alerts'),
-                      if (widget.plan == 'B2C_FAMILY')
-                        _featureRow('5 members + shared homes'),
-                      if (widget.plan == 'B2C_FAMILY')
-                        _featureRow('Priority support'),
+                      // What this plan actually includes, derived from its
+                      // published entitlements — never a list shared by every
+                      // tier (the old screen promised "Unlimited devices" on
+                      // Basic, which caps at 15).
+                      if (_highlights.isEmpty)
+                        _featureRow(AppLocalizations.of(context)?.planDetailsInPlans ??
+                            'See the full plan details under Plans')
+                      else
+                        for (final h in _highlights) _featureRow(h),
                     ],
                   ),
                 ),
@@ -325,7 +375,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
                       : const Icon(Icons.payment),
                   label: Text(_openingCheckout
                       ? 'Waiting for payment…'
-                      : 'Pay $planPrice via Telebirr'),
+                      : 'Pay $planPrice'),
                 ),
 
               // Chapa's webhook cannot reach a dev machine, so the app must be

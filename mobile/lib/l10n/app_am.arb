@@ -782,6 +782,10 @@
     }
   },
   "chooseAPlan": "Choose a Plan",
+  "planDetailsInPlans": "ሙሉ የእቅድ ዝርዝሩን በእቅዶች ስር ይመልከቱ",
+  "billedMonthly": "በወር ይከፈላል",
+  "billedAnnually": "በዓመት አንድ ጊዜ ይከፈላል",
+  "currentPlan": "የአሁኑ እቅድ",
   "chooseFromGallery": "Choose from gallery",
   "chooseWatchDevice": "Choose the device this automation watches.",
   "close": "Close",
@@ -1595,6 +1599,7 @@
   "featureDevices": "devices",
   "featureMembers": "members",
   "featureWakeWord": "the hands-free wake word",
+  "featureVoiceControl": "የድምፅ ቁጥጥር",
   "featureBackgroundListening": "always-on listening",
   "featureCustomCommands": "custom voice commands",
   "featureEnergyMonitoring": "energy monitoring",

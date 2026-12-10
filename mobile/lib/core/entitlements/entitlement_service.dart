@@ -229,18 +229,27 @@ class Entitlements {
 
   bool get isEmpty => byKey.isEmpty;
 
-  /// Advisory check. Unknown keys are treated as allowed — see the file header:
-  /// the backend is the authority, this only saves a doomed round-trip.
+  /// Advisory check. The rule depends on whether the server published a
+  /// complete catalog:
+  ///
+  /// * **Plan block present** (backend 2026-12-10+): the key list is complete,
+  ///   so an absent key means "the plan does not include this". Denied — this
+  ///   is what stops a Free customer from switching on Robi's wake word, which
+  ///   the Free plan has no row for.
+  /// * **No plan block** (older backend): keys are only present when the plan
+  ///   defines them, so absence is ambiguous. Unknown keys stay allowed and the
+  ///   backend stays the authority — silently disabling a paid feature would be
+  ///   worse than a doomed request.
   bool allows(String key) {
     final e = byKey[key];
-    if (e == null) return true;
+    if (e == null) return plan == null;
     return e.isAllowed;
   }
 
   /// Convenience for numeric quotas: true when `used` still fits under `limit`.
   bool hasRoom(String key) {
     final e = byKey[key];
-    if (e == null) return true;
+    if (e == null) return plan == null;
     if (!e.isAllowed) return false;
     if (e.isUnlimited) return true;
     final limit = e.limit;

@@ -108,9 +108,9 @@ void main() {
       await tester.pump(); // kicks off POST /payments/initiate
       await tester.pumpAndSettle(); // let the future complete
 
-      expect(find.text('SHE Premium'), findsOneWidget);
-      expect(find.text('150 ETB'), findsOneWidget);
-      expect(find.text('Pay 150 ETB via Telebirr'), findsOneWidget);
+      expect(find.text('Premium'), findsOneWidget);
+      expect(find.text('150 ETB / month'), findsOneWidget);
+      expect(find.text('Pay 150 ETB / month'), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsNothing);
     });
 
@@ -131,10 +131,11 @@ void main() {
       await tester.pump();
       await tester.pumpAndSettle();
 
-      expect(find.text('SHE Family'), findsOneWidget);
-      expect(find.text('300 ETB'), findsOneWidget);
-      // Family adds the shared-homes bullet.
-      expect(find.text('5 members + shared homes'), findsOneWidget);
+      expect(find.text('Family'), findsOneWidget);
+      expect(find.text('300 ETB / month'), findsOneWidget);
+      // The feature list is no longer a shared template: a tier only shows the
+      // highlights the backend derives from ITS entitlements.
+      expect(find.text('Unlimited devices'), findsNothing);
     });
 
     testWidgets('shows an error and no pay button when initiation fails',
@@ -155,9 +156,9 @@ void main() {
       await tester.pumpAndSettle();
 
       // Plan summary still renders...
-      expect(find.text('SHE Premium'), findsOneWidget);
+      expect(find.text('Premium'), findsOneWidget);
       // ...but there is no checkout URL, so no pay button.
-      expect(find.text('Pay 150 ETB via Telebirr'), findsNothing);
+      expect(find.text('Pay 150 ETB / month'), findsNothing);
       expect(find.byType(CircularProgressIndicator), findsNothing);
     });
   });
