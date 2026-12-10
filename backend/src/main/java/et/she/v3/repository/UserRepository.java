@@ -1,10 +1,12 @@
 package et.she.v3.repository;
 
 import et.she.v3.entity.User;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -79,4 +81,21 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     Optional<User> findActiveByOauth(@Param("tenantId") UUID tenantId,
                                      @Param("provider") String provider,
                                      @Param("subject") String subject);
+
+    /**
+     * Admin console customer search (2026-12-10). Matches email, full name or
+     * phone, case-insensitively, within the caller's tenant (RLS filters the
+     * rows exactly as {@link #findAll} does). Used by the entitlements screen to
+     * find the customer an override is for — the old picker listed the first
+     * 100 users and had no way to reach anyone beyond them.
+     */
+    @Query("""
+        SELECT u FROM User u
+        WHERE u.deletedAt IS NULL
+          AND (lower(u.email) LIKE lower(concat('%', :q, '%'))
+            OR lower(coalesce(u.fullName, '')) LIKE lower(concat('%', :q, '%'))
+            OR coalesce(u.phoneNumber, '') LIKE concat('%', :q, '%'))
+        ORDER BY u.email ASC
+        """)
+    List<User> searchActive(@Param("q") String q, Pageable pageable);
 }

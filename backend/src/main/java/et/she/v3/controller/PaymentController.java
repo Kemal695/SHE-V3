@@ -106,12 +106,31 @@ public class PaymentController {
      * The price the checkout WILL charge, straight from the published plan. The app
      * needs this to show an amount before it sends the customer to Chapa, and it
      * removes any reason for a client to hardcode a price of its own.
+     *
+     * <p>Also carries the plan's display name and its entitlement-derived
+     * highlights: the payment screen used to print "SHE B2C_BASIC" and a
+     * feature list hardcoded for every tier, which promised Free customers
+     * things their plan did not include.
      */
     @GetMapping("/payments/quote")
     public ResponseEntity<Map<String, Object>> quote(
             @RequestParam String plan,
             @RequestParam(name = "billing_cycle", required = false) String billingCycle) {
-        return ResponseEntity.ok(Map.of("data", paymentService.quote(plan, billingCycle)));
+        var q = paymentService.quote(plan, billingCycle);
+        java.util.Map<String, Object> data = new java.util.LinkedHashMap<>();
+        data.put("plan", q.plan());
+        data.put("billingCycle", q.billingCycle());
+        data.put("amount", q.amount());
+        data.put("currency", q.currency());
+        planPublishService.sellablePlans().stream()
+                .filter(p -> plan.equals(p.get("code")))
+                .findFirst()
+                .ifPresent(p -> {
+                    data.put("planName", p.get("name"));
+                    data.put("tier", p.get("tier"));
+                    data.put("highlights", p.get("highlights"));
+                });
+        return ResponseEntity.ok(Map.of("data", data));
     }
 
     // ─── POST /api/v3/payments/webhook ─────────────────────────────────────────

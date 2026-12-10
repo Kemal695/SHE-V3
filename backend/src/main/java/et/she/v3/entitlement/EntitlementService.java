@@ -204,7 +204,7 @@ public class EntitlementService {
                 check.allowed() ? null : upsellHint(key));
     }
 
-    private String lockedReason(EvaluationResult result, String key) {
+    private static String lockedReason(EvaluationResult result, String key) {
         KeyLineage lineage = result.lineage().get(key);
         if (lineage != null && lineage.source() == LineageSource.OVERRIDE) {
             return "OVERRIDE";            // a human restricted it on purpose
@@ -219,7 +219,7 @@ public class EntitlementService {
         return "LIMIT_REACHED";
     }
 
-    private Map<String, String> upsellHint(String key) {
+    private static Map<String, String> upsellHint(String key) {
         return Map.of("feature", key, "plan", "PREMIUM");
     }
 
@@ -231,39 +231,79 @@ public class EntitlementService {
                           String unit, String lockedReason, Map<String, String> upsellHint) {}
 
     /**
-     * Every key the customer's plan actually defines, with live usage where a
-     * counter exists. Keys absent from the plan are omitted rather than reported
-     * as 0 — "not included" and "included, quota zero" are different answers.
+     * The COMPLETE catalog for this customer, with live usage where a counter
+     * exists.
+     *
+     * <p>Every catalog key is published, even when the plan does not define it:
+     * a boolean the plan omits becomes {@code false} and a number becomes
+     * {@code 0}, both locked with reason {@code PLAN}. This is what makes the
+     * client-side gate sound. Until 2026-12-10 an omitted key was simply absent
+     * from the payload, and the app's advisory check treats an absent key as
+     * "the backend has not heard of this feature, let the request through" —
+     * so a Free customer could switch on Robi's hands-free wake word, because
+     * the Free plan has no {@code voice.wake_word} row and the client read the
+     * silence as permission. The server is still the authority; this only makes
+     * the answer unambiguous before a request is sent.
      */
     @Transactional(readOnly = true)
     public List<MeEntry> me(UUID customerUserId) {
-        EvaluationResult result = evaluate(customerUserId);
+        return meEntries(evaluate(customerUserId), customerUserId, usage::currentUsage);
+    }
+
+    /** Usage lookup, abstracted so the shaping below is testable without a database. */
+    @FunctionalInterface
+    interface UsageLookup {
+        Integer currentUsage(UUID customerId, String key);
+    }
+
+    /**
+     * The pure shaping behind {@link #me}: every catalog key, in catalog order,
+     * with usage where a counter exists and a typed default where the plan says
+     * nothing. See {@link #me} for why an absent key must be published rather
+     * than omitted.
+     */
+    static List<MeEntry> meEntries(EvaluationResult result, UUID customerUserId,
+                                   UsageLookup lookup) {
         List<MeEntry> out = new ArrayList<>();
 
-        for (Map.Entry<String, EntitlementValue> e : result.effective().entrySet()) {
-            String key = e.getKey();
-            EntitlementValue v = e.getValue();
+        for (EntitlementCatalog.Key catalogKey : EntitlementCatalog.all()) {
+            String key = catalogKey.name();
+            EntitlementValue v = result.effective().get(key);
+            boolean omitted = v == null;
+            if (omitted) {
+                // The plan (and every layer above it) says nothing about this
+                // key. "Not included" is the answer — publish the typed default
+                // rather than leaving a hole a client can read as allowed.
+                v = catalogKey.type() == EntitlementCatalog.Type.BOOLEAN
+                        ? EntitlementValue.flag(false)
+                        : EntitlementValue.num(0);
+            }
+            // An omitted key is locked by the plan itself, not by a quota.
+            final String locked = omitted ? "PLAN" : null;
 
             if (v instanceof EntitlementValue.Num num) {
                 Integer used;
                 try {
-                    used = usage.currentUsage(customerUserId, key);
+                    used = lookup.currentUsage(customerUserId, key);
                 } catch (IllegalArgumentException noCounter) {
                     // A per-object cap (max_actions_per_rule, devices.per_home) or a
                     // retention window (history_days) has no customer-wide counter.
                     // Reporting used=0 would be a lie; reporting "locked" would be
                     // worse, so the quota is published without a usage figure.
-                    out.add(new MeEntry(key, v, null, "count", null, null));
+                    boolean allowed = num.isUnlimited() || num.value() > 0;
+                    out.add(new MeEntry(key, v, null, "count",
+                            allowed ? null : (omitted ? locked : lockedReason(result, key)),
+                            allowed ? null : upsellHint(key)));
                     continue;
                 }
                 boolean allowed = num.isUnlimited() || used < num.value();
                 out.add(new MeEntry(key, v, used, "count",
-                        allowed ? null : lockedReason(result, key),
+                        allowed ? null : (omitted ? locked : lockedReason(result, key)),
                         allowed ? null : upsellHint(key)));
             } else {
                 boolean allowed = EntitlementEngine.isAllowed(result, key);
                 out.add(new MeEntry(key, v, null, "boolean",
-                        allowed ? null : lockedReason(result, key),
+                        allowed ? null : (omitted ? locked : lockedReason(result, key)),
                         allowed ? null : upsellHint(key)));
             }
         }
