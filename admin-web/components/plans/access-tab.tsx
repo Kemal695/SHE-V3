@@ -196,6 +196,10 @@ export function AccessTab({
               setCustomerId(u.id);
               onCustomerChange(u.id);
             }}
+            onClear={() => {
+              setCustomerId('');
+              onCustomerChange('');
+            }}
           />
         </CardBody>
       </Card>
@@ -239,9 +243,12 @@ export function AccessTab({
 function CustomerPicker({
   selected,
   onSelect,
+  onClear,
 }: {
   selected: User | null;
   onSelect: (u: User) => void;
+  /** Puts the search box back so a different customer can be picked. */
+  onClear: () => void;
 }) {
   const [query, setQuery] = useState('');
   const deferred = useDeferredValue(query.trim());
@@ -278,6 +285,7 @@ function CustomerPicker({
           onClick={() => {
             setQuery('');
             setOpen(true);
+            onClear();
           }}
         >
           <Search className="w-3.5 h-3.5" /> Change customer
@@ -297,6 +305,8 @@ function CustomerPicker({
             setOpen(true);
           }}
           onFocus={() => setOpen(true)}
+          onBlur={() => setTimeout(() => setOpen(false), 150)}
+          onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); }}
           placeholder="Type a name, email or phone — e.g. abebe or abebe@she.et"
           className="pl-9"
           aria-label="Search customers"
@@ -304,7 +314,10 @@ function CustomerPicker({
         />
       </div>
       {open && deferred.length > 0 && (
-        <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-lg border border-white/10 bg-surface shadow-xl">
+        <div
+          className="absolute z-20 mt-1 w-full overflow-hidden rounded-lg border border-white/10 bg-surface shadow-xl"
+          onMouseDown={(e) => e.preventDefault()}
+        >
           {searchQuery.isLoading ? (
             <div className="p-3"><Skeleton className="h-8" /></div>
           ) : searchQuery.isError ? (
