@@ -671,3 +671,76 @@ guards incl. BREAKING confirmation, deprecate guards, publish regressions).
 Console: eslint 0 errors, tsc clean, 33/33 tests, production build. Mobile:
 no change needed — plan cards read `sellablePlans()`, which already serves
 the newest published version.
+
+## 2026-12-10 — Plans & Benefits: one surface for the plan, the giveaways and the customer
+
+**The gap.** Three screens answered one question from three corners: the plan
+catalog (`/plans`), the entitlement inspector (`/entitlements`) and the
+giveaway campaigns (`/promotions`) were unrelated sidebar entries. The
+entitlements screen was the worst of them: a dropdown that listed only the
+first 100 customers, a "Customer id" field that expected a raw UUID to create
+an override, and one unfiltered table of every override in the tenant. An
+operator could not find a customer beyond the first page without copying an
+ID from elsewhere, and granting a bonus read like editing a database.
+
+At the same time the mobile app let a Free customer switch on Robi's
+hands-free wake word. The root cause was a contract hole, not a missing
+check: `GET /api/v3/me/entitlements` published only the keys the plan
+defines, so `voice.wake_word` was simply absent for Free — and the app's
+advisory gate treats an absent key as "the backend has not heard of this
+feature, let the request through". The Free plan had no row to deny.
+
+**The console now has one destination.** `/plans` is a tabbed page —
+**Plans · Giveaways · Customer access** — with a one-line rule above the
+tabs: *plan = the baseline → giveaway = a temporary per-key bonus → exception
+= a support override for one customer, always wins*. The old `/entitlements`
+and `/promotions` routes redirect to the matching tab, so bookmarks keep
+working. The sidebar groups Operations / Customers / Plans & benefits /
+System, and the Users table gained a "manage access" action that deep-links to
+`/plans?tab=access&customer=<id>`.
+
+**Customer access, rebuilt around the customer.**
+- **Search** by name, email or phone (`GET /api/admin/users/search`, RLS-
+  scoped, 20 rows), with the selected customer shown as a card instead of a
+  dropdown.
+- **Read** the plan they are on (the admin snapshot now carries the same
+  `plan` block the mobile card reads), the bonuses on top (campaign name,
+  value, expiry), every benefit with its value and source, the support
+  exceptions, and the V53 conformance view — in that order.
+- **Change** through a guided "Add a benefit" flow: pick the benefit in plain
+  words from a searchable, category-grouped list (no raw keys), choose the
+  change from the operations that fit the key's type, see `before → after`,
+  pick an expiry preset, give a reason. Priority and whole-tenant scope moved
+  into an Advanced disclosure instead of sitting in the main form.
+- **Audit** the exceptions table with status and benefit filters, scoped to
+  the selected customer by default and switchable to the whole tenant.
+
+Shared vocabulary lives in `lib/entitlement-labels.ts`: one label per catalog
+key ("Robi wake word", "Automation rules"), one per category, one per
+operation. The customer panel, the wizard and the plan editor can no longer
+disagree about what a benefit is called.
+
+**The contract fix that closes the Free/Robi hole.**
+- `EntitlementService.me()` now publishes **every catalog key**: a boolean the
+  plan omits is `false`, a number is `0`, both locked with reason `PLAN`.
+  Six unit tests pin the rule (`EntitlementMeCatalogTest`).
+- The mobile gate is now sound: with a plan block present, an absent key means
+  "not included" and is denied; without a plan block (older backend) the old
+  fail-open behaviour is kept. `voice_screen` gates the microphone on
+  `voice.manual_control`, and creating an automation checks
+  `automations.max_rules` before the wizard opens. A revoked wake-word
+  entitlement stops the native service at app start, so a downgrade does not
+  leave the mic running.
+- The payment screen no longer prints the plan CODE ("SHE B2C_BASIC") or the
+  same five features for every tier: the quote endpoint now returns the plan's
+  display name and its entitlement-derived highlights, the price is formatted
+  once ("400 ETB / month"), and the button says "Pay 400 ETB / month" instead
+  of promising Telebirr when cards and CBE Birr are also accepted. The plan
+  picker shows the currency, marks the customer's current tier, and uses the
+  effective tier so a lapsed Premium customer sees Free as "you are here".
+
+**Verification.** Backend 257/0/0/4 (six new catalog-completeness tests).
+Console: eslint 0 errors, tsc clean, 33/33 tests, production build; the three
+tabs and the two wizard steps were rendered against a mocked API. Mobile:
+flutter analyze 0 new issues, 224/224 tests (four payment-screen expectations
+updated to the new contract).
