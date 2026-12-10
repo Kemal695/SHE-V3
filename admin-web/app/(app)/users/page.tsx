@@ -18,9 +18,10 @@
 // =============================================================================
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  Search, UserCircle, Shield, Ban, Trash2, CheckCircle, KeyRound, VenetianMask, Copy,
+  Search, UserCircle, Shield, Ban, Trash2, CheckCircle, KeyRound, VenetianMask, Copy, Layers,
 } from 'lucide-react';
 import { friendlyError } from '@/lib/api/errors';
 import { usersApi } from '@/lib/api';
@@ -172,6 +173,13 @@ export default function UsersPage() {
                   <td className="p-4"><Badge variant={disabled ? 'warning' : 'success'}>{disabled ? 'Disabled' : 'Active'}</Badge></td>
                   <td className="p-4 text-sm text-text-secondary">{u.last_login_at ? new Date(u.last_login_at).toLocaleDateString() : 'Never'}</td>
                   <td className="p-4"><div className="flex justify-end gap-1">
+                    <Link
+                      href={`/plans?tab=access&customer=${u.id}`}
+                      className="p-1.5 rounded-lg hover:bg-white/10"
+                      title="Plan, benefits and support exceptions for this customer"
+                    >
+                      <Layers className="w-4 h-4 text-primary" />
+                    </Link>
                     <button className="p-1.5 rounded-lg hover:bg-white/10" title="Impersonate (support — 15 min, audit-logged)" disabled={busy} onClick={() => { setActionError(''); setImpersonationTarget(u); }}><VenetianMask className="w-4 h-4 text-primary" /></button>
                     <button className="p-1.5 rounded-lg hover:bg-white/10" title="Change Role" disabled={busy} onClick={() => openRoleModal(u)}><Shield className="w-4 h-4 text-text-secondary" /></button>
                     <button className="p-1.5 rounded-lg hover:bg-white/10" title="Reset MFA" disabled={busy} onClick={() => confirmResetMfa(u)}><KeyRound className="w-4 h-4 text-text-secondary" /></button>

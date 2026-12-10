@@ -7,6 +7,13 @@ import type { ApiSuccess, User, Device, AuditLogEntry, Payment, BillingOverview,
 export const usersApi = {
   list: (page = 0, size = 20) =>
     api.get<ApiSuccess<User[]>>(`/api/admin/users?page=${page}&size=${size}`),
+  /**
+   * Search customers by email, full name or phone. Used by the entitlements
+   * screen: the list endpoint is paged and only the first 100 rows were
+   * loaded, so a customer beyond them was unreachable without a UUID.
+   */
+  search: (q: string, limit = 20) =>
+    api.get<ApiSuccess<User[]>>(`/api/admin/users/search?q=${encodeURIComponent(q)}&limit=${limit}`),
   get: (id: string) =>
     api.get<ApiSuccess<User>>(`/api/admin/users/${id}`),
   updateRole: (id: string, platform_role: string, tenant_role?: string) =>
