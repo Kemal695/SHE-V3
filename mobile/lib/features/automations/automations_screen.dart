@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/active_home.dart';
+import '../../core/entitlements/entitlement_service.dart';
 import '../../core/network/api_error.dart';
 import '../../core/network/ws_client.dart' show wsConnectedProvider;
 import '../../core/offline/offline_automations.dart';
@@ -199,6 +200,23 @@ class _AutomationsScreenState extends ConsumerState<AutomationsScreen> {
   }
 
   Future<void> _openEditor(Automation? existing) async {
+    // Free plans have no automation rules (max_rules = 0). The server refuses
+    // the create, but the wizard would still let the customer build a rule and
+    // lose it — answer before the wizard opens.
+    if (existing == null) {
+      final ents = await readEntitlementsOrNull(ref);
+      if (!mounted) return;
+      if (ents != null && !ents.hasRoom('automations.max_rules')) {
+        await showEntitlementLock(
+          context,
+          ents['automations.max_rules'],
+          featureLabel:
+              AppLocalizations.of(context)?.automations ?? 'automations',
+        );
+        return;
+      }
+    }
+
     // The 3-step wizard (When → If → Then) replaces the old single dialog. It
     // saves internally and pops `true`.
     final saved = await Navigator.of(context).push<bool>(

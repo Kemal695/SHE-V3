@@ -58,6 +58,24 @@ public class AdminUserController {
         )));
     }
 
+    /**
+     * GET /api/admin/users/search?q=name|email|phone
+     *
+     * Customer search for the entitlements screen. The list endpoint is paged
+     * and the console loaded only the first 100 rows, so a support agent could
+     * not reach a customer beyond them without a UUID. This matches email,
+     * full name and phone, and is RLS-scoped to the caller's tenant.
+     */
+    @GetMapping("/search")
+    public ResponseEntity<Map<String, Object>> search(
+            @RequestParam(name = "q", defaultValue = "") String q,
+            @RequestParam(defaultValue = "20") int limit) {
+        var data = userService.searchUsersForAdmin(q, limit).stream()
+                .map(this::toResponse)
+                .toList();
+        return ResponseEntity.ok(Map.of("data", data));
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<Map<String, Object>> getById(@PathVariable UUID id) {
         User user = userService.getActiveUser(id);

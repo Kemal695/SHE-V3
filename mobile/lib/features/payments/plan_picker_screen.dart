@@ -24,6 +24,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'payment_service.dart';
+import '../../core/entitlements/entitlement_service.dart';
 import '../../l10n/app_localizations.dart';
 
 class PlanPickerScreen extends ConsumerStatefulWidget {
@@ -69,11 +70,16 @@ class _PlanPickerScreenState extends ConsumerState<PlanPickerScreen> {
     }
   }
 
-  static String _money(Object? raw) {
-    if (raw == null) return 'Custom';
+  /// "400 ETB" / "Custom" / "Free". The currency is part of the label: a bare
+  /// number next to "per month" reads like a price in an unknown unit.
+  static String _money(Object? raw, {required bool custom}) {
+    if (custom) return 'Custom';
+    if (raw == null) return '—';
     final n = raw is num ? raw : num.tryParse(raw.toString());
     if (n == null) return 'Custom';
-    return n == n.roundToDouble() ? n.toStringAsFixed(0) : n.toStringAsFixed(2);
+    if (n == 0) return 'Free';
+    final value = n == n.roundToDouble() ? n.toStringAsFixed(0) : n.toStringAsFixed(2);
+    return '$value ETB';
   }
 
   static bool _isFree(Map<String, dynamic> p) {
@@ -134,6 +140,17 @@ class _PlanPickerScreenState extends ConsumerState<PlanPickerScreen> {
           }
 
           final popular = _mostPopular(plans);
+          // Which card is the customer already on? Read from the same
+          // entitlements the rest of the app uses — a plan picker that cannot
+          // say "you are here" makes the customer compare against a mystery.
+          // effectiveTier, not tier: a lapsed Premium customer is effectively on
+          // Free, and the picker must say "you are here" on the Free card.
+          final currentPlan =
+              ref.watch(entitlementsProvider).valueOrNull?.plan;
+          final currentTier =
+              currentPlan?.effectiveTier.isNotEmpty == true
+                  ? currentPlan!.effectiveTier
+                  : currentPlan?.tier;
 
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
@@ -155,10 +172,11 @@ class _PlanPickerScreenState extends ConsumerState<PlanPickerScreen> {
                 _PlanCard(
                   plan: p,
                   annual: annual,
-                  price: _money(annual ? p['annual'] : p['monthly']),
+                  price: _money(annual ? p['annual'] : p['monthly'], custom: p['customPricing'] == true),
                   isFree: _isFree(p),
                   isCustom: p['customPricing'] == true,
                   featured: popular != null && p['code'] == popular,
+                  isCurrent: currentTier != null && currentTier == (p['tier'] ?? ''),
                   tagline: _taglines[(p['tier'] ?? '') as String] ?? '',
                   icon: _iconFor((p['tier'] ?? '') as String),
                   onChoose: () =>
@@ -246,6 +264,7 @@ class _PlanCard extends StatelessWidget {
     required this.isFree,
     required this.isCustom,
     required this.featured,
+    required this.isCurrent,
     required this.tagline,
     required this.icon,
     required this.onChoose,
@@ -257,6 +276,10 @@ class _PlanCard extends StatelessWidget {
   final bool isFree;
   final bool isCustom;
   final bool featured;
+
+  /// The customer is already on this tier — the card says so and its action
+  /// becomes a label instead of a second purchase button.
+  final bool isCurrent;
   final String tagline;
   final IconData icon;
   final VoidCallback onChoose;
@@ -304,6 +327,26 @@ class _PlanCard extends StatelessWidget {
                       style: theme.textTheme.titleLarge
                           ?.copyWith(fontWeight: FontWeight.w700),
                     ),
+                    if (isCurrent) ...[
+                      const SizedBox(height: 2),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.primary
+                              .withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          AppLocalizations.of(context)?.currentPlan ??
+                              'Current plan',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
                     if (tagline.isNotEmpty)
                       Text(
                         tagline,
@@ -397,6 +440,14 @@ class _PlanCard extends StatelessWidget {
   }
 
   Widget _action(BuildContext context, ThemeData theme, Color primary) {
+    if (isCurrent) {
+      return OutlinedButton.icon(
+        onPressed: null,
+        icon: const Icon(Icons.check_rounded, size: 18),
+        label: Text(AppLocalizations.of(context)?.currentPlan ??
+            'Current plan'),
+      );
+    }
     if (isCustom) {
       return OutlinedButton.icon(
         onPressed: () => _contactSales(context),

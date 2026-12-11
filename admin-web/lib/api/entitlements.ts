@@ -71,8 +71,26 @@ export interface EntitlementSnapshot {
   lineage: Record<string, KeyLineage>;
   /** Active grants beyond the plan: support overrides + campaign giveaways, per key. */
   grants?: GrantRow[];
+  /** Which plan this customer is on (same block the mobile plan card reads). */
+  plan?: PlanSnapshot;
   evaluatedAt: string;
   warnings: string[];
+}
+
+/** The customer's plan, as the admin snapshot reports it. */
+export interface PlanSnapshot {
+  id: string;
+  tier: string;
+  name: string;
+  legacyPlan?: string | null;
+  source?: string | null;
+  status?: string | null;
+  periodEnd?: string | null;
+  graceUntil?: string | null;
+  priceEtb?: number | string | null;
+  priceEtbAnnual?: number | string | null;
+  effectiveTier: string;
+  isFree?: boolean;
 }
 
 /** One benefit currently lifting/restricting a customer beyond their plan. */

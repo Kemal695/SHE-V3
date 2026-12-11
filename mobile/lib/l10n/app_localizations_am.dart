@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -940,11 +939,7 @@ class AppLocalizationsAm extends AppLocalizations {
 
   @override
   String scenePartlyApplied(
-    String name,
-    int ok,
-    int failedCount,
-    String failedList,
-  ) {
+      String name, int ok, int failedCount, String failedList) {
     return '$name partly applied · $ok ok, $failedCount failed: $failedList';
   }
 
@@ -1327,6 +1322,18 @@ class AppLocalizationsAm extends AppLocalizations {
 
   @override
   String get chooseAPlan => 'Choose a Plan';
+
+  @override
+  String get planDetailsInPlans => 'ሙሉ የእቅድ ዝርዝሩን በእቅዶች ስር ይመልከቱ';
+
+  @override
+  String get billedMonthly => 'በወር ይከፈላል';
+
+  @override
+  String get billedAnnually => 'በዓመት አንድ ጊዜ ይከፈላል';
+
+  @override
+  String get currentPlan => 'የአሁኑ እቅድ';
 
   @override
   String get chooseFromGallery => 'Choose from gallery';
@@ -1983,11 +1990,7 @@ class AppLocalizationsAm extends AppLocalizations {
 
   @override
   String whenParamValue(
-    String name,
-    String param,
-    String comparator,
-    String value,
-  ) {
+      String name, String param, String comparator, String value) {
     return 'When $name.$param $comparator $value';
   }
 
@@ -2778,6 +2781,9 @@ class AppLocalizationsAm extends AppLocalizations {
 
   @override
   String get featureWakeWord => 'the hands-free wake word';
+
+  @override
+  String get featureVoiceControl => 'የድምፅ ቁጥጥር';
 
   @override
   String get featureBackgroundListening => 'always-on listening';

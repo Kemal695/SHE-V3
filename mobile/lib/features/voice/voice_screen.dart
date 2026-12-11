@@ -21,6 +21,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme/v3_design_tokens.dart';
+import '../../core/entitlements/entitlement_service.dart';
 import '../../core/voice/robi_wake.dart';
 import '../robi/application/command_executor.dart';
 import '../robi/data/robi_tts.dart';
@@ -198,6 +199,19 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
         _phase == VoicePhase.executing ||
         _listening ||
         _starting) {
+      return;
+    }
+
+    // The microphone is a plan feature like any other (`voice.manual_control`).
+    // This is the only gate for a device-local mic, so it cannot be left to a
+    // server round-trip that never happens.
+    final ents = await readEntitlementsOrNull(ref);
+    if (!mounted) return;
+    if (ents != null && !ents.allows('voice.manual_control')) {
+      setState(() => _phase = VoicePhase.idle);
+      await showEntitlementLock(context, ents['voice.manual_control'],
+          featureLabel: AppLocalizations.of(context)?.featureVoiceControl ??
+              'voice control');
       return;
     }
 

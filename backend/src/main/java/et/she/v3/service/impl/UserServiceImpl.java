@@ -178,6 +178,17 @@ public class UserServiceImpl implements UserService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<User> searchUsersForAdmin(String query, int limit) {
+        String q = query == null ? "" : query.trim();
+        if (limit < 1) limit = 1;
+        if (limit > 50) limit = 50;
+        // RLS is already set by TenantContextAspect — the query only ever sees
+        // the caller's tenant, exactly like the list above.
+        return userRepository.searchActive(q, PageRequest.of(0, limit));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public User getActiveUser(UUID id) {
         return userRepository.findActiveById(id)
                 .orElseThrow(() -> new SheException("USER_NOT_FOUND", "User not found", 404));

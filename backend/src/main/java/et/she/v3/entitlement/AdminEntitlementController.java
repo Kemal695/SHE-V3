@@ -64,6 +64,11 @@ public class AdminEntitlementController {
             @PathVariable UUID customerId) {
         currentUser();
         Map<String, Object> body = snapshot(entitlements.evaluate(customerId));
+        // The plan block tells the console which plan this customer is actually
+        // on (name, tier, lifecycle) — the same block the mobile plan card
+        // reads. Without it the screen could show limits but not the plan they
+        // belong to, which is the first thing a support agent asks.
+        body.put("plan", planToMap(entitlements.planOf(customerId)));
         // The grants mirror lets the console show WHAT is lifting this customer
         // beyond the plan ("+5 devices, support, until Jan 5") next to the
         // merged values — the same rows the plan card shows the customer.
@@ -71,6 +76,23 @@ public class AdminEntitlementController {
                 .map(AdminEntitlementController::grantToMap)
                 .toList());
         return ResponseEntity.ok(body);
+    }
+
+    private static Map<String, Object> planToMap(EntitlementService.PlanView p) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", p.planId());
+        m.put("tier", p.tier());
+        m.put("name", p.name());
+        m.put("legacyPlan", p.legacyPlan());
+        m.put("source", p.source());
+        m.put("status", p.status());
+        m.put("periodEnd", p.periodEnd());
+        m.put("graceUntil", p.graceUntil());
+        m.put("priceEtb", p.priceEtb());
+        m.put("priceEtbAnnual", p.priceEtbAnnual());
+        m.put("effectiveTier", p.effectiveTier());
+        m.put("isFree", "FREE".equals(p.effectiveTier()));
+        return m;
     }
 
     private static Map<String, Object> grantToMap(EntitlementService.GrantView g) {

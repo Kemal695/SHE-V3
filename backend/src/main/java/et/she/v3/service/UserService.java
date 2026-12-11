@@ -6,6 +6,7 @@ import et.she.v3.entity.User;
 import et.she.v3.security.AuthenticatedUser;
 import org.springframework.data.domain.Page;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -41,6 +42,13 @@ public interface UserService {
 
     /** Paged list INCLUDING disabled users (the console can re-enable them). */
     Page<User> listUsersForAdmin(int page, int size);
+
+    /**
+     * Customer search for the console: email, full name or phone, at most
+     * {@code limit} rows (the controller caps it). Blank queries return the
+     * first rows in email order, so the picker still has something to show.
+     */
+    List<User> searchUsersForAdmin(String query, int limit);
 
     /** Active user or 404 (admin console wording). */
     User getActiveUser(UUID id);

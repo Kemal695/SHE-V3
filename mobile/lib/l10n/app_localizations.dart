@@ -63,7 +63,7 @@ import 'app_localizations_en.dart';
 /// property.
 abstract class AppLocalizations {
   AppLocalizations(String locale)
-    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+      : localeName = intl.Intl.canonicalizedLocale(locale.toString());
 
   final String localeName;
 
@@ -86,16 +86,16 @@ abstract class AppLocalizations {
   /// of delegates is preferred or required.
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
-        delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-      ];
+    delegate,
+    GlobalMaterialLocalizations.delegate,
+    GlobalCupertinoLocalizations.delegate,
+    GlobalWidgetsLocalizations.delegate,
+  ];
 
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[
     Locale('am'),
-    Locale('en'),
+    Locale('en')
   ];
 
   /// No description provided for @appTitle.
@@ -1849,11 +1849,7 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{name} partly applied · {ok} ok, {failedCount} failed: {failedList}'**
   String scenePartlyApplied(
-    String name,
-    int ok,
-    int failedCount,
-    String failedList,
-  );
+      String name, int ok, int failedCount, String failedList);
 
   /// No description provided for @sceneActivateFailed.
   ///
@@ -2478,6 +2474,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Choose a Plan'**
   String get chooseAPlan;
+
+  /// No description provided for @planDetailsInPlans.
+  ///
+  /// In en, this message translates to:
+  /// **'See the full plan details under Plans'**
+  String get planDetailsInPlans;
+
+  /// No description provided for @billedMonthly.
+  ///
+  /// In en, this message translates to:
+  /// **'Billed monthly'**
+  String get billedMonthly;
+
+  /// No description provided for @billedAnnually.
+  ///
+  /// In en, this message translates to:
+  /// **'Billed once a year'**
+  String get billedAnnually;
+
+  /// No description provided for @currentPlan.
+  ///
+  /// In en, this message translates to:
+  /// **'Current plan'**
+  String get currentPlan;
 
   /// No description provided for @chooseFromGallery.
   ///
@@ -3726,11 +3746,7 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'When {name}.{param} {comparator} {value}'**
   String whenParamValue(
-    String name,
-    String param,
-    String comparator,
-    String value,
-  );
+      String name, String param, String comparator, String value);
 
   /// No description provided for @whenWord.
   ///
@@ -5088,6 +5104,12 @@ abstract class AppLocalizations {
   /// **'the hands-free wake word'**
   String get featureWakeWord;
 
+  /// No description provided for @featureVoiceControl.
+  ///
+  /// In en, this message translates to:
+  /// **'voice control'**
+  String get featureVoiceControl;
+
   /// No description provided for @featureBackgroundListening.
   ///
   /// In en, this message translates to:
@@ -5236,9 +5258,8 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
   }
 
   throw FlutterError(
-    'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
-    'an issue with the localizations generation tool. Please file an issue '
-    'on GitHub with a reproducible sample app and the gen-l10n configuration '
-    'that was used.',
-  );
+      'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+      'an issue with the localizations generation tool. Please file an issue '
+      'on GitHub with a reproducible sample app and the gen-l10n configuration '
+      'that was used.');
 }

@@ -13,6 +13,11 @@
 //   /api/admin/tenants/**        → SUPER_ADMIN only      → Tenants item
 //   /api/admin/impersonate/**    → SUPER_ADMIN only      → (buttons in Users)
 //   /api/admin/** (everything else) → PLATFORM_ADMIN | SUPER_ADMIN
+//
+// 2026-12-10 — the navigation is grouped, and everything a plan decides lives
+// in ONE destination. Plans, entitlements and giveaways used to be three
+// unrelated items scattered down the list; an operator changing a plan could
+// not see the giveaways layered on top of it without hunting for another page.
 // =============================================================================
 
 import Link from 'next/link';
@@ -20,7 +25,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import {
   LayoutDashboard, Building2, Users, ScrollText, CreditCard, Flag,
-  Settings, Home, CircuitBoard, Package, ShieldCheck, LogOut, Gift, Layers,
+  Settings, Home, CircuitBoard, Package, Layers, LogOut,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useSession } from '@/lib/hooks/use-session';
@@ -37,21 +42,46 @@ interface NavItem {
   roles?: AdminRole[];
 }
 
-const navItems: NavItem[] = [
-  { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { href: '/devices', label: 'Devices', icon: CircuitBoard },
-  { href: '/ota', label: 'OTA', icon: Package },
-  // /api/admin/tenants/** is SUPER_ADMIN-only in SecurityConfig — hiding the
-  // item for PLATFORM_ADMIN stops a dead-end 403 page.
-  { href: '/tenants', label: 'Tenants', icon: Building2, roles: ['SUPER_ADMIN'] },
-  { href: '/users', label: 'Users', icon: Users },
-  { href: '/audit-log', label: 'Audit Log', icon: ScrollText },
-  { href: '/billing', label: 'Billing', icon: CreditCard },
-  { href: '/plans', label: 'Plans', icon: Layers },
-  { href: '/feature-flags', label: 'Feature Flags', icon: Flag },
-  { href: '/entitlements', label: 'Entitlements', icon: ShieldCheck },
-  { href: '/promotions', label: 'Giveaways', icon: Gift },
-  { href: '/settings', label: 'Settings', icon: Settings },
+interface NavGroup {
+  label: string;
+  items: NavItem[];
+}
+
+const navGroups: NavGroup[] = [
+  {
+    label: 'Operations',
+    items: [
+      { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+      { href: '/devices', label: 'Devices', icon: CircuitBoard },
+      { href: '/ota', label: 'OTA', icon: Package },
+    ],
+  },
+  {
+    label: 'Customers',
+    items: [
+      { href: '/users', label: 'Users', icon: Users },
+      { href: '/billing', label: 'Billing', icon: CreditCard },
+    ],
+  },
+  {
+    // One destination for the plan, the giveaways and what a customer can do.
+    // The page itself has a tab per layer (Plans · Giveaways · Customer access).
+    label: 'Plans & benefits',
+    items: [
+      { href: '/plans', label: 'Plans & Benefits', icon: Layers },
+    ],
+  },
+  {
+    label: 'System',
+    items: [
+      // /api/admin/tenants/** is SUPER_ADMIN-only in SecurityConfig — hiding
+      // the item for PLATFORM_ADMIN stops a dead-end 403 page.
+      { href: '/tenants', label: 'Tenants', icon: Building2, roles: ['SUPER_ADMIN'] },
+      { href: '/audit-log', label: 'Audit Log', icon: ScrollText },
+      { href: '/feature-flags', label: 'Feature Flags', icon: Flag },
+      { href: '/settings', label: 'Settings', icon: Settings },
+    ],
+  },
 ];
 
 const ROLE_LABEL: Record<string, string> = {
@@ -69,10 +99,6 @@ export function Sidebar() {
     user?.platform_role === 'SUPER_ADMIN' ? 'SUPER_ADMIN'
     : user?.platform_role === 'PLATFORM_ADMIN' ? 'PLATFORM_ADMIN'
     : null;
-
-  const visibleItems = navItems.filter(
-    (item) => !item.roles || (role !== null && item.roles.includes(role))
-  );
 
   const handleLogout = async () => {
     setLoggingOut(true);
@@ -102,28 +128,43 @@ export function Sidebar() {
       </div>
 
       {/* Nav (ADM-02: filtered by platform_role) */}
-      <nav className="flex-1 p-3 space-y-1 overflow-y-auto" aria-label="Main navigation">
-        {visibleItems.map((item) => {
-          // Next 16: usePathname() is nullable
-          const current = pathname ?? '';
-          const isActive = current === item.href ||
-            (item.href !== '/dashboard' && current.startsWith(item.href));
-          const Icon = item.icon;
+      <nav className="flex-1 overflow-y-auto p-3" aria-label="Main navigation">
+        {navGroups.map((group) => {
+          const items = group.items.filter(
+            (item) => !item.roles || (role !== null && item.roles.includes(role)),
+          );
+          if (items.length === 0) return null;
           return (
-            <Link
-              key={item.href}
-              href={item.href}
-              aria-current={isActive ? 'page' : undefined}
-              className={cn(
-                'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-150',
-                isActive
-                  ? 'bg-primary/15 text-primary'
-                  : 'text-text-secondary hover:bg-white/5 hover:text-text-primary'
-              )}
-            >
-              <Icon className="w-4 h-4 flex-shrink-0" />
-              {item.label}
-            </Link>
+            <div key={group.label} className="mb-4 last:mb-0">
+              <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-text-secondary">
+                {group.label}
+              </p>
+              <div className="space-y-1">
+                {items.map((item) => {
+                  // Next 16: usePathname() is nullable
+                  const current = pathname ?? '';
+                  const isActive = current === item.href ||
+                    (item.href !== '/dashboard' && current.startsWith(item.href));
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      aria-current={isActive ? 'page' : undefined}
+                      className={cn(
+                        'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-150',
+                        isActive
+                          ? 'bg-primary/15 text-primary'
+                          : 'text-text-secondary hover:bg-white/5 hover:text-text-primary'
+                      )}
+                    >
+                      <Icon className="w-4 h-4 flex-shrink-0" />
+                      {item.label}
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
           );
         })}
       </nav>
