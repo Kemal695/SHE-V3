@@ -108,9 +108,27 @@ public class NodeServiceImpl implements NodeService {
     public NodeDtos.ClaimResponse claim(NodeDtos.ClaimRequest req) {
         AuthenticatedUser user = currentUser();
 
-        // Entitlement gate. OFF by default (ent.check.devices.mode), so behaviour
-        // is unchanged until the mode is explicitly raised to shadow or enforce.
-        entitlementGuard.assertWithinQuota(user.userId(), "devices", "devices.total");
+        // Resolve the home first: the customer-level device cap belongs to the
+        // HOME OWNER, not to whoever performs the claim. V3.4 review M8 — the
+        // old order charged devices.total to the claimer, so a member with no
+        // homes of their own (usage 0) could fill the owner's home against
+        // their own plan, and two different customers were charged for one
+        // device. The home-scoped cap below stays charged to the owner too.
+        UUID homeId = req.home_id();
+        if (homeId == null) {
+            homeId = homeMemberRepository.findActiveByUserId(user.userId()).stream()
+                    .sorted(Comparator.comparing(HomeMember::getGrantedAt).reversed())
+                    .map(HomeMember::getHomeId)
+                    .findFirst()
+                    .orElseThrow(() -> new SheException("VALIDATION_FAILED",
+                            "No home found — create a home before claiming a device", 422));
+        }
+
+        // V3.4 review M8 — the customer-level device cap is charged to the HOME
+        // OWNER (the existing owner-charging helper), not to the claimer: a
+        // member with no homes of their own would otherwise show usage 0 and
+        // fill the owner's home against their own plan.
+        entitlementGuard.assertWithinQuotaForHome(homeId, "devices", "devices.total");
 
         // Normalize MAC: strip colons, lowercase
         String normalizedMac = req.mac().toLowerCase().replaceAll("[:\\-]", "");
@@ -132,19 +150,6 @@ public class NodeServiceImpl implements NodeService {
         if (tokenTenant == null || !user.tenantId().toString().equals(tokenTenant.toString())) {
             throw new SheException("RBAC_INSUFFICIENT_ROLE",
                     "Claim token was issued for a different tenant", 403);
-        }
-
-        // Resolve the home: default to the user's most recent active home when home_id is
-        // omitted (mobile app's provisioning flow claims without one). Without this the
-        // node gets home_id=null and never appears in the dashboard (which lists by home).
-        UUID homeId = req.home_id();
-        if (homeId == null) {
-            homeId = homeMemberRepository.findActiveByUserId(user.userId()).stream()
-                    .sorted(Comparator.comparing(HomeMember::getGrantedAt).reversed())
-                    .map(HomeMember::getHomeId)
-                    .findFirst()
-                    .orElseThrow(() -> new SheException("VALIDATION_FAILED",
-                            "No home found — create a home before claiming a device", 422));
         }
 
         // Enforcement point 2 ("device per-home cap"). Separate lever from

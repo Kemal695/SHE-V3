@@ -32,6 +32,31 @@ public class FeatureFlagService {
     }
 
     /**
+     * Evaluate a flag for one tenant (and optionally one user) — the read side
+     * the console has been writing to all along. V3.4 review M6: before this the
+     * rows were write-only; nothing anywhere consumed {@code enabled} or
+     * {@code rollout_percent}.
+     *
+     * <p>Rollout is a deterministic bucket of the user id, so a partially
+     * rolled-out flag never flips the same user back and forth between calls.
+     * Without a user id, a partial rollout counts as off (fail closed).
+     */
+    @Transactional(readOnly = true)
+    public boolean isEnabled(UUID tenantId, String flagKey, UUID userId) {
+        return featureFlagRepository.findByTenantAndKey(tenantId, flagKey)
+                .map(f -> f.isEnabled() && inRollout(f.getRolloutPercent(), userId))
+                .orElse(false);
+    }
+
+    private static boolean inRollout(Short rolloutPercent, UUID userId) {
+        int pct = rolloutPercent == null ? 100 : rolloutPercent;
+        if (pct >= 100) return true;
+        if (pct <= 0) return false;
+        if (userId == null) return false;
+        return Math.floorMod(userId.hashCode(), 100) < pct;
+    }
+
+    /**
      * Toggle/update a flag, creating it on first use. Only the fields present
      * in the request are applied (PATCH semantics).
      */

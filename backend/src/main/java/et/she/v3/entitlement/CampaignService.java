@@ -199,7 +199,81 @@ public class CampaignService {
         }
         jdbc.update("UPDATE promotion_campaigns SET status = 'ACTIVE' WHERE id = ? AND tenant_id = ?",
                 id, tenantId);
-        return get(tenantId, id);
+
+        // V3.4 review H14 — "Target plans" used to be decorative: the field was
+        // required, stored and echoed back, but nothing ever evaluated it, so a
+        // campaign showed ACTIVE with a target segment and reached no customer.
+        // Activation now enrolls every current subscriber of the target plans
+        // (source='AUTO'); manual enrollment stays available for everyone else.
+        int enrolled = autoEnrollSegment(tenantId, id);
+
+        CampaignView view = get(tenantId, id);
+        log.info("Campaign {} activated: auto-enrolled {} subscriber(s) from the target plans",
+                id, enrolled);
+        return view;
+    }
+
+    /**
+     * Enroll every customer whose ACTIVE subscription is on one of the campaign's
+     * target plans. Idempotent: an existing enrollment (any state) is skipped, so
+     * re-activation or a later sweep cannot double-grant. V3.4 review H14.
+     */
+    @Transactional
+    public int autoEnrollSegment(UUID tenantId, UUID campaignId) {
+        Map<String, Object> c = jdbc.queryForList(
+                "SELECT * FROM promotion_campaigns WHERE id = ? AND tenant_id = ?",
+                campaignId, tenantId).stream().findFirst().orElseThrow(() ->
+                new SheException("CAMPAIGN_NOT_FOUND", "No campaign " + campaignId, 404));
+        if (!"ACTIVE".equals(c.get("status"))) {
+            throw new SheException("CONFLICT_CAMPAIGN_STATE",
+                    "Only an ACTIVE campaign can auto-enroll its segment", 409);
+        }
+        List<String> segment = fromArrayLiteral(c.get("segment_plans"));
+        if (segment.isEmpty()) return 0;
+
+        String placeholders = String.join(",", segment.stream().map(s -> "?").toList());
+        List<UUID> customers = jdbc.queryForList(
+                "SELECT DISTINCT customer_user_id FROM subscriptions "
+                        + "WHERE status = 'ACTIVE' AND plan IN (" + placeholders + ") "
+                        + "AND customer_user_id IS NOT NULL",
+                UUID.class, segment.toArray());
+
+        Instant endsAt = toInstant(c.get("ends_at"));
+        if (endsAt != null && !Instant.now().isBefore(endsAt)) return 0;
+
+        int durationDays = ((Number) c.get("duration_days")).intValue();
+        Instant expiresAt = Instant.now().plusSeconds(durationDays * 24L * 3600L);
+        String snapshot = String.valueOf(c.get("package"));
+        boolean exclusive = Boolean.TRUE.equals(c.get("exclusive"));
+
+        int enrolled = 0;
+        for (UUID customerId : customers) {
+            // Skip anyone who already has an enrollment for this campaign —
+            // including a CANCELED one the operator ended deliberately.
+            Long existing = jdbc.queryForObject(
+                    "SELECT count(*) FROM campaign_enrollments WHERE campaign_id = ? AND customer_user_id = ?",
+                    Long.class, campaignId, customerId);
+            if (existing != null && existing > 0) continue;
+
+            UUID rowTenantId = customerTenantId(customerId);
+            if (exclusive) {
+                jdbc.update("""
+                        UPDATE campaign_enrollments SET status = 'CANCELED'
+                         WHERE tenant_id = ? AND customer_user_id = ?
+                           AND campaign_id <> ? AND status = 'ACTIVE'
+                        """, rowTenantId, customerId, campaignId);
+            }
+            jdbc.update("""
+                    INSERT INTO campaign_enrollments
+                        (id, tenant_id, campaign_id, customer_user_id, granted_at,
+                         expires_at, package_snapshot, source, status)
+                    VALUES (?, ?, ?, ?, now(), ?, ?::jsonb, 'AUTO', 'ACTIVE')
+                    """,
+                    UUID.randomUUID(), rowTenantId, campaignId, customerId,
+                    OffsetDateTime.ofInstant(expiresAt, ZoneOffset.UTC), snapshot);
+            enrolled++;
+        }
+        return enrolled;
     }
 
     @Transactional

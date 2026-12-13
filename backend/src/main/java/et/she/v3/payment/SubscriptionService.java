@@ -48,13 +48,17 @@ public class SubscriptionService {
             return new CurrentSubscriptionResponse(null, "B2C_FREE", "ACTIVE", null, null, true);
         }
 
-        // The payer's own row first. A B2C tenant can hold several ACTIVE rows,
-        // so the tenant-wide lookup must be the newest-row variant, never the
-        // scalar Optional lookup (which throws with >1 row).
-        Optional<Subscription> sub = (user.userId() == null
+        Optional<Subscription> sub = user.userId() == null
                 ? Optional.<Subscription>empty()
-                : subscriptionRepository.findByCustomerUserIdAndStatus(user.userId(), "ACTIVE"))
-                .or(() -> subscriptionRepository.findLatestByTenantIdAndStatus(user.tenantId(), "ACTIVE"));
+                : subscriptionRepository.findByCustomerUserIdAndStatus(user.userId(), "ACTIVE");
+        if (sub.isEmpty()) {
+            // V3.4 review H4 — the shared B2C tenant holds one ACTIVE row per
+            // customer, so a plain tenant lookup returns N rows (or another
+            // customer's). Only a true tenant-level row (customer_user_id IS
+            // NULL — a B2B baseline) may answer for "the tenant".
+            sub = subscriptionRepository.findTenantLevelActive(user.tenantId(), "ACTIVE")
+                    .stream().findFirst();
+        }
         if (sub.isEmpty()) {
             // No active subscription — default to FREE
             return new CurrentSubscriptionResponse(null, "B2C_FREE", "ACTIVE", null, null, true);
@@ -97,7 +101,10 @@ public class SubscriptionService {
         Optional<Subscription> sub = (user.userId() == null
                 ? Optional.<Subscription>empty()
                 : subscriptionRepository.findByCustomerUserIdAndStatus(user.userId(), "ACTIVE"))
-                .or(() -> subscriptionRepository.findLatestByTenantIdAndStatus(user.tenantId(), "ACTIVE"));
+                // V3.4 review H4 — tenant fallback restricted to customer-less
+                // (tenant-level) rows; see getCurrentSubscription.
+                .or(() -> subscriptionRepository.findTenantLevelActive(user.tenantId(), "ACTIVE")
+                        .stream().findFirst());
 
         Subscription s = sub.orElseThrow(() -> new SheException("NOT_FOUND",
                 "There is no active subscription to cancel", 404));
@@ -130,7 +137,11 @@ public class SubscriptionService {
      */
     public boolean isPremium(UUID tenantId) {
         if (tenantId == null) return false;
-        return subscriptionRepository.findLatestByTenantIdAndStatus(tenantId, "ACTIVE")
+        // V3.4 review H4 — tenant-level rows only. In the shared B2C tenant the
+        // old lookup found ANY customer's ACTIVE row, so one paying customer
+        // switched every other customer's gates to premium. Per-customer gates
+        // are the entitlement engine's job (EntitlementGuard).
+        return subscriptionRepository.findTenantLevelActive(tenantId, "ACTIVE").stream().findFirst()
                 .map(s -> !"B2C_FREE".equals(s.getPlan()) &&
                           (s.getExpiresAt() == null || s.getExpiresAt().isAfter(Instant.now())))
                 .orElse(false);

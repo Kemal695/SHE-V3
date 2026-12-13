@@ -237,14 +237,24 @@ public class BillingService {
         lists.day3().stream().filter(p -> p.getCreatedAt().isAfter(day7))
                 .forEach(p -> log.info("Day 3 reminder: payment={}", p.getId()));
 
-        // Day 7: suspend subscription (devices still work, users can't login)
-        for (Payment payment : lists.day7()) {
+        // V3.4 review M7 — the dunning ladder must only fire for the rows that
+        // actually represent an unpaid B2B invoice: a payment with no customer
+        // attached. Every initiatePayment creates a PENDING row and nothing
+        // expires an abandoned checkout, so "PENDING > 7 days" mostly means
+        // "a customer opened checkout and left". The old unfiltered sweep set a
+        // paying customer's subscription SUSPENDED a week later and TERMINATED
+        // the tenant a month later — in the shared B2C tenant, for anyone's
+        // abandoned checkout. Customer checkouts are not invoices; they are
+        // left to their own lifecycle (the payment row simply stays PENDING).
+        java.util.function.Predicate<Payment> unpaidInvoice =
+                p -> p.getUserId() == null;
+        for (Payment payment : lists.day7().stream().filter(unpaidInvoice).toList()) {
             log.warn("Day 7 SUSPENSION: payment={} tenant={}", payment.getId(), payment.getTenantId());
             runForTenant(payment.getTenantId(), () -> suspendSubscription(payment.getTenantId()));
         }
 
         // Day 30: expire/terminate
-        for (Payment payment : lists.day30()) {
+        for (Payment payment : lists.day30().stream().filter(unpaidInvoice).toList()) {
             log.warn("Day 30 EXPIRATION: payment={} tenant={}", payment.getId(), payment.getTenantId());
             runForTenant(payment.getTenantId(), () -> expireSubscription(payment.getTenantId()));
         }
@@ -265,7 +275,11 @@ public class BillingService {
     }
 
     private void suspendSubscription(UUID tenantId) {
-        subscriptionRepository.findLatestByTenantIdAndStatus(tenantId, "ACTIVE")
+        // V3.4 review M7/H4 — tenant-level rows only (customer_user_id IS NULL).
+        // The shared B2C tenant holds one row per customer; the old lookup
+        // suspended whichever customer's row the Optional returned.
+        subscriptionRepository.findTenantLevelActive(tenantId, "ACTIVE")
+                .stream().findFirst()
                 .ifPresent(sub -> {
                     sub.setStatus("SUSPENDED");
                     subscriptionRepository.save(sub);
@@ -276,7 +290,8 @@ public class BillingService {
     }
 
     private void expireSubscription(UUID tenantId) {
-        subscriptionRepository.findLatestByTenantIdAndStatus(tenantId, "SUSPENDED")
+        subscriptionRepository.findTenantLevelActive(tenantId, "SUSPENDED")
+                .stream().findFirst()
                 .ifPresent(sub -> {
                     sub.setStatus("EXPIRED");
                     subscriptionRepository.save(sub);

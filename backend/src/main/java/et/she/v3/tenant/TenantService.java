@@ -10,6 +10,7 @@ import et.she.v3.security.AuthenticatedUser;
 import et.she.v3.security.TenantContextInterceptor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -46,6 +47,7 @@ public class TenantService {
 
     private final TenantRepository tenantRepository;
     private final TenantContextInterceptor tenantContextInterceptor;
+    private final JdbcTemplate jdbcTemplate;
     /** QUA-14 — cert revocation when a tenant is TERMINATED (V3-B2B-WHITELABEL §2.8). */
     private final DeviceCertRepository deviceCertRepository;
     private final StepCaClient stepCaClient;
@@ -53,11 +55,13 @@ public class TenantService {
     public TenantService(TenantRepository tenantRepository,
                          TenantContextInterceptor tenantContextInterceptor,
                          DeviceCertRepository deviceCertRepository,
-                         StepCaClient stepCaClient) {
+                         StepCaClient stepCaClient,
+                         JdbcTemplate jdbcTemplate) {
         this.tenantRepository = tenantRepository;
         this.tenantContextInterceptor = tenantContextInterceptor;
         this.deviceCertRepository = deviceCertRepository;
         this.stepCaClient = stepCaClient;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     // =========================================================================
@@ -96,6 +100,20 @@ public class TenantService {
         tenant.setStatus("TRIAL");
         tenant.setBrandingConfig(req.branding_config());
         tenant = tenantRepository.save(tenant);
+
+        // V3.4 review H6 — a new B2B tenant must materialize its commercial
+        // baseline. Provisioning used to set tenants.plan and nothing else;
+        // EntitlementService.loadSubscription then found no row and the engine's
+        // D-26 rule ("no row = Free") enforced a sold Business tenant with 5
+        // devices, 0 automations and 2 scenes from its first device. One
+        // tenant-level row (customer_user_id NULL) is exactly what the engine
+        // resolves for a tenant-scoped subscription.
+        jdbcTemplate.update("""
+                INSERT INTO subscriptions
+                    (tenant_id, customer_user_id, plan, plan_version, status, started_at)
+                VALUES (?, NULL, ?, 1, 'ACTIVE', now())
+                """,
+                tenant.getId(), tenant.getPlan());
 
         return tenant;
     }

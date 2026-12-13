@@ -89,6 +89,12 @@ public class ManualActivationService {
         UUID tenantId = (UUID) user.get("tenant_id");
         tenantContext.setRlsGucs(tenantId, true);
 
+        // V3.4 review M9 — serialize manual activations per customer. A
+        // double-click or two admins recording the same transfer used to race
+        // past the read-then-update below and grant the period twice.
+        jdbc.query("SELECT pg_advisory_xact_lock(hashtext(?))",
+                rs -> { }, "manual-activation:" + customerUserId);
+
         // Price and version come from the published plan, exactly as checkout does.
         List<Map<String, Object>> plans = jdbc.queryForList("""
                 SELECT p.id, v.version, v.price_etb, v.price_etb_annual
@@ -165,17 +171,25 @@ public class ManualActivationService {
         // idempotency_key is NOT NULL on payments (it exists for gateway retries).
         // A manual row has no retry to deduplicate, but the column still needs a
         // value, so it gets a fresh UUID.
-        jdbc.update("""
-                INSERT INTO payments (id, tenant_id, user_id, idempotency_key, amount_etb, plan,
-                                      billing_cycle, status, chapa_ref, paid_at, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'PAID', ?, now(), now(), now())
-                """,
-                paymentId, tenantId, customerUserId, UUID.randomUUID(), amount, req.plan(), cycle,
-                // Unique per row: chapa_ref is UNIQUE, and two customers can
-                // legitimately quote the same bank reference string.
-                reference == null
-                        ? "MANUAL:" + paymentId
-                        : "MANUAL:" + reference + ":" + paymentId);
+        //
+        // V3.4 review M9 — a manual reference is now globally unique
+        // (MANUAL:<reference>). The old value suffixed the payment id, so the
+        // UNIQUE constraint could never catch the same transfer being recorded
+        // twice; a duplicate insert now surfaces as a clean 409 instead of a
+        // second granted period and double-counted revenue.
+        try {
+            jdbc.update("""
+                    INSERT INTO payments (id, tenant_id, user_id, idempotency_key, amount_etb, plan,
+                                          billing_cycle, status, chapa_ref, paid_at, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, 'PAID', ?, now(), now(), now())
+                    """,
+                    paymentId, tenantId, customerUserId, UUID.randomUUID(), amount, req.plan(), cycle,
+                    reference == null ? "MANUAL:" + paymentId : "MANUAL:" + reference);
+        } catch (org.springframework.dao.DuplicateKeyException e) {
+            throw new SheException("CONFLICT_DUPLICATE_REFERENCE",
+                    "This bank reference was already recorded — the transfer was already credited",
+                    409);
+        }
 
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("customerId", customerUserId.toString());
