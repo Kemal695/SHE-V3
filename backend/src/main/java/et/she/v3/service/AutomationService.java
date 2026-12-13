@@ -76,6 +76,7 @@ public class AutomationService {
     private final JdbcTemplate jdbcTemplate;
     private final et.she.v3.entitlement.EntitlementGuard entitlementGuard;
     private final et.she.v3.entitlement.QuotaLocks quotaLocks;
+    private final HomeService homeService;
 
     /**
      * Used ONLY to persist {@code last_fired_at} in its own transaction — see
@@ -94,7 +95,8 @@ public class AutomationService {
                              JdbcTemplate jdbcTemplate,
                              PlatformTransactionManager txManager,
                              et.she.v3.entitlement.EntitlementGuard entitlementGuard,
-                             et.she.v3.entitlement.QuotaLocks quotaLocks) {
+                             et.she.v3.entitlement.QuotaLocks quotaLocks,
+                             HomeService homeService) {
         this.automationRepository = automationRepository;
         this.ruleRepository = ruleRepository;
         this.nodeDeviceRepository = nodeDeviceRepository;
@@ -106,6 +108,7 @@ public class AutomationService {
         this.objectMapper = objectMapper;
         this.entitlementGuard = entitlementGuard;
         this.quotaLocks = quotaLocks;
+        this.homeService = homeService;
     }
 
     // ─── DTOs ────────────────────────────────────────────────────────────────
@@ -156,17 +159,21 @@ public class AutomationService {
     // ─── Queries ─────────────────────────────────────────────────────────────
     @Transactional(readOnly = true)
     public List<AutomationOut> list(UUID homeId) {
+        homeService.requireHomeAccess(homeId, "GUEST");   // V3.4 review H1
         return automationRepository.findAllByHomeId(homeId).stream().map(this::toOut).toList();
     }
 
     @Transactional(readOnly = true)
     public AutomationOut get(UUID id) {
-        return toOut(requireAutomation(id));
+        Automation a = requireAutomation(id);
+        homeService.requireHomeAccess(a.getHomeId(), "GUEST");   // V3.4 review H1
+        return toOut(a);
     }
 
     // ─── Mutations ───────────────────────────────────────────────────────────
     @Transactional
     public AutomationOut create(UUID homeId, CreateAutomationRequest req) {
+        homeService.requireHomeAccess(homeId, "MEMBER");   // V3.4 review H1
         // Enforcement point 3 ("create automation rule"). Off by default.
         entitlementGuard.assertWithinQuotaForHome(homeId, "automations", "automations.max_rules");
         // Quota conformance (V53): automations in a paused home stop counting
@@ -196,6 +203,7 @@ public class AutomationService {
     @Transactional
     public AutomationOut update(UUID id, UpdateAutomationRequest req) {
         Automation a = requireAutomation(id);
+        homeService.requireHomeAccess(a.getHomeId(), "MEMBER");   // V3.4 review H1
         if (req.name() != null && !req.name().isBlank()) a.setName(req.name().trim());
         if (req.description() != null) a.setDescription(req.description());
         if (req.enabled() != null) a.setEnabled(req.enabled());
@@ -210,6 +218,7 @@ public class AutomationService {
     @Transactional
     public AutomationOut setEnabled(UUID id, SetEnabledRequest req) {
         Automation a = requireAutomation(id);
+        homeService.requireHomeAccess(a.getHomeId(), "MEMBER");   // V3.4 review H1
         a.setEnabled(req.enabled() == null || req.enabled());
         return toOut(automationRepository.save(a));
     }
@@ -217,6 +226,7 @@ public class AutomationService {
     @Transactional
     public void delete(UUID id) {
         Automation a = requireAutomation(id);
+        homeService.requireHomeAccess(a.getHomeId(), "ADMIN");   // V3.4 review H1
         a.setDeletedAt(Instant.now());
         automationRepository.save(a);
     }
@@ -228,6 +238,7 @@ public class AutomationService {
     @Transactional
     public TriggerResult trigger(UUID id) {
         Automation a = requireAutomation(id);
+        homeService.requireHomeAccess(a.getHomeId(), "MEMBER");   // V3.4 review H1
         // Quota conformance (V53): manual triggering of a paused automation (or
         // one in a paused home) is refused. The system paths below SKIP instead
         // of throwing — one paused rule must not abort the whole sweep.

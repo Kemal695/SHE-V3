@@ -44,19 +44,22 @@ public class DeviceGroupService {
     private final NodeRepository nodeRepository;
     private final NodeService nodeService;
     private final et.she.v3.entitlement.QuotaLocks quotaLocks;
+    private final HomeService homeService;
 
     public DeviceGroupService(NodeGroupRepository groupRepository,
                               NodeGroupMemberRepository memberRepository,
                               NodeDeviceRepository nodeDeviceRepository,
                               NodeRepository nodeRepository,
                               NodeService nodeService,
-                              et.she.v3.entitlement.QuotaLocks quotaLocks) {
+                              et.she.v3.entitlement.QuotaLocks quotaLocks,
+                              HomeService homeService) {
         this.groupRepository = groupRepository;
         this.memberRepository = memberRepository;
         this.nodeDeviceRepository = nodeDeviceRepository;
         this.nodeRepository = nodeRepository;
         this.nodeService = nodeService;
         this.quotaLocks = quotaLocks;
+        this.homeService = homeService;
     }
 
     // ─── DTOs ────────────────────────────────────────────────────────────────
@@ -101,12 +104,14 @@ public class DeviceGroupService {
     // ─── Queries ─────────────────────────────────────────────────────────────
     @Transactional(readOnly = true)
     public List<GroupOut> list(UUID homeId) {
+        homeService.requireHomeAccess(homeId, "GUEST");   // V3.4 review H1
         return groupRepository.findAllByHomeId(homeId).stream().map(this::toOut).toList();
     }
 
     // ─── Mutations ───────────────────────────────────────────────────────────
     @Transactional
     public GroupOut create(UUID homeId, GroupRequest req) {
+        homeService.requireHomeAccess(homeId, "MEMBER");   // V3.4 review H1
         if (req == null || req.name() == null || req.name().isBlank()) {
             throw new SheException("VALIDATION_ERROR", "Group name is required", 422);
         }
@@ -127,6 +132,7 @@ public class DeviceGroupService {
     @Transactional
     public GroupOut update(UUID id, GroupRequest req) {
         NodeGroup g = requireGroup(id);
+        homeService.requireHomeAccess(g.getHomeId(), "MEMBER");   // V3.4 review H1
         if (req != null && req.name() != null && !req.name().isBlank()) g.setName(req.name().trim());
         // Only overwrite when the key was actually supplied — an update that
         // omits the fields (e.g. a rename from an older client) must not wipe
@@ -141,6 +147,7 @@ public class DeviceGroupService {
     @Transactional
     public void delete(UUID id) {
         NodeGroup g = requireGroup(id);
+        homeService.requireHomeAccess(g.getHomeId(), "ADMIN");   // V3.4 review H1
         memberRepository.deleteAllByGroupId(g.getId());
         g.setDeletedAt(Instant.now());
         groupRepository.save(g);
@@ -150,6 +157,7 @@ public class DeviceGroupService {
     @Transactional
     public SetResult set(UUID id, boolean on) {
         NodeGroup g = requireGroup(id);
+        homeService.requireHomeAccess(g.getHomeId(), "MEMBER");   // V3.4 review H1
         List<NodeGroupMember> members = memberRepository.findAllByGroupId(g.getId());
 
         int accepted = 0;

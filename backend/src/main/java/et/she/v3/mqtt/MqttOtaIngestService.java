@@ -66,8 +66,9 @@ public class MqttOtaIngestService {
         log.info("OTA status: mac={} status={} version={}", mac, status, version);
         var nodeOpt = nodeRepository.findByNormalizedMac(mac);
         UUID tenantId = nodeOpt.map(Node::getTenantId).orElse(null);
+        UUID homeId = nodeOpt.map(Node::getHomeId).orElse(null);
 
-        wsEventBus.publishOtaProgress(tenantId, mac, status, null, version);
+        wsEventBus.publishOtaProgress(tenantId, homeId, mac, status, null, version);
 
         // Persist it. This handler previously only logged and pushed a WebSocket event, so
         // ota_approvals was never written and ota_batches stayed ROLLING forever — a rollout
@@ -123,8 +124,9 @@ public class MqttOtaIngestService {
         log.debug("OTA progress: mac={} {}% ({}/{})", mac, percent, bytesDone, bytesTotal);
         var nodeOpt = nodeRepository.findByNormalizedMac(mac);
         UUID tenantId = nodeOpt.map(Node::getTenantId).orElse(null);
+        UUID homeId = nodeOpt.map(Node::getHomeId).orElse(null);
 
-        wsEventBus.publishOtaProgress(tenantId, mac, "IN_PROGRESS", percent, null);
+        wsEventBus.publishOtaProgress(tenantId, homeId, mac, "IN_PROGRESS", percent, null);
 
         // Persist the percentage too — otherwise ota_approvals.progress stays 0 and an
         // operator watching the rollout sees no movement.

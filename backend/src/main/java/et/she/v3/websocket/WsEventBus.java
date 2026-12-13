@@ -37,6 +37,14 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * Session management: each session is keyed by user_id + tenant_id.
  * Subscriptions are tracked per session (home_id / node_id scope).
+ *
+ * <p>V3.4 review H2 — delivery is FAIL-CLOSED and home-scoped. Every session is
+ * bounded to the homes its authenticated user may actually see (computed at
+ * connect from home_members), an event is delivered only when its home is in
+ * that set, and user-addressed events (notifications, subscription activation)
+ * go to that user's sessions only. The previous behaviour delivered every
+ * tenant event to every unscoped session — in the shared B2C tenant that was
+ * every customer's device activity to every other customer.</p>
  */
 @Component
 public class WsEventBus extends TextWebSocketHandler {
@@ -45,6 +53,7 @@ public class WsEventBus extends TextWebSocketHandler {
 
     private final JwtService jwtService;
     private final ObjectMapper objectMapper;
+    private final WsAccessService wsAccessService;
 
     /** All active sessions keyed by session ID. */
     private final Map<String, WsSession> sessions = new ConcurrentHashMap<>();
@@ -52,9 +61,10 @@ public class WsEventBus extends TextWebSocketHandler {
     /** Reverse index: tenant_id → set of session IDs (for fan-out). */
     private final Map<UUID, Set<String>> sessionsByTenant = new ConcurrentHashMap<>();
 
-    public WsEventBus(JwtService jwtService, ObjectMapper objectMapper) {
+    public WsEventBus(JwtService jwtService, ObjectMapper objectMapper, WsAccessService wsAccessService) {
         this.jwtService = jwtService;
         this.objectMapper = objectMapper;
+        this.wsAccessService = wsAccessService;
     }
 
     // =========================================================================
@@ -70,10 +80,17 @@ public class WsEventBus extends TextWebSocketHandler {
             return;
         }
         WsSession ws = new WsSession(session, user);
+        // V3.4 review H2 — the session's delivery scope is the user's own homes,
+        // resolved once at connect. A subscribe frame can narrow it but never
+        // widen it.
+        Set<UUID> accessible = wsAccessService.accessibleHomeIds(user);
+        ws.accessibleHomeIds.addAll(accessible);
+        ws.subscribedHomeIds.addAll(accessible);
         sessions.put(session.getId(), ws);
         sessionsByTenant.computeIfAbsent(user.tenantId(), k -> ConcurrentHashMap.newKeySet())
                 .add(session.getId());
-        log.info("WS connected: user={} tenant={} sessionId={}", user.email(), user.tenantId(), session.getId());
+        log.info("WS connected: user={} tenant={} sessionId={} homes={}",
+                user.email(), user.tenantId(), session.getId(), accessible.size());
     }
 
     @Override
@@ -89,14 +106,29 @@ public class WsEventBus extends TextWebSocketHandler {
                     String scope = root.path("scope").asText();
                     String targetId = root.path("home_id").asText(root.path("node_id").asText());
                     if ("home".equals(scope)) {
-                        ws.subscribedHomeIds.add(UUID.fromString(targetId));
+                        UUID homeId = UUID.fromString(targetId);
+                        // V3.4 review H2 — a subscription may only NARROW the
+                        // connect-time scope. A home outside it is ignored (and
+                        // logged), never granted.
+                        if (ws.accessibleHomeIds.contains(homeId)) {
+                            ws.subscribedHomeIds.add(homeId);
+                        } else {
+                            log.warn("WS subscribe denied: session={} home={} is outside the user's homes",
+                                    session.getId(), homeId);
+                        }
                     } else if ("node".equals(scope)) {
-                        ws.subscribedNodeIds.add(UUID.fromString(targetId));
+                        UUID nodeId = UUID.fromString(targetId);
+                        UUID homeId = wsAccessService.homeIdOfNode(ws.user, nodeId);
+                        if (homeId != null && ws.accessibleHomeIds.contains(homeId)) {
+                            ws.subscribedNodeIds.add(nodeId);
+                        } else {
+                            log.warn("WS subscribe denied: session={} node={} is outside the user's homes",
+                                    session.getId(), nodeId);
+                        }
                     }
-                    // Logged deliberately: subscription is a SCOPING mechanism (an
-                    // unsubscribed session receives every event in its tenant, see
-                    // isSubscribed()), so "is this client scoped?" is otherwise
-                    // invisible in the logs and cost real debugging time.
+                    // Logged deliberately: subscription is a SCOPING mechanism (the
+                    // delivery set is bounded at connect; see isSubscribed()), so
+                    // "is this client scoped?" is otherwise invisible in the logs.
                     log.info("WS subscribe: session={} scope={} target={} -> homes={} nodes={}",
                             session.getId(), scope, targetId,
                             ws.subscribedHomeIds.size(), ws.subscribedNodeIds.size());
@@ -188,7 +220,8 @@ public class WsEventBus extends TextWebSocketHandler {
         ), homeId, nodeId);
     }
 
-    public void publishOtaProgress(UUID tenantId, String normalizedMac, String status, Integer progress, String version) {
+    public void publishOtaProgress(UUID tenantId, UUID homeId, String normalizedMac, String status,
+                                   Integer progress, String version) {
         // OTA events broadcast to sessions in the specific tenant (P0-5 / H4 fix)
         Map<String, Object> data = new java.util.LinkedHashMap<>();
         data.put("event", "ota.progress");
@@ -199,23 +232,22 @@ public class WsEventBus extends TextWebSocketHandler {
         if (version != null) payload.put("version", version);
         payload.put("timestamp", Instant.now().toString());
         data.put("data", payload);
-        // QUA-03 fix — an OTA event for a MAC that resolves to no node (unknown,
-        // unclaimed, or freshly wiped) has NO tenant, and the old fallback
-        // broadcast it to EVERY connected tenant: one tenant's device MAC was
-        // visible inside every other tenant's app. Unknown device data is
-        // never broadcast; it is only logged (and a WARN so the unmatched MAC
-        // is visible for inventory reconciliation).
-        if (tenantId != null) {
-            broadcast(tenantId, data);
+        // V3.4 review H2 — scoped to the node's HOME. An OTA event for a MAC that
+        // resolves to no node (unknown, unclaimed, or freshly wiped) has no home
+        // and is dropped: device data is never broadcast across customers.
+        if (tenantId != null && homeId != null) {
+            broadcast(tenantId, data, homeId, null);
         } else {
-            log.warn("OTA progress for unclaimed MAC {} dropped — no tenant scope", normalizedMac);
+            log.warn("OTA progress for MAC {} dropped — no tenant/home scope", normalizedMac);
         }
     }
 
     /**
-     * Push subscription_activated to the tenant's sessions after a payment webhook
-     * activates or extends a subscription, so the client unlocks premium features
-     * without a reconnect. V3-PAYMENTS §3.2.
+     * Push subscription_activated to the paying user's sessions after a payment
+     * webhook activates or extends a subscription, so the client unlocks premium
+     * features without a reconnect. V3-PAYMENTS §3.2.
+     *
+     * <p>V3.4 review H2 — addressed to the USER, never the tenant.</p>
      */
     public void publishSubscriptionActivated(UUID tenantId, UUID userId, String plan) {
         Map<String, Object> data = new java.util.LinkedHashMap<>();
@@ -225,31 +257,23 @@ public class WsEventBus extends TextWebSocketHandler {
         payload.put("plan", plan);
         payload.put("timestamp", Instant.now().toString());
         data.put("data", payload);
-        if (tenantId != null) {
-            broadcast(tenantId, data);
-        } else {
-            broadcastToAll(data);
-        }
+        deliverToUser(tenantId, userId, data);
     }
 
     /**
-     * Push a {@code notification.received} event to the tenant's sessions.
+     * Push a {@code notification.received} event to the recipient's sessions.
      * V3-API-SPECIFICATION §14.3. Emitted by {@code NotificationService} when an
      * inbox row is created, so a live client sees it without a refetch.
      *
+     * <p>V3.4 review H2 — addressed to the USER, never the tenant.</p>
+     *
      * @param payload {kind, category, title, body, nodeId?, timestamp}
      */
-    public void publishNotificationReceived(UUID tenantId, Map<String, Object> payload) {
+    public void publishNotificationReceived(UUID tenantId, UUID userId, Map<String, Object> payload) {
         Map<String, Object> data = new java.util.LinkedHashMap<>();
         data.put("event", "notification.received");
         data.put("data", payload);
-        // QUA-03 — tenant-less device data is never broadcast to everyone.
-        if (tenantId != null) {
-            broadcast(tenantId, data);
-        } else {
-            log.warn("notification.received with no tenant scope dropped (payload kind={})",
-                    String.valueOf(payload.get("kind")));
-        }
+        deliverToUser(tenantId, userId, data);
     }
 
     // =========================================================================
@@ -261,13 +285,21 @@ public class WsEventBus extends TextWebSocketHandler {
     }
 
     /**
-     * Tenant-scoped fan-out with per-session subscription filtering (H4 fix).
-     * Sessions with no subscriptions receive everything in their tenant
-     * (backward compatible); subscribed sessions only receive matching
-     * home/node events — so users sharing the B2C tenant don't see each
-     * other's devices.
+     * Home-scoped fan-out with per-session subscription filtering.
+     *
+     * <p>V3.4 review H2 — FAIL CLOSED. An event is delivered only when it names
+     * a home and that home is in the session's delivery set. Events with no
+     * home are dropped here (they must use {@link #deliverToUser}); the old
+     * behaviour delivered them to every session in the tenant.</p>
      */
     private void broadcast(UUID tenantId, Map<String, Object> event, UUID homeId, UUID nodeId) {
+        if (homeId == null) {
+            // No home scope = no customer boundary. Never fall back to the
+            // tenant: in the shared B2C tenant that is every customer.
+            log.warn("WS event without home scope dropped (event={})",
+                    String.valueOf(event.get("event")));
+            return;
+        }
         Set<String> sessionIds = sessionsByTenant.get(tenantId);
         if (sessionIds == null || sessionIds.isEmpty()) return;
 
@@ -294,33 +326,47 @@ public class WsEventBus extends TextWebSocketHandler {
         }
     }
 
-    private boolean isSubscribed(WsSession ws, UUID homeId, UUID nodeId) {
-        if (ws.subscribedHomeIds.isEmpty() && ws.subscribedNodeIds.isEmpty()) {
-            return true;
+    /** User-addressed delivery: only that user's sessions, never the tenant. */
+    private void deliverToUser(UUID tenantId, UUID userId, Map<String, Object> event) {
+        if (tenantId == null || userId == null) {
+            log.warn("WS user event without tenant/user scope dropped (event={})",
+                    String.valueOf(event.get("event")));
+            return;
         }
-        if (nodeId != null && ws.subscribedNodeIds.contains(nodeId)) {
-            return true;
-        }
-        return homeId != null && ws.subscribedHomeIds.contains(homeId);
-    }
+        Set<String> sessionIds = sessionsByTenant.get(tenantId);
+        if (sessionIds == null || sessionIds.isEmpty()) return;
 
-    private void broadcastToAll(Map<String, Object> event) {
         String json;
         try {
             json = objectMapper.writeValueAsString(event);
         } catch (Exception e) {
+            log.error("Failed to serialize WS event: {}", e.getMessage());
             return;
         }
+
         TextMessage msg = new TextMessage(json);
-        for (WsSession ws : sessions.values()) {
-            if (ws.session.isOpen()) {
+        for (String sessionId : sessionIds) {
+            WsSession ws = sessions.get(sessionId);
+            if (ws != null && ws.session.isOpen() && userId.equals(ws.user.userId())) {
                 try {
                     ws.session.sendMessage(msg);
                 } catch (Exception e) {
-                    log.warn("WS broadcastToAll send failed: {}", e.getMessage());
+                    log.warn("WS send failed for session {}: {}", sessionId, e.getMessage());
                 }
             }
         }
+    }
+
+    /** Fail-closed: an event reaches a session only for a home in its delivery set. */
+    private boolean isSubscribed(WsSession ws, UUID homeId, UUID nodeId) {
+        return homeId != null && ws.subscribedHomeIds.contains(homeId);
+    }
+
+    private void broadcastToAll(Map<String, Object> event) {
+        // V3.4 review H2 — no event may cross a customer boundary. This method is
+        // kept only as a loud guard against reintroducing tenant-wide fallbacks.
+        log.warn("WS broadcastToAll refused (event={}) — user/home scope required",
+                String.valueOf(event.get("event")));
     }
 
     private void closeQuietly(WebSocketSession session, CloseStatus status) {
@@ -346,6 +392,9 @@ public class WsEventBus extends TextWebSocketHandler {
     private static class WsSession {
         final WebSocketSession session;
         final AuthenticatedUser user;
+        /** Homes the user may receive events for (resolved at connect). */
+        final Set<UUID> accessibleHomeIds = ConcurrentHashMap.newKeySet();
+        /** Homes the session currently receives events for (⊆ accessibleHomeIds). */
         final Set<UUID> subscribedHomeIds = ConcurrentHashMap.newKeySet();
         final Set<UUID> subscribedNodeIds = ConcurrentHashMap.newKeySet();
 

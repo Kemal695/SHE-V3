@@ -7,6 +7,7 @@ import et.she.v3.repository.DeviceCertRepository;
 import et.she.v3.repository.DeviceLocalStoreRepository;
 import et.she.v3.repository.NodeLocalStatusRepository;
 import et.she.v3.repository.NodeRepository;
+import et.she.v3.service.NodeService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,25 +39,33 @@ public class NodeLocalStatusService {
     private final DeviceLocalStoreRepository storeRepo;
     private final DeviceCertRepository certRepo;
     private final NodeRepository nodeRepo;
+    private final NodeService nodeService;
 
     public NodeLocalStatusService(NodeLocalStatusRepository statusRepo,
                                   DeviceLocalStoreRepository storeRepo,
                                   DeviceCertRepository certRepo,
-                                  NodeRepository nodeRepo) {
+                                  NodeRepository nodeRepo,
+                                  NodeService nodeService) {
         this.statusRepo = statusRepo;
         this.storeRepo = storeRepo;
         this.certRepo = certRepo;
         this.nodeRepo = nodeRepo;
+        this.nodeService = nodeService;
     }
 
     /**
-     * Build the full local-status response for one node. Tenant isolation via
-     * RLS: the caller can only ask about nodes their tenant already owns.
-     * Null report/cert are EXPLICIT nulls (pre-kit firmware / no cert), never
-     * fabricated zeros — the console shows "no report yet" instead.
+     * Build the full local-status response for one node.
+     *
+     * <p>V3.4 review H1 — the caller must be a member of the node's home (or a
+     * tenant/platform admin); tenant RLS alone gives no customer isolation in
+     * the shared B2C tenant.</p>
+     *
+     * <p>Null report/cert are EXPLICIT nulls (pre-kit firmware / no cert), never
+     * fabricated zeros — the console shows "no report yet" instead.</p>
      */
     @Transactional
     public LocalStatusDtos.LocalStatusReport buildReport(UUID nodeId) {
+        nodeService.requireNodeAccess(nodeId, "GUEST");   // V3.4 review H1
         var node = nodeRepo.findById(nodeId)
                 .orElseThrow(() -> new SheException("NOT_FOUND", "Unknown node", 404));
 

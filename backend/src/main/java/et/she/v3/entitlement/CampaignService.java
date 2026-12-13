@@ -271,6 +271,12 @@ public class CampaignService {
                 campaignId, tenantId).stream().findFirst().orElseThrow(() ->
                 new SheException("CAMPAIGN_NOT_FOUND", "No campaign " + campaignId, 404));
 
+        // V3.4 review H7 — enrollments are read by evaluate(customer) under the
+        // CUSTOMER's tenant window, so the row must carry the customer's tenant,
+        // not the acting admin's. Resolved here while the platform-admin window
+        // is still open; the actor tenant stays the campaign's owner above.
+        UUID rowTenantId = customerTenantId(customerId);
+
         if (!"ACTIVE".equals(c.get("status"))) {
             throw new SheException("CONFLICT_CAMPAIGN_STATE",
                     "Customers can only be enrolled in an ACTIVE campaign", 409);
@@ -287,7 +293,7 @@ public class CampaignService {
                     UPDATE campaign_enrollments SET status = 'CANCELED'
                      WHERE tenant_id = ? AND customer_user_id = ?
                        AND campaign_id <> ? AND status = 'ACTIVE'
-                    """, tenantId, customerId, campaignId);
+                    """, rowTenantId, customerId, campaignId);
         }
 
         List<Map<String, Object>> existing = jdbc.queryForList("""
@@ -302,7 +308,7 @@ public class CampaignService {
         if (!existing.isEmpty()) {
             String st = String.valueOf(existing.get(0).get("status"));
             if ("ACTIVE".equals(st)) {
-                return enrollmentView(tenantId, campaignId, customerId);   // idempotent
+                return enrollmentView(rowTenantId, campaignId, customerId);   // idempotent
             }
             jdbc.update("""
                     UPDATE campaign_enrollments
@@ -312,7 +318,7 @@ public class CampaignService {
                     """,
                     OffsetDateTime.ofInstant(expiresAt, ZoneOffset.UTC), snapshot,
                     campaignId, customerId);
-            return enrollmentView(tenantId, campaignId, customerId);
+            return enrollmentView(rowTenantId, campaignId, customerId);
         }
 
         jdbc.update("""
@@ -321,24 +327,26 @@ public class CampaignService {
                      expires_at, package_snapshot, source, status)
                 VALUES (?, ?, ?, ?, now(), ?, ?::jsonb, 'MANUAL', 'ACTIVE')
                 """,
-                UUID.randomUUID(), tenantId, campaignId, customerId,
+                UUID.randomUUID(), rowTenantId, campaignId, customerId,
                 OffsetDateTime.ofInstant(expiresAt, ZoneOffset.UTC), snapshot);
 
-        return enrollmentView(tenantId, campaignId, customerId);
+        return enrollmentView(rowTenantId, campaignId, customerId);
     }
 
     @Transactional
     public EnrollmentView cancelEnrollment(UUID tenantId, UUID campaignId, UUID customerId) {
+        // V3.4 review H7 — the row lives in the customer's tenant (see enroll).
+        UUID rowTenantId = customerTenantId(customerId);
         int n = jdbc.update("""
                 UPDATE campaign_enrollments SET status = 'CANCELED'
                  WHERE campaign_id = ? AND customer_user_id = ? AND tenant_id = ?
                    AND status = 'ACTIVE'
-                """, campaignId, customerId, tenantId);
+                """, campaignId, customerId, rowTenantId);
         if (n == 0) {
             throw new SheException("ENROLLMENT_NOT_FOUND",
                     "No active enrollment for this customer in this campaign", 404);
         }
-        return enrollmentView(tenantId, campaignId, customerId);
+        return enrollmentView(rowTenantId, campaignId, customerId);
     }
 
     public List<EnrollmentView> listEnrollments(UUID tenantId, UUID campaignId) {
@@ -358,6 +366,16 @@ public class CampaignService {
                 .stream().findFirst().map(this::toEnrollmentView)
                 .orElseThrow(() -> new SheException("ENROLLMENT_NOT_FOUND",
                         "Enrollment disappeared mid-transaction", 500));
+    }
+
+    /** V3.4 review H7 — the tenant an enrollment ROW must carry (the customer's). */
+    private UUID customerTenantId(UUID customerId) {
+        List<UUID> ids = jdbc.queryForList(
+                "SELECT tenant_id FROM users WHERE id = ?", UUID.class, customerId);
+        if (ids.isEmpty() || ids.get(0) == null) {
+            throw new SheException("NOT_FOUND", "Customer not found", 404);
+        }
+        return ids.get(0);
     }
 
     // ───────────────────────────────────────────────────────────────────────────

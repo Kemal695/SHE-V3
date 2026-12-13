@@ -22,6 +22,10 @@ import java.util.UUID;
  * {@code GET/PUT /api/v3/nodes/{nodeId}/local-store} used to live in
  * {@code DeviceLocalStoreController}; it moved here so the controller only
  * touches DTOs + services.</p>
+ *
+ * <p>V3.4 review H1 — every path authorizes the CALLER against the node's home
+ * ({@code requireNodeAccess}); tenant RLS alone gives no customer isolation in
+ * the shared B2C tenant.</p>
  */
 @Service
 public class DeviceLocalStoreService {
@@ -31,21 +35,26 @@ public class DeviceLocalStoreService {
 
     private final DeviceLocalStoreRepository storeRepo;
     private final NodeRepository nodeRepo;
+    private final NodeService nodeService;
 
     public DeviceLocalStoreService(DeviceLocalStoreRepository storeRepo,
-                                   NodeRepository nodeRepo) {
+                                   NodeRepository nodeRepo,
+                                   NodeService nodeService) {
         this.storeRepo = storeRepo;
         this.nodeRepo = nodeRepo;
+        this.nodeService = nodeService;
     }
 
     @Transactional
     public List<DeviceLocalStore> listByNode(UUID nodeId) {
+        nodeService.requireNodeAccess(nodeId, "GUEST");   // V3.4 review H1
         requireNode(nodeId);
         return storeRepo.findAllByNodeId(nodeId);
     }
 
     @Transactional
     public DeviceLocalStore getByKind(UUID nodeId, String kind) {
+        nodeService.requireNodeAccess(nodeId, "GUEST");   // V3.4 review H1
         requireNode(nodeId);
         validateKind(kind);
         return storeRepo.findByNodeIdAndKind(nodeId, kind)
@@ -60,6 +69,7 @@ public class DeviceLocalStoreService {
      */
     @Transactional
     public DeviceLocalStore put(UUID nodeId, String kind, JsonNode payload) {
+        nodeService.requireNodeAccess(nodeId, "MEMBER");   // V3.4 review H1
         Node node = requireNode(nodeId);
         validateKind(kind);
         if (payload == null || payload.isNull() || payload.isEmpty()) {

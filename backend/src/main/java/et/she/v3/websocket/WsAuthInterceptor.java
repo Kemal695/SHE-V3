@@ -2,6 +2,7 @@ package et.she.v3.websocket;
 
 import et.she.v3.security.AuthenticatedUser;
 import et.she.v3.security.JwtService;
+import et.she.v3.security.TokenBlacklistService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.server.ServerHttpRequest;
@@ -29,9 +30,11 @@ public class WsAuthInterceptor implements HandshakeInterceptor {
     private static final Logger log = LoggerFactory.getLogger(WsAuthInterceptor.class);
 
     private final JwtService jwtService;
+    private final TokenBlacklistService tokenBlacklist;
 
-    public WsAuthInterceptor(JwtService jwtService) {
+    public WsAuthInterceptor(JwtService jwtService, TokenBlacklistService tokenBlacklist) {
         this.jwtService = jwtService;
+        this.tokenBlacklist = tokenBlacklist;
     }
 
     @Override
@@ -73,8 +76,32 @@ public class WsAuthInterceptor implements HandshakeInterceptor {
 
         try {
             Map<String, Object> claims = jwtService.decode(token);
+
+            // V3.4 review M4 — the handshake used to decode only. Everything the
+            // HTTP filter enforces must hold here too, or a logged-out or rotated
+            // token keeps a live event stream until natural expiry.
+            if (!"access".equals(claims.get("type"))) {
+                log.warn("WS handshake rejected: not an access token (type={})", claims.get("type"));
+                return false;
+            }
+            String jti = (String) claims.get("jti");
+            if (jti == null || tokenBlacklist.isRevoked(jti)) {
+                log.warn("WS handshake rejected: revoked or jti-less token");
+                return false;
+            }
+            UUID userId = UUID.fromString((String) claims.get("sub"));
+            Object tvObj = claims.get("token_version");
+            Long currentVersion = tokenBlacklist.currentTokenVersion(userId.toString());
+            if (currentVersion != null) {
+                long claimVersion = tvObj instanceof Number n ? n.longValue() : -1L;
+                if (claimVersion < currentVersion) {
+                    log.warn("WS handshake rejected: stale token_version for user={}", userId);
+                    return false;
+                }
+            }
+
             AuthenticatedUser user = new AuthenticatedUser(
-                    UUID.fromString((String) claims.get("sub")),
+                    userId,
                     (String) claims.get("email"),
                     (String) claims.get("platform_role"),
                     claims.get("tenant_id") != null ? UUID.fromString((String) claims.get("tenant_id")) : null,
