@@ -68,6 +68,7 @@ class PaymentServiceWave1Test {
     private NotificationService notificationService;
     private PlanPricingService planPricing;
     private et.she.v3.audit.AuditService auditService;
+    private et.she.v3.entitlement.QuotaSweepService quotaSweep;
     private PaymentService service;
 
     private final UUID paymentId = UUID.randomUUID();
@@ -96,9 +97,13 @@ class PaymentServiceWave1Test {
 
         // AuditService mock added with the SEC-06/QUA-11 fix (payment.completed row).
         auditService = mock(et.she.v3.audit.AuditService.class);
+        // QuotaSweepService mock added with the PLAN_CHANGE fix: activation now
+        // reconciles the quota pause immediately instead of waiting for the
+        // 03:30 UTC sweep.
+        quotaSweep = mock(et.she.v3.entitlement.QuotaSweepService.class);
         service = new PaymentService(chapaClient, paymentRepository, subscriptionRepository,
                 lifecycle, jdbc, userRepository, redis, tenantContext, wsEventBus,
-                notificationService, planPricing, ptm, auditService);
+                notificationService, planPricing, ptm, auditService, quotaSweep);
 
         @SuppressWarnings("unchecked")
         ValueOperations<String, String> ops = mock(ValueOperations.class);
