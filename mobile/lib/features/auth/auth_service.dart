@@ -239,6 +239,13 @@ class AuthService {
         appLogger.w('session cleanup: clear of Hive box "$name" failed: $e');
       }
     }
+    // V3.4 review L8 — custom voice phrases and the voice context cache are
+    // per-user data; without this, user B sees and can run user A's macros.
+    try {
+      if (Hive.isBoxOpen('custom_commands')) await Hive.box('custom_commands').clear();
+    } catch (e) {
+      appLogger.w('session cleanup: custom commands clear failed: $e');
+    }
     // Keep preferences/theme/base-URL overrides; drop only session data.
     try {
       await SettingsStore.clearSessionData();

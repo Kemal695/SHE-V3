@@ -109,6 +109,12 @@ public class AuditService {
             txTemplate.execute(status -> {
                 // Platform-admin window: the writer is not scoped to a tenant.
                 jdbcTemplate.execute("SET LOCAL app.is_platform_admin = 'true'");
+                // V3.4 review M2 — serialise writers per tenant. Two concurrent
+                // writes (every login, every flag toggle) used to read the same
+                // MAX(sequence_number) and fork the chain; the nightly verifier
+                // then reported prev_hash mismatches on the busiest tenant.
+                jdbcTemplate.query("SELECT pg_advisory_xact_lock(hashtext(?))",
+                        rs -> { }, "audit:" + tenantId);
 
                 // queryForMap() throws EmptyResultDataAccessException when the
                 // tenant has no rows yet — this is the common case on every
