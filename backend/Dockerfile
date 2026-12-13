@@ -46,10 +46,13 @@ RUN mkdir -p /var/log/she /var/cache/she /etc/she/certs /etc/she/ca /etc/she/key
 
 USER she-app
 
-EXPOSE 8080 9090
+EXPOSE 8080
 
 ENTRYPOINT ["/opt/she-backend/entrypoint.sh"]
 
-# Health probe — Spring Boot Actuator (management port 9090 per application.yml)
+# Health probe — Spring Boot Actuator. V3.4 review M17: the actuator listens on the
+# application port (application.yml management.server.port is 8080); the old
+# probe pointed at 9090, where nothing listens, so the published image was
+# permanently "unhealthy" under any orchestrator that honours HEALTHCHECK.
 HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=12 \
-    CMD curl -sf http://localhost:9090/actuator/health | grep -q '"status":"UP"' || exit 1
+    CMD curl -sf http://localhost:8080/actuator/health | grep -q '"status":"UP"' || exit 1

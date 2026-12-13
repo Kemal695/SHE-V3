@@ -27,18 +27,20 @@ ExecStart=/usr/bin/java \
   -Djava.security.egd=file:/dev/./urandom \
   -jar /opt/she-backend/she-backend.jar
 
-# Restart policy
+# Restart policy. V3.4 review M17 — a short database outage used to trip the
+# start limit (3 boots in 60 s) and leave the API down after Postgres recovered.
+# Give it room to outlast a restart of its dependencies.
 Restart=on-failure
 RestartSec=10
-StartLimitBurst=3
-StartLimitIntervalSec=60
+StartLimitBurst=10
+StartLimitIntervalSec=600
 
 # Hardening
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/var/log/she /var/cache/she /etc/she/certs
+ReadWritePaths=/var/log/she /var/cache/she /etc/she/certs /var/lib/she/media
 CapabilityBoundingSet=
 AmbientCapabilities=
 ProtectKernelTunables=true
