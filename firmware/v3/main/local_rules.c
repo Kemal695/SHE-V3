@@ -340,6 +340,12 @@ int local_rules_tick(uint8_t relay_count) {
             const bool cond = input_condition(r);
             if (!r->latched && cond) {
                 r->latched = 1;
+                /* V3.4 review M15 — persist the latch. Without this the fire
+                 * path never set dirty, so only the re-arm (latched=0) reached
+                 * NVS; after a power cut the rule re-fired while the line was
+                 * still in the wanted state — an edge trigger behaving like a
+                 * level trigger across reboots. */
+                dirty = true;
                 due = true;
             } else if (r->latched && !cond) {
                 r->latched = 0;
@@ -375,6 +381,20 @@ static void rules_task_fn(void *arg) {
     while (1) {
         local_rules_tick(s_relay_count_cached);
         vTaskDelay(pdMS_TO_TICKS(RULES_TICK_MS));
+    }
+}
+
+float local_rules_min_hysteresis(uint8_t sensor_kind) {
+    /* V3.4 review M15 — the minimum dead-band for a sensor rule. A zero
+     * hysteresis on a noisy DHT/MQ reading makes the rule fire and re-arm on
+     * consecutive 5 s ticks, chattering the relay and rewriting the whole NVS
+     * blob on every threshold crossing. Values are in each sensor's own unit. */
+    switch (sensor_kind) {
+        case 1:  return 0.5f;    /* temperature, C */
+        case 2:  return 2.0f;    /* humidity, % */
+        case 3:  return 2.0f;    /* soil, % */
+        case 4:  return 10.0f;   /* CO, ppm */
+        default: return 1.0f;
     }
 }
 

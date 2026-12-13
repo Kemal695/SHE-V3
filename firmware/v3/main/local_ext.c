@@ -585,6 +585,13 @@ static esp_err_t handler_rule_add(httpd_req_t *req) {
                                 ? SHE_RULE_CMP_BELOW : SHE_RULE_CMP_ABOVE;
         r.trig.hysteresis = cJSON_IsNumber(j_hyst) ? (float)j_hyst->valuedouble
                                                    : 0.0f;
+        /* V3.4 review M15 — a zero dead-band makes a noisy sensor chatter: the
+         * rule fires and re-arms on consecutive 5 s ticks, driving the relay
+         * coil and rewriting the whole NVS blob on every threshold crossing.
+         * Enforce a minimum dead-band per sensor kind. */
+        if (r.trig.hysteresis < local_rules_min_hysteresis(r.trig.sensor_kind)) {
+            r.trig.hysteresis = local_rules_min_hysteresis(r.trig.sensor_kind);
+        }
     } else {
         cJSON_Delete(root);
         return reject(req, "400 Bad Request", "unknown_trigger_type");

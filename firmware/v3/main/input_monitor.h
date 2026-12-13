@@ -114,7 +114,6 @@ esp_err_t input_monitor_start(she_node_t *node);
  * The sockets (8-15) have no AC sense line and stay plain switches.
  */
 bool input_monitor_is_light_channel(uint8_t channel);
-
 /**
  * Set a light ABSOLUTELY on a 2-way wall-switch circuit.
  *

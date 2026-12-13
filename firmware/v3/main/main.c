@@ -126,6 +126,10 @@ static esp_err_t read_node_identity(char *mac, size_t mac_len,
 #define BREAK_TOLERANCE_S    30
 #define STABLE_REQUIRED_S   300
 
+/* Set by the OTA health check when the image is valid but the success report
+ * could not be sent yet; the main loop drains it (V3.4 review M14). */
+static volatile bool ota_success_report_pending = false;
+
 static bool link_is_up(void) {
     return app_wifi_is_connected() && mqtt_client_is_connected();
 }
@@ -177,71 +181,55 @@ static void ota_health_check_task(void *arg) {
 
     log_heap("ota_health/start");
 
-    /* Phase 1 — give the image a chance to come up. */
-    int waited = 0;
-    while (!link_is_up() && waited < CONNECT_GRACE_S) {
-        vTaskDelay(pdMS_TO_TICKS(1000));
-        waited++;
-        if (++tick % 5 == 0) log_heap("ota_health/grace");
-    }
-    if (!link_is_up()) {
-        ESP_LOGE(TAG, "OTA health check FAILED: no Wi-Fi/MQTT within %ds of boot — rolling back",
-                 CONNECT_GRACE_S);
-        ota_health_persist("no_link_in_grace", min_free, min_largest);
-        ota_handler_rollback();
-        vTaskDelay(pdMS_TO_TICKS(2000));
-        esp_restart();
-        return;
-    }
-    ESP_LOGI(TAG, "OTA health check: online after %ds — now watching for %ds of stability",
-             waited, STABLE_REQUIRED_S);
-    log_heap("ota_health/online");
-
-    /* Phase 2 — stay up, allowing brief interruptions. */
+    /* V3.4 review M14 — the health check used to conflate "the image is
+     * healthy" with "the cloud is reachable": it rolled a GOOD image back
+     * after a 30 s internet blip, and at sites with the intermittent
+     * connectivity this product is sold into, OTA rarely converged (rollback →
+     * backend re-push → rollback). What the check is actually for is "did the
+     * new image boot and stay alive". That is a LOCAL property: uptime plus a
+     * heap floor. The cloud link is reported, not required.
+     *
+     * A boot-looping image is still caught — by the bootloader's rollback, which
+     * fires when this task never gets far enough to mark the image valid. */
     int stable_seconds = 0;
-    int break_seconds = 0;
     while (stable_seconds < STABLE_REQUIRED_S) {
         vTaskDelay(pdMS_TO_TICKS(1000));
-        if (++tick % 5 == 0) log_heap("ota_health/window");
+        if (++tick % 30 == 0) log_heap("ota_health/window");
 
         uint32_t mf = esp_get_minimum_free_heap_size();
         uint32_t ml = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
         if (mf < min_free) min_free = mf;
         if (ml < min_largest) min_largest = ml;
 
-        if (link_is_up()) {
-            break_seconds = 0;
-            stable_seconds++;
-        } else {
-            break_seconds++;
-            ESP_LOGW(TAG, "OTA health check: link down %ds (stable so far: %ds)",
-                     break_seconds, stable_seconds);
-            if (break_seconds >= BREAK_TOLERANCE_S) {
-                ESP_LOGE(TAG, "OTA health check FAILED: down for %ds — rolling back",
-                         break_seconds);
-                ota_health_persist("link_down_30s", min_free, min_largest);
-                ota_handler_rollback();
-                vTaskDelay(pdMS_TO_TICKS(2000));
-                esp_restart();
-                return;
-            }
+        /* A heap floor is the one local signal that predicts a crash before it
+         * happens. Below this, the image is not viable regardless of uptime. */
+        if (mf < 8192) {
+            ESP_LOGE(TAG, "OTA health check FAILED: min free heap %u below floor — rolling back",
+                     (unsigned)mf);
+            ota_health_persist("heap_floor", min_free, min_largest);
+            ota_handler_rollback();
+            vTaskDelay(pdMS_TO_TICKS(2000));
+            esp_restart();
+            return;
         }
+        stable_seconds++;
     }
     ota_health_persist("pass", min_free, min_largest);
     log_heap("ota_health/pass");
     ota_handler_mark_valid();
-    ESP_LOGI(TAG, "OTA health check PASSED: stable for 5 minutes — marked valid.");
+    ESP_LOGI(TAG, "OTA health check PASSED: %ds of local uptime — marked valid "
+                  "(link %s)",
+             STABLE_REQUIRED_S, link_is_up() ? "up" : "down — success report queued");
 
-    /* Tell the backend the rollout actually succeeded.
-     *
-     * Without this the device's last word was "rebooting", so ota_approvals never reached a
-     * terminal state and ota_batches stayed ROLLING forever — a rollout that had genuinely
-     * worked still looked in-progress in the admin view. The health check is exactly the
-     * signal that distinguishes "booted and stayed up" from "booted and fell over", which is
-     * why this publish belongs here and not at the end of the OTA handler.
-     *
-     * Version comes from the app descriptor, so it reports the image actually running. */
-    mqtt_publish_ota_status("success", esp_app_get_description()->version, NULL);
+    /* Tell the backend the rollout actually succeeded (see the note below). If
+     * the link is down at this moment the report is queued and the main loop
+     * sends it once connectivity returns — the image is already valid, so a
+     * missing report must not hold the rollout open forever. */
+    if (link_is_up()) {
+        mqtt_publish_ota_status("success", esp_app_get_description()->version, NULL);
+    } else {
+        ota_success_report_pending = true;
+    }
 
     vTaskDelete(NULL);
 }
@@ -619,6 +607,31 @@ void app_main(void) {
         ESP_LOGW(TAG, "Button task NOT started — the physical button will do nothing");
     }
 
+    /* 5e. Start the device-local automation stack BEFORE any network step.
+     *
+     * V3.4 review H9 — these three tasks are network-independent by design, but
+     * they used to start at Step 12b, AFTER Wi-Fi (Step 7) and MQTT (Step 8) —
+     * both of which rebooted the board on failure. Any router or ISP outage,
+     * the exact scenario local-first exists for, put the board in a ~60 s reboot
+     * loop with no rules, no schedules and no LAN control: the "06:00 geyser ON"
+     * schedule did not run. Everything they need (NVS, relay driver, the scene/
+     * rule/schedule stores) is ready by Step 4c. */
+    if (schedule_task_start() != ESP_OK) {
+        ESP_LOGW(TAG, "Step 5e: Schedule watcher NOT started — device-local schedules inert");
+    } else {
+        ESP_LOGI(TAG, "Step 5e: Schedule watcher started (device-local schedules)");
+    }
+    if (local_rules_task_start() != ESP_OK) {
+        ESP_LOGW(TAG, "Step 5e: Device-local rule engine not started");
+    } else {
+        ESP_LOGI(TAG, "Step 5e: Device-local rule engine started");
+    }
+    if (time_keeper_task_start() != ESP_OK) {
+        ESP_LOGW(TAG, "Step 5e: Time keeper not started — clock snapshots paused");
+    } else {
+        ESP_LOGI(TAG, "Step 5e: Time keeper started");
+    }
+
     /* 6. If not provisioned → start BLE provisioning, then park here.
      *
      * ble_provisioning_start() returns as soon as the manager is advertising; it
@@ -710,11 +723,34 @@ void app_main(void) {
         vTaskDelay(pdMS_TO_TICKS(2000));
         esp_restart();
     } else if (wifi_err != ESP_OK) {
-        /* Credentials exist but the association failed (AP down, wrong password).
-         * Reboot to retry from a clean Wi-Fi state rather than sitting dead. */
-        ESP_LOGE(TAG, "Wi-Fi connect failed (%s) — retrying in 30s", esp_err_to_name(wifi_err));
-        vTaskDelay(pdMS_TO_TICKS(30000));
-        esp_restart();
+        /* V3.4 review H9 — an AP outage is the exact scenario local-first exists
+         * for. This path used to delay 30 s and esp_restart(), tearing down the
+         * running rule engine and schedule watcher every minute, so local
+         * automation never survived a router outage. Retry with capped backoff
+         * inside the running system instead; the board keeps executing schedules
+         * and rules, and the LAN API stays available. Only a missing-credential
+         * state still reboots (into BLE provisioning — see above). */
+        ESP_LOGW(TAG, "Wi-Fi connect failed (%s) — local automation keeps running, "
+                      "retrying with backoff", esp_err_to_name(wifi_err));
+        int backoff_s = 10;
+        esp_err_t retry = wifi_err;
+        while (retry != ESP_OK) {
+            vTaskDelay(pdMS_TO_TICKS(backoff_s * 1000));
+            if (backoff_s < 300) backoff_s *= 2;
+            retry = app_wifi_connect();
+            if (retry == ESP_ERR_INVALID_STATE) {
+                /* Credentials vanished mid-run — fall back to provisioning. */
+                nvs_handle_t fh;
+                if (nvs_open_from_partition("fctry", SHE_FCTRY_NAMESPACE, NVS_READWRITE, &fh) == ESP_OK) {
+                    nvs_set_u8(fh, SHE_FCTRY_KEY_PROVISIONED, 0);
+                    nvs_commit(fh);
+                    nvs_close(fh);
+                }
+                vTaskDelay(pdMS_TO_TICKS(2000));
+                esp_restart();
+            }
+        }
+        ESP_LOGI(TAG, "Wi-Fi connected after retry");
     }
 
     /* 8. MQTT connect (mTLS, cert from fctry NVS) */
@@ -738,9 +774,20 @@ void app_main(void) {
         mqtt_err = mqtt_client_start(node);
     }
     if (mqtt_err != ESP_OK) {
-        ESP_LOGE(TAG, "MQTT init failed after 3 attempts — rebooting in 30s");
-        vTaskDelay(pdMS_TO_TICKS(30000));
-        esp_restart();
+        /* V3.4 review H9 — no reboot. The broker being unreachable is a cloud
+         * problem, not a board problem: the old path restarted the board 30 s
+         * later, which also killed the local automation that had just been
+         * started. Keep retrying with capped backoff; esp-mqtt also reconnects
+         * on its own once the client exists. */
+        ESP_LOGE(TAG, "MQTT start failed after %d attempts — local automation stays "
+                      "running, retrying with backoff", mqtt_attempts);
+        int backoff_s = 10;
+        while (mqtt_err != ESP_OK) {
+            vTaskDelay(pdMS_TO_TICKS(backoff_s * 1000));
+            if (backoff_s < 300) backoff_s *= 2;
+            mqtt_err = mqtt_client_start(node);
+        }
+        ESP_LOGI(TAG, "MQTT client started after retry");
     }
     /* NOTE: the actual broker connection completes async (MQTT_EVENT_CONNECTED).
      * Runtime drops are handled by the OTA health check (step 12) + esp-mqtt
@@ -820,19 +867,8 @@ void app_main(void) {
      * on the provisioning path — see the note there. Starting it again here would
      * create a second task polling GPIO0 alongside the first. */
 
-    /* 12b. Start the schedule watcher — fires device-local schedules (including
-     * repeating/weekday ones) even when the cloud is unreachable. */
-    if (schedule_task_start() != ESP_OK) {
-        ESP_LOGW(TAG, "Schedule watcher NOT started — device-local schedules inert");
-    }
-
-    /* Local-first kit: on-device automation + clock snapshotting. */
-    if (local_rules_task_start() != ESP_OK) {
-        ESP_LOGW(TAG, "Device-local rule engine not started");
-    }
-    if (time_keeper_task_start() != ESP_OK) {
-        ESP_LOGW(TAG, "Time keeper not started — clock snapshots paused");
-    }
+    /* The schedule watcher, rule engine and time keeper were moved to Step 5e
+     * (V3.4 review H9) so they run even when the cloud never comes up. */
 
     /* 13. Main loop: publish heartbeat + telemetry every 60s */
     ESP_LOGI(TAG, "========================================");
@@ -844,6 +880,12 @@ void app_main(void) {
          * Order matters — publishing first would ship the previous sample. */
         sample_diagnostics(node);
         mqtt_publish_params_local(node);
+
+        /* Drain a queued OTA success report once the link is back (M14). */
+        if (ota_success_report_pending && link_is_up()) {
+            mqtt_publish_ota_status("success", esp_app_get_description()->version, NULL);
+            ota_success_report_pending = false;
+        }
 
         vTaskDelay(pdMS_TO_TICKS(60000));
     }

@@ -205,14 +205,27 @@ static esp_err_t check_anti_rollback(uint32_t fw_secure_version) {
         return ESP_FAIL;
     }
 
+    /* V3.4 review M14 — the eFuse counter is never burned on these boards, so
+     * the check above passes for anything >= 0 and a previously signed image
+     * can be re-installed over a newer one. Also floor the payload against the
+     * RUNNING image: the app descriptor carries the secure version the factory
+     * flashed, so a downgrade is rejected even before the eFuse flow exists. */
+    const esp_app_desc_t *running = esp_app_get_description();
+    if (running != NULL && fw_secure_version < running->secure_version) {
+        ESP_LOGE(TAG, "Anti-rollback: firmware secure_version %lu < running %lu — REJECTED",
+                 (unsigned long)fw_secure_version, (unsigned long)running->secure_version);
+        return ESP_FAIL;
+    }
+
     /* Be honest about the guarantee: the bootloader is the real enforcement point,
      * and CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK is NOT enabled in this build (enabling
-     * it requires burning eFuse bits — a factory decision). So this stops the app
-     * from *installing* a downgrade over the air, but a manually flashed image is
-     * still only bounded by the eFuse value itself. */
-    ESP_LOGI(TAG, "Anti-rollback: firmware secure_version %lu >= eFuse %lu OK "
+     * it requires burning eFuse bits — a factory decision). With the running-image
+     * floor above, the app refuses to INSTALL a downgrade over the air; a manually
+     * flashed image is still only bounded by the eFuse value itself. */
+    ESP_LOGI(TAG, "Anti-rollback: secure_version %lu >= eFuse %lu and >= running %lu OK "
                   "(advisory only — bootloader enforcement disabled)",
-             (unsigned long)fw_secure_version, (unsigned long)efuse_ver);
+             (unsigned long)fw_secure_version, (unsigned long)efuse_ver,
+             running != NULL ? (unsigned long)running->secure_version : 0UL);
     return ESP_OK;
 }
 
