@@ -19,6 +19,7 @@ import '../../features/dashboard/dashboard_screen.dart' show homeNodesProvider;
 import '../../features/notifications/notification_store.dart';
 import '../../features/payments/subscription_provider.dart';
 import '../../core/entitlements/entitlement_service.dart';
+import '../../core/entitlements/quota_service.dart';
 import '../../core/logging/app_logger.dart';
 
 final wsClientProvider = Provider<WsClient>((ref) {
@@ -314,6 +315,10 @@ class WsClient {
           // Free-tier locks next to an active Premium subscription.
           ref.invalidate(currentSubscriptionProvider);
           ref.invalidate(entitlementsProvider);
+          // The plan card's "Devices 28/40" banner and the keeper picker read
+          // quotaProvider, not entitlementsProvider. Drop it too or the new
+          // limits render next to the OLD usage until a cold start.
+          ref.invalidate(quotaProvider);
           break;
       }
     } catch (e) {

@@ -679,7 +679,7 @@ public class PaymentService {
         var existing = (payment.getUserId() == null
                         ? java.util.Optional.<Subscription>empty()
                         : subscriptionRepository.findByCustomerUserId(payment.getUserId()))
-                .or(() -> subscriptionRepository.findByTenantIdAndStatus(
+                .or(() -> subscriptionRepository.findLatestByTenantIdAndStatus(
                         payment.getTenantId(), "ACTIVE"));
 
         // What the customer just bought, from the plan matrix the checkout

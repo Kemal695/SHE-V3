@@ -141,6 +141,7 @@
   "emailOrPhone": "Email or phone",
   "emailHint": "you@example.com",
   "forgotPassword": "Forgot password?",
+  "rememberMe": "Remember me",
   "or": "or",
   "google": "Google",
   "apple": "Apple",

@@ -16,9 +16,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/entitlements/entitlement_service.dart';
 import '../../core/logging/app_logger.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import '../../core/voice/robi_wake.dart';
+import '../../l10n/app_localizations.dart';
 import '../device_detail/node_service.dart';
 import '../robi/data/robi_tts.dart';
 import 'voice_service.dart';
@@ -140,6 +142,29 @@ class _VoiceHoldButtonState extends ConsumerState<VoiceHoldButton> {
       return;
     }
 
+    // PLAN GATE — the full voice screen checks `voice.manual_control` before
+    // opening the mic, but this hold-to-speak button never did: it went
+    // straight from the availability probe to startListening(), so a customer
+    // whose plan had voice disabled could still dictate commands. The check is
+    // here (before the mic opens) as well as in voice_screen.dart so neither
+    // entry point bypasses the plan.
+    final ents = await readEntitlementsOrNull(ref);
+    if (!mounted) return;
+    if (!_pressed) {
+      setState(() => _listening = false);
+      return;
+    }
+    if (ents != null && !ents.allows('voice.manual_control')) {
+      setState(() => _listening = false);
+      await showEntitlementLock(
+        context,
+        ents['voice.manual_control'],
+        featureLabel: AppLocalizations.of(context)?.featureVoiceControl ??
+            'voice control',
+      );
+      return;
+    }
+
     // Hand the microphone over from the wake detector FIRST. With continuous
     // "Hey Robi" on, the detector holds the mic; opening the recognizer without
     // pausing it meant the recognizer got no audio and never reported — the
@@ -156,19 +181,19 @@ class _VoiceHoldButtonState extends ConsumerState<VoiceHoldButton> {
     }
 
     await ref.read(voiceServiceProvider).startListening(
-      // Release, not silence, ends this recording.
-      pushToTalk: true,
-      onResult: (text, isFinal, hypotheses) {
-        if (isFinal) _run(text);
-      },
-      onDone: () {
-        if (!mounted) return;
-        if (_listening) setState(() => _listening = false);
-        // The recognizer's session has ended, so the mic is free — give it back
-        // to the wake detector (no-op unless continuous detection is on).
-        unawaited(robiWake.resume());
-      },
-    );
+          // Release, not silence, ends this recording.
+          pushToTalk: true,
+          onResult: (text, isFinal, hypotheses) {
+            if (isFinal) _run(text);
+          },
+          onDone: () {
+            if (!mounted) return;
+            if (_listening) setState(() => _listening = false);
+            // The recognizer's session has ended, so the mic is free — give it back
+            // to the wake detector (no-op unless continuous detection is on).
+            unawaited(robiWake.resume());
+          },
+        );
   }
 
   Future<void> _end() async {
@@ -241,26 +266,26 @@ class _VoiceHoldButtonState extends ConsumerState<VoiceHoldButton> {
           width: 64,
           height: 64,
           child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: !ready
-                ? V3Colors.surface
-                : (_listening ? V3Colors.primary : V3Colors.surface),
-            border: Border.all(
-              color: _listening ? V3Colors.primary : V3Colors.textSecondary,
-              width: 1.5,
+            duration: const Duration(milliseconds: 150),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: !ready
+                  ? V3Colors.surface
+                  : (_listening ? V3Colors.primary : V3Colors.surface),
+              border: Border.all(
+                color: _listening ? V3Colors.primary : V3Colors.textSecondary,
+                width: 1.5,
+              ),
+              boxShadow: _listening
+                  ? [
+                      BoxShadow(
+                        color: V3Colors.primary.withValues(alpha: 0.45),
+                        blurRadius: 22,
+                        spreadRadius: 4,
+                      ),
+                    ]
+                  : null,
             ),
-            boxShadow: _listening
-                ? [
-                    BoxShadow(
-                      color: V3Colors.primary.withValues(alpha: 0.45),
-                      blurRadius: 22,
-                      spreadRadius: 4,
-                    ),
-                  ]
-                : null,
-          ),
             child: Icon(
               _listening ? Icons.mic : Icons.mic_none,
               size: 28,

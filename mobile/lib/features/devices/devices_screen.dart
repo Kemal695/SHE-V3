@@ -19,6 +19,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/entitlements/quota_service.dart' show QuotaPausedDevice;
 import '../../core/local/local_control_service.dart';
 import '../../core/logging/app_logger.dart';
 import '../../core/network/active_home.dart';
@@ -74,6 +75,10 @@ class _DeviceRow {
 
   /// The user's rename, when the channel has one.
   String? get displayName => raw['display_name']?.toString();
+
+  /// V53 — paused by quota conformance (directly, or because its home is).
+  /// Read off the raw wire map so a cached offline row keeps the flag.
+  bool get isLocked => raw['is_locked'] == true;
 
   /// Snapshot for the offline cache (see [_homeDevicesFlatProvider]). The raw
   /// server map is kept so a cached row behaves exactly like a fresh one — the
@@ -287,11 +292,19 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
   void initState() {
     super.initState();
     final initial = widget.homeId;
-    _homeId = (initial != null && initial.isNotEmpty) ? initial : _defaultHomeId;
+    _homeId =
+        (initial != null && initial.isNotEmpty) ? initial : _defaultHomeId;
     if (initial == null || initial.isEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _resolveHome());
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        // See more_screen.dart: the shell can be torn down before this runs.
+        if (!mounted) return;
+        _resolveHome();
+      });
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) => _syncLocalPoll());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _syncLocalPoll();
+    });
   }
 
   @override
@@ -377,8 +390,10 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
         'appliances' => d.kind == 'outlet' || d.kind == 'appliance',
         'security' => d.kind == 'camera' || d.kind == 'gate',
         'climate' => d.kind == 'climate' || d.kind == 'irrigation',
-        'other' =>
-          d.kind == 'sensor' || d.kind == 'meter' || d.kind == 'tv' || d.kind == 'generic',
+        'other' => d.kind == 'sensor' ||
+            d.kind == 'meter' ||
+            d.kind == 'tv' ||
+            d.kind == 'generic',
         _ => true,
       };
 
@@ -424,7 +439,18 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
               title: l?.device ?? 'Devices',
               subtitle: devicesAsync.maybeWhen(
                 data: (list) {
-                  final online = list.where((d) => d.isOnline).length;
+                  // V53 — a paused device is still listed, but it is not
+                  // "online and available": counting it as online made the
+                  // header read "24 Online" directly above rows marked Paused,
+                  // which is what made the quota sweep look like it had done
+                  // nothing. Paused wins over the online/offline split.
+                  final paused = list.where((d) => d.isLocked).length;
+                  final online =
+                      list.where((d) => d.isOnline && !d.isLocked).length;
+                  if (paused > 0) {
+                    return '$online ${l?.online ?? 'online'} · '
+                        '$paused paused';
+                  }
                   return '$online ${l?.online ?? 'online'} · '
                       '${list.length - online} ${l?.offline ?? 'offline'}';
                 },
@@ -475,7 +501,8 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
               child: RefreshIndicator(
                 color: V3Colors.primary,
                 backgroundColor: V3Colors.surface,
-                onRefresh: () => ref.refresh(_homeDevicesFlatProvider(_homeId).future),
+                onRefresh: () =>
+                    ref.refresh(_homeDevicesFlatProvider(_homeId).future),
                 child: devicesAsync.when(
                   // A toggle invalidates this provider, which is a RELOAD — the
                   // default would swap the whole list for skeletons for the
@@ -580,16 +607,16 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
                         isOn: _effectiveOn(row, liveOn, queuedOn, wsOn),
                         queued: queuedOn.containsKey(row.deviceId),
                         onRename: () => _renameDevice(row),
-                        onToggle: () =>
-                            _toggle(row, _effectiveOn(row, liveOn, queuedOn, wsOn)),
+                        onToggle: () => _toggle(
+                            row, _effectiveOn(row, liveOn, queuedOn, wsOn)),
                       );
                     }
 
                     if (cols == 1) {
                       return ListView.separated(
                         physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(
-                            V3Spacing.md, V3Spacing.sm, V3Spacing.md, V3Spacing.xxl),
+                        padding: const EdgeInsets.fromLTRB(V3Spacing.md,
+                            V3Spacing.sm, V3Spacing.md, V3Spacing.xxl),
                         itemCount: list.length,
                         separatorBuilder: (_, __) => const SizedBox(height: 10),
                         itemBuilder: (context, i) => tileAt(i),
@@ -598,8 +625,8 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
 
                     return GridView.builder(
                       physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.fromLTRB(
-                          V3Spacing.md, V3Spacing.sm, V3Spacing.md, V3Spacing.xxl),
+                      padding: const EdgeInsets.fromLTRB(V3Spacing.md,
+                          V3Spacing.sm, V3Spacing.md, V3Spacing.xxl),
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: cols,
                         mainAxisSpacing: 10,
@@ -644,7 +671,8 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
             nodeId: d.nodeId,
             deviceId: d.deviceId,
             params: {'Power': target},
-            label: '${d.name} · ${target ? (l10n?.onLabel ?? 'On') : (l10n?.offLabel ?? 'Off')}',
+            label:
+                '${d.name} · ${target ? (l10n?.onLabel ?? 'On') : (l10n?.offLabel ?? 'Off')}',
             // The board's local API addresses a device by its FIRMWARE name.
             deviceName: d.deviceName,
           );
@@ -659,7 +687,8 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
               // local control can never be attempted at all.
               ? 'no device_name in the cloud payload'
               : (ref.read(localControlServiceProvider).lastError ??
-                  l10n?.boardUnreachable ?? 'board unreachable');
+                  l10n?.boardUnreachable ??
+                  'board unreachable');
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text(l10n?.queuedLocalControlFailed(why) ??
                 'Queued — local control failed: $why'),
@@ -683,15 +712,18 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
       // Invalidating only the first two left the switch stale.
       ref.invalidate(_homeDevicesFlatProvider(_homeId));
       ref.invalidate(homeNodesProvider(_homeId));
-      ref.invalidate(
-          nodeDeviceParamsProvider('${d.nodeId}|${d.deviceId}'));
+      ref.invalidate(nodeDeviceParamsProvider('${d.nodeId}|${d.deviceId}'));
     } catch (e) {
       if (!mounted) return;
+      final paused = e is QuotaPausedDevice;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(l10n?.couldNotReachDevice(d.name, e.toString()) ??
-              'Could not reach ${d.name}: $e'),
+          content: Text(paused
+              ? '${d.name} is paused — your plan limit was exceeded.'
+              : (l10n?.couldNotReachDevice(d.name, e.toString()) ??
+                  'Could not reach ${d.name}: $e')),
           backgroundColor: V3Colors.errorAlt,
+          duration: Duration(seconds: paused ? 6 : 4),
         ),
       );
     }
@@ -723,8 +755,8 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
             labelText: l10n?.nameLabel ?? 'Name',
             // Show what the board calls it, so it is obvious which channel is
             // being renamed when the custom name is already in use.
-            helperText: l10n?.technicalName(technical) ??
-                'Technical name: $technical',
+            helperText:
+                l10n?.technicalName(technical) ?? 'Technical name: $technical',
             helperMaxLines: 2,
           ),
           onSubmitted: (v) => Navigator.pop(context, v.trim()),
@@ -768,8 +800,8 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(l10n?.couldNotRename(e.toString()) ??
-              'Could not rename: $e'),
+          content: Text(
+              l10n?.couldNotRename(e.toString()) ?? 'Could not rename: $e'),
           backgroundColor: V3Colors.errorAlt,
         ),
       );
@@ -878,79 +910,124 @@ class _DeviceTile extends StatelessWidget {
     // Pass the display name too: relay channels all share `esp.device.switch`,
     // so the name is what distinguishes a light from a socket (see the mapper).
     final kind = _kindFromDeviceType(device.kind, name: device.name);
+    // V53 — a paused device is listed but not operable: the server answers
+    // 403 RESOURCE_LOCKED to every command, so the switch is disabled and the
+    // row is dimmed. Showing a live-looking toggle here was the reason the
+    // user believed nothing had changed after the quota sweep ran.
+    final locked = device.isLocked;
+    final canOperate = device.isOnline && !locked;
     return SHECard(
       // Toggle-only row: the card is deliberately NOT tappable, so the switch
       // owns the whole gesture and flips instantly (no gesture-arena delay from
       // a competing card onTap), and there is no second "device page" to open.
-      raised: isOn && device.isOnline,
+      raised: isOn && canOperate,
       padding: const EdgeInsets.all(12),
-      child: Row(
-        children: [
-          DeviceIcon(
-            kind: kind,
-            on: isOn && device.isOnline,
-            size: 44,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  device.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style:  TextStyle(
-                    color: V3Colors.ink,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Row(
-                  children: [
-                    if (queued)
-                      const SHEStatusBadge(cmdState: 'queued')
-                    else
-                      SHEStatusBadge(online: device.isOnline),
-                    if (isOn && device.isOnline && !queued) ...[
-                      const SizedBox(width: 6),
-                       Text(
-                        AppLocalizations.of(context)?.onLabel ?? 'On',
-                        style: TextStyle(
-                          color: V3Colors.primary,
-                          fontSize: V3Typography.meta,
-                          fontWeight: FontWeight.w600,
+      child: Opacity(
+        opacity: locked ? 0.55 : 1,
+        child: Row(
+          children: [
+            DeviceIcon(
+              kind: kind,
+              on: isOn && canOperate,
+              size: 44,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      if (locked) ...[
+                        Icon(Icons.lock_outline,
+                            size: 13, color: V3Colors.warning),
+                        const SizedBox(width: 4),
+                      ],
+                      Flexible(
+                        child: Text(
+                          device.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: V3Colors.ink,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ],
-                  ],
-                ),
-              ],
+                  ),
+                  const SizedBox(height: 3),
+                  Row(
+                    children: [
+                      if (locked)
+                        _PausedBadge()
+                      else if (queued)
+                        const SHEStatusBadge(cmdState: 'queued')
+                      else
+                        SHEStatusBadge(online: device.isOnline),
+                      if (isOn && canOperate && !queued) ...[
+                        const SizedBox(width: 6),
+                        Text(
+                          AppLocalizations.of(context)?.onLabel ?? 'On',
+                          style: TextStyle(
+                            color: V3Colors.primary,
+                            fontSize: V3Typography.meta,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(width: V3Spacing.sm),
-          // Rename lives here rather than on the card tap: the card is
-          // deliberately not tappable so the switch owns the gesture.
-          if (onRename != null)
-            IconButton(
-              tooltip: AppLocalizations.of(context)?.renameDevice ??
-                  'Rename device',
-              onPressed: onRename,
-              iconSize: 18,
-              visualDensity: VisualDensity.compact,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-              icon:  Icon(Icons.edit_outlined,
-                  color: V3Colors.textSecondary),
+            const SizedBox(width: V3Spacing.sm),
+            // Rename lives here rather than on the card tap: the card is
+            // deliberately not tappable so the switch owns the gesture.
+            if (onRename != null)
+              IconButton(
+                tooltip: AppLocalizations.of(context)?.renameDevice ??
+                    'Rename device',
+                onPressed: onRename,
+                iconSize: 18,
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                icon: Icon(Icons.edit_outlined, color: V3Colors.textSecondary),
+              ),
+            SHEToggle(
+              value: isOn,
+              enabled: canOperate,
+              onChanged: (_) => onToggle(),
             ),
-          SHEToggle(
-            value: isOn,
-            enabled: device.isOnline,
-            onChanged: (_) => onToggle(),
-          ),
-        ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "Paused" chip for a device the quota sweep locked (V53).
+class _PausedBadge extends StatelessWidget {
+  const _PausedBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: V3Colors.warning.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        'Paused',
+        style: TextStyle(
+          color: V3Colors.warning,
+          fontSize: V3Typography.meta,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     );
   }
@@ -986,7 +1063,7 @@ class _GateDeviceTile extends StatelessWidget {
                   row.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style:  TextStyle(
+                  style: TextStyle(
                     color: V3Colors.ink,
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
@@ -997,7 +1074,7 @@ class _GateDeviceTile extends StatelessWidget {
                   children: [
                     SHEStatusBadge(online: row.isOnline),
                     const SizedBox(width: 6),
-                     Icon(
+                    Icon(
                       Icons.chevron_right,
                       size: 16,
                       color: V3Colors.text2,

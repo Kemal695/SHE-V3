@@ -55,6 +55,31 @@ class SecureStorage {
 
   static Future<String?> getLocale() => _storage.read(key: _localeKey);
 
+  // ---- "Remember me" (saved login email + password) ----
+  //
+  // The login screen's checkbox. Deliberately kept in encrypted storage
+  // (EncryptedSharedPreferences / Keychain) and NOT in Hive: the password is a
+  // credential, and the app's own security model forbids plaintext credential
+  // caches. Survives logout (that is the point of "remember me") and is only
+  // removed when the customer unticks the box or clears the account.
+  static const _savedEmailKey = 'saved_login_email';
+  static const _savedPasswordKey = 'saved_login_password';
+
+  static Future<void> saveCredentials(String email, String password) async {
+    await _storage.write(key: _savedEmailKey, value: email);
+    await _storage.write(key: _savedPasswordKey, value: password);
+  }
+
+  static Future<String?> getSavedEmail() => _storage.read(key: _savedEmailKey);
+
+  static Future<String?> getSavedPassword() =>
+      _storage.read(key: _savedPasswordKey);
+
+  static Future<void> clearCredentials() async {
+    await _storage.delete(key: _savedEmailKey);
+    await _storage.delete(key: _savedPasswordKey);
+  }
+
   // ---- Local-control PoP (V3-FIRMWARE §7) — MOB-06 ----
   //
   // The device's 9-digit proof-of-possession used to live in the PLAINTEXT

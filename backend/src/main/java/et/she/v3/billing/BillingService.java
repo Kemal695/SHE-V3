@@ -265,7 +265,7 @@ public class BillingService {
     }
 
     private void suspendSubscription(UUID tenantId) {
-        subscriptionRepository.findByTenantIdAndStatus(tenantId, "ACTIVE")
+        subscriptionRepository.findLatestByTenantIdAndStatus(tenantId, "ACTIVE")
                 .ifPresent(sub -> {
                     sub.setStatus("SUSPENDED");
                     subscriptionRepository.save(sub);
@@ -276,7 +276,7 @@ public class BillingService {
     }
 
     private void expireSubscription(UUID tenantId) {
-        subscriptionRepository.findByTenantIdAndStatus(tenantId, "SUSPENDED")
+        subscriptionRepository.findLatestByTenantIdAndStatus(tenantId, "SUSPENDED")
                 .ifPresent(sub -> {
                     sub.setStatus("EXPIRED");
                     subscriptionRepository.save(sub);

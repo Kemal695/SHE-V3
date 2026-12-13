@@ -22,6 +22,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/network/dio_client.dart';
+import '../../core/entitlements/entitlement_service.dart';
+import '../../core/entitlements/quota_service.dart';
 import '../../core/logging/app_logger.dart';
 import '../../core/offline/command_queue.dart';
 import '../../core/theme/v3_design_tokens.dart';
@@ -38,6 +40,7 @@ import '../../core/storage/settings_store.dart';
 import '../../core/providers/profile_provider.dart';
 import '../../routing/app_router.dart';
 import '../auth/auth_service.dart';
+import '../payments/subscription_provider.dart';
 
 /// Email of the signed-in user, when the backend exposes it.
 /// Best-effort: returns null rather than throwing, so the header still renders.
@@ -136,13 +139,33 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _resolveContext());
+    // Entering More is the user's explicit "what plan am I on?" moment. Drop
+    // cached plan/quota reads from earlier in the session (or from a failed
+    // fetch while the backend was restarting) so the card reflects the live
+    // subscription instead of silently hiding itself.
+    ref.invalidate(currentSubscriptionProvider);
+    ref.invalidate(entitlementsProvider);
+    ref.invalidate(quotaProvider);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // `ref` is dead once this screen is disposed. Logging out tears down the
+      // whole shell — all five branches at once — and every queued post-frame
+      // callback still runs afterwards. Without this guard the callback hit a
+      // disposed ref ("Bad state: Cannot use ref after the widget was
+      // disposed"), which left the tree broken and surfaced as a black
+      // "Something went wrong" screen right after logging back in.
+      if (!mounted) return;
+      _resolveContext();
+    });
   }
 
   /// Resolve the ACTIVE home (not `homes.first`, which is arbitrary for a
   /// tenant with many "My Home" husks) and, from it, the first board so the
   /// Telemetry tile can deep-link straight to its history.
   Future<void> _resolveContext() async {
+    // Guard the FIRST line too: `resolveActiveHomeId(ref)` touches `ref`
+    // before any await, so a dispose between the frame callback and this call
+    // would throw before the `mounted` check below could run.
+    if (!mounted) return;
     final homeId = await resolveActiveHomeId(ref);
     if (!mounted) return;
     setState(() => _homeId = homeId ?? _defaultHomeId);
@@ -271,7 +294,8 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
             _tile(
               icon: Icons.workspace_premium,
               iconColor: V3Colors.warning,
-              title: AppLocalizations.of(context)?.subscription ?? 'Subscription',
+              title:
+                  AppLocalizations.of(context)?.subscription ?? 'Subscription',
               subtitle: AppLocalizations.of(context)?.subscriptionSubtitle ??
                   'Plan, billing & Premium',
               onTap: () => context.push('/plans'),
@@ -282,11 +306,11 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
             _sectionHeader(AppLocalizations.of(context)?.devices ?? 'Devices'),
             _tile(
               icon: Icons.router_outlined,
-              title: AppLocalizations.of(context)?.parentDevices ?? 'Parent devices',
+              title: AppLocalizations.of(context)?.parentDevices ??
+                  'Parent devices',
               subtitle: AppLocalizations.of(context)?.parentDevicesSubtitle ??
                   'Every board provisioned in this home',
-              onTap: () =>
-                  context.push('/parent-devices?homeId=$_homeId'),
+              onTap: () => context.push('/parent-devices?homeId=$_homeId'),
             ),
             _tile(
               icon: Icons.group_outlined,
@@ -297,7 +321,8 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
             ),
             _tile(
               icon: Icons.admin_panel_settings_outlined,
-              title: AppLocalizations.of(context)?.localAdminTitle ?? 'Local admin',
+              title: AppLocalizations.of(context)?.localAdminTitle ??
+                  'Local admin',
               subtitle: AppLocalizations.of(context)?.localAdminSubtitle ??
                   'Server & local Wi-Fi control',
               onTap: () => context.push('/local-admin'),
@@ -307,7 +332,8 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
             // when the cloud is unreachable, so this must never depend on it.
             _tile(
               icon: Icons.wifi_tethering,
-              title: AppLocalizations.of(context)?.localControl ?? 'Local control',
+              title:
+                  AppLocalizations.of(context)?.localControl ?? 'Local control',
               subtitle: AppLocalizations.of(context)?.localControlSubtitle ??
                   'Control the board directly over Wi-Fi',
               onTap: () => context.push('/local'),
@@ -317,8 +343,7 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
               title: AppLocalizations.of(context)?.firmware ?? 'Firmware',
               subtitle: AppLocalizations.of(context)?.firmwareSubtitle ??
                   'OTA rollouts & board updates',
-              onTap: () =>
-                  context.push('/ota?homeId=$_homeId&admin=true'),
+              onTap: () => context.push('/ota?homeId=$_homeId&admin=true'),
             ),
             const Divider(indent: 16, endIndent: 16),
 
@@ -335,7 +360,8 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
             const Divider(indent: 16, endIndent: 16),
 
             // ---- Preferences ----
-            _sectionHeader(AppLocalizations.of(context)?.preferences ?? 'Preferences'),
+            _sectionHeader(
+                AppLocalizations.of(context)?.preferences ?? 'Preferences'),
             _tile(
               icon: Icons.language,
               title: AppLocalizations.of(context)?.language ?? 'Language',
@@ -385,11 +411,13 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
             const Divider(indent: 16, endIndent: 16),
 
             // ---- Security ----
-            _sectionHeader(AppLocalizations.of(context)?.security ?? 'Security'),
+            _sectionHeader(
+                AppLocalizations.of(context)?.security ?? 'Security'),
             _tile(
               icon: Icons.security,
               iconColor: V3Colors.success,
-              title: AppLocalizations.of(context)?.twoFactorAuth ?? 'Two-Factor Authentication',
+              title: AppLocalizations.of(context)?.twoFactorAuth ??
+                  'Two-Factor Authentication',
               subtitle: AppLocalizations.of(context)?.mfaSubtitle ??
                   'Add a 6-digit code when you sign in',
               onTap: () => context.push('/settings/mfa'),
@@ -397,13 +425,15 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
             const Divider(indent: 16, endIndent: 16),
 
             // ---- Voice & Robi ----
-            _sectionHeader(AppLocalizations.of(context)?.voiceAndRobi ?? 'Voice & Robi'),
+            _sectionHeader(
+                AppLocalizations.of(context)?.voiceAndRobi ?? 'Voice & Robi'),
             // Self-contained wake-word switch (same widget the Settings screen
             // uses) — gives the "Robi" entry a live toggle instead of a dead row.
             const RobiWakeTile(),
             _tile(
               icon: Icons.record_voice_over,
-              title: AppLocalizations.of(context)?.voiceLanguage ?? 'Voice language',
+              title: AppLocalizations.of(context)?.voiceLanguage ??
+                  'Voice language',
               subtitleWidget: ref.watch(_voiceLocaleProvider).when(
                     loading: () => const Text('…'),
                     error: (_, __) => Text(
@@ -412,8 +442,10 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
                     data: (v) => Text(v == 'en'
                         ? (AppLocalizations.of(context)?.english ?? 'English')
                         : v == 'am'
-                            ? (AppLocalizations.of(context)?.amharic ?? 'አማርኛ (Amharic)')
-                            : (AppLocalizations.of(context)?.autoFollowLanguage ??
+                            ? (AppLocalizations.of(context)?.amharic ??
+                                'አማርኛ (Amharic)')
+                            : (AppLocalizations.of(context)
+                                    ?.autoFollowLanguage ??
                                 'Auto (follow app language)')),
                   ),
               onTap: () => _showVoiceLanguageDialog(context, ref),
@@ -446,12 +478,19 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
 
             // ---- Logout ----
             Padding(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: V3Spacing.lg),
+              padding: const EdgeInsets.symmetric(horizontal: V3Spacing.lg),
               child: ElevatedButton(
                 onPressed: () async {
+                  // Do NOT navigate here. `logout()` clears the access token,
+                  // the router's refreshListenable fires, and its redirect
+                  // guard sends the user to /login. Calling context.go('/login')
+                  // as well issued a SECOND navigation in the same frame while
+                  // the shell was being torn down; the rebuild then re-inflated
+                  // the shell's GlobalKey'd branch navigators and revived their
+                  // already-disposed elements, throwing
+                  // "Null check operator used on a null value" from
+                  // StatefulElement.activate (the black crash screen on logout).
                   await ref.read(authServiceProvider).logout();
-                  if (context.mounted) context.go('/login');
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: V3Colors.error.withValues(alpha: 0.15),
@@ -522,8 +561,8 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
                       fontSize: V3Typography.meta,
                     ),
                   )),
-        trailing:
-            trailing ?? Icon(Icons.chevron_right, color: V3Colors.textSecondary),
+        trailing: trailing ??
+            Icon(Icons.chevron_right, color: V3Colors.textSecondary),
         onTap: onTap,
       );
 
@@ -533,8 +572,9 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
     showDialog(
       context: context,
       builder: (dialogContext) {
-        Widget check(bool on) =>
-            on ? Icon(Icons.check, color: V3Colors.primary) : const SizedBox.shrink();
+        Widget check(bool on) => on
+            ? Icon(Icons.check, color: V3Colors.primary)
+            : const SizedBox.shrink();
         Future<void> choose(String? value) async {
           await SecureStorage.saveVoiceLocale(value);
           ref.invalidate(_voiceLocaleProvider);
@@ -548,9 +588,9 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
-                title: Text(AppLocalizations.of(dialogContext)
-                        ?.autoFollowLanguage ??
-                    'Auto (follow app language)'),
+                title: Text(
+                    AppLocalizations.of(dialogContext)?.autoFollowLanguage ??
+                        'Auto (follow app language)'),
                 leading: check(current == null),
                 onTap: () => choose(null),
               ),
@@ -561,9 +601,8 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
                 onTap: () => choose('en'),
               ),
               ListTile(
-                title: Text(
-                    AppLocalizations.of(dialogContext)?.amharic ??
-                        'አማርኛ (Amharic)'),
+                title: Text(AppLocalizations.of(dialogContext)?.amharic ??
+                    'አማርኛ (Amharic)'),
                 leading: check(current == 'am'),
                 onTap: () => choose('am'),
               ),
@@ -578,7 +617,8 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(AppLocalizations.of(context)?.selectLanguage ?? 'Select Language'),
+        title: Text(
+            AppLocalizations.of(context)?.selectLanguage ?? 'Select Language'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -615,7 +655,8 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(AppLocalizations.of(context)?.selectTheme ?? 'Select Theme'),
+        title:
+            Text(AppLocalizations.of(context)?.selectTheme ?? 'Select Theme'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [

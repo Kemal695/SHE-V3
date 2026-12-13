@@ -48,7 +48,11 @@ public class NodeDtos {
             String last_seen_at,
             String provisioned_at,
             UUID home_id,
-            UUID room_id
+            UUID room_id,
+            // V53 — true when the node's home is paused by quota conformance.
+            // The app greys the controller out instead of letting the user hit
+            // a 403 on every command.
+            boolean is_locked
     ) {}
 
     // ─── GET /api/v3/nodes/{id}/devices ──────────────────────────────────────
@@ -59,7 +63,10 @@ public class NodeDtos {
             String display_name,             // "Kitchen Light"
             Short channel_index,
             Map<String, Object> attributes,
-            boolean is_service
+            boolean is_service,
+            // V53 — paused by the quota sweep (directly, or because its home is
+            // paused). Commands on a locked device answer 403 RESOURCE_LOCKED.
+            boolean is_locked
     ) {}
 
     // ─── GET /api/v3/nodes/{id}/devices/{deviceId}/params ────────────────────
