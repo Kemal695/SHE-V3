@@ -245,7 +245,7 @@ export function Modal({ open, onClose, title, children, size = 'md' }: {
   if (!open) return null;
   const maxW = size === 'sm' ? 'max-w-sm' : size === 'lg' ? 'max-w-2xl' : 'max-w-md';
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/60 backdrop-blur-sm" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-6 bg-black/60 backdrop-blur-sm" onClick={onClose}>
       <div
         ref={dialogRef}
         role="dialog"
@@ -253,16 +253,19 @@ export function Modal({ open, onClose, title, children, size = 'md' }: {
         aria-labelledby={titleId}
         tabIndex={-1}
         onKeyDown={handleKeyDown}
-        className={cn('w-full bg-surface rounded-2xl border border-white/10 shadow-2xl focus:outline-none', maxW)}
+        className={cn(
+          'my-auto flex max-h-[calc(100vh-3rem)] w-full flex-col bg-surface rounded-2xl border border-white/10 shadow-2xl focus:outline-none',
+          maxW,
+        )}
         onClick={e => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between p-5 border-b border-white/5">
+        <div className="flex shrink-0 items-center justify-between p-5 border-b border-white/5">
           <h2 id={titleId} className="font-semibold text-lg">{title}</h2>
           <button onClick={onClose} aria-label="Close dialog" className="text-text-secondary hover:text-text-primary p-1 rounded-lg hover:bg-white/5">
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" d="M6 18L18 6M6 6l12 12" /></svg>
           </button>
         </div>
-        <div className="p-5">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-5">{children}</div>
       </div>
     </div>
   );

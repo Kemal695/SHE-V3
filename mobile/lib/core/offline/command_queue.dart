@@ -18,6 +18,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive/hive.dart';
 
 import '../../features/device_detail/node_service.dart';
+import '../entitlements/quota_service.dart'
+    show QuotaPausedDevice, isDevicePausedByQuota;
 import '../local/local_control_service.dart';
 import '../logging/app_logger.dart';
 import '../network/connectivity_provider.dart';
@@ -165,6 +167,17 @@ class CommandQueue extends Notifier<List<PendingCommand>> {
     required String label,
     String? deviceName,
   }) async {
+    // A paused device must not be driven through the LAN side door. The cloud
+    // write path would reject it with RESOURCE_LOCKED; local-first control has
+    // no such check, so consult the same quota snapshot before sending.
+    if (await isDevicePausedByQuota(
+      ref,
+      deviceId: deviceId,
+      deviceName: deviceName,
+    )) {
+      throw QuotaPausedDevice(deviceName ?? deviceId);
+    }
+
     final svc = ref.read(localControlServiceProvider);
     final canTryLocal =
         deviceName != null && deviceName.isNotEmpty && svc.isConfigured;
@@ -340,6 +353,18 @@ class CommandQueue extends Notifier<List<PendingCommand>> {
       final service = ref.read(nodeServiceProvider);
       final svc = ref.read(localControlServiceProvider);
       for (final c in pending) {
+        // A device paused after the command was queued must never be replayed
+        // over the LAN path; drop it instead of silently bypassing the plan.
+        if (await isDevicePausedByQuota(
+          ref,
+          deviceId: c.deviceId,
+          deviceName: c.deviceName,
+        )) {
+          appLogger.d(
+              'command queue drain: dropped "${c.label}" — device paused by plan');
+          continue;
+        }
+
         // LOCAL FIRST here too. A command queued because the internet was down
         // must NOT wait for the cloud when the board is reachable on the same
         // Wi-Fi — that is the whole point of the queue.

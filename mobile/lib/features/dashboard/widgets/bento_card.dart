@@ -37,6 +37,11 @@ class BentoCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final nodeId = node.id ?? '';
     final isOnline = node.isOnline;
+    // V53 — the board's home is paused by quota conformance. The tile still
+    // opens the board, but the switch must not look operable: the server
+    // answers 403 RESOURCE_LOCKED to every command.
+    final isLocked = node.isLocked;
+    final canOperate = isOnline && !isLocked;
     final name = node.name ?? node.nodeId ?? 'Device';
     final sku = node.sku ?? '';
 
@@ -56,8 +61,8 @@ class BentoCard extends ConsumerWidget {
       onLongPress: onLongPress,
       child: SHECard(
         onTap: onOpen,
-        raised: isOn && isOnline,
-        glow: isOn && isOnline,
+        raised: isOn && canOperate,
+        glow: isOn && canOperate,
         padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -67,14 +72,14 @@ class BentoCard extends ConsumerWidget {
               children: [
                 DeviceIcon(
                   kind: kind,
-                  on: isOn && isOnline,
+                  on: isOn && canOperate,
                   size: 40,
                 ),
                 const Spacer(),
                 if (deviceId != null)
                   SHEToggle(
                     value: isOn,
-                    enabled: isOnline,
+                    enabled: canOperate,
                     onChanged: (v) => _write(ref, nodeId, deviceId, v),
                   )
                 else
@@ -108,13 +113,17 @@ class BentoCard extends ConsumerWidget {
               children: [
                 Expanded(
                   child: Text(
-                    sku.isNotEmpty ? sku : (isOnline ? 'Online' : 'Offline'),
+                    isLocked
+                        ? 'Paused — plan limit'
+                        : (sku.isNotEmpty ? sku : (isOnline ? 'Online' : 'Offline')),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: !isOnline
+                      color: isLocked
                           ? V3Colors.warningAlt
-                          : (isOn ? V3Colors.primary : V3Colors.dim),
+                          : (!isOnline
+                              ? V3Colors.warningAlt
+                              : (isOn ? V3Colors.primary : V3Colors.dim)),
                       fontSize: V3Typography.meta,
                     ),
                   ),

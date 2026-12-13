@@ -57,7 +57,21 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 ? _phoneCtrl.text.trim()
                 : null,
           );
-      if (mounted) context.go('/dashboard');
+      // Navigation belongs to the router's redirect guard (it reacts to the
+      // access token this call just set). Navigating here as well produced a
+      // second navigation in the same frame, which crashed the shell — see the
+      // note in login_screen.dart `_leaveLoginScreen`.
+      if (!mounted) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        try {
+          if (GoRouterState.of(context).matchedLocation == '/register') {
+            context.go('/dashboard');
+          }
+        } catch (_) {
+          // No router in scope; the redirect guard still handles it.
+        }
+      });
     } catch (e) {
       if (!mounted) return;
       final l10n = AppLocalizations.of(context);
@@ -87,7 +101,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         resizeToAvoidBottomInset: true,
         appBar: AppBar(
           leading: IconButton(
-            icon:  Icon(Icons.arrow_back, color: V3Colors.textPrimary),
+            icon: Icon(Icons.arrow_back, color: V3Colors.textPrimary),
             onPressed: () => context.go('/login'),
           ),
           title: Text(l10n?.createAccountTitle ?? 'Create Account'),
@@ -186,10 +200,13 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       prefixIcon: const Icon(Icons.lock_outline, size: 20),
                       suffixIcon: IconButton(
                         icon: Icon(
-                          _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                          _obscurePassword
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
                           size: 20,
                         ),
-                        onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                        onPressed: () => setState(
+                            () => _obscurePassword = !_obscurePassword),
                       ),
                       helperText: l10n?.passwordHelper ??
                           'Min 12 chars: 1 upper, 1 lower, 1 digit, 1 special',
@@ -201,8 +218,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     obscureText: _obscurePassword,
                     textInputAction: TextInputAction.done,
                     onFieldSubmitted: (_) => _submit(),
-                    validator: (v) =>
-                        localiseValidation(l10n, Validators.validatePassword(v)),
+                    validator: (v) => localiseValidation(
+                        l10n, Validators.validatePassword(v)),
                     enabled: !_isLoading,
                   ),
                   const SizedBox(height: V3Spacing.lg),
@@ -215,15 +232,19 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       decoration: BoxDecoration(
                         color: V3Colors.error.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(V3Radius.md),
-                        border: Border.all(color: V3Colors.error.withValues(alpha: 0.3)),
+                        border: Border.all(
+                            color: V3Colors.error.withValues(alpha: 0.3)),
                       ),
                       child: Row(
                         children: [
-                           Icon(Icons.error_outline, color: V3Colors.error, size: 20),
+                          Icon(Icons.error_outline,
+                              color: V3Colors.error, size: 20),
                           const SizedBox(width: V3Spacing.sm),
                           Expanded(
                             child: Text(_errorMessage!,
-                                style:  TextStyle(color: V3Colors.error, fontSize: V3Typography.captionSize)),
+                                style: TextStyle(
+                                    color: V3Colors.error,
+                                    fontSize: V3Typography.captionSize)),
                           ),
                         ],
                       ),
@@ -234,8 +255,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     onPressed: _isLoading ? null : _submit,
                     child: _isLoading
                         ? const SizedBox(
-                            height: 22, width: 22,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                            height: 22,
+                            width: 22,
+                            child: CircularProgressIndicator(
+                                strokeWidth: 2, color: Colors.white))
                         : Text(l10n?.createAccountTitle ?? 'Create Account'),
                   ),
                   const SizedBox(height: V3Spacing.md),
@@ -244,10 +267,13 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(l10n?.alreadyHaveAccount ?? 'Already have an account? ',
+                      Text(
+                          l10n?.alreadyHaveAccount ??
+                              'Already have an account? ',
                           style: Theme.of(context).textTheme.bodyMedium),
                       TextButton(
-                        onPressed: _isLoading ? null : () => context.go('/login'),
+                        onPressed:
+                            _isLoading ? null : () => context.go('/login'),
                         child: Text(l10n?.login ?? 'Login'),
                       ),
                     ],

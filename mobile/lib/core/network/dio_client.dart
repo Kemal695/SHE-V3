@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../constants/api_constants.dart';
 import '../logging/app_logger.dart';
+import '../session/session_epoch.dart';
 import '../storage/secure_storage.dart';
 import 'base_url_provider.dart';
 
@@ -286,6 +287,9 @@ class JwtInterceptor extends Interceptor {
         // token. Only an explicit server rejection may do that.
         await SecureStorage.clearAll();
         ref.read(accessTokenProvider.notifier).state = null;
+        // Same session boundary as an explicit logout: rebuild the router so
+        // the shell's branch keys are fresh and nothing disposed is revived.
+        ref.read(sessionEpochProvider.notifier).state++;
       }
     }
     handler.next(err);

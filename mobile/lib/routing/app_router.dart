@@ -20,6 +20,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/session/session_epoch.dart';
 import '../core/storage/settings_store.dart';
 
 import '../core/storage/secure_storage.dart';
@@ -60,6 +61,11 @@ import '../features/home/members_screen.dart';
 import 'app_shell.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
+  // Rebuild the whole router at every session boundary. This is what stops the
+  // shell's per-branch `GlobalKey<NavigatorState>`s from being reused against a
+  // disposed element tree after sign-out -> sign-in (see session_epoch.dart).
+  final epoch = ref.watch(sessionEpochProvider);
+
   // M4 fix: redirect must react to auth-state changes (login/logout/token
   // expiry). GoRouter only re-evaluates redirect when refreshListenable fires,
   // so bridge the Riverpod token provider into a Listenable.
@@ -67,11 +73,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   ref.listen(accessTokenProvider, (_, value) => authListenable.value = value);
   ref.onDispose(authListenable.dispose);
 
+  // Cold start keeps the branded /splash entry; a router rebuilt because the
+  // session changed has already decided where the user belongs.
+  final signedIn = ref.read(accessTokenProvider) != null;
+
   return GoRouter(
     // V3-UI-REDESIGN: cold start now opens the splash, which auto-advances to
     // /onboarding after ~2.1 s. A logged-in user is redirected straight to
     // /dashboard by the guard below, so the splash never blocks them.
-    initialLocation: '/splash',
+    initialLocation:
+        epoch == 0 ? '/splash' : (signedIn ? '/dashboard' : '/login'),
     refreshListenable: authListenable,
     redirect: (context, state) {
       final isLoggedIn = ref.read(accessTokenProvider) != null;
@@ -92,8 +103,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       // reachable for a signed-in user (local-first), so it is deliberately not
       // part of `isAuthRoute` — that set is also what a logged-in user gets
       // redirected away from.
-      final isLocalMode =
-          loc == '/local' || loc.startsWith('/local/');
+      final isLocalMode = loc == '/local' || loc.startsWith('/local/');
       final isPublic = isAuthRoute || isLocalMode;
 
       if (!isLoggedIn && !isPublic) return '/login';
@@ -369,12 +379,13 @@ final StateProvider<Locale> localeProvider = StateProvider<Locale>((ref) {
       ref.read(localeProvider.notifier).state = Locale(saved);
     }
   });
-  return const Locale('am');   // Default: Amharic
+  return const Locale('am'); // Default: Amharic
 });
 
 // ---- Theme mode provider (ADR-009 dark-first + optional light mode) ----
 // Persisted in the Hive `settings` box. Dark stays the default, so an existing
 // install is unaffected until the user opts into light mode.
-final StateProvider<ThemeMode> themeModeProvider = StateProvider<ThemeMode>((ref) {
+final StateProvider<ThemeMode> themeModeProvider =
+    StateProvider<ThemeMode>((ref) {
   return SettingsStore.themeMode == 'light' ? ThemeMode.light : ThemeMode.dark;
 });

@@ -347,8 +347,12 @@ class _DeviceCardState extends ConsumerState<_DeviceCard> {
     final type = widget.device.deviceType ?? '';
     final paramsAsync = ref.watch(nodeDeviceParamsProvider(_paramsKey));
     final params = paramsAsync.valueOrNull ?? const <NodeDeviceParam>[];
-    final canToggle =
-        !isService && _powerParamIn(params) != null && _powerWritable(params);
+    // V53 — a paused device answers 403 RESOURCE_LOCKED, so the toggle must be
+    // disabled rather than letting the user hit an error.
+    final canToggle = !isService &&
+        !widget.device.isLocked &&
+        _powerParamIn(params) != null &&
+        _powerWritable(params);
     final kind = kindFromDeviceType(type, name: _displayName);
     final on = _powerOn(params) && widget.isOnline;
 

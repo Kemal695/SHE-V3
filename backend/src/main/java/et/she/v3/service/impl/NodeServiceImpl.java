@@ -379,9 +379,10 @@ public class NodeServiceImpl implements NodeService {
     @Override
     @Transactional(readOnly = true)
     public List<NodeDtos.DeviceResponse> listDevices(UUID nodeId) {
-        getAuthorizedNodeOrThrow(nodeId, "GUEST");
+        Node node = getAuthorizedNodeOrThrow(nodeId, "GUEST");
+        UUID homeId = node.getHomeId();
         return nodeDeviceRepository.findAllByNodeId(nodeId).stream()
-                .map(this::toDeviceResponse)
+                .map(d -> toDeviceResponse(d, homeId))
                 .toList();
     }
 
@@ -829,14 +830,19 @@ public class NodeServiceImpl implements NodeService {
                 n.isOnline(),
                 n.getLastSeenAt() != null ? n.getLastSeenAt().toString() : null,
                 n.getProvisionedAt() != null ? n.getProvisionedAt().toString() : null,
-                n.getHomeId(), n.getRoomId()
+                n.getHomeId(), n.getRoomId(),
+                // V53 — a paused home freezes every controller inside it, so the
+                // node carries the same flag as its home.
+                n.getHomeId() != null && quotaLocks.isHomeLocked(n.getHomeId())
         );
     }
 
-    private NodeDtos.DeviceResponse toDeviceResponse(NodeDevice d) {
+    private NodeDtos.DeviceResponse toDeviceResponse(NodeDevice d, UUID homeId) {
         return new NodeDtos.DeviceResponse(
                 d.getId(), d.getDeviceName(), d.getDeviceType(), d.getDisplayName(),
-                d.getChannelIndex(), d.getAttributes(), d.isService()
+                d.getChannelIndex(), d.getAttributes(), d.isService(),
+                // V53 — true when this device is locked or its home is.
+                !quotaLocks.isDeviceOperable(d.getId(), homeId)
         );
     }
 

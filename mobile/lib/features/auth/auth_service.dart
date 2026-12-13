@@ -13,6 +13,7 @@ import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import '../../core/constants/api_constants.dart';
 import '../../core/logging/app_logger.dart';
 import '../../core/network/dio_client.dart';
+import '../../core/session/session_epoch.dart';
 import '../../core/storage/secure_storage.dart';
 import '../../core/storage/settings_store.dart';
 import 'auth_models.dart';
@@ -266,6 +267,8 @@ class AuthService {
     }
     await SecureStorage.clearAll();
     ref.read(accessTokenProvider.notifier).state = null;
+    // Session boundary — see the note in `_applySession` / session_epoch.dart.
+    ref.read(sessionEpochProvider.notifier).state++;
   }
 
   Future<MeProfile> me() async {
@@ -377,6 +380,9 @@ class AuthService {
       throw Exception('Invalid auth response (missing refresh_token)');
     }
     ref.read(accessTokenProvider.notifier).state = access;
+    // Session boundary: rebuild the router so the shell gets fresh branch keys
+    // instead of reviving the previous session's disposed element tree.
+    ref.read(sessionEpochProvider.notifier).state++;
     SecureStorage.saveRefreshToken(refresh);
     // Save expiry (expires_in seconds from now — defaulted in AuthSession.fromJson)
     SecureStorage.saveTokenExpiry(

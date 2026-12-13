@@ -30,9 +30,11 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme/she_colors.dart';
 import '../../core/network/api_error.dart';
 import '../../core/theme/v3_design_tokens.dart';
+import '../../core/logging/app_logger.dart';
 import '../../core/utils/validators.dart';
 import '../../l10n/app_localizations.dart';
 import '../../core/network/base_url_provider.dart';
+import '../../core/storage/secure_storage.dart';
 import '../settings/server_settings_dialog.dart';
 import '../auth/auth_service.dart';
 
@@ -50,6 +52,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   final _passwordCtrl = TextEditingController();
   bool _isLoading = false;
   bool _obscurePassword = true;
+
+  /// "Remember me": persists the email + password in encrypted storage so the
+  /// next launch is prefilled. Off by default — saving a password is the
+  /// customer's choice, never an assumption.
+  bool _rememberMe = false;
   String? _errorMessage;
   late AnimationController _fadeController;
   late Animation<double> _fadeAnimation;
@@ -66,6 +73,75 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       curve: Curves.easeOut,
     );
     _fadeController.forward();
+    _loadSavedCredentials();
+  }
+
+  /// Prefill from the "remember me" slot, if the customer opted in last time.
+  /// A keychain failure (locked device, reinstall, corrupt entry) must never
+  /// block signing in — it just means the fields start empty.
+  Future<void> _loadSavedCredentials() async {
+    try {
+      final email = await SecureStorage.getSavedEmail();
+      if (email == null || email.isEmpty) return;
+      final password = await SecureStorage.getSavedPassword();
+      if (!mounted) return;
+      setState(() {
+        _rememberMe = true;
+        _emailCtrl.text = email;
+        if (password != null && password.isNotEmpty) {
+          _passwordCtrl.text = password;
+        }
+      });
+    } catch (_) {
+      // Ignored on purpose: see the contract above.
+    }
+  }
+
+  /// Write or clear the saved credentials for the current box state.
+  ///
+  /// The text is PASSED IN, not read from the controllers: a successful login
+  /// bumps the session epoch, which rebuilds the router and disposes this
+  /// screen before the `await` returns. Reading `_emailCtrl.text` after that
+  /// would touch a disposed controller and silently lose the saved login.
+  Future<void> _persistRememberMe(String email, String password) async {
+    try {
+      if (_rememberMe) {
+        await SecureStorage.saveCredentials(email, password);
+      } else {
+        await SecureStorage.clearCredentials();
+      }
+    } catch (_) {
+      // The session is already established; a storage hiccup is not fatal.
+    }
+  }
+
+  /// Hand the post-login navigation to the router — do NOT navigate directly.
+  ///
+  /// `AuthService.login()` sets `accessTokenProvider`; the router listens to it
+  /// (`refreshListenable`) and its redirect guard moves an authenticated user
+  /// off `/login` to `/dashboard`. Calling `context.go('/dashboard')` here as
+  /// well issued a SECOND navigation in the same frame. With
+  /// `StatefulShellRoute.indexedStack` the shell was then built, deactivated
+  /// and re-activated within one frame, which threw
+  /// `Null check operator used on a null value` from `StatefulElement.activate`
+  /// — the black "Something went wrong" screen right after logout -> login.
+  ///
+  /// The redirect is the single source of truth. The post-frame fallback only
+  /// exists so a future change to the guard cannot leave the customer stranded
+  /// on a login screen they have already passed; by the next frame the redirect
+  /// has already run, so it can no longer race it.
+  void _leaveLoginScreen() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      try {
+        if (GoRouterState.of(context).matchedLocation == '/login') {
+          context.go('/dashboard');
+        }
+      } catch (_) {
+        // No router in scope (e.g. a widget test pumping the screen alone).
+        // The redirect guard still handles navigation in the real app.
+      }
+    });
   }
 
   @override
@@ -76,8 +152,55 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     super.dispose();
   }
 
+  /// Entry point for every sign-in trigger (button tap, keyboard "done").
+  ///
+  /// Wraps [_submitInner] so that NOTHING can fail silently. A throw before the
+  /// try block used to escape into `PlatformDispatcher.onError`, which returns
+  /// true in release builds and logs through a no-op — the customer saw a dead
+  /// Sign In button with no message, no spinner and no request.
   Future<void> _submit({String? mfaCode}) async {
-    if (!_formKey.currentState!.validate()) return;
+    try {
+      await _submitInner(mfaCode: mfaCode);
+    } catch (e, st) {
+      appLogger.e('login submit failed: $e', error: e, stackTrace: st);
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _errorMessage = e.toString();
+      });
+    }
+  }
+
+  Future<void> _submitInner({String? mfaCode}) async {
+    final l10n = AppLocalizations.of(context);
+
+    // Snapshot the text BEFORE awaiting: a successful sign-in swaps the router
+    // and disposes this screen, so the controllers are dead by the time the
+    // remaining awaits complete.
+    final email = _emailCtrl.text.trim();
+    final password = _passwordCtrl.text;
+
+    // Validate the two fields DIRECTLY, and use the Form only as a secondary
+    // reporter. `_formKey.currentState!` used to be the sole gate: when that
+    // state was detached the null-check threw inside the tap handler and the
+    // button did nothing at all. The validators are the source of truth; the
+    // Form is only a display surface.
+    final emailError = localiseValidation(
+      l10n,
+      Validators.validateEmail(email),
+    );
+    final passwordError = password.isEmpty
+        ? (l10n?.passwordRequired ?? 'Password required')
+        : null;
+
+    // Paint the inline errors under the fields (best effort — a detached Form
+    // must not stop the sign-in attempt).
+    _formKey.currentState?.validate();
+
+    if (emailError != null || passwordError != null) {
+      setState(() => _errorMessage = emailError ?? passwordError);
+      return;
+    }
 
     // Dismiss keyboard
     FocusScope.of(context).unfocus();
@@ -89,14 +212,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
 
     try {
       await ref.read(authServiceProvider).login(
-            email: _emailCtrl.text.trim(),
-            password: _passwordCtrl.text,
+            email: email,
+            password: password,
             mfaCode: mfaCode,
           );
-      if (mounted) {
-        // Use go (not push) so back button from dashboard exits app
-        context.go('/dashboard');
-      }
+      await _persistRememberMe(email, password);
+      _leaveLoginScreen();
     } catch (e) {
       // Branch on the server's error CODE, not on the exception text: Dio's
       // message carries the status but not the body, so matching on
@@ -122,9 +243,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           if (code == 'AUTH_MFA_INVALID') {
             _errorMessage = l10n?.mfaCodeInvalidApp ??
                 'That code did not match. Check your authenticator app and try '
-                'the next code.';
+                    'the next code.';
           } else if (code == 'AUTH_INVALID_CREDENTIALS') {
-            _errorMessage = l10n?.invalidCredentials ?? 'Invalid email or password';
+            _errorMessage =
+                l10n?.invalidCredentials ?? 'Invalid email or password';
           } else {
             _errorMessage =
                 _parseError(e.toString(), AppLocalizations.of(context));
@@ -155,7 +277,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
             Text(
               l10n?.mfaPromptBody ??
                   'Enter the 6-digit code from your authenticator app, or a '
-                  '10-character recovery code if you no longer have the app.',
+                      '10-character recovery code if you no longer have the app.',
             ),
             const SizedBox(height: 12),
             TextField(
@@ -206,7 +328,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
 
     setState(() => _isLoading = true);
     try {
-      final token = await ref.read(authServiceProvider).requestPasswordReset(email);
+      final token =
+          await ref.read(authServiceProvider).requestPasswordReset(email);
       if (!mounted) return;
 
       if (token == null) {
@@ -223,7 +346,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       final newPassword = await _promptNewPassword();
       if (newPassword == null || newPassword.isEmpty) return;
 
-      await ref.read(authServiceProvider).confirmPasswordReset(token, newPassword);
+      await ref
+          .read(authServiceProvider)
+          .confirmPasswordReset(token, newPassword);
       if (!mounted) return;
       _passwordCtrl.text = newPassword;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -276,7 +401,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
               Text(
                 l10n?.passwordPolicyHint ??
                     'At least 12 characters, with uppercase, lowercase, a number '
-                    'and a symbol.',
+                        'and a symbol.',
                 style: TextStyle(
                   fontSize: 12,
                   color: V3Colors.textSecondary,
@@ -311,9 +436,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                   problem = l10n?.pwRuleLowercase ??
                       'Password must contain a lowercase letter';
                 } else if (!RegExp(r'\d').hasMatch(a)) {
-                  problem = l10n?.pwRuleNumber ?? 'Password must contain a number';
+                  problem =
+                      l10n?.pwRuleNumber ?? 'Password must contain a number';
                 } else if (!RegExp(r'[^A-Za-z0-9]').hasMatch(a)) {
-                  problem = l10n?.pwRuleSymbol ?? 'Password must contain a symbol';
+                  problem =
+                      l10n?.pwRuleSymbol ?? 'Password must contain a symbol';
                 } else if (a != b) {
                   problem =
                       l10n?.pwRuleMismatch ?? 'The two passwords do not match';
@@ -360,7 +487,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
             child: Text(l10n?.cancel ?? 'Cancel'),
           ),
           ElevatedButton(
-            onPressed: () => Navigator.of(dialogContext).pop(controller.text.trim()),
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(controller.text.trim()),
             child: Text(l10n?.continueLabel ?? 'Continue'),
           ),
         ],
@@ -377,7 +505,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     }
     if (error.contains('SocketException') ||
         error.contains('HandshakeException')) {
-      return l10n?.cannotReachServer ?? 'Cannot reach server. Check your connection.';
+      return l10n?.cannotReachServer ??
+          'Cannot reach server. Check your connection.';
     }
     return l10n?.loginFailed ?? 'Login failed. Please try again.';
   }
@@ -395,7 +524,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       } else {
         await auth.loginWithApple();
       }
-      if (mounted) context.go('/dashboard');
+      if (mounted) _leaveLoginScreen();
     } catch (e) {
       setState(() => _errorMessage =
           _socialError(provider, e, AppLocalizations.of(context)));
@@ -558,34 +687,96 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
 
                                   const SizedBox(height: 10),
 
-                                  // Forgot password — a real button, not a bare
-                                  // Text: a Text with a GestureDetector gives a
-                                  // tiny hit area and no affordance, and the user
-                                  // reported "there is no reset button".
-                                  Align(
-                                    alignment: Alignment.centerRight,
-                                    child: TextButton(
-                                      onPressed:
-                                          _isLoading ? null : _forgotPassword,
-                                      style: TextButton.styleFrom(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                          vertical: 4,
+                                  // ---- Remember me + Forgot password ----
+                                  // Same row so the two secondary actions do not
+                                  // add a second block of vertical space above
+                                  // the primary button.
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: InkWell(
+                                          borderRadius:
+                                              BorderRadius.circular(8),
+                                          onTap: _isLoading
+                                              ? null
+                                              : () => setState(() =>
+                                                  _rememberMe = !_rememberMe),
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                                vertical: 6),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                SizedBox(
+                                                  height: 24,
+                                                  width: 24,
+                                                  child: Checkbox(
+                                                    value: _rememberMe,
+                                                    onChanged: _isLoading
+                                                        ? null
+                                                        : (v) => setState(() =>
+                                                            _rememberMe =
+                                                                v ?? false),
+                                                    activeColor: p.primary,
+                                                    side: BorderSide(
+                                                      color: p.dim,
+                                                      width: 1.6,
+                                                    ),
+                                                    materialTapTargetSize:
+                                                        MaterialTapTargetSize
+                                                            .shrinkWrap,
+                                                    visualDensity:
+                                                        VisualDensity.compact,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 8),
+                                                Flexible(
+                                                  child: Text(
+                                                    l10n?.rememberMe ??
+                                                        'Remember me',
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      fontSize: 13,
+                                                      fontWeight:
+                                                          FontWeight.w500,
+                                                      color: p.dim,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
                                         ),
-                                        minimumSize: const Size(0, 36),
-                                        tapTargetSize:
-                                            MaterialTapTargetSize.padded,
                                       ),
-                                      child: Text(
-                                        l10n?.forgotPassword ??
-                                            'Forgot password?',
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w600,
-                                          color: p.primary,
+                                      // Forgot password — a real button, not a
+                                      // bare Text: a Text with a
+                                      // GestureDetector gives a tiny hit area
+                                      // and no affordance, and the user
+                                      // reported "there is no reset button".
+                                      TextButton(
+                                        onPressed:
+                                            _isLoading ? null : _forgotPassword,
+                                        style: TextButton.styleFrom(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 4,
+                                          ),
+                                          minimumSize: const Size(0, 36),
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.padded,
+                                        ),
+                                        child: Text(
+                                          l10n?.forgotPassword ??
+                                              'Forgot password?',
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
+                                            color: p.primary,
+                                          ),
                                         ),
                                       ),
-                                    ),
+                                    ],
                                   ),
 
                                   const SizedBox(height: 18),
@@ -596,8 +787,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                     child: DecoratedBox(
                                       decoration: BoxDecoration(
                                         color: p.primary,
-                                        borderRadius:
-                                            BorderRadius.circular(14),
+                                        borderRadius: BorderRadius.circular(14),
                                         boxShadow: [
                                           BoxShadow(
                                             color: p.primary.withValues(
@@ -655,8 +845,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 12),
                                   child: Text(
-                                    l10n?.orContinueWith ??
-                                        'or continue with',
+                                    l10n?.orContinueWith ?? 'or continue with',
                                     style: TextStyle(
                                       fontSize: 12,
                                       color: p.dim,
@@ -706,8 +895,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                 onPressed: _isLoading
                                     ? null
                                     : () => context.go('/register'),
-                                icon: const Icon(Icons.person_outline,
-                                    size: 18),
+                                icon:
+                                    const Icon(Icons.person_outline, size: 18),
                                 label: Text(
                                   l10n?.createAccount ?? 'Create account',
                                   style: const TextStyle(
@@ -729,8 +918,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
 
                             // ---- Footer ----
                             Text(
-                              l10n?.footerBrand ??
-                                  'Smart Home Ethiopia • SHE',
+                              l10n?.footerBrand ?? 'Smart Home Ethiopia • SHE',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: 12,
@@ -822,8 +1010,8 @@ class _LoginLogo extends StatelessWidget {
         shape: BoxShape.circle,
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF56B4FA)
-                .withValues(alpha: isDark ? 0.45 : 0.22),
+            color:
+                const Color(0xFF56B4FA).withValues(alpha: isDark ? 0.45 : 0.22),
             blurRadius: 54,
             spreadRadius: -8,
           ),
@@ -872,7 +1060,17 @@ class _LoginField extends StatelessWidget {
     final p = context.sheColors;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return FormField<String>(
-      validator: validator,
+      // Validate the CONTROLLER, not the FormField's own value.
+      //
+      // A FormField keeps a private `value` that only changes through
+      // `state.didChange` (wired to onChanged). "Remember me" fills the fields
+      // by assigning `controller.text` directly, which never fires onChanged —
+      // so the FormField's value stayed null and both fields rendered
+      // "Email is required" / "Password required" UNDER a visibly full field.
+      // The controller is the single source of truth; the FormField is only
+      // the surface that paints the message.
+      initialValue: controller.text,
+      validator: (v) => validator?.call(controller.text),
       autovalidateMode: AutovalidateMode.onUserInteraction,
       builder: (state) {
         final hasError = state.hasError;
