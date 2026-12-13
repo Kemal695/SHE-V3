@@ -44,7 +44,11 @@ const _b2b = {
   'monthly': 5500,
   'annual': 55000,
   'customPricing': true,
-  'highlights': ['100 devices', 'Unlimited automations', 'Custom voice commands'],
+  'highlights': [
+    '100 devices',
+    'Unlimited automations',
+    'Custom voice commands'
+  ],
 };
 
 Widget _wrap(Widget child) => MaterialApp(
@@ -106,7 +110,8 @@ void main() {
     expect(find.text('/ year'), findsOneWidget);
   });
 
-  testWidgets('customPricing plan renders the B2B mockup: Custom + Contact Sales',
+  testWidgets(
+      'customPricing plan renders the B2B mockup: Custom + Contact Sales',
       (tester) async {
     var contacted = false;
     await tester.pumpWidget(_wrap(PlanCardV2(
@@ -155,8 +160,8 @@ void main() {
   });
 
   testWidgets('why-upgrade banner renders title and message', (tester) async {
-    await tester.pumpWidget(
-        _wrap(const WhyUpgradeBannerV2(title: 'Why Upgrade?')));
+    await tester
+        .pumpWidget(_wrap(const WhyUpgradeBannerV2(title: 'Why Upgrade?')));
     expect(find.text('Why Upgrade?'), findsOneWidget);
     expect(find.textContaining('smarter living'), findsOneWidget);
   });

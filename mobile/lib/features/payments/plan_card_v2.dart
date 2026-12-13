@@ -155,8 +155,7 @@ class BillingCycleToggleV2 extends StatelessWidget {
                 fontWeight: FontWeight.w600,
                 color: selected
                     ? theme.colorScheme.onPrimary
-                    : theme.textTheme.labelMedium?.color
-                        ?.withValues(alpha: .7),
+                    : theme.textTheme.labelMedium?.color?.withValues(alpha: .7),
               ),
             ),
             if (badge != null) ...[
@@ -297,8 +296,11 @@ class PlanCardV2 extends StatelessWidget {
     return '$v ETB';
   }
 
-  String get _per =>
-      _isCustom ? 'per year' : annual ? '/ year' : '/ month';
+  String get _per => _isCustom
+      ? 'per year'
+      : annual
+          ? '/ year'
+          : '/ month';
 
   // ── build ───────────────────────────────────────────────────────────────────
 
@@ -439,8 +441,8 @@ class PlanCardV2 extends StatelessWidget {
               Text(
                 subtitle ?? _defaultSubtitle,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.textTheme.bodySmall?.color
-                      ?.withValues(alpha: .60),
+                  color:
+                      theme.textTheme.bodySmall?.color?.withValues(alpha: .60),
                 ),
               ),
             ],
