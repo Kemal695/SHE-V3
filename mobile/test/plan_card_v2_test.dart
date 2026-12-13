@@ -14,8 +14,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// Relative on purpose: independent of the app's pubspec package name.
-import '../lib/features/payments/plan_card_v2.dart';
+import 'package:she_mobile/features/payments/plan_card_v2.dart';
 
 const _free = {
   'code': 'B2C_FREE',
@@ -73,7 +72,8 @@ void main() {
       onChoose: () {},
     )));
 
-    expect(find.text('Free'), findsOneWidget);
+    // The plan is named "Free" and its price is "Free" — two Text widgets.
+    expect(find.text('Free'), findsNWidgets(2));
     expect(find.text('/ month'), findsOneWidget);
     expect(find.text('Current plan'), findsNWidgets(2)); // chip + button
     expect(find.text('Choose Free'), findsNothing);
