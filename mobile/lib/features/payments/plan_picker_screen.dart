@@ -78,10 +78,9 @@ class _PlanPickerScreenState extends ConsumerState<PlanPickerScreen> {
     final annual = _cycle == 'ANNUAL';
 
     return Scaffold(
-      appBar: AppBar(
-          title: Text(
-              AppLocalizations.of(context)?.chooseAPlan ?? 'Choose a Plan'),
-          titleSpacing: 0),
+      // The V2 kit renders the "Choose a Plan" title in the body; keep the
+      // app bar for navigation only so the title is not shown twice.
+      appBar: AppBar(titleSpacing: 0),
       body: FutureBuilder<List<Map<String, dynamic>>>(
         future: _future,
         builder: (context, snap) {

@@ -79,6 +79,22 @@ void main() {
     expect(find.text('Choose Free'), findsNothing);
   });
 
+  testWidgets(
+      'free plan: not on it yet still shows Included, not a purchase CTA',
+      (tester) async {
+    await tester.pumpWidget(_wrap(PlanCardV2(
+      plan: _free,
+      annual: false,
+      isCurrent: false,
+      onChoose: () {},
+    )));
+
+    expect(find.text('Included'), findsOneWidget);
+    expect(find.text('Choose Free'), findsNothing);
+    final button = tester.widget<OutlinedButton>(find.byType(OutlinedButton));
+    expect(button.onPressed, isNull);
+  });
+
   testWidgets('paid plan: unit is part of the price and CTA fires',
       (tester) async {
     var chosen = false;

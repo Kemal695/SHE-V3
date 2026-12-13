@@ -221,6 +221,14 @@ class PlanCardV2 extends StatelessWidget {
 
   bool get _isCustom => plan['customPricing'] == true;
 
+  /// Nothing to buy on the free tier — keep the old picker's "Included"
+  /// state instead of offering a checkout for a zero-price plan.
+  bool get _isFree {
+    if (_isCustom) return false;
+    final m = plan['monthly'];
+    return m == null || (m is num && m == 0);
+  }
+
   String get _name {
     final n = plan['name'];
     if (n is String && n.trim().isNotEmpty) return n.trim();
@@ -553,6 +561,19 @@ class PlanCardV2 extends StatelessWidget {
         ),
         icon: const Icon(Icons.mail_outline_rounded, size: 18),
         label: const Text('Contact Sales'),
+      );
+    }
+    if (_isFree) {
+      return OutlinedButton.icon(
+        onPressed: null,
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size.fromHeight(48),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+        icon: const Icon(Icons.check_rounded, size: 18),
+        label: const Text('Included'),
       );
     }
     return FilledButton(
