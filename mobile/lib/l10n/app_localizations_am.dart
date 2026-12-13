@@ -378,6 +378,9 @@ class AppLocalizationsAm extends AppLocalizations {
   String get forgotPassword => 'የይለፍ ቃል ረሱ?';
 
   @override
+  String get rememberMe => 'አስታውሰኝ';
+
+  @override
   String get or => 'ወይም';
 
   @override

@@ -36,6 +36,21 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, UUID
     @Query("SELECT s FROM Subscription s WHERE s.tenantId = :tenantId AND s.status = :status")
     Optional<Subscription> findByTenantIdAndStatus(@Param("tenantId") UUID tenantId, @Param("status") String status);
 
+    /**
+     * Safe tenant-wide fallback. A B2C tenant can legitimately hold many ACTIVE
+     * rows (one per customer), so the scalar lookup above throws
+     * IncorrectResultSizeDataAccessException there. Callers that only need "the
+     * tenant's row" must use this newest-row variant instead.
+     */
+    @Query("SELECT s FROM Subscription s WHERE s.tenantId = :tenantId AND s.status = :status ORDER BY s.updatedAt DESC")
+    List<Subscription> findByTenantIdAndStatusOrderByUpdatedAtDesc(@Param("tenantId") UUID tenantId,
+                                                                   @Param("status") String status);
+
+    default Optional<Subscription> findLatestByTenantIdAndStatus(UUID tenantId, String status) {
+        List<Subscription> rows = findByTenantIdAndStatusOrderByUpdatedAtDesc(tenantId, status);
+        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(0));
+    }
+
     @Query("SELECT s FROM Subscription s WHERE s.tenantId = :tenantId ORDER BY s.createdAt DESC")
     List<Subscription> findAllByTenantId(@Param("tenantId") UUID tenantId);
 

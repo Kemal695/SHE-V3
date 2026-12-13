@@ -28,10 +28,20 @@ while IFS='=' read -r k v; do
   # trim leading/trailing whitespace
   k="${k#"${k%%[![:space:]]*}"}"; k="${k%"${k##*[![:space:]]}"}"
   v="${v#"${v%%[![:space:]]*}"}"; v="${v%"${v##*[![:space:]]}"}"
+  # Some local .env files wrap JSON values in quotes. Strip a matched pair.
+  case "$v" in
+    \"*\") v="${v#\"}"; v="${v%\"}" ;;
+    \'*\') v="${v#\'}"; v="${v%\'}" ;;
+  esac
   case "$k" in ''|'#'*) continue ;; esac
   export "$k=$v"
 done < .env
 set +a
+
+# The IDE injects a random port as SERVER__PORT (and sometimes SERVER_PORT).
+# Spring Boot relaxed binding maps both to server.port, so clear them and pin 8080.
+unset SERVER_PORT SERVER__PORT
+export SERVER_PORT=8080
 
 export SPRING_PROFILES_ACTIVE=local
 

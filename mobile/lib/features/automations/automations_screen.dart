@@ -63,7 +63,12 @@ class _AutomationsScreenState extends ConsumerState<AutomationsScreen> {
     final initial = widget.homeId;
     _homeId = initial.isNotEmpty ? initial : _defaultHomeId;
     if (initial.isEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _resolveHome());
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        // Logging out disposes every shell branch in one frame while this
+        // callback is still queued; `ref` is dead by then.
+        if (!mounted) return;
+        _resolveHome();
+      });
     }
   }
 
@@ -94,8 +99,8 @@ class _AutomationsScreenState extends ConsumerState<AutomationsScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-            content: Text(apiErrorMessage(e,
-                l10n: AppLocalizations.of(context))),
+            content:
+                Text(apiErrorMessage(e, l10n: AppLocalizations.of(context))),
             backgroundColor: V3Colors.error),
       );
     } finally {
@@ -135,13 +140,11 @@ class _AutomationsScreenState extends ConsumerState<AutomationsScreen> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: Text(
-                    AppLocalizations.of(context)?.cancel ?? 'Cancel'),
+                child: Text(AppLocalizations.of(context)?.cancel ?? 'Cancel'),
               ),
               TextButton(
                 onPressed: () => Navigator.pop(ctx, true),
-                child: Text(
-                    AppLocalizations.of(context)?.delete ?? 'Delete',
+                child: Text(AppLocalizations.of(context)?.delete ?? 'Delete',
                     style: TextStyle(color: V3Colors.error)),
               ),
             ],
@@ -149,7 +152,8 @@ class _AutomationsScreenState extends ConsumerState<AutomationsScreen> {
         ) ??
         false;
     if (!ok) return;
-    await _run(() => ref.read(automationServiceProvider).deleteAutomation(a.id));
+    await _run(
+        () => ref.read(automationServiceProvider).deleteAutomation(a.id));
   }
 
   /// Copy an automation under a new name (design sheet: "Duplicate").
@@ -166,7 +170,8 @@ class _AutomationsScreenState extends ConsumerState<AutomationsScreen> {
                 .map((r) => AutomationActionDraft(
                       nodeId: r.config['node_id']?.toString() ?? '',
                       deviceName: r.config['device_name']?.toString() ?? '',
-                      nodeDeviceId: r.config['node_device_id']?.toString() ?? '',
+                      nodeDeviceId:
+                          r.config['node_device_id']?.toString() ?? '',
                       params: {
                         'Power': (r.config['params'] as Map?)?['Power'] == true,
                       },
@@ -250,7 +255,7 @@ class _AutomationsScreenState extends ConsumerState<AutomationsScreen> {
                       'tap ▶ on the card to test it right now.'
                   : 'Saved. Tap ▶ on the card to run it.')
               : 'Updated.',
-          style:  TextStyle(color: V3Colors.textPrimary),
+          style: TextStyle(color: V3Colors.textPrimary),
         ),
       ),
     );
@@ -285,8 +290,8 @@ class _AutomationsScreenState extends ConsumerState<AutomationsScreen> {
       backgroundColor: V3Colors.background,
       body: SafeArea(
         child: async.when(
-          loading: () =>  Center(
-              child: CircularProgressIndicator(color: V3Colors.primary)),
+          loading: () =>
+              Center(child: CircularProgressIndicator(color: V3Colors.primary)),
           error: (e, _) => RefreshIndicator(
             color: V3Colors.primary,
             backgroundColor: V3Colors.surface,
@@ -310,10 +315,8 @@ class _AutomationsScreenState extends ConsumerState<AutomationsScreen> {
                   tone: V3Colors.warningAlt,
                   title: AppLocalizations.of(context)?.cannotReachCloud ??
                       'Cannot reach SHE cloud',
-                  body: apiErrorMessage(e,
-                      l10n: AppLocalizations.of(context)),
-                  actionLabel:
-                      AppLocalizations.of(context)?.retry ?? 'Retry',
+                  body: apiErrorMessage(e, l10n: AppLocalizations.of(context)),
+                  actionLabel: AppLocalizations.of(context)?.retry ?? 'Retry',
                   onAction: _retry,
                 ),
               ],
@@ -413,13 +416,14 @@ class _AutomationsScreenState extends ConsumerState<AutomationsScreen> {
             ),
           ],
         ),
-        child:  Row(
+        child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(Icons.add, size: 18, color: V3Colors.night),
             SizedBox(width: 8),
-            Text(AppLocalizations.of(context)?.createAutomation ??
-                'Create Automation',
+            Text(
+                AppLocalizations.of(context)?.createAutomation ??
+                    'Create Automation',
                 style: TextStyle(
                     color: V3Colors.night,
                     fontSize: 14,
@@ -451,9 +455,8 @@ class _AutomationsScreenState extends ConsumerState<AutomationsScreen> {
                     style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,
-                        color: _filter == f
-                            ? V3Colors.night
-                            : V3Colors.primary)),
+                        color:
+                            _filter == f ? V3Colors.night : V3Colors.primary)),
               ),
             ),
           ),
@@ -487,8 +490,7 @@ class _AutomationsScreenState extends ConsumerState<AutomationsScreen> {
                     boxShadow: a.enabled
                         ? [
                             BoxShadow(
-                              color:
-                                  V3Colors.primary.withValues(alpha: 0.55),
+                              color: V3Colors.primary.withValues(alpha: 0.55),
                               blurRadius: 18,
                               spreadRadius: -6,
                             ),
@@ -513,7 +515,7 @@ class _AutomationsScreenState extends ConsumerState<AutomationsScreen> {
                         Text(a.name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style:  TextStyle(
+                            style: TextStyle(
                                 color: V3Colors.ink,
                                 fontSize: 14.5,
                                 fontWeight: FontWeight.w600)),
@@ -521,15 +523,15 @@ class _AutomationsScreenState extends ConsumerState<AutomationsScreen> {
                         Text(_resolvedTriggerLabel(a),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style:  TextStyle(
-                                color: V3Colors.dim, fontSize: 11.5)),
+                            style:
+                                TextStyle(color: V3Colors.dim, fontSize: 11.5)),
                         // The action summary line from the design sheet
                         // ("Living Room Light → ON"), so the card says what the
                         // automation DOES, not just when it runs.
                         Text(_actionSummary(a),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style:  TextStyle(
+                            style: TextStyle(
                                 color: V3Colors.primary,
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w600)),
@@ -540,16 +542,14 @@ class _AutomationsScreenState extends ConsumerState<AutomationsScreen> {
                 SHEToggle(
                   value: a.enabled,
                   enabled: !_busy,
-                  onChanged: (v) => _run(() => ref
-                      .read(automationServiceProvider)
-                      .setEnabled(a.id, v)),
+                  onChanged: (v) => _run(() =>
+                      ref.read(automationServiceProvider).setEnabled(a.id, v)),
                 ),
                 // Edit / Duplicate / Delete straight on the card. They used to
                 // live only behind the detail page, which made them look missing.
                 PopupMenuButton<String>(
                   enabled: !_busy,
-                  icon:  Icon(Icons.more_vert,
-                      size: 18, color: V3Colors.dim),
+                  icon: Icon(Icons.more_vert, size: 18, color: V3Colors.dim),
                   color: V3Colors.surface2,
                   onSelected: (v) {
                     if (v == 'edit') _openEditor(a);
@@ -559,16 +559,16 @@ class _AutomationsScreenState extends ConsumerState<AutomationsScreen> {
                   itemBuilder: (_) => [
                     PopupMenuItem(
                         value: 'edit',
-                        child: Text(AppLocalizations.of(context)?.edit ??
-                            'Edit')),
+                        child:
+                            Text(AppLocalizations.of(context)?.edit ?? 'Edit')),
                     PopupMenuItem(
                         value: 'duplicate',
                         child: Text(AppLocalizations.of(context)?.duplicate ??
                             'Duplicate')),
                     PopupMenuItem(
                         value: 'delete',
-                        child: Text(AppLocalizations.of(context)?.delete ??
-                            'Delete')),
+                        child: Text(
+                            AppLocalizations.of(context)?.delete ?? 'Delete')),
                   ],
                 ),
               ],
@@ -577,7 +577,6 @@ class _AutomationsScreenState extends ConsumerState<AutomationsScreen> {
           // No chip row: the action summary is already in the subtitle, and
           // repeating it made the card tall. No footer either — Run now /
           // Edit / Duplicate / Delete all live on the detail page.
-
         ],
       ),
     );
@@ -610,11 +609,13 @@ class _AutomationsScreenState extends ConsumerState<AutomationsScreen> {
     final t = a.trigger;
     if (t['type'] != 'NODE_STATE') return a.triggerLabel;
     final name = _deviceLabel(t);
-    return AppLocalizations.of(context)?.whenParamValue(name,
+    return AppLocalizations.of(context)?.whenParamValue(
+            name,
             t['param_name']?.toString() ?? '',
-            t['comparator']?.toString() ?? '==', t['value'].toString()) ??
+            t['comparator']?.toString() ?? '==',
+            t['value'].toString()) ??
         'When $name.${t['param_name'] ?? ''} '
-        '${t['comparator'] ?? '=='} ${t['value']}';
+            '${t['comparator'] ?? '=='} ${t['value']}';
   }
 
   /// One-line "what it does", e.g. "bedroom light → ON".
@@ -628,8 +629,8 @@ class _AutomationsScreenState extends ConsumerState<AutomationsScreen> {
         final on = (r.config['params'] as Map?)?['Power'] == true;
         parts.add('${_deviceLabel(r.config)} → ${on ? 'ON' : 'OFF'}');
       } else if (r.type == 'ACTIVATE_SCENE') {
-        parts.add(AppLocalizations.of(context)?.activateScene ??
-            'Activate scene');
+        parts.add(
+            AppLocalizations.of(context)?.activateScene ?? 'Activate scene');
       } else {
         parts.add(r.type);
       }
@@ -675,12 +676,13 @@ class _AutomationsScreenState extends ConsumerState<AutomationsScreen> {
         borderRadius: BorderRadius.circular(V3Radius.xl),
         border: Border.all(color: V3Colors.border),
       ),
-      child:  Column(
+      child: Column(
         children: [
           Icon(Icons.bolt_outlined, size: 32, color: V3Colors.dim),
           SizedBox(height: V3Spacing.sm),
-          Text(AppLocalizations.of(context)?.noAutomationsYet ??
-              'No automations yet',
+          Text(
+              AppLocalizations.of(context)?.noAutomationsYet ??
+                  'No automations yet',
               style:
                   TextStyle(color: V3Colors.ink, fontWeight: FontWeight.w600)),
           SizedBox(height: 4),

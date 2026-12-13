@@ -19,8 +19,7 @@ import '../device_detail/node_models.dart';
 import '../device_detail/node_service.dart';
 import '../../l10n/app_localizations.dart';
 
-final energyProvider =
-    FutureProvider.family<NodeEnergySummary, String>(
+final energyProvider = FutureProvider.family<NodeEnergySummary, String>(
   (ref, nodeId) => ref.read(nodeServiceProvider).getEnergy(nodeId),
 );
 
@@ -47,7 +46,11 @@ class _EnergyScreenState extends ConsumerState<EnergyScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkEntitlement());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // See more_screen.dart: the shell can be torn down before this runs.
+      if (!mounted) return;
+      _checkEntitlement();
+    });
   }
 
   Future<void> _checkEntitlement() async {
@@ -101,8 +104,9 @@ class _EnergyScreenState extends ConsumerState<EnergyScreen> {
       appBar: _appBar(context),
       body: SafeArea(
         child: energyAsync.when(
-          loading: () =>  Center(
-            child: CircularProgressIndicator(color: V3Colors.primary, strokeWidth: 3),
+          loading: () => Center(
+            child: CircularProgressIndicator(
+                color: V3Colors.primary, strokeWidth: 3),
           ),
           error: (err, _) => Center(
             child: Padding(
@@ -110,7 +114,7 @@ class _EnergyScreenState extends ConsumerState<EnergyScreen> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                   Icon(Icons.error_outline, size: 48, color: V3Colors.error),
+                  Icon(Icons.error_outline, size: 48, color: V3Colors.error),
                   const SizedBox(height: V3Spacing.md),
                   Text(
                       AppLocalizations.of(context)?.failedToLoadEnergy ??
@@ -167,11 +171,14 @@ class _EnergyScreenState extends ConsumerState<EnergyScreen> {
             padding: const EdgeInsets.all(V3Spacing.lg),
             child: Column(
               children: [
-                 Text(AppLocalizations.of(context)?.currentPower ?? 'Current Power', style: TextStyle(
-                  color: V3Colors.textSecondary,
-                  fontSize: V3Typography.labelSize,
-                  fontWeight: FontWeight.w500,
-                )),
+                Text(
+                    AppLocalizations.of(context)?.currentPower ??
+                        'Current Power',
+                    style: TextStyle(
+                      color: V3Colors.textSecondary,
+                      fontSize: V3Typography.labelSize,
+                      fontWeight: FontWeight.w500,
+                    )),
                 const SizedBox(height: V3Spacing.sm),
                 // Animated number
                 TweenAnimationBuilder<double>(
@@ -181,7 +188,7 @@ class _EnergyScreenState extends ConsumerState<EnergyScreen> {
                   builder: (context, value, _) {
                     return Text(
                       '${value.toStringAsFixed(1)} W',
-                      style:  TextStyle(
+                      style: TextStyle(
                         color: V3Colors.primary,
                         fontSize: V3Typography.displaySize,
                         fontWeight: FontWeight.w700,
@@ -217,12 +224,13 @@ class _EnergyScreenState extends ConsumerState<EnergyScreen> {
                     padding: const EdgeInsets.all(V3Spacing.md),
                     child: Column(
                       children: [
-                         Icon(Icons.bolt, color: V3Colors.warning, size: 24),
+                        Icon(Icons.bolt, color: V3Colors.warning, size: 24),
                         const SizedBox(height: V3Spacing.sm),
-                         Text(AppLocalizations.of(context)?.energy ?? 'Energy', style: TextStyle(
-                          color: V3Colors.textSecondary,
-                          fontSize: V3Typography.captionSize,
-                        )),
+                        Text(AppLocalizations.of(context)?.energy ?? 'Energy',
+                            style: TextStyle(
+                              color: V3Colors.textSecondary,
+                              fontSize: V3Typography.captionSize,
+                            )),
                         Text('${energyKwh.toStringAsFixed(2)} kWh',
                             style: Theme.of(context).textTheme.titleLarge),
                       ],
@@ -237,14 +245,16 @@ class _EnergyScreenState extends ConsumerState<EnergyScreen> {
                     padding: const EdgeInsets.all(V3Spacing.md),
                     child: Column(
                       children: [
-                         Icon(Icons.payments_outlined, color: V3Colors.success, size: 24),
+                        Icon(Icons.payments_outlined,
+                            color: V3Colors.success, size: 24),
                         const SizedBox(height: V3Spacing.sm),
-                         Text(AppLocalizations.of(context)?.cost ?? 'Cost', style: TextStyle(
-                          color: V3Colors.textSecondary,
-                          fontSize: V3Typography.captionSize,
-                        )),
+                        Text(AppLocalizations.of(context)?.cost ?? 'Cost',
+                            style: TextStyle(
+                              color: V3Colors.textSecondary,
+                              fontSize: V3Typography.captionSize,
+                            )),
                         Text(EtbFormatter.format(costEtb, 'am'),
-                            style:  TextStyle(
+                            style: TextStyle(
                               color: V3Colors.success,
                               fontSize: V3Typography.titleSize,
                               fontWeight: FontWeight.w700,
@@ -280,7 +290,8 @@ class _EnergyScreenState extends ConsumerState<EnergyScreen> {
                       '$days days',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        color: isSelected ? Colors.white : V3Colors.textSecondary,
+                        color:
+                            isSelected ? Colors.white : V3Colors.textSecondary,
                         fontSize: V3Typography.labelSize,
                         fontWeight: FontWeight.w500,
                       ),
@@ -300,8 +311,10 @@ class _EnergyScreenState extends ConsumerState<EnergyScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(AppLocalizations.of(context)?.energyHistoryDays(_selectedDays) ??
-                    'Energy History ($_selectedDays days)',
+                Text(
+                    AppLocalizations.of(context)
+                            ?.energyHistoryDays(_selectedDays) ??
+                        'Energy History ($_selectedDays days)',
                     style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: V3Spacing.md),
                 SizedBox(
@@ -318,10 +331,15 @@ class _EnergyScreenState extends ConsumerState<EnergyScreen> {
         Card(
           child: ListTile(
             contentPadding: const EdgeInsets.all(V3Spacing.md),
-            leading:  Icon(Icons.warning_amber, color: V3Colors.warning, size: 28),
-            title: Text(AppLocalizations.of(context)?.anomalyDetection ?? 'Anomaly Detection', style: Theme.of(context).textTheme.titleMedium),
-            subtitle: Text(AppLocalizations.of(context)?.anomalySubtitle ??
-                'Alerts when consumption is 3x above 7-day baseline',
+            leading:
+                Icon(Icons.warning_amber, color: V3Colors.warning, size: 28),
+            title: Text(
+                AppLocalizations.of(context)?.anomalyDetection ??
+                    'Anomaly Detection',
+                style: Theme.of(context).textTheme.titleMedium),
+            subtitle: Text(
+                AppLocalizations.of(context)?.anomalySubtitle ??
+                    'Alerts when consumption is 3x above 7-day baseline',
                 style: Theme.of(context).textTheme.bodySmall),
           ),
         ),
@@ -333,15 +351,19 @@ class _EnergyScreenState extends ConsumerState<EnergyScreen> {
             padding: const EdgeInsets.all(V3Spacing.md),
             child: Row(
               children: [
-                 Icon(Icons.trending_up, color: V3Colors.primary, size: 28),
+                Icon(Icons.trending_up, color: V3Colors.primary, size: 28),
                 const SizedBox(width: V3Spacing.md),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(AppLocalizations.of(context)?.monthlyProjection ?? 'Monthly Projection', style: Theme.of(context).textTheme.titleMedium),
                       Text(
-                        AppLocalizations.of(context)?.atCurrentRateKwh((energyKwh * 30).toStringAsFixed(1)) ??
+                          AppLocalizations.of(context)?.monthlyProjection ??
+                              'Monthly Projection',
+                          style: Theme.of(context).textTheme.titleMedium),
+                      Text(
+                        AppLocalizations.of(context)?.atCurrentRateKwh(
+                                (energyKwh * 30).toStringAsFixed(1)) ??
                             'At current rate, ~${(energyKwh * 30).toStringAsFixed(1)} kWh this month',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
@@ -350,7 +372,7 @@ class _EnergyScreenState extends ConsumerState<EnergyScreen> {
                 ),
                 Text(
                   EtbFormatter.format(costEtb * 30, 'am'),
-                  style:  TextStyle(
+                  style: TextStyle(
                     color: V3Colors.primary,
                     fontSize: V3Typography.bodySize,
                     fontWeight: FontWeight.w700,
@@ -368,7 +390,8 @@ class _EnergyScreenState extends ConsumerState<EnergyScreen> {
     // Generate placeholder data based on selected period
     final spots = List.generate(_selectedDays, (i) {
       // Simulated energy data with some variation
-      return FlSpot(i.toDouble(), 1.2 + (i % 5) * 0.3 + (i / _selectedDays) * 0.8);
+      return FlSpot(
+          i.toDouble(), 1.2 + (i % 5) * 0.3 + (i / _selectedDays) * 0.8);
     });
 
     return LineChart(
@@ -384,16 +407,17 @@ class _EnergyScreenState extends ConsumerState<EnergyScreen> {
         ),
         titlesData: FlTitlesData(
           leftTitles: AxisTitles(
-            axisNameWidget:  Text('kWh', style: TextStyle(
-              color: V3Colors.textSecondary,
-              fontSize: V3Typography.captionSize,
-            )),
+            axisNameWidget: Text('kWh',
+                style: TextStyle(
+                  color: V3Colors.textSecondary,
+                  fontSize: V3Typography.captionSize,
+                )),
             sideTitles: SideTitles(
               showTitles: true,
               reservedSize: 30,
               getTitlesWidget: (value, meta) => Text(
                 value.toStringAsFixed(0),
-                style:  TextStyle(
+                style: TextStyle(
                   color: V3Colors.textSecondary,
                   fontSize: V3Typography.captionSize,
                 ),
@@ -407,15 +431,17 @@ class _EnergyScreenState extends ConsumerState<EnergyScreen> {
               interval: (_selectedDays / 4).ceil().toDouble(),
               getTitlesWidget: (value, meta) => Text(
                 'Day ${value.toInt() + 1}',
-                style:  TextStyle(
+                style: TextStyle(
                   color: V3Colors.textSecondary,
                   fontSize: V3Typography.captionSize,
                 ),
               ),
             ),
           ),
-          rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          rightTitles:
+              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          topTitles:
+              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
         ),
         borderData: FlBorderData(show: false),
         lineBarsData: [
@@ -437,7 +463,7 @@ class _EnergyScreenState extends ConsumerState<EnergyScreen> {
               return touchedSpots.map((spot) {
                 return LineTooltipItem(
                   '${spot.y.toStringAsFixed(2)} kWh',
-                   TextStyle(
+                  TextStyle(
                     color: V3Colors.textPrimary,
                     fontSize: V3Typography.labelSize,
                     fontWeight: FontWeight.w600,

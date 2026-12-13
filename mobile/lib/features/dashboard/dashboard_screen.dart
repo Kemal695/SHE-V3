@@ -29,16 +29,14 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/theme/v3_design_tokens.dart';
 import '../../core/widgets/she_kit.dart';
+import '../../core/entitlements/quota_service.dart' show quotaEpochProvider;
 import '../../core/network/api_error.dart';
 import '../../core/network/active_home.dart' show resolveActiveHomeId;
 import '../../core/network/ws_client.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../device_detail/device_groups.dart'
-    show
-        GroupEditResult,
-        GroupEditorDialog,
-        nodeDeviceGroupsProvider;
+    show GroupEditResult, GroupEditorDialog, nodeDeviceGroupsProvider;
 import '../device_detail/node_models.dart'
     show DeviceGroup, NodeDevice, NodeSummary;
 import '../device_detail/node_service.dart';
@@ -53,9 +51,15 @@ import 'widgets/home_groups_card.dart';
 import 'widgets/quick_actions_sheet.dart';
 import 'widgets/scenes_row.dart';
 
-final homeNodesProvider =
-    FutureProvider.family<List<NodeSummary>, String>(
-  (ref, homeId) => ref.read(nodeServiceProvider).listNodesByHome(homeId),
+/// Node summaries for one home. Watches [quotaEpochProvider] so that a keeper
+/// change (or any sweep-driven lock change) refetches the nodes — and, through
+/// them, the flat device list on the Devices tab — instead of leaving stale
+/// `is_locked` flags on screen.
+final homeNodesProvider = FutureProvider.family<List<NodeSummary>, String>(
+  (ref, homeId) {
+    ref.watch(quotaEpochProvider);
+    return ref.read(nodeServiceProvider).listNodesByHome(homeId);
+  },
 );
 
 class DashboardScreen extends ConsumerStatefulWidget {
@@ -78,6 +82,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      // See more_screen.dart: logging out disposes every shell branch in one
+      // frame while these callbacks are still queued. `ref` is dead by then.
+      if (!mounted) return;
       // Pass the home so the socket auto-subscribes. A bare connect() produced a
       // live socket that was subscribed to NOTHING, so no node.state /
       // energy.update / node.presence events ever reached the UI.
@@ -156,8 +163,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Widget _buildContent(List<NodeSummary> nodes) {
     final wsUp = ref.watch(wsConnectedProvider);
     final scenesAsync = ref.watch(homeScenesProvider(_homeId));
-    final online = nodes.where((n) => n.isOnline).length;
-    final offline = nodes.length - online;
+    // V53 — a paused board is physically reachable but not operable, so it
+    // counts as neither "online" nor "offline". Counting it as online is what
+    // made the free plan look untouched.
+    final online = nodes.where((n) => n.isOnline && !n.isLocked).length;
+    final offline = nodes.where((n) => !n.isOnline).length;
 
     return CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -169,7 +179,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             total: nodes.length,
             // The bell used to push /more, which was simply the wrong screen.
             // Design sheet screen 15 is the real target.
-            onNotifications: () => context.push('/notifications?homeId=$_homeId'),
+            onNotifications: () =>
+                context.push('/notifications?homeId=$_homeId'),
             onProfile: () => context.push('/more'),
             hasUnread: ref.watch(unreadNotificationCountProvider) > 0,
           ),
@@ -359,8 +370,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           content: Text(existing == null
               ? l10n?.groupCreated(result.name, result.deviceIds.length) ??
                   '${result.name} created · ${result.deviceIds.length} device(s)'
-              : l10n?.groupUpdated(result.name) ??
-                  '${result.name} updated'),
+              : l10n?.groupUpdated(result.name) ?? '${result.name} updated'),
         ));
       } catch (e) {
         if (!mounted) return;
@@ -432,10 +442,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   /// Activate a scene and report the real outcome from the backend
   /// ({acceptedCount, failed[]}) instead of a fake "Activating scene..." toast.
   Future<void> _activateScene(String sceneId, List<Scene> scenes) async {
-    final name = scenes
-        .where((s) => s.id == sceneId)
-        .map((s) => s.name)
-        .firstOrNull;
+    final name =
+        scenes.where((s) => s.id == sceneId).map((s) => s.name).firstOrNull;
     try {
       final result = await ref.read(sceneServiceProvider).activate(sceneId);
       if (!mounted) return;
@@ -448,7 +456,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           : l10n?.scenePartlyApplied(displayName, result.acceptedCount,
                   result.failed.length, result.failed.join(', ')) ??
               '$displayName partly applied · ${result.acceptedCount} ok, '
-              '${result.failed.length} failed: ${result.failed.join(', ')}';
+                  '${result.failed.length} failed: ${result.failed.join(', ')}';
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
