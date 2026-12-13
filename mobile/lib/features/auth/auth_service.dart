@@ -13,6 +13,10 @@ import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import '../../core/constants/api_constants.dart';
 import '../../core/logging/app_logger.dart';
 import '../../core/network/dio_client.dart';
+import '../../core/network/ws_client.dart';
+import '../../core/offline/command_queue.dart';
+import '../../core/entitlements/entitlement_service.dart';
+import '../../core/entitlements/quota_service.dart';
 import '../../core/session/session_epoch.dart';
 import '../../core/storage/secure_storage.dart';
 import '../../core/storage/settings_store.dart';
@@ -245,6 +249,12 @@ class AuthService {
   }
 
   Future<void> logout() async {
+    // V3.4 review M16 — read the refresh token BEFORE sessionCleanup wipes it.
+    // The old order cleaned first and then sent a null token, which the
+    // backend's @NotBlank check rejected: the server-side revocation never ran,
+    // so the token stayed valid after logout on a shared device.
+    final refreshToken = await SecureStorage.getRefreshToken();
+
     // MOB-07 fix — wipe EVERYTHING the session left on disk, not just the
     // auth tokens: device PoPs (Hive), queued commands, the LAN board
     // registry and cached profile data. Re-login starts from a clean slate.
@@ -256,7 +266,6 @@ class AuthService {
       appLogger.w('logout: session cleanup failed: $e');
     }
     final dio = ref.read(dioProvider);
-    final refreshToken = await SecureStorage.getRefreshToken();
     try {
       await dio.post(ApiConstants.authLogout, data: {
         'refresh_token': refreshToken,
@@ -267,6 +276,13 @@ class AuthService {
     }
     await SecureStorage.clearAll();
     ref.read(accessTokenProvider.notifier).state = null;
+    // V3.4 review M16 — reset every session-scoped provider: the plan card,
+    // quota and queued commands of the previous account must not survive into
+    // the next login, and the live socket must stop delivering its events.
+    ref.invalidate(entitlementsProvider);
+    ref.invalidate(quotaProvider);
+    ref.read(commandQueueProvider.notifier).clear();
+    ref.invalidate(wsClientProvider);
     // Session boundary — see the note in `_applySession` / session_epoch.dart.
     ref.read(sessionEpochProvider.notifier).state++;
   }

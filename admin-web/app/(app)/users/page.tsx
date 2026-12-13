@@ -17,7 +17,7 @@
 // session intact is both safer and reversible.
 // =============================================================================
 
-import { useState } from 'react';
+import { useDeferredValue, useState } from 'react';
 import Link from 'next/link';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -44,11 +44,16 @@ export default function UsersPage() {
   const [impersonationTarget, setImpersonationTarget] = useState<User | null>(null);
   const queryClient = useQueryClient();
 
+  // V3.4 review H13 — search on the SERVER. The page used to load the first
+  // 100 users and filter them in the browser, so user #101+ was unreachable
+  // and the search box silently missed them. usersApi.search already existed;
+  // it just was never wired in here.
+  const deferredSearch = useDeferredValue(search);
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['users'],
-    // API max page size is 100. The search box filters client-side, so anything
-    // beyond the loaded page is unreachable — load the maximum up front.
-    queryFn: () => usersApi.list(0, 100),
+    queryKey: ['users', deferredSearch],
+    queryFn: () => deferredSearch
+      ? usersApi.search(deferredSearch, 100)
+      : usersApi.list(0, 100),
   });
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['users'] });
@@ -114,10 +119,8 @@ export default function UsersPage() {
     }
   };
 
-  const users = (data?.data || []).filter((u: User) =>
-    !search || u.email.includes(search) || (u.full_name || '').includes(search)
-  );
-  const loadedCount = data?.data?.length ?? 0;
+  const users = data?.data || [];
+  const loadedCount = users.length;
   const totalUsers = data?.meta?.total ?? loadedCount;
   const truncated = totalUsers > loadedCount;
 
