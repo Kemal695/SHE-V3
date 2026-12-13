@@ -42,7 +42,19 @@ class AppLogger {
       if (stackTrace != null) debugPrint('$stackTrace');
     } else {
       // Release: warnings and errors only.
-      if (level != AppLogLevel.debug) dev.log(line, name: 'she');
+      //
+      // `dev.log` alone is NOT enough: it goes through the VM-service
+      // developer stream, which an AOT release build has no listener for, so
+      // the line is silently dropped and the shipped app becomes a black box
+      // — a widget that throws in release shows "Something went wrong" with
+      // no way to learn what actually failed. `debugPrint` writes to stdout,
+      // which Android forwards to logcat under the `flutter` tag, so the
+      // message (and stack) survive into a release build.
+      if (level != AppLogLevel.debug) {
+        dev.log(line, name: 'she');
+        debugPrint(line);
+        if (stackTrace != null) debugPrint('$stackTrace');
+      }
     }
   }
 }

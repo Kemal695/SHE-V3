@@ -43,7 +43,8 @@ Future<void> main() async {
     FlutterError.presentError(details); // keep the debug-console behaviour
   };
   PlatformDispatcher.instance.onError = (error, stack) {
-    appLogger.e('Uncaught platform error: $error', error: error, stackTrace: stack);
+    appLogger.e('Uncaught platform error: $error',
+        error: error, stackTrace: stack);
     return true; // handled — the app keeps running
   };
   ErrorWidget.builder = (details) {

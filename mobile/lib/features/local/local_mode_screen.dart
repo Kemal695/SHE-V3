@@ -37,6 +37,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/entitlements/quota_service.dart'
+    show isDevicePausedByQuotaFromWidget;
 import '../../core/local/local_control_service.dart';
 import '../../core/local/local_models.dart';
 import '../../core/network/device_kind.dart' show kindFromDeviceType;
@@ -248,6 +250,16 @@ class _LocalModeScreenState extends ConsumerState<LocalModeScreen> {
     // One command per device at a time — a double tap would otherwise send two
     // opposing commands and the last one wins by luck.
     if (_busy.contains(name)) return;
+    if (await isDevicePausedByQuotaFromWidget(ref, deviceName: name)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('This device is paused — your plan limit was exceeded.'),
+          ),
+        );
+      }
+      return;
+    }
     setState(() => _busy.add(name));
     final accepted = await _svc.sendCommand(
       deviceName: name,

@@ -147,15 +147,101 @@ final quotaProvider = FutureProvider<QuotaSnapshot>((ref) async {
   return QuotaSnapshot.fromJson(Map<String, dynamic>.from(body));
 });
 
+/// Bumped whenever the set of paused resources can have changed (keeper save,
+/// plan change, sweep). Resource-list providers — [homeNodesProvider] and the
+/// flat device list built on it — watch this so a keeper choice shows up on the
+/// Devices tab immediately instead of after the next manual refresh.
+///
+/// The quota snapshot alone is not enough: the device rows carry their own
+/// `is_locked` flag from `/nodes/{id}/devices`, a different request. Invalidating
+/// only [quotaProvider] refreshed the banner but left the device list stale,
+/// which is exactly the "saved my choices, nothing changed" report.
+final quotaEpochProvider = StateProvider<int>((ref) => 0);
+
 /// Read without letting a failure block the caller (same contract as
 /// [readEntitlementsOrNull]).
-Future<QuotaSnapshot?> readQuotaOrNull(WidgetRef ref) async {
+Future<QuotaSnapshot?> _readQuotaSafely(
+    Future<QuotaSnapshot> Function() read) async {
   try {
-    return await ref.read(quotaProvider.future);
+    return await read();
   } catch (e) {
     appLogger.d('quota read failed, treating as none: $e');
     return null;
   }
+}
+
+Future<QuotaSnapshot?> readQuotaOrNull(WidgetRef ref) =>
+    _readQuotaSafely(() => ref.read(quotaProvider.future));
+
+/// Same read for notifier/provider contexts, where `ref` is a [Ref] rather
+/// than a [WidgetRef]. Riverpod's Ref and WidgetRef are separate interfaces.
+Future<QuotaSnapshot?> readQuotaOrNullFromRef(Ref ref) =>
+    _readQuotaSafely(() => ref.read(quotaProvider.future));
+
+/// Raised when a command targets a device the current plan has paused.
+///
+/// The cloud write path already rejects these with `RESOURCE_LOCKED`, but the
+/// app's local-first path talks straight to the board and would otherwise be
+/// a side door around the plan limit. Local command senders must check
+/// [isDevicePausedByQuota] before calling `LocalControlService.sendCommand`.
+class QuotaPausedDevice implements Exception {
+  const QuotaPausedDevice(this.deviceLabel);
+
+  final String deviceLabel;
+
+  @override
+  String toString() => 'This device is paused — your plan limit was exceeded.';
+}
+
+bool _devicePaused(
+  QuotaSnapshot? snapshot, {
+  String? deviceId,
+  String? deviceName,
+}) {
+  if (snapshot == null) return false;
+
+  for (final key in snapshot.keys) {
+    if (key.key != 'devices.total') continue;
+    for (final resource in key.resources) {
+      if (!resource.locked) continue;
+      if (deviceId != null && resource.id == deviceId) return true;
+      if (deviceName != null &&
+          resource.name.toLowerCase() == deviceName.toLowerCase()) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/// True when the live quota snapshot marks this device as soft-paused.
+///
+/// Fail open when the snapshot cannot be read: local-first control is meant to
+/// keep working offline, and a transient quota fetch failure must not turn the
+/// whole house into a dead UI. The cloud path remains the enforcement authority.
+Future<bool> isDevicePausedByQuota(
+  Ref ref, {
+  String? deviceId,
+  String? deviceName,
+}) async {
+  return _devicePaused(
+    await readQuotaOrNullFromRef(ref),
+    deviceId: deviceId,
+    deviceName: deviceName,
+  );
+}
+
+/// Widget-side variant of [isDevicePausedByQuota].
+Future<bool> isDevicePausedByQuotaFromWidget(
+  WidgetRef ref, {
+  String? deviceId,
+  String? deviceName,
+}) async {
+  return _devicePaused(
+    await readQuotaOrNull(ref),
+    deviceId: deviceId,
+    deviceName: deviceName,
+  );
 }
 
 /// The customer's "keep these" choice for one key. Returns true on success;
@@ -172,6 +258,10 @@ Future<bool> setQuotaKeepers(
     // (a lock stops counting as "used").
     ref.invalidate(quotaProvider);
     ref.invalidate(entitlementsProvider);
+    // The device/node lists carry their own `is_locked` flags from a different
+    // endpoint, so they must be told to refetch too — otherwise the keeper
+    // choice silently applies in the DB while the Devices tab looks untouched.
+    ref.read(quotaEpochProvider.notifier).state++;
     return true;
   } catch (e) {
     appLogger.w('keeper save failed for $key: $e');

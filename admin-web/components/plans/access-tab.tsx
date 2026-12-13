@@ -1397,7 +1397,7 @@ function CreateOverrideModal({
             <p className="text-xs text-error">{friendlyError(mutation.error, 'Could not add the benefit')}</p>
           )}
 
-          <div className="flex justify-end gap-2">
+          <div className="sticky bottom-0 -mx-5 -mb-5 mt-4 flex justify-end gap-2 border-t border-white/5 bg-surface px-5 py-4">
             <Button variant="ghost" onClick={onClose}>Cancel</Button>
             <Button onClick={submit} disabled={!canSubmit} loading={mutation.isPending}>
               Add benefit

@@ -63,8 +63,10 @@ class PlanCard extends ConsumerWidget {
         if (ents[key] != null) _quotaRow(context, ents[key]!, label),
     ];
 
-    final upgrade =
-        plan.isFree || !plan.isActive; // Free, or paid but no longer ACTIVE.
+    // Always offer a route to the plan picker. It used to be gated to Free /
+    // inactive plans, so a paying customer had no way to change or compare
+    // plans — the only button they saw was "Choose what stays active".
+    final showPlansButton = true;
 
     return SHECard(
       padding: const EdgeInsets.all(V3Spacing.md),
@@ -146,16 +148,16 @@ class PlanCard extends ConsumerWidget {
             const SizedBox(height: V3Spacing.md),
             _overQuotaBanner(context, overKey, l10n),
           ],
-          if (upgrade) ...[
+          if (showPlansButton) ...[
             const SizedBox(height: V3Spacing.md),
             SizedBox(
               width: double.infinity,
               child: FilledButton(
                 onPressed: () => context.push('/plans'),
                 child: Text(
-                  // status == null is the Free fallback (nothing was ever
-                  // subscribed to) — that customer upgrades. A paid plan that
-                  // lapsed still names a plan, so it gets "View plans".
+                  // Free (no subscription row) upgrades; every named plan —
+                  // including an ACTIVE paid one — opens the picker to change
+                  // or compare plans.
                   plan.status == null
                       ? (l10n?.upgrade ?? 'Upgrade')
                       : (l10n?.viewPlans ?? 'View plans'),

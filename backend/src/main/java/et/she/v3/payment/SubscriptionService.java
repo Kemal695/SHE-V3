@@ -48,7 +48,13 @@ public class SubscriptionService {
             return new CurrentSubscriptionResponse(null, "B2C_FREE", "ACTIVE", null, null, true);
         }
 
-        Optional<Subscription> sub = subscriptionRepository.findByTenantIdAndStatus(user.tenantId(), "ACTIVE");
+        // The payer's own row first. A B2C tenant can hold several ACTIVE rows,
+        // so the tenant-wide lookup must be the newest-row variant, never the
+        // scalar Optional lookup (which throws with >1 row).
+        Optional<Subscription> sub = (user.userId() == null
+                ? Optional.<Subscription>empty()
+                : subscriptionRepository.findByCustomerUserIdAndStatus(user.userId(), "ACTIVE"))
+                .or(() -> subscriptionRepository.findLatestByTenantIdAndStatus(user.tenantId(), "ACTIVE"));
         if (sub.isEmpty()) {
             // No active subscription — default to FREE
             return new CurrentSubscriptionResponse(null, "B2C_FREE", "ACTIVE", null, null, true);
@@ -91,7 +97,7 @@ public class SubscriptionService {
         Optional<Subscription> sub = (user.userId() == null
                 ? Optional.<Subscription>empty()
                 : subscriptionRepository.findByCustomerUserIdAndStatus(user.userId(), "ACTIVE"))
-                .or(() -> subscriptionRepository.findByTenantIdAndStatus(user.tenantId(), "ACTIVE"));
+                .or(() -> subscriptionRepository.findLatestByTenantIdAndStatus(user.tenantId(), "ACTIVE"));
 
         Subscription s = sub.orElseThrow(() -> new SheException("NOT_FOUND",
                 "There is no active subscription to cancel", 404));
@@ -124,7 +130,7 @@ public class SubscriptionService {
      */
     public boolean isPremium(UUID tenantId) {
         if (tenantId == null) return false;
-        return subscriptionRepository.findByTenantIdAndStatus(tenantId, "ACTIVE")
+        return subscriptionRepository.findLatestByTenantIdAndStatus(tenantId, "ACTIVE")
                 .map(s -> !"B2C_FREE".equals(s.getPlan()) &&
                           (s.getExpiresAt() == null || s.getExpiresAt().isAfter(Instant.now())))
                 .orElse(false);
