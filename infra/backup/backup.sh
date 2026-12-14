@@ -30,7 +30,8 @@ fail() {
 }
 
 main() {
-  local dest="$BACKUP_DIR/base-$(stamp)"
+  local dest
+  dest="$BACKUP_DIR/base-$(stamp)"
   mkdir -p "$dest"
   log "base backup -> $dest"
 
