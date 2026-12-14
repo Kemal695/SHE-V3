@@ -3,6 +3,8 @@ package et.she.v3.entitlement;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import et.she.v3.errors.SheException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,6 +47,8 @@ import java.util.UUID;
  */
 @Service
 public class CampaignService {
+
+    private static final Logger log = LoggerFactory.getLogger(CampaignService.class);
 
     /** Campaign lifecycle, mirroring the {@code promotion_campaigns.status} CHECK. */
     public enum Status { DRAFT, ACTIVE, ENDED, CANCELED }
@@ -345,12 +349,6 @@ public class CampaignService {
                 campaignId, tenantId).stream().findFirst().orElseThrow(() ->
                 new SheException("CAMPAIGN_NOT_FOUND", "No campaign " + campaignId, 404));
 
-        // V3.4 review H7 — enrollments are read by evaluate(customer) under the
-        // CUSTOMER's tenant window, so the row must carry the customer's tenant,
-        // not the acting admin's. Resolved here while the platform-admin window
-        // is still open; the actor tenant stays the campaign's owner above.
-        UUID rowTenantId = customerTenantId(customerId);
-
         if (!"ACTIVE".equals(c.get("status"))) {
             throw new SheException("CONFLICT_CAMPAIGN_STATE",
                     "Customers can only be enrolled in an ACTIVE campaign", 409);
@@ -360,6 +358,14 @@ public class CampaignService {
             throw new SheException("CONFLICT_CAMPAIGN_STATE",
                     "This campaign's window has ended", 409);
         }
+
+        // V3.4 review H7 — enrollments are read by evaluate(customer) under the
+        // CUSTOMER's tenant window, so the row must carry the customer's tenant,
+        // not the acting admin's. Resolved here while the platform-admin window
+        // is still open; the actor tenant stays the campaign's owner above.
+        // Resolve only after the campaign guards, so an invalid campaign reports
+        // CONFLICT_CAMPAIGN_STATE rather than a customer lookup failure.
+        UUID rowTenantId = customerTenantId(customerId);
 
         boolean exclusive = Boolean.TRUE.equals(c.get("exclusive"));
         if (exclusive) {

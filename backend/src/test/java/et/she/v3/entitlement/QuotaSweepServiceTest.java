@@ -299,15 +299,20 @@ class QuotaSweepServiceTest {
             rows.add(row(UUID.randomUUID(), true, false, T0.minusSeconds(1000 + i)));
         }
         givenRows("devices.total", rows);
+        // The first pass already marked the key ENFORCED; grace has elapsed.
+        givenState("devices.total", new QuotaSweepService.StateRow(
+                T0.minusSeconds(20L * 24 * 3600), T0.minusSeconds(6L * 24 * 3600), "ENFORCED"));
 
         List<QuotaSweepService.SweepOutcome> out = svc().sweepCustomer(CUSTOMER, "GRACE_EXPIRED");
 
         QuotaSweepService.SweepOutcome devices = outcome(out, "devices.total");
-        assertEquals("LOCKED", devices.state());
+        assertEquals("ENFORCED", devices.state());
         assertEquals(0, devices.released());
         // No release, no fresh grace state, no re-lock — the second pass is a no-op.
+        // Scoped to devices.total: the other keys have no cap and legitimately
+        // release their own (empty) lock sets.
         verify(jdbc, org.mockito.Mockito.never())
-                .update(contains("DELETE FROM quota_locks"), any(Object[].class));
+                .update(contains("DELETE FROM quota_locks"), eq(CUSTOMER), eq("devices.total"));
         verify(jdbc, org.mockito.Mockito.never())
                 .update(contains("INSERT INTO quota_states"), any(Object[].class));
         verify(jdbc, org.mockito.Mockito.never())

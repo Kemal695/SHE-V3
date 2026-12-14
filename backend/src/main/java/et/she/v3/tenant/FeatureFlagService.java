@@ -4,6 +4,7 @@ import et.she.v3.entity.FeatureFlag;
 import et.she.v3.errors.SheException;
 import et.she.v3.repository.FeatureFlagRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
