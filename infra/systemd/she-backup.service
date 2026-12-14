@@ -1,0 +1,10 @@
+[Unit]
+Description=SHE V3 nightly database backup
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=postgres
+Environment=SHE_BACKUP_DIR=/var/lib/she/backups
+Environment=SHE_BACKUP_METRICS_FILE=/var/lib/node_exporter/textfile/she_backup.prom
+ExecStart=/opt/she/infra/backup/backup.sh

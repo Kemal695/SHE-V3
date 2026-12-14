@@ -20,6 +20,26 @@ import type { NextConfig } from 'next';
 const API_TARGET = process.env.PROXY_API_TARGET ?? 'http://localhost:8080';
 
 const nextConfig: NextConfig = {
+  // V3.4 review M13 — the console's refresh token lives in a JS-readable
+  // cookie, so a strict CSP and the standard hardening headers matter: without
+  // them a single injected script could read it, and the console could be
+  // framed (clickjacking of Terminate / Factory reset).
+  async headers() {
+    return [
+      {
+        source: '/:path*',
+        headers: [
+          { key: 'Content-Security-Policy', value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'" },
+          { key: 'X-Frame-Options', value: 'DENY' },
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
+          { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains' },
+        ],
+      },
+    ];
+  },
+  poweredByHeader: false,
   async rewrites() {
     return [
       {

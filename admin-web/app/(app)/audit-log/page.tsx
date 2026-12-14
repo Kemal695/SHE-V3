@@ -26,10 +26,14 @@ export default function AuditLogPage() {
   const [actionFilter, setActionFilter] = useState('');
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState('');
+  // V3.4 review M13 — page through the audit log instead of freezing at the
+  // newest 50 rows; the API already supports page/actor_type.
+  const [page, setPage] = useState(0);
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['audit-log', actionFilter],
-    queryFn: () => auditApi.list({ size: 50, action: actionFilter || undefined }),
+    queryKey: ['audit-log', actionFilter, page],
+    queryFn: () => auditApi.list({ page, size: 50, action: actionFilter || undefined }),
   });
+  const total = data?.meta?.total ?? 0;
   const entries = (data?.data || []).filter((e: AuditLogEntry) =>
     !search || e.action.includes(search) || (e.actor_type || '').includes(search)
   );
@@ -101,7 +105,21 @@ export default function AuditLogPage() {
           </table>
         </Card>
       )}
-      <p className="text-xs text-text-secondary mt-3">Showing {entries.length} of {data?.meta?.total || 0} total · Retention: 2 years · Hash-chained (P1-19)</p>
+      <div className="flex items-center gap-3 mt-3">
+        <p className="text-xs text-text-secondary">
+          Showing {entries.length} of {total} total · Retention: 2 years · Hash-chained (P1-19)
+        </p>
+        {/* V3.4 review M13 — page through history instead of stopping at 50 rows */}
+        <button type="button" className="text-xs text-primary hover:underline disabled:opacity-40"
+                onClick={() => setPage(p => Math.max(0, p - 1))} disabled={page === 0}>
+          Previous
+        </button>
+        <span className="text-xs text-text-secondary">Page {page + 1}</span>
+        <button type="button" className="text-xs text-primary hover:underline disabled:opacity-40"
+                onClick={() => setPage(p => p + 1)} disabled={entries.length < 50}>
+          Next
+        </button>
+      </div>
     </>
   );
 }

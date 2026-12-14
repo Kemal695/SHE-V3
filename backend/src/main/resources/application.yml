@@ -98,7 +98,12 @@ spring:
 # =============================================================================
 server:
   port: ${SERVER_PORT:8080}
-  forward-headers-strategy: framework
+  # V3.4 review M1 — the framework strategy trusted the client-supplied
+  # left-most X-Forwarded-For, so rate-limit buckets were spoofable with a
+  # rotating XFF header. The native strategy only honours XFF from trusted
+  # internal proxies (Tomcat's default covers loopback + RFC1918), so
+  # getRemoteAddr() is the verified client address.
+  forward-headers-strategy: native
   shutdown: graceful                  # graceful drain on SIGTERM
   tomcat:
     threads:

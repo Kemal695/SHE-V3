@@ -134,8 +134,8 @@ services:
         aliases: [emqx-1]
     ports:
       - "8883:8883"     # MQTTS mTLS (devices)
-      - "18083:18083"   # dashboard
-      - "8083:8083"     # WebSocket (Phase 1+)
+      - "127.0.0.1:18083:18083"   # dashboard (V3.4 M17: loopback only)
+      - "127.0.0.1:8083:8083"     # WebSocket (V3.4 M17: loopback only)
     environment:
       EMQX_NODE__NAME: emqx@emqx-1.${COMPOSE_PROJECT_NAME:-she-v3}_she-mqtt
       EMQX_NODE__COOKIE: ${EMQX_NODE__COOKIE:-she_cluster_cookie_change_me}
@@ -230,7 +230,7 @@ services:
         aliases: [emqx-2]
     ports:
       - "8884:8883"     # second node MQTTS for testing
-      - "18084:18083"
+      - "127.0.0.1:18084:18083"
     environment:
       # identical config to emqx-1 (env vars inherited by Docker Compose merge)
       EMQX_NODE__NAME: emqx@emqx-2.${COMPOSE_PROJECT_NAME:-she-v3}_she-mqtt
@@ -318,7 +318,7 @@ services:
         aliases: [emqx-3]
     ports:
       - "8885:8883"
-      - "18085:18083"
+      - "127.0.0.1:18085:18083"
     environment:
       EMQX_NODE__NAME: emqx@emqx-3.${COMPOSE_PROJECT_NAME:-she-v3}_she-mqtt
       EMQX_NODE__COOKIE: ${EMQX_NODE__COOKIE:-she_cluster_cookie_change_me}

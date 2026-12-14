@@ -475,8 +475,16 @@ public class PaymentService {
                 return ClaimResult.alreadyPaid(payment);
             }
 
-            // Never complete on an amount we did not expect.
-            if (reportedAmount != null && payment.getAmountEtb() != null
+            // Never complete on an amount we did not expect. V3.4 review M10 —
+            // a gateway response with NO amount is refused too: completing a
+            // payment whose value was never confirmed is how a wrong (or zero)
+            // amount becomes a granted subscription.
+            if (reportedAmount == null) {
+                log.error("payment completion for {} refused: gateway reported no amount", paymentId);
+                throw new SheException("PAYMENT_AMOUNT_INVALID",
+                        "Gateway returned no amount for this payment — refusing to complete", 400);
+            }
+            if (payment.getAmountEtb() != null
                     && reportedAmount.compareTo(payment.getAmountEtb()) != 0) {
                 log.error("payment amount mismatch for {} — expected {} got {}",
                         paymentId, payment.getAmountEtb(), reportedAmount);
@@ -486,12 +494,18 @@ public class PaymentService {
             }
 
             // Claim BEFORE the side effect. The row count is the decision.
+            // V3.4 review M10 — claim from FAILED as well: when a charge.failed
+            // arrives before charge.success, the failure path has already set
+            // FAILED + PAST_DUE; a PENDING-only claim then reported the real
+            // payment as a duplicate and the customer stayed stranded. The
+            // revive path below restores ACTIVE and clears the grace markers.
             int claimed = (chapaRef != null && !chapaRef.isBlank())
                     ? jdbc.update("UPDATE payments SET status = 'PAID', paid_at = now(), "
                             + "chapa_ref = ?, updated_at = now() "
-                            + "WHERE id = ? AND status = 'PENDING'", chapaRef, paymentId)
+                            + "WHERE id = ? AND status IN ('PENDING', 'FAILED')", chapaRef, paymentId)
                     : jdbc.update("UPDATE payments SET status = 'PAID', paid_at = now(), "
-                            + "updated_at = now() WHERE id = ? AND status = 'PENDING'", paymentId);
+                            + "updated_at = now() WHERE id = ? AND status IN ('PENDING', 'FAILED')",
+                            paymentId);
             if (claimed == 0) {
                 return ClaimResult.alreadyPaid(payment);
             }
@@ -679,8 +693,13 @@ public class PaymentService {
         var existing = (payment.getUserId() == null
                         ? java.util.Optional.<Subscription>empty()
                         : subscriptionRepository.findByCustomerUserId(payment.getUserId()))
-                .or(() -> subscriptionRepository.findLatestByTenantIdAndStatus(
-                        payment.getTenantId(), "ACTIVE"));
+                // V3.4 review H4 — the tenant fallback is restricted to true
+                // tenant-level rows (customer_user_id IS NULL). The old lookup
+                // returned any customer's row — in the shared B2C tenant it
+                // threw with two active rows and rolled back the grant the
+                // customer had just paid for.
+                .or(() -> subscriptionRepository.findTenantLevelActive(
+                        payment.getTenantId(), "ACTIVE").stream().findFirst());
 
         // What the customer just bought, from the plan matrix the checkout
         // itself used. Null plan (legacy data) keeps whatever the row has.

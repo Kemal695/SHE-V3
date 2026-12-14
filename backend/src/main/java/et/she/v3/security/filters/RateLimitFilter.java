@@ -77,6 +77,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
             limitKey = RATE_LIMIT_PREFIX + "login:" + ip;
             maxRequests = 5;
             windowSeconds = 900;  // 15 min
+        } else if (path.startsWith("/api/v3/auth/verify-password")) {
+            // V3.4 review M1 — this endpoint accepts unlimited password guesses
+            // from a stolen access token and must not be a free brute-force
+            // oracle. 10 per minute per source address.
+            limitKey = RATE_LIMIT_PREFIX + "verify:" + ip;
+            maxRequests = 10;
+            windowSeconds = 60;
         } else if (path.startsWith("/api/admin/")) {
             // Admin rate limit: 100 per min per IP
             limitKey = RATE_LIMIT_PREFIX + "admin:" + ip;

@@ -281,6 +281,44 @@ class QuotaSweepServiceTest {
         verify(jdbc).update(contains("DELETE FROM quota_states"), eq(CUSTOMER), eq("devices.total"));
     }
 
+    // ── V3.4 review H5: the sweep must not release its own locks ──────────────
+
+    @Test
+    @DisplayName("H5 regression: already paused down to the limit — locks are HELD, not released")
+    void secondPassHoldsLocks() {
+        env.setProperty("ent.check.sweep.mode", "enforce");
+        givenTenant();
+        givenOtherKeysEmpty();
+        givenEffective(devices(5));
+        // 28 total, 23 locked by the first pass → active = 5 = limit.
+        List<QuotaSweepService.ResourceRow> rows = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            rows.add(row(UUID.randomUUID(), false, false, T0.minusSeconds(100 + i)));
+        }
+        for (int i = 0; i < 23; i++) {
+            rows.add(row(UUID.randomUUID(), true, false, T0.minusSeconds(1000 + i)));
+        }
+        givenRows("devices.total", rows);
+        // The first pass already marked the key ENFORCED; grace has elapsed.
+        givenState("devices.total", new QuotaSweepService.StateRow(
+                T0.minusSeconds(20L * 24 * 3600), T0.minusSeconds(6L * 24 * 3600), "ENFORCED"));
+
+        List<QuotaSweepService.SweepOutcome> out = svc().sweepCustomer(CUSTOMER, "GRACE_EXPIRED");
+
+        QuotaSweepService.SweepOutcome devices = outcome(out, "devices.total");
+        assertEquals("ENFORCED", devices.state());
+        assertEquals(0, devices.released());
+        // No release, no fresh grace state, no re-lock — the second pass is a no-op.
+        // Scoped to devices.total: the other keys have no cap and legitimately
+        // release their own (empty) lock sets.
+        verify(jdbc, org.mockito.Mockito.never())
+                .update(contains("DELETE FROM quota_locks"), eq(CUSTOMER), eq("devices.total"));
+        verify(jdbc, org.mockito.Mockito.never())
+                .update(contains("INSERT INTO quota_states"), any(Object[].class));
+        verify(jdbc, org.mockito.Mockito.never())
+                .update(contains("INSERT INTO quota_locks"), any(Object[].class));
+    }
+
     @Test
     @DisplayName("plan raised but still over quota: release only the surplus locks")
     void partialUpgradeReleasesOnlySurplusLocks() {

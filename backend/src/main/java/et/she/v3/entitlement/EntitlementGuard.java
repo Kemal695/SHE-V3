@@ -9,6 +9,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -96,7 +97,7 @@ public class EntitlementGuard {
      * {@code null} to let {@link UsageResolver} count.
      */
     public void assertWithinQuota(UUID customerUserId, String point, String key, Integer used) {
-        Mode mode = modeFor(point);
+        Mode mode = modeFor(point, tenantOfCustomer(customerUserId));
         if (mode == Mode.OFF) {
             return;
         }
@@ -246,6 +247,34 @@ public class EntitlementGuard {
     }
 
     // ── internals ─────────────────────────────────────────────────────────────
+
+    /**
+     * V3.4 review M6 — the environment property is the DEFAULT; a per-tenant DB
+     * flag named {@code ent_enforce_<point>} can kill the point for that tenant
+     * without a redeploy or restart (the flag rows are the same ones the admin
+     * console writes). This is the rollback lever the commercial rollout was
+     * missing: a bad rule can now be backed out per tenant in seconds.
+     */
+    public Mode modeFor(String point, UUID tenantId) {
+        Mode envMode = modeFor(point);
+        if (tenantId == null || envMode == Mode.OFF) {
+            return envMode;
+        }
+        List<Boolean> killed = jdbc.queryForList(
+                "SELECT enabled FROM feature_flags WHERE tenant_id = ? AND flag_key = ?",
+                Boolean.class, tenantId, "ent_enforce_" + point);
+        if (!killed.isEmpty() && Boolean.FALSE.equals(killed.get(0))) {
+            return Mode.OFF;
+        }
+        return envMode;
+    }
+
+    private UUID tenantOfCustomer(UUID customerUserId) {
+        if (customerUserId == null) return null;
+        return jdbc.queryForList(
+                        "SELECT tenant_id FROM users WHERE id = ?", UUID.class, customerUserId)
+                .stream().findFirst().orElse(null);
+    }
 
     private void takeCustomerLock(UUID customerUserId) {
         requireTransaction();

@@ -166,7 +166,7 @@ public class NotificationService {
             payload.put("body", body == null ? "" : body);
             if (nodeId != null) payload.put("nodeId", nodeId.toString());
             payload.put("timestamp", Instant.now().toString());
-            wsEventBus.publishNotificationReceived(tenantId, payload);
+            wsEventBus.publishNotificationReceived(tenantId, userId, payload);
         } catch (Exception e) {
             log.debug("notification WS push failed: {}", e.getMessage());
         }

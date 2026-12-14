@@ -50,6 +50,7 @@ public class SceneService {
     private final ObjectMapper objectMapper;
     private final et.she.v3.entitlement.EntitlementGuard entitlementGuard;
     private final et.she.v3.entitlement.QuotaLocks quotaLocks;
+    private final HomeService homeService;
 
     public SceneService(SceneRepository sceneRepository,
                         SceneActionRepository sceneActionRepository,
@@ -57,7 +58,8 @@ public class SceneService {
                         NodeService nodeService,
                         ObjectMapper objectMapper,
                         et.she.v3.entitlement.EntitlementGuard entitlementGuard,
-                        et.she.v3.entitlement.QuotaLocks quotaLocks) {
+                        et.she.v3.entitlement.QuotaLocks quotaLocks,
+                        HomeService homeService) {
         this.sceneRepository = sceneRepository;
         this.sceneActionRepository = sceneActionRepository;
         this.nodeDeviceRepository = nodeDeviceRepository;
@@ -65,6 +67,7 @@ public class SceneService {
         this.objectMapper = objectMapper;
         this.entitlementGuard = entitlementGuard;
         this.quotaLocks = quotaLocks;
+        this.homeService = homeService;
     }
 
     // ─── DTOs ────────────────────────────────────────────────────────────────
@@ -89,6 +92,7 @@ public class SceneService {
     // ─── Queries ─────────────────────────────────────────────────────────────
     @Transactional(readOnly = true)
     public List<SceneOut> list(UUID homeId) {
+        homeService.requireHomeAccess(homeId, "GUEST");   // V3.4 review H1
         return sceneRepository.findAllByHomeId(homeId).stream()
                 .map(this::toOut)
                 .toList();
@@ -96,12 +100,27 @@ public class SceneService {
 
     @Transactional(readOnly = true)
     public SceneOut get(UUID id) {
-        return toOut(requireScene(id));
+        Scene scene = requireScene(id);
+        homeService.requireHomeAccess(scene.getHomeId(), "GUEST");   // V3.4 review H1
+        return toOut(scene);
+    }
+
+    /**
+     * Authorization for the by-ID entry points that must stay usable from
+     * system paths (automation actions call {@link #activate} with no user on
+     * the thread). The controller calls this for the user-facing route so the
+     * service method itself stays context-free. V3.4 review H1.
+     */
+    @Transactional(readOnly = true)
+    public void requireOperable(UUID id, String minRole) {
+        Scene scene = requireScene(id);
+        homeService.requireHomeAccess(scene.getHomeId(), minRole);
     }
 
     // ─── Mutations ───────────────────────────────────────────────────────────
     @Transactional
     public SceneOut create(UUID homeId, CreateSceneRequest req) {
+        homeService.requireHomeAccess(homeId, "MEMBER");   // V3.4 review H1
         // Enforcement point 5 ("create scene"). Off by default; the quota belongs
         // to the home owner, and the advisory lock inside the guard protects the
         // count-then-insert window (D-03).
@@ -127,6 +146,7 @@ public class SceneService {
     @Transactional
     public SceneOut update(UUID id, UpdateSceneRequest req) {
         Scene scene = requireScene(id);
+        homeService.requireHomeAccess(scene.getHomeId(), "MEMBER");   // V3.4 review H1
         if (req.name() != null && !req.name().isBlank()) scene.setName(req.name().trim());
         if (req.icon() != null) scene.setIcon(req.icon());
         // An empty string is the client's "remove the cover" signal.
@@ -138,6 +158,9 @@ public class SceneService {
     @Transactional
     public void delete(UUID id) {
         Scene scene = requireScene(id);
+        // ADMIN rather than OWNER: a delegated home admin must be able to run
+        // the home day to day. V3.4 review H1.
+        homeService.requireHomeAccess(scene.getHomeId(), "ADMIN");
         scene.setDeletedAt(Instant.now());
         sceneRepository.save(scene);
     }

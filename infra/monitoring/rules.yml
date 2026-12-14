@@ -76,16 +76,17 @@ groups:
 
   - name: she_ota
     rules:
-      # OTA failure rate > 5% in a batch → SEV-2
-      - alert: OtaFailureRateHigh
+      # V3.4 review H12 — the previous rule referenced ota_failures_total /
+      # ota_attempts_total, which nothing emits. Alert on the OTA batch state
+      # instead (ota_batches.status is written by MqttOtaIngestService).
+      - alert: OtaBatchStuck
         expr: |
-          sum(rate(ota_failures_total[1h]))
-          / sum(rate(ota_attempts_total[1h])) > 0.05
-        for: 5m
+          count by (tenant_id) (she_ota_batch_status{status="ROLLING"}) > 0
+        for: 24h
         labels:
           severity: warning
         annotations:
-          summary: "OTA failure rate > 5% (SEV-2)"
+          summary: "An OTA batch has been ROLLING for more than 24 h on {{ $labels.tenant_id }} (SEV-2)"
 
   - name: she_disk
     rules:

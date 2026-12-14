@@ -773,6 +773,23 @@ public class AuthServiceImpl implements AuthService {
                 .orElseThrow(() -> new SheException("AUTH_TOKEN_INVALID",
                         "Tenant not found", 401));
 
+        // V3.4 review H3 — SEC-03 must hold on THIS path too. The access-token
+        // filter rejects a stale token_version, but refresh used to re-stamp the
+        // CURRENT version, so a refresh token issued before a password reset,
+        // disable or role change minted a brand-new valid session. The claim is
+        // compared against the live version (Redis, falling back to the row) and
+        // a pre-bump token is refused exactly like the filter refuses it.
+        Long currentVersion = tokenBlacklist.currentTokenVersion(userId.toString());
+        if (currentVersion == null) {
+            currentVersion = user.getTokenVersion();
+        }
+        Object tvObj = claims.get("token_version");
+        long claimVersion = tvObj instanceof Number n ? n.longValue() : -1L;
+        if (claimVersion < currentVersion) {
+            throw new SheException("AUTH_TOKEN_REVOKED",
+                    "Session invalidated by a newer credential change", 401);
+        }
+
         return issueTokens(user, tenant);
     }
 

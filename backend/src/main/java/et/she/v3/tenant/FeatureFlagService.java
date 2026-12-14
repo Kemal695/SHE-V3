@@ -4,6 +4,7 @@ import et.she.v3.entity.FeatureFlag;
 import et.she.v3.errors.SheException;
 import et.she.v3.repository.FeatureFlagRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
@@ -29,6 +30,31 @@ public class FeatureFlagService {
     /** All flags for a tenant, ordered by flag_key (repository query order). */
     public List<FeatureFlag> listForTenant(UUID tenantId) {
         return featureFlagRepository.findAllByTenantId(tenantId);
+    }
+
+    /**
+     * Evaluate a flag for one tenant (and optionally one user) — the read side
+     * the console has been writing to all along. V3.4 review M6: before this the
+     * rows were write-only; nothing anywhere consumed {@code enabled} or
+     * {@code rollout_percent}.
+     *
+     * <p>Rollout is a deterministic bucket of the user id, so a partially
+     * rolled-out flag never flips the same user back and forth between calls.
+     * Without a user id, a partial rollout counts as off (fail closed).
+     */
+    @Transactional(readOnly = true)
+    public boolean isEnabled(UUID tenantId, String flagKey, UUID userId) {
+        return featureFlagRepository.findByTenantAndKey(tenantId, flagKey)
+                .map(f -> f.isEnabled() && inRollout(f.getRolloutPercent(), userId))
+                .orElse(false);
+    }
+
+    private static boolean inRollout(Short rolloutPercent, UUID userId) {
+        int pct = rolloutPercent == null ? 100 : rolloutPercent;
+        if (pct >= 100) return true;
+        if (pct <= 0) return false;
+        if (userId == null) return false;
+        return Math.floorMod(userId.hashCode(), 100) < pct;
     }
 
     /**

@@ -76,6 +76,10 @@ public class SceneController {
      */
     @PostMapping("/scenes/{id}/activate")
     public ResponseEntity<Map<String, Object>> activate(@PathVariable UUID id) {
+        // V3.4 review H1 — authorize HERE, not inside the service: automation
+        // actions call sceneService.activate() from scheduled runs with no user
+        // on the thread, so the service method must stay context-free.
+        sceneService.requireOperable(id, "MEMBER");
         SceneService.ActivationResult result = sceneService.activate(id);
         return ResponseEntity.ok(Map.of("data", result));
     }

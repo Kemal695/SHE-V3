@@ -44,6 +44,7 @@ export default function TenantsPage() {
   const [statusTarget, setStatusTarget] = useState<Tenant | null>(null);
   const [statusAction, setStatusAction] = useState<'SUSPENDED' | 'ACTIVE' | 'TERMINATED'>('SUSPENDED');
   const [actionError, setActionError] = useState('');
+  const queryClient = useQueryClient();
 
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['tenants'],
@@ -56,9 +57,16 @@ export default function TenantsPage() {
     t.subdomain.toLowerCase().includes(search.toLowerCase())
   );
 
+  // V3.4 review M11 — invalidate the list (and the detail) so the row's
+  // status badge and action buttons reflect the change immediately.
   const statusMutation = useMutation({
     mutationFn: ({ id, status }: { id: string; status: string }) => tenantsApi.updateStatus(id, status),
-    onSuccess: () => { setStatusTarget(null); setActionError(''); },
+    onSuccess: (_d, vars) => {
+      queryClient.invalidateQueries({ queryKey: ['tenants'] });
+      queryClient.invalidateQueries({ queryKey: ['tenant', vars.id] });
+      setStatusTarget(null);
+      setActionError('');
+    },
     onError: (e) => setActionError(friendlyError(e, 'Failed to update tenant status')),
   });
 

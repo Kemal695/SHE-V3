@@ -8,6 +8,7 @@
 #include "local_ext.h"        /* local-first kit: /she/schedule*, /she/scene*, /she/rules, /she/clock */
 #include "she_mqtt.h"
 #include "relay_driver.h"     /* relay_set() / relay_save_state() for the offline control path */
+#include "input_monitor.h"    /* V3.4 H10: absolute light set over the 2-way wall switch (SHE-R24) */
 #include "nvs_keys.h"
 #include "auth_backoff.h"     /* FW-07: per-source 401 backoff (ADR-015 companion) */
 #include "esp_timer.h"        /* monotonic seconds for the backoff clock */
@@ -306,7 +307,20 @@ static esp_err_t handler_ctrl(httpd_req_t *req) {
             p->last_value.val.b = on;
             p->dirty = true;
 
-            esp_err_t err = relay_set(dev->channel, on);
+            esp_err_t err;
+#if defined(CONFIG_SHE_R24) && SHE_AC_FEEDBACK
+            /* V3.4 review H10 — the MQTT, rules and scenes paths make light
+             * writes ABSOLUTE (lamp = wall XOR relay on the R24), but this LAN
+             * control path and the schedule tick used a plain relay_set(): a
+             * blind toggle after any wall-switch change, so the app's "ON"
+             * could switch a lamp OFF. Same primitive as she_mqtt.c now. */
+            if (input_monitor_is_light_channel(dev->channel)) {
+                err = input_monitor_set_light_absolute(dev->channel, on) ? ESP_OK : ESP_FAIL;
+            } else
+#endif
+            {
+                err = relay_set(dev->channel, on);
+            }
             if (err != ESP_OK) {
                 ESP_LOGW(TAG, "Local control: relay_set(ch=%d, %s) failed: %s",
                          dev->channel, on ? "ON" : "OFF", esp_err_to_name(err));
@@ -569,9 +583,11 @@ static esp_err_t register_uris(httpd_handle_t server) {
      * LocalControlService.listSchedules(). */
     esp_err_t ext_err = local_ext_register(server);
     if (ext_err != ESP_OK) {
-        ESP_LOGW(TAG, "Local ext API registration failed: %s",
-                 esp_err_to_name(ext_err));
-        /* NOT fatal: /she/info and /she/ctrl still work. */
+        /* V3.4 review H8 — loud, not quiet: a missing kit route means the
+         * app's offline scenes/rules/clock features 404 against this board. */
+        ESP_LOGE(TAG, "Local ext API registration failed: %s — offline scenes/rules/clock "
+                       "will 404 on this board", esp_err_to_name(ext_err));
+        /* Still not fatal: /she/info and /she/ctrl keep working. */
     }
     return ESP_OK;
 }
@@ -619,6 +635,13 @@ static esp_err_t start_https_server(void) {
         conf.httpd.keep_alive_enable = false;
         conf.httpd.lru_purge_enable = true;
         conf.httpd.max_open_sockets = 4;   /* one phone + spare; default is 7 */
+        /* V3.4 review H8 — the ESP-IDF default is 8 URI handlers. This server
+         * registers 14 (3 core + 11 kit routes), so the 9th registration failed
+         * with ESP_ERR_HTTPD_HANDLERS_FULL and six routes — scene apply/remove,
+         * rules get/post/remove and clock — never existed on any board. The
+         * bench log showed "no slots left" at boot and it was dismissed as
+         * cosmetic; it is not. */
+        conf.httpd.max_uri_handlers = 16;
 
         conf.servercert = (const uint8_t *)cert_pem;
         conf.servercert_len = strlen(cert_pem) + 1;

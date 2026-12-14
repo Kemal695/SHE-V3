@@ -1,0 +1,56 @@
+# =============================================================================
+# SHE V3 — monitoring stack (V3.4 review H12)
+#
+# Prometheus + Alertmanager + Grafana + node-exporter textfile collector.
+# Bring up with: docker compose -f docker-compose.yml -f monitoring/docker-compose.monitoring.yml up -d
+#
+# The main compose file has no monitoring services, so the scrape/alert config
+# could never actually run. This overlay provides them. Secrets are rendered at
+# start time with envsubst (Alertmanager does not expand ${VAR} itself).
+# =============================================================================
+
+services:
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/rules.yml:/etc/prometheus/rules.yml:ro
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.retention.time=30d'
+    ports:
+      - "127.0.0.1:9090:9090"
+    restart: unless-stopped
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    volumes:
+      - ./monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml.tmpl:ro
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        envsubst < /etc/alertmanager/alertmanager.yml.tmpl > /tmp/alertmanager.yml
+        exec /bin/alertmanager --config.file=/tmp/alertmanager.yml
+    environment:
+      # Rendered into the config at start; leave empty to disable the receiver.
+      PAGERDUTY_SEV1_KEY: ${PAGERDUTY_SEV1_KEY:-}
+      PAGERDUTY_SEV2_KEY: ${PAGERDUTY_SEV2_KEY:-}
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+    ports:
+      - "127.0.0.1:9093:9093"
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:10.4.2
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+    volumes:
+      - grafana-data:/var/lib/grafana
+    restart: unless-stopped
+
+volumes:
+  grafana-data:

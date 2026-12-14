@@ -33,6 +33,9 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, UUID
     @Query("SELECT s FROM Subscription s WHERE s.customerUserId = :customerUserId")
     Optional<Subscription> findByCustomerUserId(@Param("customerUserId") UUID customerUserId);
 
+    @Query("SELECT s FROM Subscription s WHERE s.tenantId = :tenantId AND s.status = :status AND s.customerUserId IS NULL ORDER BY s.updatedAt DESC")
+    List<Subscription> findTenantLevelActive(@Param("tenantId") UUID tenantId, @Param("status") String status);
+
     @Query("SELECT s FROM Subscription s WHERE s.tenantId = :tenantId AND s.status = :status")
     Optional<Subscription> findByTenantIdAndStatus(@Param("tenantId") UUID tenantId, @Param("status") String status);
 

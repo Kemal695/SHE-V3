@@ -1,0 +1,11 @@
+[Unit]
+Description=SHE V3 nightly database backup
+After=network-online.target
+
+[Timer]
+OnCalendar=*-*-* 02:00:00
+RandomizedDelaySec=15m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

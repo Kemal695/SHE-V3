@@ -419,14 +419,17 @@ function VersionEditorModal({
   const planId = state.plan.plan.id;
 
   // For "create": the baseline (clone source) is the newest version's detail.
+  // V3.4 review M12 — the "takes away" warning must diff against the last
+  // PUBLISHED version, in edit mode too. The old code used the draft itself as
+  // the edit-mode baseline, so a reduction saved in an earlier session produced
+  // no warning at publish time.
   const baselineQuery = useQuery({
     queryKey: ['plan-version', planId, state.plan.plan.version],
     queryFn: () => plansApi.version(planId, state.plan.plan.version),
-    enabled: state.mode === 'create',
+    enabled: state.plan.plan.published,
     staleTime: 0,
   });
-  const baseline: PlanVersionDetail | null =
-    state.mode === 'edit' ? state.draft : baselineQuery.data?.data ?? null;
+  const baseline: PlanVersionDetail | null = baselineQuery.data?.data ?? null;
 
   const catalogQuery = useQuery({
     queryKey: ['entitlement-catalog'],
@@ -450,8 +453,7 @@ function VersionEditorModal({
   const [ents, setEnts] = useState<Record<string, EntitlementScalar>>(() =>
     state.mode === 'edit' ? { ...state.draft.entitlements } : {});
 
-  const baselineLoaded =
-    state.mode === 'edit' || (state.mode === 'create' && baseline !== null);
+  const baselineLoaded = baseline !== null;
 
   // seed the create form from the clone source exactly once
   const [seeded, setSeeded] = useState(state.mode === 'edit');

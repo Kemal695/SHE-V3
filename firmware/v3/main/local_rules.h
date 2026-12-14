@@ -125,6 +125,7 @@ esp_err_t local_rules_clear_all(void);
 int local_rules_tick(uint8_t relay_count);
 
 /* Starts the background task calling local_rules_tick() every 5 s. */
+float local_rules_min_hysteresis(uint8_t sensor_kind);
 esp_err_t local_rules_task_start(void);
 
 /* Tell the rules module how many relay channels this board has (main.c, after

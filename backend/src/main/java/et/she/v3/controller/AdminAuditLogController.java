@@ -141,18 +141,31 @@ public class AdminAuditLogController {
         writer.println("created_at,tenant_id,actor_type,action,target_type,target_id,details,ip_address");
 
         for (AuditLog log : logs) {
+            // V3.4 review L6 — neutralise spreadsheet formula injection: a
+            // value starting with = + - @ would execute when the export is
+            // opened in Excel.
             writer.printf("%s,%s,%s,%s,%s,%s,%s,%s%n",
-                    log.getCreatedAt(),
-                    log.getTenantId(),
-                    log.getActorType(),
-                    log.getAction(),
-                    log.getTargetType() != null ? log.getTargetType() : "",
-                    log.getTargetId() != null ? log.getTargetId() : "",
-                    log.getDetails() != null ? log.getDetails().toString().replace(",", ";").replace("\n", " ") : "",
-                    log.getIpAddress() != null ? log.getIpAddress() : ""
+                    csvSafe(log.getCreatedAt()),
+                    csvSafe(String.valueOf(log.getTenantId())),
+                    csvSafe(log.getActorType()),
+                    csvSafe(log.getAction()),
+                    csvSafe(log.getTargetType()),
+                    csvSafe(log.getTargetId()),
+                    csvSafe(log.getDetails() != null ? log.getDetails().toString().replace("\n", " ") : ""),
+                    csvSafe(log.getIpAddress())
             );
         }
         writer.flush();
+    }
+
+    /** Prefix formula-leading characters so a CSV cell cannot execute in Excel. */
+    private static String csvSafe(Object value) {
+        if (value == null) return "";
+        String s = String.valueOf(value).replace(",", ";").replace("\r", " ").replace("\n", " ");
+        if (!s.isEmpty() && "=+-@\t".indexOf(s.charAt(0)) >= 0) {
+            return "'" + s;
+        }
+        return s;
     }
 
     private Map<String, Object> toResponse(AuditLog a) {

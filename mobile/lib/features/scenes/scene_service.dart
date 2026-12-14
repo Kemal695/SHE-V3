@@ -14,6 +14,8 @@ import '../../core/constants/api_constants.dart';
 import '../../core/logging/app_logger.dart';
 import '../../core/network/dio_client.dart';
 import '../../core/offline/device_snapshot.dart';
+import '../../core/offline/scene_snapshot.dart';
+import '../../core/local/local_scene_runner.dart';
 import '../device_detail/node_models.dart';
 import '../device_detail/node_service.dart';
 
@@ -280,6 +282,12 @@ class SceneService {
   Future<List<Scene>> listScenes(String homeId) async {
     final response = await _dio.get(ApiConstants.homeScenes(homeId));
     final list = response.data['data'] as List<dynamic>? ?? [];
+    // V3.4 review H15 — keep the offline snapshot fresh so an offline scene tap
+    // can run on the board. The snapshot is the only source of scene actions
+    // when the cloud is unreachable.
+    final raw =
+        list.whereType<Map<String, dynamic>>().toList();
+    await writeSceneListSnapshot(homeId, raw);
     return list
         .map((s) => Scene.fromJson(s as Map<String, dynamic>))
         .toList();
@@ -348,21 +356,68 @@ class SceneService {
   }
 
   Future<SceneActivationResult> activate(String sceneId) async {
-    final response = await _dio.post(ApiConstants.sceneActivate(sceneId));
-    final data = response.data['data'] as Map<String, dynamic>;
+    try {
+      final response = await _dio.post(ApiConstants.sceneActivate(sceneId));
+      final data = response.data['data'] as Map<String, dynamic>;
+      return SceneActivationResult(
+        executionId: data['executionId'] as String? ?? '',
+        acceptedCount: data['acceptedCount'] as int? ?? 0,
+        failed: (data['failed'] as List<dynamic>? ?? [])
+            .map((f) {
+              if (f is Map) {
+                final device = f['deviceName'] as String? ?? 'device';
+                final reason = f['reason'] as String? ?? 'unknown';
+                return '$device ($reason)';
+              }
+              return f.toString();
+            })
+            .toList(),
+      );
+    } on DioException catch (e) {
+      // V3.4 review H15 — the cloud is unreachable but the board may be on the
+      // LAN. Fall back to the local scene runner using the last snapshot; the
+      // old code surfaced a raw timeout for exactly the outage local-first is
+      // built for. HTTP rejections (4xx/5xx) are NOT retried locally — a
+      // rejection is a real answer, not a connectivity problem.
+      final t = e.type;
+      if (t == DioExceptionType.connectionError ||
+          t == DioExceptionType.connectionTimeout ||
+          t == DioExceptionType.sendTimeout ||
+          t == DioExceptionType.receiveTimeout) {
+        return _activateLocally(sceneId);
+      }
+      rethrow;
+    }
+  }
+
+  /// Run the scene on the board from the offline snapshot. V3.4 review H15.
+  Future<SceneActivationResult> _activateLocally(String sceneId) async {
+    final snap = readSceneSnapshot(sceneId);
+    if (snap == null) {
+      return const SceneActivationResult(
+        executionId: 'local',
+        acceptedCount: 0,
+        failed: ['scene not available offline'],
+      );
+    }
+    final homeId = snap['homeId'] as String?;
+    final actions = (snap['actions'] as List<dynamic>? ?? [])
+        .whereType<Map<String, dynamic>>()
+        .toList();
+    if (homeId == null || actions.isEmpty) {
+      return const SceneActivationResult(
+        executionId: 'local',
+        acceptedCount: 0,
+        failed: ['scene not available offline'],
+      );
+    }
+    final result = await ref
+        .read(localSceneRunnerProvider)
+        .run(homeId: homeId, actions: actions);
     return SceneActivationResult(
-      executionId: data['executionId'] as String? ?? '',
-      acceptedCount: data['acceptedCount'] as int? ?? 0,
-      failed: (data['failed'] as List<dynamic>? ?? [])
-          .map((f) {
-            if (f is Map) {
-              final device = f['deviceName'] as String? ?? 'device';
-              final reason = f['reason'] as String? ?? 'unknown';
-              return '$device ($reason)';
-            }
-            return f.toString();
-          })
-          .toList(),
+      executionId: 'local',
+      acceptedCount: result.applied,
+      failed: result.failed,
     );
   }
 }

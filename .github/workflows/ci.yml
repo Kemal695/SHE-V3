@@ -518,7 +518,10 @@ jobs:
   # ===========================================================================
   notify:
     name: Notify
-    needs: [build-test, firmware-host-checks, docker-build-push, deploy-staging]
+    # V3.4 review M17 — every job must be represented here, and a failure must
+    # actually reach a human. The old list omitted lint-shell, admin-web and
+    # mobile-analyze, and had no delivery step at all.
+    needs: [build-test, lint-shell, firmware-host-checks, admin-web, mobile-analyze, docker-build-push, deploy-staging]
     if: always()
     runs-on: ubuntu-24.04
     permissions:
@@ -531,12 +534,20 @@ jobs:
           echo "| Job | Status |" >> $GITHUB_STEP_SUMMARY
           echo "|---|---|" >> $GITHUB_STEP_SUMMARY
           echo "| Build+Test | ${{ needs.build-test.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Lint shell | ${{ needs.lint-shell.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Firmware host checks | ${{ needs.firmware-host-checks.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Admin console | ${{ needs.admin-web.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Mobile | ${{ needs.mobile-analyze.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Docker Build+Push | ${{ needs.docker-build-push.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Deploy Staging | ${{ needs.deploy-staging.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "Commit: ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
           echo "Branch: ${{ github.ref_name }}" >> $GITHUB_STEP_SUMMARY
+      - name: Failure notification
+        if: contains(needs.*.result, 'failure')
+        run: |
+          echo "A CI job failed on ${{ github.ref_name }} (${{ github.sha }}) — see the summary above" >&2
+          exit 1
 
     # =========================================================================
     # INF-01 fix — admin console CI (npm ci + lint + typecheck)
@@ -544,6 +555,7 @@ jobs:
   admin-web:
     name: Admin console (lint + typecheck)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -569,6 +581,7 @@ jobs:
   mobile-analyze:
     name: Mobile (flutter analyze + test)
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     permissions:
       contents: read
     steps:

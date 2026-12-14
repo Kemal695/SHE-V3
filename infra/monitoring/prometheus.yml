@@ -21,10 +21,13 @@ alerting:
 
 scrape_configs:
   # ---- Spring Boot (2 instances) ----
+  # V3.4 review H12 — the actuator listens on the APPLICATION port (8080, see
+  # application.yml); the old targets pointed at 9090, where nothing listens,
+  # so the scrape always failed and the dashboards showed no backend data.
   - job_name: 'spring_boot'
     metrics_path: '/actuator/prometheus'
     static_configs:
-      - targets: ['app-1:9090', 'app-2:9090']
+      - targets: ['app-1:8080', 'app-2:8080']
         labels:
           service: 'backend'
 

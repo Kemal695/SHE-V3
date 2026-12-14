@@ -104,6 +104,14 @@ public class EntitlementOverrideService {
 
         int priority = req.priority() == null ? 100 : req.priority();
 
+        // V3.4 review H7 — the override row belongs to the SUBJECT's tenant, not
+        // the actor's. Platform admins live in the default tenant; stamping their
+        // tenant on a row that scopes a customer in another tenant violates the
+        // RLS WITH CHECK the moment evaluate() has re-scoped the connection to
+        // the subject (the platform-admin window is still open here, so the
+        // lookup itself is allowed).
+        UUID rowTenantId = subjectTenantId(scopeType, scopeId);
+
         // D-22: a second pair of eyes for the operations that can grant the most.
         boolean needsApproval = op == OverrideOperation.SET_UNLIMITED
                 || priority >= HIGH_PRIORITY
@@ -115,6 +123,12 @@ public class EntitlementOverrideService {
         if (req.approvedBy() != null && req.approvedBy().equals(actorUserId)) {
             throw new SheException("APPROVAL_REQUIRED",
                     "The approver must be a different person from the creator", 403);
+        }
+        // V3.4 review M3 — dual control is only real if the approver exists and
+        // is privileged. The value used to be a free-text UUID: any string passed
+        // the check above, so the control could be satisfied with a fabricated id.
+        if (req.approvedBy() != null) {
+            requirePrivilegedApprover(req.approvedBy());
         }
 
         // Pre-change value, for the audit trail. Relative operations (INCREASE /
@@ -189,7 +203,7 @@ public class EntitlementOverrideService {
                      priority, starts_at, expires_at, status, reason, approved_by, created_by)
                 VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, 'ACTIVE', ?, ?, ?)
                 """,
-                newId, tenantId, scopeType.name(), scopeId, catalogKey.name(), storedOp.name(),
+                newId, rowTenantId, scopeType.name(), scopeId, catalogKey.name(), storedOp.name(),
                 toJson(storedValue), priority,
                 OffsetDateTime.ofInstant(startsAt, java.time.ZoneOffset.UTC),
                 expiresAt == null ? null : OffsetDateTime.ofInstant(expiresAt, java.time.ZoneOffset.UTC),
@@ -356,6 +370,43 @@ public class EntitlementOverrideService {
     // ───────────────────────────────────────────────────────────────────────────
     // Validation helpers
     // ───────────────────────────────────────────────────────────────────────────
+
+    /**
+     * V3.4 review H7 — the tenant the override ROW must carry. For a CUSTOMER
+     * scope that is the customer's own tenant (looked up while the platform-admin
+     * window is open, so a foreign customer is visible); for a TENANT scope it is
+     * the scoped tenant itself.
+     */
+    private UUID subjectTenantId(EntitlementOverride.ScopeType scopeType, UUID scopeId) {
+        if (scopeType == EntitlementOverride.ScopeType.TENANT) {
+            return scopeId;
+        }
+        List<UUID> tenantIds = jdbc.queryForList(
+                "SELECT tenant_id FROM users WHERE id = ?", UUID.class, scopeId);
+        if (tenantIds.isEmpty() || tenantIds.get(0) == null) {
+            throw new SheException("NOT_FOUND", "Customer not found", 404);
+        }
+        return tenantIds.get(0);
+    }
+
+    /**
+     * V3.4 review M3 — the second approver must be a real, active administrator.
+     * A fabricated or non-privileged UUID must not satisfy dual control.
+     */
+    private void requirePrivilegedApprover(UUID approvedBy) {
+        List<String> roles = jdbc.queryForList(
+                """
+                SELECT platform_role FROM users
+                 WHERE id = ? AND deleted_at IS NULL
+                   AND platform_role IN ('SUPER_ADMIN', 'PLATFORM_ADMIN')
+                """,
+                String.class, approvedBy);
+        if (roles.isEmpty()) {
+            throw new SheException("APPROVAL_REQUIRED",
+                    "approvedBy must be an active platform administrator (SUPER_ADMIN or PLATFORM_ADMIN)",
+                    403);
+        }
+    }
 
     private EntitlementCatalog.Key requireKey(String key) {
         if (key == null || key.isBlank()) {

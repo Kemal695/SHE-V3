@@ -6,6 +6,7 @@
 
 #include "schedule_store.h"
 #include "time_keeper.h"     /* local-first kit: refuse the coarse clock by default */
+#include "input_monitor.h"   /* V3.4 H10: absolute light set over the 2-way wall switch (SHE-R24) */
 
 #include <string.h>
 #include <time.h>
@@ -241,7 +242,20 @@ int schedule_tick(void) {
         if (!due) continue;
 
         const bool on = (s->action == SHE_SCHED_ACTION_ON);
-        if (relay_set(s->relay, on) != ESP_OK) {
+        esp_err_t werr;
+#if defined(CONFIG_SHE_R24) && SHE_AC_FEEDBACK
+        /* V3.4 review H10 — same absolute-set rule as the MQTT and LAN control
+         * paths: on the R24 the relay is a TOGGLE for light channels, so a
+         * scheduled "lights ON" after a wall-switch change switched the lamp
+         * the other way. */
+        if (input_monitor_is_light_channel(s->relay)) {
+            werr = input_monitor_set_light_absolute(s->relay, on) ? ESP_OK : ESP_FAIL;
+        } else
+#endif
+        {
+            werr = relay_set(s->relay, on);
+        }
+        if (werr != ESP_OK) {
             ESP_LOGW(TAG, "relay_set(%d,%d) failed", s->relay, on);
             continue;   /* leave last_fired_min alone so it retries next tick */
         }

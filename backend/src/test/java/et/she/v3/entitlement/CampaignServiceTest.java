@@ -271,6 +271,17 @@ class CampaignServiceTest {
             when(this.mock.queryForList(anyString(), ArgumentMatchers.<Object>any(),
                     ArgumentMatchers.<Object>any(), ArgumentMatchers.<Object>any()))
                     .thenAnswer(inv -> answer(inv.getArgument(0)));
+            // V3.4 review H7 — enroll() resolves the subject's tenant with
+            // queryForList(sql, UUID.class, customerId).
+            when(this.mock.queryForList(anyString(), ArgumentMatchers.<Class<Object>>any(),
+                    any(Object[].class)))
+                    .thenAnswer(inv -> {
+                        String sql = inv.getArgument(0);
+                        if (sql.contains("SELECT tenant_id FROM users")) {
+                            return List.of(TENANT);
+                        }
+                        return answer(sql);
+                    });
         }
 
         private List<Map<String, Object>> answer(String sql) {
