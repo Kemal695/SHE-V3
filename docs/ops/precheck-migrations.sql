@@ -95,10 +95,11 @@ HAVING count(*) > 1;
 -- The amended index (tenant_id, sequence_number, created_at) builds silently
 -- past legacy forks; this check is the only pre-deploy detector. Any row is a
 -- forked hash chain for that tenant: reconcile BEFORE deploying V55 — keep
--- the row the nightly verifier's chain follows, re-sequence or archive the
--- orphan(s), and record the repair as a SECURITY audit entry. If you get
--- hits, stop and work the reconciliation first; do not deploy V55 over a
--- forked chain.
+-- the fork row the chain continues through, archive the orphan (row-level
+-- verdicts: docs/ops/diagnose-audit-forks.sql), and record the repair as a
+-- SECURITY audit entry. The nightly verifier flags the KEEPER row, not the
+-- orphan — do not delete the flagged row. If you get hits, stop and work
+-- the reconciliation first; do not deploy V55 over a forked chain.
 
 SELECT tenant_id, sequence_number, count(*) AS dupes
 FROM audit_log
