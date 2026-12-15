@@ -78,7 +78,7 @@ export interface CreateBatchInput {
   firmware_url: string;       // required (https URL to the signed image)
   firmware_checksum: string;  // ≤ 64 chars (sha256 hex), required
   signature_ed25519: string;  // required — the firmware's detached signature
-  target_sku: string;         // ≤ 20 chars: SHE-R4 | SHE-R8 | SHE-R16
+  target_sku: string;         // ≤ 20 chars: SHE-R4 | SHE-R8 | SHE-R16 | SHE-R24
   rollout_percent?: number;   // 0-100, default 100
   auto_approve?: boolean;     // default false
 }
@@ -112,7 +112,7 @@ export const otaApi = {
     api.post<ApiSuccess<OtaApproval>>(`/api/v3/ota/approvals/${approvalId}/decline`, {}),
 };
 
-const SKU_RE = /^SHE-R(4|8|16)$/;
+const SKU_RE = /^SHE-R(4|8|16|24)$/;
 const SHA256_RE = /^[0-9a-fA-F]{64}$/;
 
 /** Client-side mirror of CreateBatchRequest's bean validation. The backend
@@ -126,7 +126,7 @@ export function validateBatchInput(b: CreateBatchInput): string | null {
   if (!SHA256_RE.test(b.firmware_checksum)) return 'Checksum must be 64 hex characters (sha256)';
   if (b.firmware_checksum.length > 64) return 'Checksum: max 64 characters';
   if (!b.signature_ed25519.trim()) return 'Ed25519 signature is required';
-  if (!SKU_RE.test(b.target_sku)) return 'Target SKU must be SHE-R4, SHE-R8 or SHE-R16';
+  if (!SKU_RE.test(b.target_sku)) return 'Target SKU must be SHE-R4, SHE-R8, SHE-R16 or SHE-R24';
   if (b.rollout_percent !== undefined && (b.rollout_percent < 0 || b.rollout_percent > 100)) {
     return 'Rollout percent must be 0-100';
   }
