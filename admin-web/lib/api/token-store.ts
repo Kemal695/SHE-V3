@@ -28,6 +28,23 @@ export const REFRESH_COOKIE = 'she_admin_refresh';
 // refresh TTL) + Secure + SameSite=Lax. serve on https in staging/prod.
 const REFRESH_MAX_AGE_SECONDS = 60 * 60 * 8; // 8 hours
 
+// Browsers reject a `Secure` cookie on a plain-http LAN origin (e.g.
+// http://192.168.x.x:3000), which silently drops the refresh cookie right
+// after login and bounces the operator back to /login. Keep `Secure` on https
+// and on localhost (a secure context in browsers); only plain-http non-local
+// origins (local LAN dev) skip it.
+function shouldMarkCookieSecure(): boolean {
+  if (typeof window === 'undefined' || !window.location) return true;
+  const { protocol, hostname } = window.location;
+  if (protocol === 'https:') return true;
+  return (
+    hostname === 'localhost' ||
+    hostname === '127.0.0.1' ||
+    hostname === '[::1]' ||
+    hostname === '::1'
+  );
+}
+
 let accessToken: string | null = null;
 
 export function getAccessToken(): string | null {
@@ -42,7 +59,8 @@ export function setRefreshToken(token: string): void {
   if (typeof document === 'undefined') return;
   document.cookie =
     `${REFRESH_COOKIE}=${encodeURIComponent(token)}; path=/; ` +
-    `max-age=${REFRESH_MAX_AGE_SECONDS}; SameSite=Lax; Secure`;
+    `max-age=${REFRESH_MAX_AGE_SECONDS}; SameSite=Lax` +
+    (shouldMarkCookieSecure() ? '; Secure' : '');
 }
 
 export function getRefreshToken(): string | null {
