@@ -577,6 +577,27 @@ jobs:
       - name: Unit tests (ADM-10 — vitest)
         run: npm test
         working-directory: admin-web
+      # Production build + CSP nonce smoke. `next build` alone would have
+      # passed the blank-console regression (it is a runtime CSP failure, not a
+      # compile error): the login page was statically prerendered, so its
+      # scripts never received the middleware's per-request nonce and the
+      # browser blocked the entire bundle. This starts the real production
+      # server and asserts the header nonce is stamped on the page's scripts.
+      - name: Production build
+        run: npm run build
+        working-directory: admin-web
+      - name: CSP nonce smoke test (production server)
+        run: |
+          set -euo pipefail
+          npx next start -p 3111 &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:3111/login > /dev/null; then break; fi
+            sleep 1
+          done
+          node scripts/csp-nonce-smoke.mjs http://127.0.0.1:3111
+        working-directory: admin-web
 
   mobile-analyze:
     name: Mobile (flutter analyze + test)
