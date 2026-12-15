@@ -167,16 +167,23 @@ cp .env.example .env.local
 npm ci
 npm run dev  # → http://localhost:3000
 
-# Production build
+# Production build (what CI runs, followed by the CSP nonce smoke test)
 npm run build
-npm run start  # → port 3000, behind Nginx
+npm run start  # → port 3000, behind the edge proxy
 
-# Docker
-docker build -t she-admin-web:1.4.2 .
-docker run -d -p 3000:3000 --name admin-web she-admin-web:1.4.2
+# Production deploy (ops host, repo checked out — see docs/ops/V3.4-POST-MERGE-RUNBOOK.md step 4)
+cd infra
+docker compose up -d --build admin-web   # image built from admin-web/Dockerfile
 ```
 
-CI/CD: GitHub Actions builds + pushes Docker image to registry; Ethio Telecom Cloud deploys via docker-compose with health check on `http://localhost:3000/api/health`.
+CI/CD: the `admin-web` job in `.github/workflows/ci.yml` runs lint, typecheck,
+vitest, a production `next build`, and a CSP nonce smoke test against the
+running production server. Deploy of the console happens on the ops host via
+`docker compose` (the service is defined in `infra/docker-compose.yml`); the
+backend deploy job ships only the backend jar to the systemd hosts. The
+console container reaches the host-run backend through the
+`she-backend:host-gateway` alias (`PROXY_API_TARGET`), and its Dockerfile
+health-check polls `/login`.
 
 ---
 
