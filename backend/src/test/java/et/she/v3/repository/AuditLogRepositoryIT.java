@@ -6,13 +6,16 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.jdbc.Sql;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -29,6 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Testcontainers(disabledWithoutDocker = true)
 @DataJpaTest
 @ActiveProfiles("test")
+@Sql("/schema-audit-log.sql")
 class AuditLogRepositoryIT {
 
     private static final UUID TENANT_A = UUID.fromString("11111111-1111-1111-1111-111111111111");
@@ -39,6 +43,7 @@ class AuditLogRepositoryIT {
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
 
     @Autowired AuditLogRepository auditLogs;
+    @Autowired TestEntityManager em;
 
     @BeforeEach
     void clean() {
@@ -51,7 +56,16 @@ class AuditLogRepositoryIT {
         a.setAction(action);
         a.setActorType("TENANT_ADMIN");
         a.setCreatedAt(createdAt);
-        return auditLogs.saveAndFlush(a);
+        AuditLog saved = auditLogs.saveAndFlush(a);
+        // @CreationTimestamp overwrites created_at on insert with the wall clock,
+        // so pin the value the time-window query is meant to filter on.
+        em.getEntityManager()
+                .createNativeQuery("UPDATE audit_log SET created_at = :ts WHERE id = :id")
+                .setParameter("ts", Timestamp.from(createdAt))
+                .setParameter("id", saved.getId())
+                .executeUpdate();
+        em.clear();
+        return saved;
     }
 
     @Test
@@ -110,6 +124,9 @@ class AuditLogRepositoryIT {
         int cleared = auditLogs.clearActorUserId(actor);
 
         assertThat(cleared).isEqualTo(1);
+        // The bulk UPDATE bypasses the persistence context; drop the cached row
+        // so findById actually reads what the database now holds.
+        em.clear();
         var reloaded = auditLogs.findById(row.getId());
         assertThat(reloaded).isPresent();
         assertThat(reloaded.get().getActorUserId()).isNull();
