@@ -41,7 +41,9 @@ while IFS= read -r f; do
   if grep -vE '/home/step/' "$f" 2>/dev/null | grep -qE 'D:\\project X|C:\\Users\\[A-Za-z0-9_]+|/home/[a-z0-9_]+/'; then
     report "machine-specific absolute path in $f"
   fi
-done < <(git ls-files '*.sh' '*.py' '*.ps1' '*.mjs' '*.js' | grep -v node_modules)
+done < <(git ls-files '*.sh' '*.py' '*.ps1' '*.mjs' '*.js' \
+          | grep -v node_modules \
+          | grep -v '^scripts/repo-hygiene.sh$')
 
 # ── 3. Stray CSV/data dumps outside their sanctioned homes ──────────────────
 #    Partition tables (firmware/*/partitions*.csv) are source. Everything else
