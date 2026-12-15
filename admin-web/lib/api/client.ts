@@ -106,8 +106,17 @@ class ApiClient {
       cache: 'no-store',
     });
 
-    // 401 — try a single refresh, then retry the original request once.
-    if (response.status === 401) {
+    // 401 on an ordinary API call — the access token is missing/expired: try a
+    // single refresh, then retry the original request once.
+    //
+    // Auth endpoints are exempt: a 401 from /auth/login is a real credential /
+    // MFA / rate-limit error (AUTH_INVALID_CREDENTIALS, AUTH_MFA_REQUIRED,
+    // RATE_LIMIT_LOGIN) that the login page must show, not "session expired".
+    const isAuthEndpoint =
+      path === '/api/v3/auth/login' ||
+      path === '/api/v3/auth/refresh' ||
+      path === '/api/v3/auth/logout';
+    if (response.status === 401 && !isAuthEndpoint) {
       if (!isRetry && (await refreshAccessToken())) {
         return this.request<T>(path, options, true);
       }
