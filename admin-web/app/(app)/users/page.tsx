@@ -209,15 +209,15 @@ export default function UsersPage() {
         <Modal open onClose={() => setRoleTarget(null)} title={`Change role — ${roleTarget.email}`}>
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-text-secondary mb-1.5">Platform role</label>
-              <Select className="w-full" value={platformRole} onChange={e => setPlatformRole(e.target.value)}>
+              <label htmlFor="user-platform-role" className="block text-sm font-medium text-text-secondary mb-1.5">Platform role</label>
+              <Select id="user-platform-role" className="w-full" value={platformRole} onChange={e => setPlatformRole(e.target.value)}>
                 {PLATFORM_ROLES.map(r => <option key={r} value={r}>{r}</option>)}
               </Select>
               <p className="text-xs text-text-secondary mt-1">SUPER_ADMIN manages tenants + platform. PLATFORM_ADMIN is read-only.</p>
             </div>
             <div>
-              <label className="block text-sm font-medium text-text-secondary mb-1.5">Tenant role</label>
-              <Select className="w-full" value={tenantRole} onChange={e => setTenantRole(e.target.value)}>
+              <label htmlFor="user-tenant-role" className="block text-sm font-medium text-text-secondary mb-1.5">Tenant role</label>
+              <Select id="user-tenant-role" className="w-full" value={tenantRole} onChange={e => setTenantRole(e.target.value)}>
                 {TENANT_ROLES.map(r => <option key={r || 'none'} value={r}>{r || '— none —'}</option>)}
               </Select>
               <p className="text-xs text-text-secondary mt-1">TENANT_ADMIN manages users + billing. INSTALLER provisions devices. VIEWER is read-only.</p>

@@ -74,7 +74,12 @@ async function refreshAccessToken(): Promise<boolean> {
 
 function redirectToLogin(): void {
   if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
-    window.location.href = '/login';
+    // Hard navigation on purpose: an expired session must drop the whole
+    // in-memory query cache, not just swap the route. This module runs
+    // outside React (no router instance is available here), so the Next.js
+    // router rules do not apply.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.assign('/login');
   }
 }
 

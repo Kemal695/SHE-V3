@@ -194,8 +194,8 @@ export default function BillingPage() {
               {' '}<code className="text-primary">manual:&lt;method&gt;</code> so Chapa-reconciled rows stay distinguishable.
             </p>
             <div>
-              <label className="block text-sm font-medium text-text-secondary mb-1.5">Payment method</label>
-              <Select className="w-full" value={method} onChange={e => setMethod(e.target.value)}>
+              <label htmlFor="markpaid-method" className="block text-sm font-medium text-text-secondary mb-1.5">Payment method</label>
+              <Select id="markpaid-method" className="w-full" value={method} onChange={e => setMethod(e.target.value)}>
                 {MANUAL_METHODS.map(m => <option key={m} value={m}>{m}</option>)}
               </Select>
             </div>

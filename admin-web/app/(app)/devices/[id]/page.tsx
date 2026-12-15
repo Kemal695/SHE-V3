@@ -356,6 +356,7 @@ function ParamRow({ nodeId, deviceId, param }: { nodeId: string; deviceId: strin
               onChange={e => setSliderValue(Number(e.target.value))}
               onPointerUp={() => { if (sliderValue !== null) write.mutate(sliderValue); }}
               onKeyUp={() => { if (sliderValue !== null) write.mutate(sliderValue); }}
+              aria-label={`${param.param_name} value`}
               className="w-full accent-primary"
               disabled={write.isPending}
             />
@@ -555,13 +556,13 @@ function TelemetryTab({ nodeId }: { nodeId: string }) {
   return (
     <>
       <div className="flex flex-wrap gap-3 mb-4">
-        <select value={bucket} onChange={e => setBucket(e.target.value)}
+        <select aria-label="Bucket size" value={bucket} onChange={e => setBucket(e.target.value)}
           className="bg-surface border border-white/10 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:border-primary">
           <option value="5m">5-minute buckets</option>
           <option value="1h">Hourly buckets</option>
           <option value="1d">Daily buckets</option>
         </select>
-        <select value={hours} onChange={e => setHours(Number(e.target.value))}
+        <select aria-label="Time range" value={hours} onChange={e => setHours(Number(e.target.value))}
           className="bg-surface border border-white/10 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:border-primary">
           <option value={6}>Last 6 hours</option>
           <option value={24}>Last 24 hours</option>
@@ -1236,8 +1237,8 @@ function SecurityTab({ nodeId, nodeLabel, quarantined }: { nodeId: string; nodeL
               re-provisioned with a new certificate.
             </p>
             <div>
-              <label className="block text-sm text-text-secondary mb-1">Reason</label>
-              <select value={revokeReason} onChange={e => setRevokeReason(e.target.value)}
+              <label htmlFor="revoke-reason" className="block text-sm text-text-secondary mb-1">Reason</label>
+              <select id="revoke-reason" value={revokeReason} onChange={e => setRevokeReason(e.target.value)}
                 className="w-full bg-background border border-white/10 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:border-primary">
                 <option value="key_compromise">Key compromise</option>
                 <option value="cessation_of_operation">Cessation of operation</option>
@@ -1265,8 +1266,8 @@ function SecurityTab({ nodeId, nodeLabel, quarantined }: { nodeId: string; nodeL
               stays offline until unquarantined. LAN control and local automations continue.
             </p>
             <div>
-              <label className="block text-sm text-text-secondary mb-1">Reason</label>
-              <select value={quarantineReason} onChange={e => setQuarantineReason(e.target.value)}
+              <label htmlFor="quarantine-reason" className="block text-sm text-text-secondary mb-1">Reason</label>
+              <select id="quarantine-reason" value={quarantineReason} onChange={e => setQuarantineReason(e.target.value)}
                 className="w-full bg-background border border-white/10 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:border-primary">
                 <option value="security_investigation">Security investigation</option>
                 <option value="suspected_compromise">Suspected compromise</option>

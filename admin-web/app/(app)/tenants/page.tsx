@@ -243,27 +243,27 @@ function CreateTenantModal({ onClose }: { onClose: () => void }) {
       {error && <div className="bg-error/10 border border-error/30 rounded-lg p-3 text-error text-sm mb-4">{error}</div>}
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="block text-sm text-text-secondary mb-1">Tenant Name</label>
-          <Input value={name} onChange={e => setName(e.target.value)} placeholder="Ethio Telecom Smart Home" required />
+          <label htmlFor="tenant-name" className="block text-sm text-text-secondary mb-1">Tenant Name</label>
+          <Input id="tenant-name" value={name} onChange={e => setName(e.target.value)} placeholder="Ethio Telecom Smart Home" required />
         </div>
         <div>
-          <label className="block text-sm text-text-secondary mb-1">Subdomain</label>
-          <Input value={subdomain} onChange={e => setSubdomain(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))} placeholder="ethiotelecom" required />
+          <label htmlFor="tenant-subdomain" className="block text-sm text-text-secondary mb-1">Subdomain</label>
+          <Input id="tenant-subdomain" value={subdomain} onChange={e => setSubdomain(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))} placeholder="ethiotelecom" required />
           <p className="text-xs text-text-secondary mt-1">Will be accessible at: {subdomain || 'subdomain'}.she.et</p>
         </div>
         <div>
-          <label className="block text-sm text-text-secondary mb-1">Plan</label>
-          <select value={plan} onChange={e => setPlan(e.target.value)} className="w-full bg-background border border-white/10 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:border-primary">
+          <label htmlFor="tenant-plan" className="block text-sm text-text-secondary mb-1">Plan</label>
+          <select id="tenant-plan" value={plan} onChange={e => setPlan(e.target.value)} className="w-full bg-background border border-white/10 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:border-primary">
             <option value="B2B_100">B2B-100 (≤100 devices, $100/mo)</option>
             <option value="B2B_1000">B2B-1000 (≤1000 devices, $800/mo)</option>
             <option value="B2B_UNLIMITED">B2B-Unlimited ($2000+/mo)</option>
           </select>
         </div>
         <div>
-          <label className="block text-sm text-text-secondary mb-1">Primary Color</label>
+          <label htmlFor="tenant-color" className="block text-sm text-text-secondary mb-1">Primary Color</label>
           <div className="flex gap-2">
-            <input type="color" value={color} onChange={e => setColor(e.target.value)} className="w-12 h-10 rounded-lg bg-transparent border border-white/10 cursor-pointer" />
-            <Input value={color} onChange={e => setColor(e.target.value)} className="font-mono" />
+            <input type="color" aria-label="Primary color picker" value={color} onChange={e => setColor(e.target.value)} className="w-12 h-10 rounded-lg bg-transparent border border-white/10 cursor-pointer" />
+            <Input id="tenant-color" value={color} onChange={e => setColor(e.target.value)} className="font-mono" />
           </div>
         </div>
         <div className="flex gap-3 pt-2">

@@ -598,6 +598,13 @@ jobs:
       - name: Unit tests (ADM-10 — vitest)
         run: npm test
         working-directory: admin-web
+      # ADM-12 — accessibility ratchet: every form control must have an
+      # accessible-name source (label htmlFor, aria-label/-labelledby, or a
+      # wrapping label). Static scan, so it fails in seconds and cannot be
+      # forgotten the way a manual screen-reader pass can.
+      - name: Accessibility ratchet (ADM-12)
+        run: node scripts/a11y-check.mjs
+        working-directory: admin-web
       # Production build + CSP nonce smoke. `next build` alone would have
       # passed the blank-console regression (it is a runtime CSP failure, not a
       # compile error): the login page was statically prerendered, so its

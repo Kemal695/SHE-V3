@@ -66,7 +66,7 @@ export default function AuditLogPage() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-secondary" />
           <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search events, actors..." className="pl-10" />
         </div>
-        <select value={actionFilter} onChange={e => setActionFilter(e.target.value)} className="bg-surface border border-white/10 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:border-primary">
+        <select aria-label="Filter by action" value={actionFilter} onChange={e => setActionFilter(e.target.value)} className="bg-surface border border-white/10 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:border-primary">
           <option value="">All Actions</option>
           <option value="admin.tenant.created">Tenant Created</option>
           <option value="admin.tenant.suspended">Tenant Suspended</option>

@@ -204,23 +204,23 @@ function BrandingTab({ tenantId, branding }: { tenantId: string; branding: Brand
       <form onSubmit={handleSubmit} className="space-y-4 max-w-2xl">
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm text-text-secondary mb-1">App Name</label>
-            <Input value={appName} onChange={e => setAppName(e.target.value)} placeholder="Ethio Telecom Smart Home" />
+            <label htmlFor="brand-app-name" className="block text-sm text-text-secondary mb-1">App Name</label>
+            <Input id="brand-app-name" value={appName} onChange={e => setAppName(e.target.value)} placeholder="Ethio Telecom Smart Home" />
           </div>
           <div>
-            <label className="block text-sm text-text-secondary mb-1">Primary Color</label>
+            <label htmlFor="brand-color" className="block text-sm text-text-secondary mb-1">Primary Color</label>
             <div className="flex gap-2">
-              <input type="color" value={color} onChange={e => setColor(e.target.value)} className="w-12 h-10 rounded-lg bg-transparent border border-white/10 cursor-pointer" />
-              <Input value={color} onChange={e => setColor(e.target.value)} className="font-mono" />
+              <input type="color" aria-label="Primary color picker" value={color} onChange={e => setColor(e.target.value)} className="w-12 h-10 rounded-lg bg-transparent border border-white/10 cursor-pointer" />
+              <Input id="brand-color" value={color} onChange={e => setColor(e.target.value)} className="font-mono" />
             </div>
           </div>
           <div>
-            <label className="block text-sm text-text-secondary mb-1">Support Email</label>
-            <Input value={supportEmail} onChange={e => setSupportEmail(e.target.value)} placeholder="support@tenant.she.et" />
+            <label htmlFor="brand-support-email" className="block text-sm text-text-secondary mb-1">Support Email</label>
+            <Input id="brand-support-email" type="email" value={supportEmail} onChange={e => setSupportEmail(e.target.value)} placeholder="support@tenant.she.et" />
           </div>
           <div>
-            <label className="block text-sm text-text-secondary mb-1">Support Phone</label>
-            <Input value={supportPhone} onChange={e => setSupportPhone(e.target.value)} placeholder="+251911234567" />
+            <label htmlFor="brand-support-phone" className="block text-sm text-text-secondary mb-1">Support Phone</label>
+            <Input id="brand-support-phone" value={supportPhone} onChange={e => setSupportPhone(e.target.value)} placeholder="+251911234567" />
           </div>
         </div>
         <Button type="submit" loading={mutation.isPending}>
@@ -517,12 +517,12 @@ function CreateKeyModal({ tenantId, onClose, onCreated }: {
       <form onSubmit={e => { e.preventDefault(); mutation.mutate({ name, scopes, expires_at: expiresAt || undefined }); }}
         className="space-y-4">
         <div>
-          <label className="block text-sm text-text-secondary mb-1">Key name</label>
-          <Input value={name} onChange={e => setName(e.target.value)} placeholder="Integration server" required />
+          <label htmlFor="apikey-name" className="block text-sm text-text-secondary mb-1">Key name</label>
+          <Input id="apikey-name" value={name} onChange={e => setName(e.target.value)} placeholder="Integration server" required />
         </div>
         <div>
-          <label className="block text-sm text-text-secondary mb-1">Scopes</label>
-          <div className="space-y-1.5">
+          <span id="apikey-scopes-label" className="block text-sm text-text-secondary mb-1">Scopes</span>
+          <div className="space-y-1.5" role="group" aria-labelledby="apikey-scopes-label">
             {API_KEY_SCOPES.map(s => (
               <label key={s} className="flex items-center gap-2 text-sm cursor-pointer">
                 <input type="checkbox" checked={scopes.includes(s)} onChange={() => toggleScope(s)}
@@ -533,8 +533,8 @@ function CreateKeyModal({ tenantId, onClose, onCreated }: {
           </div>
         </div>
         <div>
-          <label className="block text-sm text-text-secondary mb-1">Expires (optional)</label>
-          <Input type="date" value={expiresAt} onChange={e => setExpiresAt(e.target.value)} />
+          <label htmlFor="apikey-expires" className="block text-sm text-text-secondary mb-1">Expires (optional)</label>
+          <Input id="apikey-expires" type="date" value={expiresAt} onChange={e => setExpiresAt(e.target.value)} />
         </div>
         {error && <p className="text-sm text-error">{error}</p>}
         <div className="flex gap-3 pt-2">
