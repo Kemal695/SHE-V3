@@ -177,7 +177,11 @@ class SecureStorage {
   /// Preferences (locale, voice language, PIN, Hive key) are left alone.
   static Future<void> clearSession() async {
     final values = await _storage.readAll();
-    for (final key in values.keys) {
+    // Iterate a COPY: readAll's contract does not promise a detached map
+    // (the in-memory test platform returns its live store), and deleting
+    // while iterating the platform's own map throws ConcurrentModificationError
+    // — which would abort the session wipe mid-way on such a backend.
+    for (final key in values.keys.toList()) {
       if (key == _refreshTokenKey ||
           key == _tokenExpiryKey ||
           key.startsWith('node_pop_')) {
