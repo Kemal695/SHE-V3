@@ -2,6 +2,8 @@
 //   dart run tool/parse_probe.dart
 // Replays real utterances against the REAL parser so we can see exactly what
 // action/targets it produces, without a phone or a recognizer.
+import 'dart:io';
+
 import 'package:she_mobile/features/robi/domain/voice_command.dart';
 
 List<VoiceDevice> buildDevices() {
@@ -54,11 +56,11 @@ void main() {
     final intent = parseVoiceIntent(p, devices: devices);
     final targets =
         intent.devices.map((d) => d.label).join(' + ');
-    print('IN : "$p"');
-    print('OUT: action=${intent.action.name} '
+    stdout.writeln('IN : "$p"');
+    stdout.writeln('OUT: action=${intent.action.name} '
         'targets=[${targets.isEmpty ? '-' : targets}] '
         'group=${intent.group ?? '-'} conf=${intent.confidence.toStringAsFixed(2)}');
-    print('    describe: ${intent.describe()}');
-    print('');
+    stdout.writeln('    describe: ${intent.describe()}');
+    stdout.writeln('');
   }
 }

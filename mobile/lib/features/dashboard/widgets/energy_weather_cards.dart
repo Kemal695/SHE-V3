@@ -183,7 +183,7 @@ class WeatherCard extends ConsumerWidget {
                   children:  [
                     Icon(Icons.location_on_outlined,
                         size: 12, color: V3Colors.text2),
-                    SizedBox(width: 3),
+                    const SizedBox(width: 3),
                     Text(AppLocalizations.of(context)?.addisAbaba ??
                         'Addis Ababa',
                         style: TextStyle(

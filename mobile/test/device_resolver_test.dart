@@ -38,19 +38,19 @@ void main() {
     });
 
     test('matchDevice gives an exact name 1.0', () {
-      final d = const VoiceDevice(nodeId: 'n', deviceId: 'a', deviceName: 'Light 1');
+      const d = VoiceDevice(nodeId: 'n', deviceId: 'a', deviceName: 'Light 1');
       expect(matchDevice('light 1', d), 1.0);
     });
 
     test('matchDevice scores a token run at or above 0.8', () {
-      final d = const VoiceDevice(nodeId: 'n', deviceId: 'a', deviceName: 'Light 1');
+      const d = VoiceDevice(nodeId: 'n', deviceId: 'a', deviceName: 'Light 1');
       final s = matchDevice('turn off light 1', d);
       expect(s, greaterThanOrEqualTo(0.8));
     });
 
     test('matchDevice scores a long-name containment at or above 0.6', () {
-      final d =
-          const VoiceDevice(nodeId: 'n', deviceId: 'a', deviceName: 'Bedroom Lamp');
+      const d =
+          VoiceDevice(nodeId: 'n', deviceId: 'a', deviceName: 'Bedroom Lamp');
       final s = matchDevice('the bedroom lamp is on', d);
       expect(s, greaterThanOrEqualTo(0.6));
     });
@@ -62,10 +62,10 @@ void main() {
     });
 
     test('matchDevice pairs spoken number words with digit device names', () {
-      final socket1 =
-          const VoiceDevice(nodeId: 'n', deviceId: 's1', deviceName: 'Socket 1');
-      final light2 =
-          const VoiceDevice(nodeId: 'n', deviceId: 'l2', deviceName: 'Light 2');
+      const socket1 =
+          VoiceDevice(nodeId: 'n', deviceId: 's1', deviceName: 'Socket 1');
+      const light2 =
+          VoiceDevice(nodeId: 'n', deviceId: 'l2', deviceName: 'Light 2');
       expect(matchDevice('turn on socket one', socket1),
           greaterThanOrEqualTo(0.8));
       expect(matchDevice('turn off light two', light2),
@@ -73,10 +73,10 @@ void main() {
     });
 
     test('number-word match still respects token boundaries (1 not 12)', () {
-      final light1 =
-          const VoiceDevice(nodeId: 'n', deviceId: 'l1', deviceName: 'Light 1');
-      final light12 =
-          const VoiceDevice(nodeId: 'n', deviceId: 'l12', deviceName: 'Light 12');
+      const light1 =
+          VoiceDevice(nodeId: 'n', deviceId: 'l1', deviceName: 'Light 1');
+      const light12 =
+          VoiceDevice(nodeId: 'n', deviceId: 'l12', deviceName: 'Light 12');
       expect(matchDevice('turn on light one', light1), greaterThan(0));
       // "one" maps to "1", which must not spill into "Light 12".
       expect(matchDevice('turn on light one', light12), 0);

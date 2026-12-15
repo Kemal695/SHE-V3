@@ -962,7 +962,7 @@ class _DeviceTile extends StatelessWidget {
                   Row(
                     children: [
                       if (locked)
-                        _PausedBadge()
+                        const _PausedBadge()
                       else if (queued)
                         const SHEStatusBadge(cmdState: 'queued')
                       else

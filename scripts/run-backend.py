@@ -15,8 +15,8 @@ import sys
 from pathlib import Path
 
 # Derive the repo location from this file rather than hardcoding it. These were
-# absolute (D:\she-v3\...), which broke silently every time the checkout moved —
-# and it did move, to "D:\project X\she-v3\she-v3".
+# absolute, which broke silently every time the checkout moved to a new
+# location on the same machine.
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BACKEND_DIR = REPO_ROOT / "backend"
 ENV_PATH = BACKEND_DIR / ".env"

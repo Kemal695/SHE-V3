@@ -5,19 +5,25 @@
 # Use it whenever you move the PC + board to a different Wi-Fi.
 #
 # Usage (PowerShell):
-#     cd "D:\project X\SHE-V3"
-#     powershell -ExecutionPolicy Bypass -File .\switch-network.ps1
+#     powershell -ExecutionPolicy Bypass -File scripts\switch-network.ps1
+#   Or force an IP:
+#     powershell -ExecutionPolicy Bypass -File scripts\switch-network.ps1 -Ip 192.168.1.21
 #
-#   Or force an IP:  .\switch-network.ps1 -Ip 192.168.1.21
+# Paths are derived from the repo root (the parent of this script's directory),
+# not hardcoded to one developer's checkout. Override the toolchain with
+# -Python <path-to-idf-python> if the ESP-IDF env lives elsewhere.
 # =============================================================================
-param([string]$Ip)
+param(
+    [string]$Ip,
+    [string]$Python = "C:\Espressif\python_env\idf5.1_py3.11_env\Scripts\python.exe",
+    [string]$Port = "COM3"
+)
 
 $ErrorActionPreference = "Stop"
-$root = "D:\project X\SHE-V3"
-$py   = "C:\Espressif\python_env\idf5.1_py3.11_env\Scripts\python.exe"
-$cert = "$root\infra\ca\out\devices\10061cae5328.crt"
-$key  = "$root\infra\ca\out\devices\10061cae5328.key"
-$out  = "$root\scripts\nvs-build"
+$root = Split-Path -Parent $PSScriptRoot
+$cert = Join-Path $root "infra\ca\out\devices\10061cae5328.crt"
+$key  = Join-Path $root "infra\ca\out\devices\10061cae5328.key"
+$out  = Join-Path $root "scripts\nvs-build"
 
 # ---- 1. Find the PC's current Wi-Fi IPv4 (or use -Ip) ------------------------
 if (-not $Ip) {
@@ -36,7 +42,7 @@ Write-Host ""
 
 # ---- 2. Re-bake fctry + nvs for this IP -------------------------------------
 Write-Host "== Building fctry/nvs for $Ip ..."
-& $py "$root\scripts\build-device-nvs.py" `
+& $Python (Join-Path $root "scripts\build-device-nvs.py") `
     --mac 10:06:1C:AE:53:28 --pop 123456789 --sku SHE-R24 --hw-rev rev-c --node-id SHE-24-AE5328 `
     --cert "$cert" --key "$key" `
     --tenant 00000000-0000-0000-0000-000000000001 `
@@ -54,7 +60,7 @@ Write-Host ""
 Read-Host "  Press Enter when the board is in download mode"
 
 Write-Host "== Flashing nvs (0x9000) + fctry (0x5c0000) ..."
-& $py -m esptool --chip esp32 --port COM3 --baud 460800 `
+& $Python -m esptool --chip esp32 --port $Port --baud 460800 `
     write_flash 0x9000 "$out\nvs.bin" 0x5c0000 "$out\fctry.bin"
 if ($LASTEXITCODE -ne 0) { throw "flash failed" }
 

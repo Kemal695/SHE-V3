@@ -634,7 +634,7 @@ class _QrScanScreenState extends State<QrScanScreen>
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 onPressed: _openSettings,
-                icon: Icon(Icons.settings),
+                icon: const Icon(Icons.settings),
                 label: Text(AppLocalizations.of(context)?.openAndroidSettings ?? 'Open Android settings'),
               ),
             ],
@@ -670,7 +670,7 @@ class _QrScanScreenState extends State<QrScanScreen>
                 const SizedBox(height: 16),
                 OutlinedButton.icon(
                   onPressed: _openSettings,
-                  icon: Icon(Icons.settings),
+                  icon: const Icon(Icons.settings),
                   label: Text(AppLocalizations.of(context)?.openAndroidSettings ?? 'Open Android settings'),
                 ),
               ],

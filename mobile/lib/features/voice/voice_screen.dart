@@ -746,7 +746,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
                 // Start listening again rather than returning to an idle screen
                 // with no mic button — the card has no button to press.
                 onPressed: () => _startListening(pushToTalk: false),
-                icon:  Icon(Icons.mic_none, size: 18),
+                icon:  const Icon(Icons.mic_none, size: 18),
                 label: Text(AppLocalizations.of(context)?.sayAnotherCommand ?? 'Say another command'),
               ),
             )

@@ -107,9 +107,9 @@ class _RoleBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: fg.withOpacity(0.12),
+        color: fg.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: fg.withOpacity(0.35)),
+        border: Border.all(color: fg.withValues(alpha: 0.35)),
       ),
       child: Text(
         label,
@@ -211,7 +211,7 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
                   profileImage != null
                       ? ClipOval(
                           child: Image.memory(
-                            profileImage!,
+                            profileImage,
                             width: 56,
                             height: 56,
                             fit: BoxFit.cover,

@@ -333,7 +333,7 @@ class _ScheduleEditorDialogState extends State<_ScheduleEditorDialog> {
                 children: [
                   Expanded(
                     child: DropdownButtonFormField<int>(
-                      value: _hour,
+                      initialValue: _hour,
                       decoration: InputDecoration(
                           labelText: AppLocalizations.of(context)?.hour ?? 'Hour'),
                       items: [
@@ -346,7 +346,7 @@ class _ScheduleEditorDialogState extends State<_ScheduleEditorDialog> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: DropdownButtonFormField<int>(
-                      value: _minute,
+                      initialValue: _minute,
                       decoration: InputDecoration(
                           labelText: AppLocalizations.of(context)?.minute ?? 'Minute'),
                       items: [
@@ -360,7 +360,7 @@ class _ScheduleEditorDialogState extends State<_ScheduleEditorDialog> {
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<int>(
-                value: _relay,
+                initialValue: _relay,
                 decoration: InputDecoration(
                     labelText: AppLocalizations.of(context)?.device ?? 'Device'),
                 items: [

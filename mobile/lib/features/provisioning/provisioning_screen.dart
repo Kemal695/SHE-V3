@@ -1309,7 +1309,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
         leading: _phase == _Phase.scan
             ? null
             : IconButton(
-                icon: Icon(Icons.arrow_back),
+                icon: const Icon(Icons.arrow_back),
                 onPressed: (_isLoading || _running) ? null : _back,
               ),
       ),
@@ -1377,7 +1377,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
                   const SizedBox(height: 8),
                   OutlinedButton.icon(
                     onPressed: _openSettings,
-                    icon: Icon(Icons.settings),
+                    icon: const Icon(Icons.settings),
                     label: Text(AppLocalizations.of(context)?.openAndroidSettings ?? 'Open Android settings'),
                   ),
                 ],
@@ -1387,7 +1387,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
                 Center(
                   child: Column(
                     children: [
-                      Icon(Icons.check_circle,
+                      const Icon(Icons.check_circle,
                           size: 72, color: Colors.green),
                       const SizedBox(height: 12),
                       Text(AppLocalizations.of(context)?.deviceAddedSuccessfully ?? 'Device Added Successfully!!',
@@ -1423,7 +1423,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
           const SizedBox(height: 20),
           ElevatedButton.icon(
             onPressed: _isLoading ? null : _scanQr,
-            icon: Icon(Icons.qr_code_scanner),
+            icon: const Icon(Icons.qr_code_scanner),
             label: Text(AppLocalizations.of(context)?.scanQrCodeShort ?? 'Scan QR code'),
           ),
           const SizedBox(height: 8),
@@ -1446,7 +1446,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
               const SizedBox(width: 8),
               IconButton(
                 tooltip: AppLocalizations.of(context)?.changePrefix ?? 'Change prefix',
-                icon: Icon(Icons.edit),
+                icon: const Icon(Icons.edit),
                 onPressed: _isLoading ? null : _editPrefix,
               ),
             ],
@@ -1462,9 +1462,9 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
           const SizedBox(height: 16),
           ..._devices.map((d) => Card(
                 child: ListTile(
-                  leading: Icon(Icons.memory),
+                  leading: const Icon(Icons.memory),
                   title: Text(d),
-                  trailing: Icon(Icons.chevron_right),
+                  trailing: const Icon(Icons.chevron_right),
                   onTap: _isLoading ? null : () => _selectDevice(d),
                 ),
               )),
@@ -1511,7 +1511,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
           const SizedBox(height: 12),
           OutlinedButton.icon(
             onPressed: _isLoading ? null : _scanQr,
-            icon: Icon(Icons.qr_code_scanner),
+            icon: const Icon(Icons.qr_code_scanner),
             label: Text(AppLocalizations.of(context)?.scanQrInstead ?? 'Scan QR code instead'),
           ),
         ],
@@ -1715,7 +1715,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
                       height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : Icon(Icons.refresh),
+                  : const Icon(Icons.refresh),
             ),
           ),
           onChanged: (v) => setState(() {
@@ -1744,7 +1744,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
                       : null,
                   child: ListTile(
                     dense: true,
-                    leading: Icon(Icons.wifi),
+                    leading: const Icon(Icons.wifi),
                     title: Text(n.isEmpty ? (AppLocalizations.of(context)?.unnamedNetwork ?? '(unnamed)') : n),
                     trailing: _selectedSsid == n
                         ? Icon(Icons.check, color: SheTheme.brightSkyBlue)
@@ -1809,7 +1809,7 @@ class _StepRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Widget leading = switch (state) {
-      _StepState.pending => Icon(Icons.radio_button_unchecked,
+      _StepState.pending => const Icon(Icons.radio_button_unchecked,
           size: 22, color: Colors.grey),
       _StepState.active => const SizedBox(
           width: 18,
@@ -1817,7 +1817,7 @@ class _StepRow extends StatelessWidget {
           child: CircularProgressIndicator(strokeWidth: 2),
         ),
       _StepState.done =>
-        Icon(Icons.check_circle, size: 22, color: Colors.green),
+        const Icon(Icons.check_circle, size: 22, color: Colors.green),
       _StepState.failed =>
         Icon(Icons.error, size: 22, color: SheTheme.error),
     };

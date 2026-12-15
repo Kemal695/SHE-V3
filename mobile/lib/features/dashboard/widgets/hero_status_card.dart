@@ -56,8 +56,8 @@ class HeroStatusCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      SHEOverline('Home status'),
-                      SizedBox(height: 3),
+                      const SHEOverline('Home status'),
+                      const SizedBox(height: 3),
                       Text(
                         'My Home',
                         style: TextStyle(

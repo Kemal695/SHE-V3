@@ -9,7 +9,8 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "a11y": "node scripts/a11y-check.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.4",

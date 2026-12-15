@@ -100,8 +100,8 @@ class _RadialMenuOverlayState extends State<_RadialMenuOverlay>
     // Fan the actions over an arc, biased upward so they stay on screen when the
     // press point is near the bottom edge.
     final n = widget.actions.length;
-    final sweep = 150 * (3.1415926535897932 / 180); // radians
-    final start = 3.1415926535897932 + (3.1415926535897932 - sweep) / 2;
+    const sweep = 150 * (3.1415926535897932 / 180); // radians
+    const start = 3.1415926535897932 + (3.1415926535897932 - sweep) / 2;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,

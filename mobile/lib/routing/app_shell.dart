@@ -169,7 +169,7 @@ class _SHEBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tabs = ShellTab.values;
+    const tabs = ShellTab.values;
     final current = navigationShell.currentIndex;
 
     return Container(
@@ -303,7 +303,7 @@ class _SHENavRail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tabs = ShellTab.values;
+    const tabs = ShellTab.values;
     final current = navigationShell.currentIndex;
 
     return NavigationRail(

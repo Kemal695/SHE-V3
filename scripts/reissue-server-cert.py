@@ -31,6 +31,7 @@ Exit codes: 0 success, 1 failure (nothing is restarted on failure).
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -39,8 +40,11 @@ CA_CONTAINER = "she-step-ca"
 EMQX_CONTAINERS = ("she-emqx-1", "she-emqx-2", "she-emqx-3")
 CERT_DIR = "/ca-certs-output"
 LIVE_DIR = "/etc/emqx/certs"
-INTERMEDIATE = "/home/step/certs/intermediate_ca.crt"
-INTERMEDIATE_KEY = "/home/step/certs/intermediate_ca_key.pem"
+# The step-ca container's cert directory (override with STEP_CERTS_DIR when
+# the CA host mounts it elsewhere).
+STEP_CERTS_DIR = os.environ.get("STEP_CERTS_DIR", "/home/step/certs")
+INTERMEDIATE = f"{STEP_CERTS_DIR}/intermediate_ca.crt"
+INTERMEDIATE_KEY = f"{STEP_CERTS_DIR}/intermediate_ca_key.pem"
 CA_PASSWORD_FILE = "/provisioner-password.txt"
 
 # Names the cert must always carry: internal DNS names, localhost, and the

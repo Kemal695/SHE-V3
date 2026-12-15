@@ -147,7 +147,7 @@ class CreateSceneTile extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(Icons.add, size: 20, color: V3Colors.dim),
-            SizedBox(height: 6),
+            const SizedBox(height: 6),
             Text(
               'Create',
               style: TextStyle(

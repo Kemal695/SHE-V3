@@ -66,7 +66,7 @@ class PlanCard extends ConsumerWidget {
     // Always offer a route to the plan picker. It used to be gated to Free /
     // inactive plans, so a paying customer had no way to change or compare
     // plans — the only button they saw was "Choose what stays active".
-    final showPlansButton = true;
+    const showPlansButton = true;
 
     return SHECard(
       padding: const EdgeInsets.all(V3Spacing.md),

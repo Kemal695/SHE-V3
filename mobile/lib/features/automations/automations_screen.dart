@@ -14,7 +14,6 @@ import '../../core/offline/offline_automations.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import '../../core/widgets/she_kit.dart';
 import '../../core/widgets/she_toggle.dart';
-import '../device_detail/node_service.dart' show nodeServiceProvider;
 import '../scenes/scene_service.dart' show homeDevicesProvider;
 import 'automation_detail_screen.dart' show AutomationDetailScreen;
 import 'automation_service.dart';
@@ -106,22 +105,6 @@ class _AutomationsScreenState extends ConsumerState<AutomationsScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-  }
-
-  Future<void> _fire(Automation a) async {
-    final result = await ref.read(automationServiceProvider).trigger(a.id);
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          result.isFullSuccess
-              ? '${a.name} ran · ${result.executed} action(s)'
-              : '${a.name} partly ran · ${result.executed} ok, ${result.failed.length} failed',
-        ),
-        backgroundColor:
-            result.isFullSuccess ? V3Colors.success : V3Colors.warning,
-      ),
-    );
   }
 
   Future<void> _confirmDelete(Automation a) async {
@@ -342,7 +325,7 @@ class _AutomationsScreenState extends ConsumerState<AutomationsScreen> {
                   // is the single create affordance (design sheet panel 1).
                   SHEAppBar(
                     title: 'Automation',
-                    subtitle: '${enabledN}/${items.length} enabled',
+                    subtitle: '$enabledN/${items.length} enabled',
                   ),
                   const SizedBox(height: V3Spacing.md),
                   _createPill(),
@@ -420,7 +403,7 @@ class _AutomationsScreenState extends ConsumerState<AutomationsScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(Icons.add, size: 18, color: V3Colors.night),
-            SizedBox(width: 8),
+            const SizedBox(width: 8),
             Text(
                 AppLocalizations.of(context)?.createAutomation ??
                     'Create Automation',
@@ -639,18 +622,6 @@ class _AutomationsScreenState extends ConsumerState<AutomationsScreen> {
   }
 
   /// Chip label for one action, e.g. "bedroom light → ON".
-  String _ruleLabel(AutomationRule r) {
-    final c = r.config;
-    final device = _deviceLabel(c);
-    final params = c['params'];
-    if (params is Map && params.isNotEmpty) {
-      final v = params.values.first;
-      final on = v == true || v?.toString().toLowerCase() == 'true';
-      return '$device → ${on ? 'ON' : 'OFF'}';
-    }
-    return '$device → ${r.type}';
-  }
-
   IconData _automationIcon(Automation a) {
     switch (a.trigger['type']?.toString()) {
       case 'SCHEDULE':
@@ -679,13 +650,13 @@ class _AutomationsScreenState extends ConsumerState<AutomationsScreen> {
       child: Column(
         children: [
           Icon(Icons.bolt_outlined, size: 32, color: V3Colors.dim),
-          SizedBox(height: V3Spacing.sm),
+          const SizedBox(height: V3Spacing.sm),
           Text(
               AppLocalizations.of(context)?.noAutomationsYet ??
                   'No automations yet',
               style:
                   TextStyle(color: V3Colors.ink, fontWeight: FontWeight.w600)),
-          SizedBox(height: 4),
+          const SizedBox(height: 4),
           Text(
               AppLocalizations.of(context)?.noAutomationsHint ??
                   'Create one and it runs on its own — no taps needed.',

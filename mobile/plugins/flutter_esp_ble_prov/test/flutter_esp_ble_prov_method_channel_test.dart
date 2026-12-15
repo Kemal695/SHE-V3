@@ -6,16 +6,17 @@ void main() {
   MethodChannelFlutterEspBleProv platform = MethodChannelFlutterEspBleProv();
   const MethodChannel channel = MethodChannel('flutter_esp_ble_prov');
 
-  TestWidgetsFlutterBinding.ensureInitialized();
+  final binding = TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
-    channel.setMockMethodCallHandler((MethodCall methodCall) async {
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel, (MethodCall methodCall) async {
       return '42';
     });
   });
 
   tearDown(() {
-    channel.setMockMethodCallHandler(null);
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
   });
 
   test('getPlatformVersion', () async {

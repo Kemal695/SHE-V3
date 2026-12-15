@@ -365,7 +365,7 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
                         'Setup key copied')),
               );
             },
-            icon:  Icon(Icons.copy, size: 16),
+            icon:  const Icon(Icons.copy, size: 16),
             label: Text(l10n?.copySetupKey ?? 'Copy setup key'),
           ),
         ),

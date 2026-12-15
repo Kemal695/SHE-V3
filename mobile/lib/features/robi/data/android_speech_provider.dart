@@ -6,7 +6,6 @@
 // microphone-permission flow, same locale selection (including the speculative
 // am-ET request), same listen timing and same am-ET→English fallback. Extracted
 // so the recognizer is swappable without touching the voice service.
-import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:permission_handler/permission_handler.dart';
 import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:speech_to_text/speech_to_text.dart';

@@ -151,7 +151,7 @@ class SheTheme {
           backgroundColor: V3Colors.surface2,
           surfaceTintColor: Colors.transparent,
           elevation: 0,
-          shape: RoundedRectangleBorder(
+          shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
           ),
         ),

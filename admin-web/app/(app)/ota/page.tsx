@@ -254,34 +254,35 @@ function CreateBatchModal({ homeId, onClose, onCreated }: {
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-medium text-text-secondary mb-1">Firmware version</label>
-            <Input value={form.firmware_version} onChange={e => set('firmware_version', e.target.value)} placeholder="1.4.2" required />
+            <label htmlFor="ota-firmware-version" className="block text-sm font-medium text-text-secondary mb-1">Firmware version</label>
+            <Input id="ota-firmware-version" value={form.firmware_version} onChange={e => set('firmware_version', e.target.value)} placeholder="1.4.2" required />
           </div>
           <div>
-            <label className="block text-sm font-medium text-text-secondary mb-1">Target SKU</label>
-            <Select value={form.target_sku} onChange={e => set('target_sku', e.target.value)}>
+            <label htmlFor="ota-target-sku" className="block text-sm font-medium text-text-secondary mb-1">Target SKU</label>
+            <Select id="ota-target-sku" value={form.target_sku} onChange={e => set('target_sku', e.target.value)}>
               {SKUS.map(s => <option key={s} value={s}>{s}</option>)}
             </Select>
           </div>
         </div>
         <div>
-          <label className="block text-sm font-medium text-text-secondary mb-1">Firmware URL (https)</label>
-          <Input value={form.firmware_url} onChange={e => set('firmware_url', e.target.value)} placeholder="https://ota.she.et/firmware/she-r8-1.4.2.bin" required />
+          <label htmlFor="ota-firmware-url" className="block text-sm font-medium text-text-secondary mb-1">Firmware URL (https)</label>
+          <Input id="ota-firmware-url" type="url" value={form.firmware_url} onChange={e => set('firmware_url', e.target.value)} placeholder="https://ota.she.et/firmware/she-r8-1.4.2.bin" required />
         </div>
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-medium text-text-secondary mb-1">sha256 checksum</label>
-            <Input value={form.firmware_checksum} onChange={e => set('firmware_checksum', e.target.value)} placeholder="64 hex chars" className="font-mono text-xs" required />
+            <label htmlFor="ota-checksum" className="block text-sm font-medium text-text-secondary mb-1">sha256 checksum</label>
+            <Input id="ota-checksum" value={form.firmware_checksum} onChange={e => set('firmware_checksum', e.target.value)} placeholder="64 hex chars" className="font-mono text-xs" required />
           </div>
           <div>
-            <label className="block text-sm font-medium text-text-secondary mb-1">Ed25519 signature</label>
-            <Input value={form.signature_ed25519} onChange={e => set('signature_ed25519', e.target.value)} placeholder="base64 signature" className="font-mono text-xs" required />
+            <label htmlFor="ota-signature" className="block text-sm font-medium text-text-secondary mb-1">Ed25519 signature</label>
+            <Input id="ota-signature" value={form.signature_ed25519} onChange={e => set('signature_ed25519', e.target.value)} placeholder="base64 signature" className="font-mono text-xs" required />
           </div>
         </div>
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-medium text-text-secondary mb-1">Rollout percent</label>
+            <label htmlFor="ota-rollout-percent" className="block text-sm font-medium text-text-secondary mb-1">Rollout percent</label>
             <Input
+              id="ota-rollout-percent"
               type="number" min={0} max={100}
               value={form.rollout_percent ?? 100}
               onChange={e => set('rollout_percent', Math.max(0, Math.min(100, Math.round(Number(e.target.value)) || 0)))}
@@ -289,8 +290,8 @@ function CreateBatchModal({ homeId, onClose, onCreated }: {
             <p className="text-xs text-text-secondary mt-1">Deterministic per-node selection — 100% hits every matching board.</p>
           </div>
           <div>
-            <label className="block text-sm font-medium text-text-secondary mb-1">Auto-approve nodes</label>
-            <Select value={form.auto_approve ? 'yes' : 'no'} onChange={e => set('auto_approve', e.target.value === 'yes')}>
+            <label htmlFor="ota-auto-approve" className="block text-sm font-medium text-text-secondary mb-1">Auto-approve nodes</label>
+            <Select id="ota-auto-approve" value={form.auto_approve ? 'yes' : 'no'} onChange={e => set('auto_approve', e.target.value === 'yes')}>
               <option value="no">No — each node needs an approval</option>
               <option value="yes">Yes — skip the approval step</option>
             </Select>

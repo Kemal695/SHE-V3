@@ -170,7 +170,7 @@ class _SceneDetailScreenState extends ConsumerState<SceneDetailScreen> {
                       const SizedBox(height: V3Spacing.sm),
                       if (scene.actions.isEmpty)
                          Padding(
-                          padding: EdgeInsets.symmetric(
+                          padding: const EdgeInsets.symmetric(
                               horizontal: V3Spacing.md),
                           child: Text(
                             'This scene has no actions yet. Edit it to add devices.',
@@ -253,7 +253,7 @@ class _Hero extends StatelessWidget {
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [Colors.transparent, V3Colors.night],
-                    stops: [0.35, 1.0],
+                    stops: const [0.35, 1.0],
                   ),
                 ),
               ),

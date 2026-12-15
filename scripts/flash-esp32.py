@@ -69,7 +69,7 @@ ESPRESSIF = r"C:\Espressif"
 IDF_PYTHON = rf"{ESPRESSIF}\python_env\idf5.1_py3.11_env\Scripts\python.exe"
 
 # Derived from this file's location, not hardcoded. The checkout moved from
-# D:\she-v3 to "D:\project X\she-v3", and a hardcoded build dir silently pointed
+# one checkout location to another, and a hardcoded build dir silently pointed
 # at a path that no longer existed.
 REPO_ROOT = Path(__file__).resolve().parent.parent
 FIRMWARE_V3 = REPO_ROOT / "firmware" / "v3"

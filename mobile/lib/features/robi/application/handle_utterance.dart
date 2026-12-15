@@ -12,7 +12,6 @@
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/voice_diagnostics.dart';
@@ -21,7 +20,6 @@ import '../domain/command_nlu.dart';
 import '../domain/command_safety_policy.dart';
 import '../domain/control_intents.dart';
 import '../domain/voice_command.dart';
-import '../domain/command_result.dart';
 import 'voice_session.dart';
 import 'command_executor.dart';
 import '../../../core/logging/app_logger.dart';

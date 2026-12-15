@@ -1,7 +1,7 @@
 # Capture an ESP32 boot log and extract the factory PoP.
 #
 # Run with the managed python env (has pyserial 3.5):
-#   C:\Users\kemal\.workbuddy-ai\binaries\python\envs\default\Scripts\python.exe capture_pop.py [PORT]
+#   <idf-python> capture_pop.py [PORT]   (any python with pyserial 3.5)
 #
 # If PORT is omitted it lists the available COM ports and exits.
 # The PoP line looks like:

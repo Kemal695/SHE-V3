@@ -48,14 +48,15 @@ import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
 
 try:
     import paho.mqtt.client as mqtt
 except ImportError:
-    sys.exit("paho-mqtt is missing. Run with:\n"
-             r"  C:\Users\kemal\.workbuddy-ai\binaries\python\envs\default\Scripts\python.exe")
+    sys.exit("paho-mqtt is missing. Install it into the active python env:\n"
+             "  pip install paho-mqtt")
 
-ENV_PATH = r"D:\she-v3\backend\.env"
+ENV_PATH = str(Path(__file__).resolve().parent.parent / "backend" / ".env")
 
 
 def load_env(path):

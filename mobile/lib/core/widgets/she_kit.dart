@@ -687,7 +687,7 @@ class SHEEmptyState extends StatelessWidget {
   /// compile-time constant (default parameter values must be `final`).
   final Color? tone;
 
-   SHEEmptyState({
+   const SHEEmptyState({
     super.key,
     required this.icon,
     required this.title,
@@ -866,7 +866,7 @@ class SHEBottomSheet extends StatelessWidget {
             decoration:  BoxDecoration(
               color: V3Colors.surface2,
               borderRadius:
-                  BorderRadius.vertical(top: Radius.circular(28)),
+                  const BorderRadius.vertical(top: Radius.circular(28)),
               border: Border(top: BorderSide(color: V3Colors.borderStrong)),
             ),
             child: SingleChildScrollView(
@@ -1075,14 +1075,12 @@ class _PressScale extends StatefulWidget {
   final VoidCallback? onTap;
   final BorderRadius radius;
   final double scale;
-  final bool haptic;
 
   const _PressScale({
     required this.child,
     required this.onTap,
     required this.radius,
     this.scale = 0.985,
-    this.haptic = true,
   });
 
   @override
@@ -1102,7 +1100,7 @@ class _PressScaleState extends State<_PressScale> {
       onTapCancel: enabled ? () => setState(() => _down = false) : null,
       onTap: enabled
           ? () {
-              if (widget.haptic) HapticFeedback.lightImpact();
+              HapticFeedback.lightImpact();
               widget.onTap!.call();
             }
           : null,

@@ -217,6 +217,27 @@ jobs:
           echo "All ${#scripts[@]} scripts clean."
 
   # ===========================================================================
+  # 1b2. REPO HYGIENE (INF-13 / FW-12 ratchet — parallel with Build + Test)
+  # ===========================================================================
+  # Mechanical gate on the "impurity" class: tracked build logs, data dumps,
+  # machine-specific absolute paths and empty directories left by moves.
+  # These keep being committed by accident (nine serial captures once, a DHT
+  # CSV at the repo root, a stray APK build log); the check reads git's index,
+  # so an ignored file on disk never fails it. Runs in ~2 s with no installs.
+  # ===========================================================================
+  repo-hygiene:
+    name: Repo hygiene
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # INF-08: pinned to v7.0.1
+      - name: Tracked artifacts, machine paths, stray dumps
+        run: bash scripts/repo-hygiene.sh
+
+  # ===========================================================================
   # 1c. FIRMWARE HOST CHECKS (QUA-02 tranche — parallel with Build + Test)
   # ===========================================================================
   # The Wave-13 host-verify harness, wired into CI as the firmware half of the
@@ -576,6 +597,13 @@ jobs:
         working-directory: admin-web
       - name: Unit tests (ADM-10 — vitest)
         run: npm test
+        working-directory: admin-web
+      # ADM-12 — accessibility ratchet: every form control must have an
+      # accessible-name source (label htmlFor, aria-label/-labelledby, or a
+      # wrapping label). Static scan, so it fails in seconds and cannot be
+      # forgotten the way a manual screen-reader pass can.
+      - name: Accessibility ratchet (ADM-12)
+        run: node scripts/a11y-check.mjs
         working-directory: admin-web
       # Production build + CSP nonce smoke. `next build` alone would have
       # passed the blank-console regression (it is a runtime CSP failure, not a

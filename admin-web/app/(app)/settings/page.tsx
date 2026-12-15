@@ -119,27 +119,27 @@ function ProfileCard() {
       <CardBody>
         <div className="space-y-4">
           <div>
-            <label className="block text-sm text-text-secondary mb-1">Full Name</label>
-            <Input value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Your name" />
+            <label htmlFor="profile-full-name" className="block text-sm text-text-secondary mb-1">Full Name</label>
+            <Input id="profile-full-name" value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Your name" />
           </div>
           <div>
-            <label className="block text-sm text-text-secondary mb-1">Email (read-only)</label>
+            <label htmlFor="profile-email" className="block text-sm text-text-secondary mb-1">Email (read-only)</label>
             <div className="relative">
               <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-secondary" />
-              <Input value={user.email} disabled className="pl-10 bg-background/50" />
+              <Input id="profile-email" value={user.email} disabled className="pl-10 bg-background/50" />
             </div>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm text-text-secondary mb-1">Phone</label>
+              <label htmlFor="profile-phone" className="block text-sm text-text-secondary mb-1">Phone</label>
               <div className="relative">
                 <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-secondary" />
-                <Input value={phone} onChange={e => setPhone(e.target.value)} placeholder="+251911234567" className="pl-10" />
+                <Input id="profile-phone" value={phone} onChange={e => setPhone(e.target.value)} placeholder="+251911234567" className="pl-10" />
               </div>
             </div>
             <div>
-              <label className="block text-sm text-text-secondary mb-1">Preferred Language</label>
-              <Select value={language} onChange={e => setLanguage(e.target.value as 'am' | 'en')}>
+              <label htmlFor="profile-language" className="block text-sm text-text-secondary mb-1">Preferred Language</label>
+              <Select id="profile-language" value={language} onChange={e => setLanguage(e.target.value as 'am' | 'en')}>
                 <option value="en">English</option>
                 <option value="am">አማርኛ (Amharic)</option>
               </Select>
@@ -238,8 +238,8 @@ function PasswordCard() {
         {step === 'idle' ? (
           <>
             <div>
-              <label className="block text-sm text-text-secondary mb-1">Account email (locked to your account)</label>
-              <Input value={emailValue} readOnly disabled aria-readonly="true" />
+              <label htmlFor="reset-account-email" className="block text-sm text-text-secondary mb-1">Account email (locked to your account)</label>
+              <Input id="reset-account-email" value={emailValue} readOnly disabled aria-readonly="true" />
               <p className="text-xs text-text-secondary mt-1">
                 A single-use reset token (15 min) is issued for YOUR address only.
                 {resetEchoNotice && ' (Echoed dev token suppressed — check your email or dev logs.)'}
@@ -253,19 +253,19 @@ function PasswordCard() {
         ) : (
           <>
             <div>
-              <label className="block text-sm text-text-secondary mb-1">Reset token</label>
-              <Input value={token} onChange={e => setToken(e.target.value)} placeholder="Paste the token from your email" className="font-mono" />
+              <label htmlFor="reset-token" className="block text-sm text-text-secondary mb-1">Reset token</label>
+              <Input id="reset-token" value={token} onChange={e => setToken(e.target.value)} placeholder="Paste the token from your email" className="font-mono" />
             </div>
             <div>
-              <label className="block text-sm text-text-secondary mb-1">New password</label>
-              <Input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} />
+              <label htmlFor="reset-new-password" className="block text-sm text-text-secondary mb-1">New password</label>
+              <Input id="reset-new-password" type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} />
               <p className={`text-xs mt-1 ${pwError && newPassword ? 'text-warning' : 'text-text-secondary'}`}>
                 Min 12 chars: 1 upper, 1 lower, 1 digit, 1 special{pwError && newPassword ? ` — ${pwError}` : ''}
               </p>
             </div>
             <div>
-              <label className="block text-sm text-text-secondary mb-1">Confirm new password</label>
-              <Input type="password" value={confirm} onChange={e => setConfirm(e.target.value)} />
+              <label htmlFor="reset-confirm-password" className="block text-sm text-text-secondary mb-1">Confirm new password</label>
+              <Input id="reset-confirm-password" type="password" value={confirm} onChange={e => setConfirm(e.target.value)} />
             </div>
             {error && <p className="text-sm text-error">{error}</p>}
             <div className="flex gap-3">
@@ -428,8 +428,8 @@ function EnrollModal({ onClose, onDone }: { onClose: () => void; onDone: () => v
                 <p className="text-xs text-text-secondary mt-2 break-all font-mono">{enroll.otp_auth_uri}</p>
               </div>
               <div>
-                <label className="block text-sm text-text-secondary mb-1">Enter the 6-digit code to confirm</label>
-                <Input value={code} onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="123456" className="font-mono" inputMode="numeric" />
+                <label htmlFor="mfa-confirm-code" className="block text-sm text-text-secondary mb-1">Enter the 6-digit code to confirm</label>
+                <Input id="mfa-confirm-code" value={code} onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="123456" className="font-mono" inputMode="numeric" />
               </div>
               {error && <p className="text-sm text-error">{error}</p>}
               <div className="flex gap-3">
