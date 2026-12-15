@@ -3,7 +3,8 @@
 // =============================================================================
 // Dark branded auth screen:
 //   SHE logo -> "Welcome Home" -> label-less email / password fields ->
-//   "Forgot password?" -> "Sign In" -> "or continue with" ->
+//   "Forgot password?" -> "Sign In" -> "or continue with" (only when at
+//   least one social provider is usable in this build) ->
 //   "Create account" outline -> footer.
 //
 // PRESERVED from the previous implementation (do not remove):
@@ -28,6 +29,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme/she_colors.dart';
+import '../../core/constants/api_constants.dart';
 import '../../core/network/api_error.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import '../../core/logging/app_logger.dart';
@@ -558,6 +560,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final l10n = AppLocalizations.of(context);
 
+    // Social sign-in availability: render each provider only when this build
+    // can actually complete its flow — a button that is guaranteed to fail is
+    // worse than no button.
+    //   Google: needs the OAuth web client ID baked in at build time
+    //   (--dart-define=GOOGLE_SERVER_CLIENT_ID=...). Without it the native SDK
+    //   opens the account picker but never returns an ID token, which surfaces
+    //   as the confusing "Google did not return an ID token" error.
+    //   Apple: works out of the box only on iOS. On Android sign_in_with_apple
+    //   needs webAuthenticationOptions (a Services ID plus a redirect domain)
+    //   which this build does not configure.
+    final googleReady = ApiConstants.googleServerClientId.isNotEmpty;
+    final appleReady = Theme.of(context).platform == TargetPlatform.iOS;
+
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
@@ -835,56 +850,61 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
 
                             const SizedBox(height: 26),
 
-                            // ---- or continue with ----
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Divider(height: 1, color: p.border),
-                                ),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 12),
-                                  child: Text(
-                                    l10n?.orContinueWith ?? 'or continue with',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: p.dim,
+                            // ---- or continue with (configured providers only) ----
+                            if (googleReady || appleReady) ...[
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Divider(height: 1, color: p.border),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 12),
+                                    child: Text(
+                                      l10n?.orContinueWith ?? 'or continue with',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: p.dim,
+                                      ),
                                     ),
                                   ),
-                                ),
-                                Expanded(
-                                  child: Divider(height: 1, color: p.border),
-                                ),
-                              ],
-                            ),
-
-                            const SizedBox(height: 18),
-
-                            // ---- Google / Apple ----
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: _SocialButton(
-                                    label: 'Google',
-                                    glyph: const _GoogleGlyph(),
-                                    onTap: _isLoading
-                                        ? null
-                                        : () => _socialSignIn('Google'),
+                                  Expanded(
+                                    child: Divider(height: 1, color: p.border),
                                   ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: _SocialButton(
-                                    label: 'Apple',
-                                    glyph: Icon(Icons.apple,
-                                        size: 20, color: p.ink),
-                                    onTap: _isLoading
-                                        ? null
-                                        : () => _socialSignIn('Apple'),
-                                  ),
-                                ),
-                              ],
-                            ),
+                                ],
+                              ),
+
+                              const SizedBox(height: 18),
+
+                              // ---- Google / Apple (each only when usable) ----
+                              Row(
+                                children: [
+                                  if (googleReady)
+                                    Expanded(
+                                      child: _SocialButton(
+                                        label: 'Google',
+                                        glyph: const _GoogleGlyph(),
+                                        onTap: _isLoading
+                                            ? null
+                                            : () => _socialSignIn('Google'),
+                                      ),
+                                    ),
+                                  if (googleReady && appleReady)
+                                    const SizedBox(width: 12),
+                                  if (appleReady)
+                                    Expanded(
+                                      child: _SocialButton(
+                                        label: 'Apple',
+                                        glyph: Icon(Icons.apple,
+                                            size: 20, color: p.ink),
+                                        onTap: _isLoading
+                                            ? null
+                                            : () => _socialSignIn('Apple'),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
 
                             const SizedBox(height: 14),
 
