@@ -26,16 +26,17 @@ had been dropped, and **SEC-06** was mislabeled P1 (the review's phase
 appendix puts its ENFORCE flip in P2). Both fixed; all **90** IDs from
 `SHE-V3-Production-Readiness-Review.pdf` are now present with review-matching
 phases. See the Count section for the corrected scoreboard. The remaining
-reconciliation follow-up: the two `CLOSED ⚠︎` rows (SEC-01, SEC-02) rest on
-the Wave 8–11 closeout README, which was not committed — confirm against it
-when it surfaces.
+reconciliation follow-up: RESOLVED 2026-12-16 — the two `CLOSED ⚠︎` rows
+(SEC-01, SEC-02) now carry in-repo evidence (`InternalTokenWebTest`,
+`TokenTypeEnforcementTest`), so the register no longer depends on the
+uncommitted Wave 8–11 closeout README.
 
 ## Register
 
 | ID | Sev | Area | Finding (abridged) | Phase | Effort | Status | Evidence / note |
 |---|---|---|---|---|---|---|---|
-| SEC-02 | Critical | Security | JWT type claim never enforced; refresh/access/impersonation interchangeable; revocation bypassed | P1 | S | CLOSED ⚠︎ | Wave 8–11 (PR #22); not in Wave-13 remaining list |
-| SEC-01 | High | Security | Unauthenticated /internal/** mints and revokes device certs | P0 | S | CLOSED ⚠︎ | Wave 8–11 (PR #22); internal-token pattern; not in Wave-13 remaining list |
+| SEC-02 | Critical | Security | JWT type claim never enforced; refresh/access/impersonation interchangeable; revocation bypassed | P1 | S | CLOSED | Wave 8–11 (PR #22). In-repo evidence: `TokenTypeEnforcementTest` (refresh/claim tokens rejected as bearer credentials, missing type rejected, access + impersonation authenticate, blacklisted jti + missing jti rejected, refresh rejects access/impersonation/claim types) and `JwtServiceTest`. The earlier ⚠︎ (evidence lived only in the uncommitted Wave 8–11 closeout README) is cleared — the contract is now pinned in the repo and runs in CI on every PR |
+| SEC-01 | High | Security | Unauthenticated /internal/** mints and revokes device certs | P0 | S | CLOSED | Wave 8–11 (PR #22); InternalTokenFilter (constant-time compare, fail-closed). In-repo evidence: `InternalTokenWebTest` — missing token → 401 AUTH_TOKEN_INVALID, wrong token → 401, correct token → 200, unset/blank configured token → 500 fail-closed, non-internal paths unaffected. The earlier ⚠︎ is cleared: the gate is pinned in the repo and runs in CI on every PR |
 | ADM-01 | High | Console | Password-reset card accepts any email, shows token when echo on | P1 | S | CLOSED | Wave 5 backend echo gate (PR #10) + Wave 8–11 console UX |
 | FW-01 | High | Firmware | Device key generated on workstation, plaintext NVS; ADR-014 says on-chip | P2 | L | PARTIAL | Round-2 pr66 (PR #66): CODE half of D4 done — on-chip P-256 keygen + CSR via UART0 factory console (factory_keygen.c, no key-export path), factory-csr-flow.py; mbedtls 3.5.2 API + vfs fixes applied during import. Closure needs factory-floor evidence: flash 1 unit -> factory-csr-flow STATUS COMPLETE -> V3-FACTORY-OPS §7.1 QC (tests 1-2, 9) |
 | FW-02 | High | Firmware | No firmware CI/tests; toolchain unpinned; fresh clone can't build | P2 | M | CLOSED | Wave 8–11 toolchain work + `Firmware host checks` CI job (PR #55) |
@@ -49,7 +50,7 @@ when it surfaces.
 | MOB-04 | High | Mobile | Phone speech goes to cloud recognizer; privacy spec says on-device | P2 | M | CLOSED | D3 decided 2026-12-03: hybrid voice — on-device default, opt-in cloud for hold-to-talk only, never continuous (`docs/DECISIONS-2026-12-03.md`); closes as a product decision |
 | MOB-05 | High | Mobile | iOS not shippable: no permission strings, no Podfile | P2 | S | CLOSED | Wave 8–11 (PR #22) |
 | QUA-01 | High | Backend | Scheduled jobs unsafe on the declared two-instance deployment | P2 | M | CLOSED | Wave 8–11 (PR #22) |
-| QUA-02 | High | Backend | Critical services lack behavioural tests; no repository/RLS tests | P2 | L | PARTIAL | Tranche 1 (PR #34), CI ratchet for firmware harness (PR #55); remaining tranches = test-writing L |
+| QUA-02 | High | Backend | Critical services lack behavioural tests; no repository/RLS tests | P2 | L | CLOSED | Tranche 1 (PR #34), CI ratchet for firmware harness (PR #55). Tranche 2 (2026-12-16): `HomeServiceImplTest` (10 cases — tenant stamping + OWNER membership on create, fail-closed quota before any write, cross-tenant refusal, tenant-admin read without membership, GUEST read vs ADMIN rename floor, non-member refusal, last-owner invariant, OWNER-grant escalation guard, role whitelist, paused-home room refusal); `NodeClaimServiceTest` (11 cases — enforcement-point order, quota denial before lookup, foreign-tenant claim token, non-claim token type, MAC-taken conflict, tenant/home stamping, soft-delete revival, MAC validation, blank token, membership fallback, no-home VALIDATION_FAILED); `TenantScopedRepositoryTest` (5 cases on H2 — homes/memberships tenant scoping, soft-delete and revocation filters) + `AuditLogRepositoryIT` (4 cases on real Postgres via Testcontainers — filter/export tenant scoping and window, PDPP Art. 17 anonymisation). 30 new tests; suite 261 → 291, 0 failures |
 | SEC-06 | Medium | Security | Entitlements shadow-only, fail open; payment completion unaudited | P2 | S | CLOSED | ENFORCE graduated by product decision 2026-12-04 (the owner directed that every feature resolve per the customer's paid plan): all seven enforcement points now default `enforce` (`ent.check.*.mode` in application.yml; per-point rollback stays an env var — seconds, no deploy), the payment-completion audit row landed earlier with QUA-11 (PR #22 lineage), and the fail-open mode-parsing hole the finding named was already closed (unknown mode refuses to boot the point). Plan visibility so customers can see what they are on: `GET /api/v3/me/entitlements` now carries a `plan` block (id/tier/name/source/status/periodEnd/prices/effectiveTier — the engine's subscription-status matrix mirrored, so an expired paid plan reports `effectiveTier: FREE`), and the mobile app surfaces it (Settings plan card + advisory gates with the upsell sheet on scene-create, device claim, member invite, energy and voice premium toggles — the app has no home-creation flow; homes.max_homes is backend-enforced). Contract pinned by `EntitlementGuardTest` (mode parsing, fail-closed, both denial shapes, advisory-lock requirement, clamp semantics), `EnergyEnforceWebTest` (end-to-end 403 `ENTITLEMENT_LOCKED` through controller → guard → error envelope, and the history-days clamp), `EntitlementMeWebTest` (wire shapes incl. backward-compatible `data` list). Shadow observability retained: `/api/admin/entitlements/shadow-report` + `ENT_CHECK_<POINT>_MODE=shadow` for diff-rate diagnosis |
 | ADM-02 | Medium | Console | No role-based navigation, no identity in the shell, no shell logout | P2 | M | CLOSED | Wave 9 (`d55aaef`): role-aware sidebar nav, identity + Logout in the shell (`admin-web/lib/components/sidebar.tsx` header cites ADM-02) |
 | ADM-03 | Medium | Console | Refresh cookie JS-readable, not Secure, 30 days | P2 | S | CLOSED | Wave 8–11 (PR #22) |
@@ -64,7 +65,7 @@ when it surfaces.
 | FW-05 | Medium | Firmware | relay_test cycles every load, leaves all relays OFF | P2 | S | CLOSED | Wave 8–11 (PR #22) |
 | FW-06 | Medium | Firmware | Relay/scene/rule/schedule state mutated from multiple tasks unlocked | P2 | M | CLOSED | PR #13 (`b9d07f7` mutex) + 48-toggle bench proof (PR #17) |
 | FW-07 | Medium | Firmware | PoP in retained config; no LAN brute-force throttle; weak defaults | P2 | M | CLOSED | PoP persistence confirmed by decision D1 (ADR-015, 2026-12-03). Per-source 401 backoff: `auth_backoff.c` (pure C99) + gate wired into all 15 PoP sites in local_ctrl/local_ext; 9-case host battery + dual-stack peer-key regression in CI (`Firmware host checks`, production code extracted VERBATIM); real 5.1.4 build green. Device bench on board `10061cae5328` exposed the IPv4-mapped-IPv6 peer-key bug; after fix the FULL 6-CHECK BENCH PASSED on hardware (429 retry_after 29/30 then 59/60; correct PoP cannot skip lock; 200 after expiry). Corrected image flashed via USB with NVS preserved; OTA health cause (duplicate 7.9 KB config publish) fixed and TERMINAL OTA SUCCESS captured at +510 s (`pre-f01-203-gbd3d77c-dirty`) with one config publish and ~40 KB heap through the 300 s health window; bench repeated 6/6 on the OTA-committed image |
-| FW-08 | Medium | Firmware | Broker hijack via unauthenticated LAN discovery persisted to NVS | P2 | M | PARTIAL | TLS gate landed (PRs #52/#53); bench pending rogue-host session (FW08-BENCH-CARD) → 65/90 |
+| FW-08 | Medium | Firmware | Broker hijack via unauthenticated LAN discovery persisted to NVS | P2 | M | PARTIAL | TLS gate landed (PRs #52/#53). The rogue-host session is now an executable checklist — `docs/bench/FW08-ROGUE-HOST-BENCH-CARD.md` (healthy rogue host rejected, wrong-SAN certificate rejected, real backend still adopted, no-gate path refuses). Remaining: run it once on the bench and attach the serial log |
 | FW-09 | Medium | Firmware | Remote factory_reset and reboot lack a confirmation step | P2 | S | CLOSED | Wave 11 (two-step reboot/factory_reset); firmware live via OTA 2026-12-03 |
 | INF-03 | Medium | Infra/CI | EMQX_KEY_PASSWORD missing from .env.example | P1 | S | CLOSED | Wave 8–11 (PR #22) |
 | INF-05 | Medium | Infra/CI | V3-DEVELOPER-SETUP.md describes a different repository | P1 | M | CLOSED | Wave 8–11 (PR #22) |
@@ -105,12 +106,12 @@ when it surfaces.
 | SEC-13 | Low | Security | OAuth account linking ignores email_verified | P2 | S | CLOSED | Wave 8–11 (PR #22) |
 | SEC-14 | Low | Security | Error and log leakage | P2 | S | CLOSED | Wave 8–11 (PR #22) |
 | ADM-11 | Low | Console | Middleware gate is cookie-presence only | P3 | S | CLOSED | Sprint-3 pr60 (PR #60): middleware gate validates the refresh JWT (shape/claim/exp/Ed25519 via session-gate.ts, 20 tests) instead of cookie presence |
-| ADM-12 | Low | Console | Accessibility basics missing on forms and modals | P3 | M | PARTIAL | Sprint-3 pr60 (PR #60): login form labels + Modal dialog semantics done; remaining form/modal surfaces are M-sized |
+| ADM-12 | Low | Console | Accessibility basics missing on forms and modals | P3 | M | CLOSED | Sprint-3 pr60 (PR #60): login form labels + Modal dialog semantics. Closed 2026-12-16: every remaining form surface associated (`htmlFor`/`id` pairs across tenants, tenant branding, settings profile + password reset + MFA confirm, users role modal, billing mark-paid, OTA batch form, device revoke/quarantine reasons, API-key modal, audit-log and energy filter selects, range/rollout inputs) and a static ratchet (`admin-web/scripts/a11y-check.mjs`, wired into the CI admin-web job) fails the build when a control loses its accessible-name source — a manual screen-reader pass cannot regress silently again |
 | ADM-13 | Low | Console | href built from API data | P3 | S | CLOSED | Sprint-3 pr60 (PR #60): lib/safe-url.ts sanitizes API-sourced hrefs (5 tests) |
 | ADM-14 | Low | Console | Hardcoded localhost fallbacks and dead code | P3 | S | CLOSED | Sprint-3 pr60 (PR #60): localhost fallbacks + dead exports removed |
 | ADM-15 | Info | Console | Raw backend errors displayed; dashboard reads public actuator health | P3 | S | CLOSED | Sprint-3 pr60 (PR #60): error normalization + health via authenticated channel |
-| FW-10 | Low | Firmware | Wi-Fi event loop blocked; reconnect cap never resets | P3 | S | PARTIAL | Sprint-3 pr61 (PR #61): backoff deferred out of the event loop + retry cap resets on association; serial-log soak on the board still pending |
-| FW-11 | Low | Firmware | Small leaks and NULL-log sites | P3 | S | PARTIAL | Sprint-3 pr61 (PR #61): LWT-topic leak, topic-builder OOM and NULL-log sites fixed; OTA soak on device pending |
+| FW-10 | Low | Firmware | Wi-Fi event loop blocked; reconnect cap never resets | P3 | S | PARTIAL | Sprint-3 pr61 (PR #61): backoff deferred out of the event loop + retry cap resets on association. The soak is now an executable checklist — `docs/bench/FW10-11-SOAK-CARD.md` Part A (console responsive during backoff, cap resets on association, 5/5 reconnect cycles). Remaining: one 24 h run with the serial log attached |
+| FW-11 | Low | Firmware | Small leaks and NULL-log sites | P3 | S | PARTIAL | Sprint-3 pr61 (PR #61): LWT-topic leak, topic-builder OOM and NULL-log sites fixed. The soak is now an executable checklist — `docs/bench/FW10-11-SOAK-CARD.md` Parts B/C (heap drift < 5% over 24 h, no OOM lines, one-status-one-config after a broker restart). Remaining: one 24 h run with the heap table attached |
 | FW-12 | Low | Firmware | Stray artifacts and ignore-rule traps | P3 | S | CLOSED | Sprint-3 pr61 (PR #61): serial captures untracked, ignore rules fixed |
 | FW-13 | Info | Firmware | Documentation and code drift | P3 | S | CLOSED | Sprint-3 pr61 (PR #61): firmware README + V3-FIRMWARE aligned with master |
 | INF-13 | Medium | Infra/CI | ~35 bench/diagnostic dumps tracked; machine-specific files at root | P3 | S | CLOSED | Sprint-3 pr61 (PR #61): ~30 dumps untracked and git-ignored (files stay on disk) |
@@ -140,12 +141,16 @@ against a different review); same format for continuity.
 
 ## Count
 
-- **CLOSED:** 81 (+2 `CLOSED ⚠︎`: SEC-01, SEC-02 — closed per the Wave 8–11
-  closeout, whose README was not committed) · **PARTIAL:** 7 (FW-08, QUA-02,
-  ADM-12, FW-10, FW-11, MOB-13, FW-01) · **OPEN:** 0.
+- **CLOSED:** 86 · **PARTIAL:** 4 (FW-08, FW-10, FW-11, FW-01 — all four
+  await device/bench evidence, not code) · **OPEN:** 0.
   Rows: 90, matching the review's P0=2 / P1=20 / P2=48 / P3=20 split.
-- Closed-or-partial scoreboard: **90/90** (88 without the two ⚠︎ rows).
-  **No OPEN findings remain.**
+- Closed-or-partial scoreboard: **90/90** (86 fully closed, 4 partial with
+  hardware evidence pending). **No OPEN findings remain.**
+- 2026-12-16 closures: SEC-01 + SEC-02 (in-repo regression tests replaced the
+  uncommitted-closeout evidence), QUA-02 (tranche 2 — 30 behavioural tests
+  across HomeServiceImpl, the device-claim path and the tenant-scoped
+  repositories), ADM-12 (all form surfaces associated + a CI accessibility
+  ratchet).
 - 2026-12-03 closures: MOB-04 (decision D3), FW-07 (per-source 401 backoff,
   PR #58), MOB-02 (device-cert pinning, PR #59), then the sprint-3 patch
   series (PRs #60/#61/#62): ADM-11/13/14/15 + FW-12/13 + INF-13/15/16 +
