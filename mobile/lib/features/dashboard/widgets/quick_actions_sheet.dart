@@ -35,7 +35,7 @@ void showDashboardQuickActions(
       builder: (_) => Container(
         decoration:  BoxDecoration(
           color: V3Colors.surface2,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
           border: Border(top: BorderSide(color: V3Colors.borderStrong)),
         ),
         padding: EdgeInsets.fromLTRB(

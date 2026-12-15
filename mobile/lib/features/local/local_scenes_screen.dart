@@ -75,7 +75,7 @@ class _LocalScenesScreenState extends ConsumerState<LocalScenesScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(res == null
           ? 'Board unreachable: ${_svc.lastError ?? '?'}'
-          : 'Scene applied (${res} channel(s) driven).'),
+          : 'Scene applied ($res channel(s) driven).'),
     ));
   }
 

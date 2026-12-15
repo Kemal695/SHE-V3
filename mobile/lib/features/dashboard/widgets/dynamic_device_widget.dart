@@ -45,7 +45,6 @@ class DynamicDeviceWidget extends StatelessWidget {
   /// V3-DESIGN-SYSTEM §1.10 — radial quick actions on long-press.
   void _showQuickActions(BuildContext context, Offset position) {
     final nodeId = node.id ?? '';
-    final isOnline = node.isOnline;
 
     // Find the first switch-type device so "On / Off" can be offered.
     NodeDevice? switchDevice;
@@ -503,16 +502,13 @@ class _NodeCard extends StatelessWidget {
   final bool isOnline;
   final VoidCallback onTap;
 
-  final VoidCallback? onLongPress;
-
-  const _NodeCard({required this.name, required this.sku, required this.isOnline, required this.onTap, this.onLongPress});
+  const _NodeCard({required this.name, required this.sku, required this.isOnline, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     return Card(
       child: InkWell(
         onTap: onTap,
-        onLongPress: onLongPress,
         borderRadius: BorderRadius.circular(V3Radius.lg),
         child: Container(
           padding: const EdgeInsets.all(V3Spacing.md),

@@ -129,7 +129,7 @@ class _AutomationEditorDialogState
   String _summary() {
     final l10n = AppLocalizations.of(context);
     final when = _trigger == AutomationTriggerType.schedule
-        ? 'At $_timeLabel ${_repeatLabel}'.trim()
+        ? 'At $_timeLabel $_repeatLabel'.trim()
         : _trigger == AutomationTriggerType.manual
             ? (l10n?.whenYouTapRun ?? 'When you tap Run')
             : (l10n?.whenDeviceChanges(

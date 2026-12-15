@@ -365,7 +365,6 @@ class _LocalModeScreenState extends ConsumerState<LocalModeScreen> {
 
   // ---- build ----------------------------------------------------------------
 
-  @override
   /// Local-first kit: the board's own offline schedules and scenes, reachable
   /// from Local Mode without a cloud round-trip.
   Widget _kitEntries(BuildContext context) => Padding(
@@ -391,6 +390,7 @@ class _LocalModeScreenState extends ConsumerState<LocalModeScreen> {
         ),
       );
 
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: V3Colors.background,

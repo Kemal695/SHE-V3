@@ -233,8 +233,8 @@ class _HomeEnergyScreenState extends ConsumerState<HomeEnergyScreen> {
             loading: () => ListView(
               children: [
                 SHEAppBar(title: AppLocalizations.of(context)?.energy ?? 'Energy', large: true),
-                Padding(
-                  padding: const EdgeInsets.all(V3Spacing.md),
+                const Padding(
+                  padding: EdgeInsets.all(V3Spacing.md),
                   child: SHESkeleton(height: 200),
                 ),
               ],
@@ -386,9 +386,9 @@ class _HomeEnergyScreenState extends ConsumerState<HomeEnergyScreen> {
 
         // ---- weekly bars ----
         if (energy.days.isNotEmpty) ...[
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: V3Spacing.md),
-            child: const SHEAppBar(title: '', transparent: true, large: false),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: V3Spacing.md),
+            child: SHEAppBar(title: '', transparent: true, large: false),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(V3Spacing.md, 0, V3Spacing.md, V3Spacing.sm),

@@ -12,7 +12,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/media/media_service.dart';
-import '../../core/widgets/she_icon_or_image.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import 'node_models.dart';
 import 'node_service.dart';
@@ -69,7 +68,7 @@ class GroupEditorDialog extends ConsumerStatefulWidget {
   final List<NodeDevice> devices;
   final DeviceGroup? existing;
 
-  const GroupEditorDialog({required this.devices, this.existing});
+  const GroupEditorDialog({super.key, required this.devices, this.existing});
 
   @override
   ConsumerState<GroupEditorDialog> createState() => GroupEditorDialogState();
@@ -175,7 +174,7 @@ class GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
   /// [label] is optional: a null label renders just the [child] (used for the
   /// icon grid, where the glyph is self-explanatory), while a non-null label
   /// (e.g. "None" for the cover picker) shows a text beside it.
-  Widget _Pill({
+  Widget _pill({
     required bool selected,
     required String? label,
     required Widget child,
@@ -204,7 +203,7 @@ class GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
             child,
             if (label != null) ...[
               const SizedBox(width: 6),
-              Text(label!,
+              Text(label,
                   style: TextStyle(
                     color: selected
                         ? V3Colors.primary
@@ -277,14 +276,14 @@ class GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
                 runSpacing: V3Spacing.xs,
                 children: [
                   for (final e in kGroupIconChoices.entries)
-                    _Pill(
+                    _pill(
                       selected: _icon == e.key,
                       label: e.key == 'auto' ? null : '',
                       child: Icon(e.value, size: 18),
                       onTap: () => setState(() => _icon = e.key),
                     ),
                   // The user's own picture, in place of a glyph (V41 upload).
-                  _Pill(
+                  _pill(
                     selected: MediaUrls.isUploaded(_icon),
                     label: null,
                     child: MediaUrls.isUploaded(_icon)
@@ -297,7 +296,7 @@ class GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
                               fit: BoxFit.cover,
                             ),
                           )
-                        : Icon(Icons.add_photo_alternate_outlined, size: 18),
+                        : const Icon(Icons.add_photo_alternate_outlined, size: 18),
                     onTap: () => _pickImage(asIcon: true),
                   ),
                 ],
@@ -319,7 +318,7 @@ class GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
                 runSpacing: V3Spacing.xs,
                 children: [
                   for (final e in kGroupImageChoices.entries)
-                    _Pill(
+                    _pill(
                       selected: _image == e.key,
                       label: e.key == 'none' ? 'None' : null,
                       child: e.key == 'none'
@@ -340,7 +339,7 @@ class GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
                       onTap: () => setState(() => _image = e.key),
                     ),
                   // Upload your own cover (V41).
-                  _Pill(
+                  _pill(
                     selected: MediaUrls.isUploaded(_image),
                     label: null,
                     child: MediaUrls.isUploaded(_image)
@@ -356,7 +355,7 @@ class GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
                                   size: 18),
                             ),
                           )
-                        : Icon(Icons.add_photo_alternate_outlined, size: 18),
+                        : const Icon(Icons.add_photo_alternate_outlined, size: 18),
                     onTap: () => _pickImage(),
                   ),
                 ],
@@ -396,7 +395,7 @@ class GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
               Flexible(
                 child: selectable.isEmpty
                     ? Padding(
-                        padding: EdgeInsets.all(V3Spacing.md),
+                        padding: const EdgeInsets.all(V3Spacing.md),
                         child: Text(AppLocalizations.of(context)?.noDevicesFoundHome ??
                             'No devices found for this home.',
                             style: TextStyle(color: V3Colors.textSecondary)),
@@ -432,7 +431,7 @@ class GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
               ),
               if (_selected.isEmpty)
                 Padding(
-                  padding: EdgeInsets.only(top: V3Spacing.sm),
+                  padding: const EdgeInsets.only(top: V3Spacing.sm),
                   child: Text(AppLocalizations.of(context)?.tickRelaysHint ??
                       'Tick the relays you want in this group.',
                       style: TextStyle(

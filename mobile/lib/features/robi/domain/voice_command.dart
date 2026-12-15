@@ -704,7 +704,7 @@ VoiceIntent? _queryTarget(
       containsAny(t, _amOn) ||
       containsAny(t, _amOff);
   if (!mentionsState) return null;
-  return VoiceIntent(
+  return const VoiceIntent(
     action: VoiceAction.queryState,
     group: 'all',
     confidence: 0.6,

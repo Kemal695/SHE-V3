@@ -298,7 +298,7 @@ class ProfileScreen extends ConsumerWidget {
                 if (image != null)
                   ClipOval(
                     child: Image.memory(
-                      image!,
+                      image,
                       width: 96,
                       height: 96,
                       fit: BoxFit.cover,

@@ -348,7 +348,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
                       colors: [Colors.transparent, V3Colors.night],
-                      stops: [0.25, 1.0],
+                      stops: const [0.25, 1.0],
                     )
                   :  LinearGradient(
                       begin: Alignment.topLeft,
@@ -459,7 +459,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
 
           if (members.isEmpty)
              Padding(
-              padding: EdgeInsets.symmetric(vertical: V3Spacing.lg),
+              padding: const EdgeInsets.symmetric(vertical: V3Spacing.lg),
               child: Text(
                 'No devices in this group yet.',
                 textAlign: TextAlign.center,
@@ -514,7 +514,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
           ),
           if (busy)
              Padding(
-              padding: EdgeInsets.only(right: V3Spacing.sm),
+              padding: const EdgeInsets.only(right: V3Spacing.sm),
               child: SizedBox(
                   width: 14,
                   height: 14,

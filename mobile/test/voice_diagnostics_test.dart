@@ -17,13 +17,16 @@ void main() {
     late List<Object?> payloads;
     setUp(() {
       payloads = [];
-      TestWidgetsFlutterBinding.ensureInitialized();
-      channel.setMockMethodCallHandler((call) async {
+      final binding = TestWidgetsFlutterBinding.ensureInitialized();
+      binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
         payloads.add(call.arguments);
         return null;
       });
     });
-    tearDown(() => channel.setMockMethodCallHandler(null));
+    tearDown(() {
+      TestWidgetsFlutterBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
 
     test('log / traceStage / traceError send only a string message', () {
       VoiceLog.log('heard="lights" amharic=true');
@@ -51,8 +54,9 @@ void main() {
 
   group('diagnostics are fire-and-forget', () {
     test('no throw and no unhandled error when the channel is missing', () {
-      TestWidgetsFlutterBinding.ensureInitialized();
-      MethodChannel('she/robi').setMockMethodCallHandler(null);
+      final binding = TestWidgetsFlutterBinding.ensureInitialized();
+      const channel = MethodChannel('she/robi');
+      binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
       expect(
         () {
           VoiceLog.log('x');

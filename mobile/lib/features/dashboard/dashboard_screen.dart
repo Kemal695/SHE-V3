@@ -48,7 +48,6 @@ import 'widgets/dashboard_header.dart';
 import 'widgets/energy_weather_cards.dart';
 import 'widgets/hero_status_card.dart';
 import 'widgets/home_groups_card.dart';
-import 'widgets/quick_actions_sheet.dart';
 import 'widgets/scenes_row.dart';
 
 /// Node summaries for one home. Watches [quotaEpochProvider] so that a keeper
@@ -435,10 +434,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   ///
   /// The sheet itself lives in widgets/quick_actions_sheet.dart; this is the
   /// screen-side entry point.
-  void _showQuickActions(NodeSummary node) {
-    showDashboardQuickActions(context, node, _homeId);
-  }
-
   /// Activate a scene and report the real outcome from the backend
   /// ({acceptedCount, failed[]}) instead of a fake "Activating scene..." toast.
   Future<void> _activateScene(String sceneId, List<Scene> scenes) async {

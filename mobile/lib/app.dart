@@ -252,7 +252,7 @@ class SheApp extends ConsumerWidget {
       // ---- Bottom sheet ----
       bottomSheetTheme:  BottomSheetThemeData(
         backgroundColor: V3Colors.surface,
-        shape: RoundedRectangleBorder(
+        shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(V3Radius.xl)),
         ),
       ),

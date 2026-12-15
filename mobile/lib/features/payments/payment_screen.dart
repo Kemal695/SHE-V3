@@ -332,12 +332,12 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
               // ---- Loading ----
               if (_isLoading)
                  Padding(
-                  padding: EdgeInsets.all(V3Spacing.lg),
+                  padding: const EdgeInsets.all(V3Spacing.lg),
                   child: Center(
                     child: Column(
                       children: [
                         CircularProgressIndicator(color: V3Colors.primary, strokeWidth: 3),
-                        SizedBox(height: V3Spacing.md),
+                        const SizedBox(height: V3Spacing.md),
                         Text(AppLocalizations.of(context)?.initiatingPayment ?? 'Initiating payment...'),
                       ],
                     ),
@@ -405,15 +405,15 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Icon(Icons.phone_android, size: 16, color: V3Colors.textSecondary),
-                  SizedBox(width: V3Spacing.xs),
+                  const SizedBox(width: V3Spacing.xs),
                   Text('Telebirr', style: TextStyle(color: V3Colors.textSecondary, fontSize: V3Typography.captionSize)),
-                  SizedBox(width: V3Spacing.md),
+                  const SizedBox(width: V3Spacing.md),
                   Icon(Icons.account_balance, size: 16, color: V3Colors.textSecondary),
-                  SizedBox(width: V3Spacing.xs),
+                  const SizedBox(width: V3Spacing.xs),
                   Text('CBE Birr', style: TextStyle(color: V3Colors.textSecondary, fontSize: V3Typography.captionSize)),
-                  SizedBox(width: V3Spacing.md),
+                  const SizedBox(width: V3Spacing.md),
                   Icon(Icons.credit_card, size: 16, color: V3Colors.textSecondary),
-                  SizedBox(width: V3Spacing.xs),
+                  const SizedBox(width: V3Spacing.xs),
                   Text(AppLocalizations.of(context)?.cards ?? 'Cards', style: TextStyle(color: V3Colors.textSecondary, fontSize: V3Typography.captionSize)),
                 ],
               ),
