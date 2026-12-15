@@ -125,6 +125,19 @@ when it surfaces.
 | QUA-15 | Info | Backend | @Scheduled scattered across five types incl. a controller; unbounded map | P3 | S | CLOSED | Sprint-3 pr62 (PR #62): @Scheduled consolidated, maps bounded, CRL verify-only service |
 | SEC-16 | Info | Security | Configuration and comments that do not match behaviour | P3 | S | CLOSED | Sprint-3 pr62 (PR #62): config/comments aligned, dead keys dropped, bcrypt-cost wired |
 
+### 2026-12-15 re-review (post PR #95/#96)
+
+Two new findings from the production-readiness re-review of master `c082223`.
+They are tracked outside the original 90-row register above (which was audited
+against a different review); same format for continuity.
+
+| ID | Severity | Area | Finding | Phase | Effort | Status | Resolution |
+|---|---|---|---|---|---|---|---|
+| ADM-16 | Critical | Console | PR #95's nonce CSP blanks every console page: the middleware builds a per-request nonce, but statically prerendered routes ship scripts with `nonce=undefined`, so `script-src 'nonce-…' 'strict-dynamic'` blocks the whole bundle — `/login` renders no form (verified headless: 14 CSP violations, 0 scripts loaded) | P0 | S | FIXED (branch `fix/console-csp-dynamic`) | `export const dynamic = 'force-dynamic'` in the root layout (`admin-web/app/layout.tsx`); verified against `next build && next start`: 0 violations, 14/14 scripts carry the header nonce, form hydrated. Guarded in CI by a production build + `admin-web/scripts/csp-nonce-smoke.mjs` (fails on the pre-fix build, passes on the fix) |
+| INF-17 | High | Infra/CI | Console had no reproducible deployment path: the spec's `docker build` referenced a Dockerfile that did not exist, compose defined no admin-web/nginx frontend service, and the CI deploy job ships only the backend jar | P1 | S | FIXED (branch `fix/console-csp-dynamic`) | `admin-web/Dockerfile` (multi-stage, non-root, HEALTHCHECK on `/login`) + `admin-web` compose service reaching the host-run backend via `she-backend:host-gateway` (same mechanism as EMQX) + runbook step 4 (build, health-check, nonce verification) + `V3-ADMIN-WEB-APP.md` §6 deploy claims corrected to match reality |
+| MOB-16 | Medium | Mobile | Latent: `SecureStorage.clearSession()` deletes while iterating `readAll()`'s key set — on any platform whose `readAll` returns a live map the session wipe aborts with ConcurrentModificationError mid-way (caught by the new logout regression test's in-memory platform) | P1 | S | FIXED (branch `fix/mobile-logout-session`) | Iterate `values.keys.toList()` (a copy) in `secure_storage.dart`; new `mobile/test/auth_logout_session_test.dart` drives the real AuthService through login → logout → second login with the in-memory secure storage + temp Hive, asserting the server-side revocation carries the REAL refresh token, storage/queue wipe, Remember-me survival, epoch bumps and exact HTTP traffic |
+
+
 ## Count
 
 - **CLOSED:** 81 (+2 `CLOSED ⚠︎`: SEC-01, SEC-02 — closed per the Wave 8–11

@@ -559,3 +559,32 @@ services:
   #
   # For CI/staging, GitHub Actions builds the Docker image from backend/Dockerfile
   # and pushes to ghcr.io/she-v3/she-backend:sha-<git-sha>.
+
+  # ---------------------------------------------------------------------------
+  # Admin console (admin-web) — Next.js 16 behind the edge proxy.
+  # The ONLY frontend service in compose. The backend stays on the host
+  # (systemd, per the deploy job), so the console reaches it the same way EMQX
+  # does: the host-gateway alias `she-backend`. PROXY_API_TARGET is read by
+  # next.config.ts at server start — rewrites are evaluated per process, so
+  # the value is a runtime setting, not baked into the image.
+  # Deploy: `docker compose up -d --build admin-web` from infra/ (see the
+  # post-merge runbook, step 4).
+  # ---------------------------------------------------------------------------
+  admin-web:
+    build:
+      context: ../admin-web
+      dockerfile: Dockerfile
+    container_name: she-admin-web
+    restart: unless-stopped
+    networks:
+      she-frontend:
+        aliases: [admin-web]
+    ports:
+      # Loopback only — the edge nginx (admin.she.et) proxies to this; the
+      # console is never exposed directly to the LAN/Internet.
+      - "127.0.0.1:3000:3000"
+    environment:
+      NODE_ENV: production
+      PROXY_API_TARGET: ${PROXY_API_TARGET:-http://she-backend:8080}
+    extra_hosts:
+      - "she-backend:host-gateway"
