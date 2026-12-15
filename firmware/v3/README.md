@@ -1,6 +1,6 @@
 # SHE V3 Firmware
 
-**ESP-IDF v5.1.x (LTS)** firmware for SHE-R4 (ESP32-C3), SHE-R8 (ESP32-S3), SHE-R16 (ESP32-S3 + mic) and **SHE-R24** (classic ESP32-D0WD, 24 relays — the current bench/production board; built with `partitions_esp32.csv`, see `R24-WORKING.md`).
+**ESP-IDF v5.1.x (LTS)** firmware for SHE-R4 (ESP32-C3), SHE-R8 (ESP32-S3), SHE-R16 (ESP32-S3 + mic) and **SHE-R24** (classic ESP32-D0WD, 24 relays — the current bench/production board; built with `partitions_esp32.csv`, see `docs/R24-WORKING.md`).
 
 ## Directory structure (V3-FIRMWARE §2.2)
 

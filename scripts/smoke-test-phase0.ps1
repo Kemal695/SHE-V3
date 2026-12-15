@@ -383,9 +383,10 @@ Write-Host "==============================================" -ForegroundColor Cya
 Write-Host "  Criterion 2: CA Operational" -ForegroundColor Cyan
 Write-Host "==============================================" -ForegroundColor Cyan
 
-$deviceCsr = "C:\Users\kemal\AppData\Local\Temp\smoke-device.csr"
-$deviceKey = "C:\Users\kemal\AppData\Local\Temp\smoke-device.key"
-$deviceCrt = "C:\Users\kemal\AppData\Local\Temp\smoke-device.crt"
+$tmp = $env:TEMP
+$deviceCsr = Join-Path $tmp "smoke-device.csr"
+$deviceKey = Join-Path $tmp "smoke-device.key"
+$deviceCrt = Join-Path $tmp "smoke-device.crt"
 
 Write-Param "2a: Generate ECDSA P-256 device keypair + CSR"
 & $openssl ecparam -genkey -name prime256v1 -noout -out $deviceKey 2>$null

@@ -2,7 +2,7 @@
 
 **Status:** Phase 0 output. No product code changed.  
 **Repo audited:** `D:\project X\she-v3\she-v3` (mobile = Flutter, backend = Spring Boot, firmware = ESP-IDF)  
-**Spec:** `docs/voce command.md` (locked)  
+**Spec:** `docs/robi-voice-spec.md` (locked)  
 **Date:** 2026-10-20
 
 > Everything below was read from the repository. Items that could not be checked are marked

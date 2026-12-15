@@ -8,8 +8,8 @@
 #   [ ] Voice control works offline ("Hey Sheba" → relay toggles < 1s)
 #   [ ] Full Amharic UI (100% strings translated + reviewed by native speaker)
 #
-# Portability fix: the original script hardcoded the author's Linux build host
-# (/home/z/my-project/she-v3) in 21 places, so on any other machine every file
+# Portability fix: the original script hardcoded one author's build-host
+# path in 21 places, so on any other machine every file
 # check failed regardless of the real state of the tree. REPO_ROOT is now
 # derived from this script's own location (scripts/ -> parent).
 # =============================================================================

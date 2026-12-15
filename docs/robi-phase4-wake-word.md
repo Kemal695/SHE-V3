@@ -1,7 +1,7 @@
 # Robi — Phase 4: Wake word ("Hey Robi") — evaluation + plan
 
 **Status:** evaluation done, Stage 1 (native plumbing) implemented. Detection is **not verified on the device**.
-**Spec:** `docs/voce command.md` §7 (wake phrase), §8 (background constraints), §14 Phase 4.
+**Spec:** `docs/robi-voice-spec.md` §7 (wake phrase), §8 (background constraints), §14 Phase 4.
 
 > Read this before enabling anything: **no offline engine supports the Amharic wake phrase "ሄይ ሮቢ".** Every candidate below is English-only. Amharic wake detection would need a custom-trained acoustic model, which is a research task, not a configuration change.
 
