@@ -25,7 +25,7 @@ import { friendlyError } from '@/lib/api/errors';
 import { otaApi, validateBatchInput, type OtaBatch, type CreateBatchInput } from '@/lib/api/ota';
 import { Card, CardHeader, Badge, Button, Input, Select, Modal, PageHeader, Skeleton, EmptyState, ErrorState } from '@/lib/components/ui';
 
-const SKUS = ['SHE-R4', 'SHE-R8', 'SHE-R16'];
+const SKUS = ['SHE-R4', 'SHE-R8', 'SHE-R16', 'SHE-R24'];
 
 const batchStatusVariant = (s: OtaBatch['status']) => {
   switch (s) {
