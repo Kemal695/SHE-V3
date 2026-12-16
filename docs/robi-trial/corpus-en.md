@@ -1,0 +1,68 @@
+# Robi first-attempt trial — English corpus (40 commands)
+
+Use the IDs below as `utterance_id` in the trial log. **Never log the raw
+utterance text** — the corpus file is the only place a phrase is written down.
+
+## Single devices (en-001 .. en-008)
+
+- `en-001` — turn on the bedroom light
+- `en-002` — turn off socket two
+- `en-003` — dim the living room light to forty percent
+- `en-004` — set the kitchen light to warm white
+- `en-005` — toggle the fan
+- `en-006` — switch on the TV socket
+- `en-007` — turn off Light 7
+- `en-008` — brighten the bedroom light
+
+## Multi-device lists (en-009 .. en-014)
+
+- `en-009` — turn on the bedroom light and socket two
+- `en-010` — turn off all the lights
+- `en-011` — turn on Light 2, Light 3 and Light 4
+- `en-012` — switch off the TV and the fan
+- `en-013` — turn on the kitchen and hallway lights
+- `en-014` — turn off everything
+
+## Groups (en-015 .. en-018)
+
+- `en-015` — turn on the upstairs group
+- `en-016` — turn off the lights group
+- `en-017` — activate the movie group
+- `en-018` — set the ground floor group to fifty percent
+
+## Scenes (en-019 .. en-022)
+
+- `en-019` — run movie night
+- `en-020` — activate good morning
+- `en-021` — start the evening scene
+- `en-022` — stop the current scene
+
+## Automations (en-023 .. en-026)
+
+- `en-023` — create an automation to turn on the bedroom light at eighteen oh five on weekdays
+- `en-024` — list my automations
+- `en-025` — pause the morning automation
+- `en-026` — delete the test automation
+
+## State questions (en-027 .. en-030)
+
+- `en-027` — is the bedroom light on?
+- `en-028` — what is the temperature in the living room?
+- `en-029` — how many devices are on?
+- `en-030` — which lights are off?
+
+## Brightness and corrections (en-031 .. en-035)
+
+- `en-031` — make it darker in here
+- `en-032` — set it to thirty percent
+- `en-033` — no, turn it off
+- `en-034` — the second one
+- `en-035` — Light 1
+
+## Deliberately unusual phrasings (en-036 .. en-040)
+
+- `en-036` — bedroom
+- `en-037` — could you kill the hallway light?
+- `en-038` — I want the socket off
+- `en-039` — give me some light
+- `en-040` — sort the lights out

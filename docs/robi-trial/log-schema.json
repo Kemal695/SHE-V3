@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Robi first-attempt trial log (one JSON object per line)",
+  "description": "Privacy rule: no raw utterance, no full recogniser hypothesis strings, no speaker names. Only corpus IDs and derived fields.",
+  "type": "object",
+  "required": [
+    "run_id", "utterance_id", "language", "speaker_id", "phone_id",
+    "build", "bias_enabled", "latency_ms", "fallback_used"
+  ],
+  "properties": {
+    "run_id": { "type": "string", "description": "One session; also carries the APK hashes in the run header file." },
+    "utterance_id": { "type": "string", "pattern": "^(en|am)-[0-9]{3}$" },
+    "language": { "type": "string", "enum": ["en", "am"] },
+    "speaker_id": { "type": "string", "description": "Anonymous label such as S1; never a real name." },
+    "phone_id": { "type": "string", "description": "Anonymous label such as P1." },
+    "build": { "type": "string", "enum": ["baseline", "new-bias-on", "new-bias-off", "new-semantic"] },
+    "bias_enabled": { "type": "boolean" },
+    "semantic_unavailable": { "type": "boolean", "default": false },
+    "hypothesis_count": { "type": "integer", "minimum": 0 },
+    "chosen_hypothesis_index": { "type": "integer", "minimum": 0 },
+    "parse_result": { "type": "string", "description": "Intent name or NONE; never the raw phrase." },
+    "decision": { "type": "string", "description": "Safety/decision outcome, e.g. EXECUTE or CLARIFY." },
+    "latency_ms": { "type": "integer", "minimum": 0, "description": "Mic release to completed action." },
+    "fallback_used": { "type": "boolean" },
+    "clarification_requested": { "type": "boolean", "default": false },
+    "clarification_completed": { "type": "boolean", "default": false },
+    "repeat_needed": { "type": "boolean", "default": false },
+    "executed": { "type": "boolean", "description": "The intended action actually ran." },
+    "notes": { "type": "string", "description": "Optional, must not contain transcript text." }
+  },
+  "additionalProperties": false
+}
