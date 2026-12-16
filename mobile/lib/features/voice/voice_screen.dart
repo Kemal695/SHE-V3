@@ -26,6 +26,7 @@ import '../../core/voice/robi_wake.dart';
 import '../robi/application/command_executor.dart';
 import '../robi/application/handle_utterance.dart' show UtteranceOutcome;
 import '../robi/data/robi_tts.dart';
+import '../robi/domain/command_nlu.dart';
 import '../robi/data/voice_diagnostics.dart';
 import '../../core/voice/wake_phrase.dart';
 import '../device_detail/node_service.dart';
@@ -97,6 +98,16 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
   /// Re-opens the microphone after a question has been spoken.
   Timer? _answerTimer;
 
+  /// What Robi understands from the PARTIAL transcript, shown while the user
+  /// is still speaking. Local parse only — nothing executes until the final.
+  /// This is the difference between "it is thinking about me" and a dead mic.
+  VoiceIntent? _preview;
+  Timer? _previewDebounce;
+
+  /// When the current capture started, for the end-to-end latency log.
+  DateTime? _captureStartedAt;
+
+
   /// Guards the partial-result barge-in against restarting twice for the same
   /// utterance (partials arrive repeatedly).
   bool _bargingIn = false;
@@ -157,6 +168,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
     _sessionWatchdog?.cancel();
     _hardStop?.cancel();
     _answerTimer?.cancel();
+    _previewDebounce?.cancel();
     // Hand the mic back so the wake word works again after this screen closes.
     unawaited(robiWake.resume());
     _pulseController.dispose();
@@ -214,6 +226,22 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
 
   bool get _listening => _phase == VoicePhase.listening;
 
+  /// True when the last action can be reversed with one command.
+  bool get _canUndo {
+    final i = _intent;
+    if (i == null || i.isUnknown) return false;
+    return switch (i.action) {
+      VoiceAction.turnOn ||
+      VoiceAction.turnOff ||
+      VoiceAction.turnAllOn ||
+      VoiceAction.turnAllOff ||
+      VoiceAction.turnOnGroup ||
+      VoiceAction.turnOffGroup =>
+        true,
+      _ => false,
+    };
+  }
+
   /// Records until the finger lifts (push-to-talk), or until the sentence
   /// finishes when [pushToTalk] is false (wake-word activation).
   ///
@@ -246,6 +274,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
     setState(() {
       _phase = VoicePhase.listening;
       _transcript = null;
+      _preview = null;
       // A clarification answer must not wipe the question the user is answering.
       if (!keepQuestion) {
         _intent = null;
@@ -284,6 +313,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
     }
 
     _starting = true;
+    _captureStartedAt = DateTime.now();
     _stage('capture: start (pushToTalk=$pushToTalk fromWake=${!pushToTalk})');
     // Backstop: force the recognizer shut if it never reports back. The plugin's
     // own listenFor is NOT honoured on this device, so this is the real cap.
@@ -346,6 +376,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
           setState(() => _transcript = text);
           // Keep every hypothesis so the parse can pick the best one.
           _lastHypotheses = hypotheses;
+          if (!isFinal) _schedulePreview(text);
 
           // Barge-in on a PARTIAL result. The recognizer streams partials while
           // the user is still speaking (partialResults: true), so checking here
@@ -438,6 +469,48 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
       _releasePending = false;
       await _stopListening();
     }
+  }
+
+  /// Parse the partial transcript locally and preview what Robi understands.
+  ///
+  /// Debounced because partials arrive many times a second; the parse itself is
+  /// pure Dart against a cached catalogue, so it costs a few milliseconds.
+  void _schedulePreview(String partial) {
+    _previewDebounce?.cancel();
+    _previewDebounce = Timer(const Duration(milliseconds: 140), () async {
+      if (!mounted || _phase != VoicePhase.listening) return;
+      try {
+        final service = ref.read(voiceServiceProvider);
+        final ctx = await ref.read(commandExecutorProvider).loadContext(_homeId);
+        if (!mounted || _phase != VoicePhase.listening) return;
+        final r = commandNlu.interpret(
+          partial,
+          devices: ctx.devices,
+          scenes: ctx.scenes,
+          groups: ctx.groups,
+          automations: ctx.automations,
+          customCommands: ctx.customCommands,
+          latinDeviceTokens: !service.transcriptIsAmharic,
+          amharic: service.transcriptIsAmharic,
+        );
+        setState(() {
+          _preview = r.isUnknown
+              ? null
+              : VoiceIntent(
+                  action: r.action,
+                  devices: r.devices,
+                  group: r.group,
+                  sceneId: r.sceneId,
+                  deviceGroup: r.deviceGroup,
+                  automation: r.automation,
+                  level: r.level,
+                  confidence: r.confidence,
+                );
+        });
+      } catch (_) {
+        // Preview is best-effort; the final path is authoritative.
+      }
+    });
   }
 
   /// Called on pointer-up / pointer-cancel. Finalizing here (rather than letting
@@ -544,7 +617,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
 
   /// The follow-up chips: one tap says the suggestion for the user.
   Widget _suggestionChips() {
-    if (_suggestions.isEmpty) return const SizedBox.shrink();
+    if (_suggestions.isEmpty && !_canUndo) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: V3Spacing.sm),
       child: Wrap(
@@ -552,6 +625,22 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
         runSpacing: 6,
         alignment: WrapAlignment.center,
         children: [
+          // "Undo" is a first-class recovery action (spec §6.1), not a
+          // follow-up suggestion. It is only offered when the last action can
+          // actually be reversed.
+          if (_canUndo)
+            ActionChip(
+              avatar: Icon(Icons.undo, size: 14, color: V3Colors.error),
+              label: Text(
+                'Undo',
+                style: TextStyle(fontSize: 11.5, color: V3Colors.error),
+              ),
+              backgroundColor: V3Colors.error.withValues(alpha: 0.08),
+              side: BorderSide(
+                color: V3Colors.error.withValues(alpha: 0.25),
+              ),
+              onPressed: () => _runSuggestion('undo'),
+            ),
           for (final s in _suggestions)
             ActionChip(
               label: Text(
@@ -598,6 +687,10 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
       {List<String> hypotheses = const []}) async {
     _sessionWatchdog?.cancel();
     _pulseController.stop();
+    _previewDebounce?.cancel();
+    final captureMs = _captureStartedAt == null
+        ? null
+        : DateTime.now().difference(_captureStartedAt!).inMilliseconds;
 
     // Nothing but the wake phrase, even after the retries in the result handler
     // were used up. Restarting here would loop forever on a noisy room, and
@@ -642,6 +735,15 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
             );
       if (!mounted) return;
       _applyOutcome(result);
+      // The whole point of the latency budget: a command that takes longer than
+      // a breath reads as "it didn't hear me". Log the end-to-end time so a
+      // regression is visible before a customer reports it.
+      if (captureMs != null) {
+        VoiceDiagnostics.traceStage('heard->outcome', durationMs: captureMs);
+        if (captureMs > 2500) {
+          VoiceLog.log('latency: ${captureMs}ms exceeds the 2.5 s budget');
+        }
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -786,11 +888,13 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
           // ---- Subtitle / what it heard or did ------------------------------
           Text(
             listening
-                ? (_awaitingAnswer
-                    ? 'Say your answer'
-                    : _wakeSession
-                        ? 'Say your command'
-                        : 'Speak now')
+                ? (_preview != null
+                    ? _preview!.describe()
+                    : _awaitingAnswer
+                        ? 'Say your answer'
+                        : _wakeSession
+                            ? 'Say your command'
+                            : 'Speak now')
                 : (_message ?? (done ? 'Done' : '')),
             textAlign: TextAlign.center,
             maxLines: 3,
@@ -1000,6 +1104,9 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
                 title: 'Heard',
                 body: _transcript!,
                 bodyIsPrimary: true,
+                extra: _preview == null
+                    ? null
+                    : 'Understanding: ${_preview!.describe()}',
               ),
             ],
 
@@ -1022,6 +1129,10 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
               ),
               // When nothing was understood, show what Robi DOES take, so the
               // user is not guessing.
+              if (_intent != null && !_intent!.isUnknown) ...[
+                const SizedBox(height: V3Spacing.sm),
+                _suggestionChips(),
+              ],
               if (_intent != null && _intent!.isUnknown) ...[
                 const SizedBox(height: V3Spacing.sm),
                 _panel(
