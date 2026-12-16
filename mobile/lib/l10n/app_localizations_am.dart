@@ -1369,6 +1369,13 @@ class AppLocalizationsAm extends AppLocalizations {
   String get createAutomation => 'Create Automation';
 
   @override
+  String get automationSummary => 'Summary';
+
+  @override
+  String get summaryPlaceholder =>
+      'Choose when it starts and what it should do.';
+
+  @override
   String get cronLabel => 'Cron (min hour day month weekday)';
 
   @override
