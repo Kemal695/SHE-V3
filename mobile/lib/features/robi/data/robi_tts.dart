@@ -28,6 +28,7 @@
 
 import 'package:flutter_tts/flutter_tts.dart';
 import '../../../core/logging/app_logger.dart';
+import 'amharic_normalizer.dart';
 
 class RobiTts {
   RobiTts._();
@@ -42,6 +43,20 @@ class RobiTts {
   /// Bumped by every speak()/stop(); an older in-flight speak() sees the change
   /// and bows out, so only the newest message is spoken to completion.
   int _gen = 0;
+
+  /// The language the engine is currently set to, so a run of English
+  /// confirmations does not call setLanguage() for every sentence.
+  String? _language;
+
+  /// The customer's voice language ('am-ET' | 'en-US'), when the caller knows
+  /// it. An Ethiopic message always wins over this preference.
+  String? _preferredLanguage;
+
+  /// Tell the engine which language the customer speaks. Called when the voice
+  /// locale is known (the voice screen's availability probe).
+  void setPreferredLanguage(String locale) {
+    _preferredLanguage = locale;
+  }
 
   /// Initialise the engine early (call at app start) so the first "Yes?" is not
   /// delayed by TextToSpeech start-up.
@@ -66,6 +81,8 @@ class RobiTts {
       final ok = await _tts.setLanguage('en-US');
       if (ok != 1) {
         appLogger.d('RobiTts: en-US unavailable — using the device default voice');
+      } else {
+        _language = 'en-US';
       }
       // 0.5 was painfully slow: "Yes?" took over a second, so the cue was still
       // playing when the microphone opened and it got transcribed as the command.
@@ -87,6 +104,11 @@ class RobiTts {
   }
 
   /// Speak [text] and complete when it finishes (or on timeout). Never throws.
+  ///
+  /// The language follows the TEXT: an Ethiopic message is spoken with the
+  /// Amharic voice when the phone has one, everything else with the customer's
+  /// preferred voice language (or en-US). This is what stops Robi from reading
+  /// an Amharic transcript back in an English voice.
   Future<void> speak(String text) async {
     final t = text.trim();
     if (t.isEmpty) return;
@@ -95,6 +117,9 @@ class RobiTts {
     try {
       await _init();
       // A newer message arrived while we were initialising — let it win.
+      if (myGen != _gen) return;
+
+      await _applyLanguageFor(t);
       if (myGen != _gen) return;
 
       // No stop() here — QUEUE_FLUSH in _doInit already supersedes the previous
@@ -119,6 +144,33 @@ class RobiTts {
       await _tts.stop();
     } catch (_) {
       // Expected: nothing playing / engine gone — ignored.
+    }
+  }
+
+  /// Pick the voice language for [text] and switch the engine only when it
+  /// changed. A missing Amharic voice falls back to English rather than silence.
+  Future<void> _applyLanguageFor(String text) async {
+    final wantsAmharic = amharicNormalizer.containsEthiopic(text);
+    final target = wantsAmharic
+        ? 'am-ET'
+        : (_preferredLanguage ?? 'en-US');
+    if (_language == target) return;
+    try {
+      final ok = await _tts.setLanguage(target);
+      if (ok == 1) {
+        _language = target;
+        return;
+      }
+      if (target != 'en-US') {
+        final fallback = await _tts.setLanguage('en-US');
+        if (fallback == 1) {
+          _language = 'en-US';
+          appLogger.d('RobiTts: $target unavailable — using en-US');
+        }
+      }
+    } catch (e) {
+      // No engine data for this language: keep the current voice.
+      appLogger.d('RobiTts: language $target failed — $e');
     }
   }
 }

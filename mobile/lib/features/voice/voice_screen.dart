@@ -190,6 +190,11 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
   Future<void> _bootstrap() async {
     final availability = await ref.read(voiceAvailabilityProvider.future);
     if (!mounted) return;
+    // Tell the spoken feedback which voice to use. The old code forced en-US
+    // for every message, so an Amharic transcript was read back in an English
+    // voice. An Ethiopic message always switches to Amharic on its own; this
+    // covers the English messages too.
+    RobiTts.instance.setPreferredLanguage(availability.localeId);
     setState(() {
       _phase = availability.available ? VoicePhase.idle : VoicePhase.unavailable;
       _message = availability.reason;

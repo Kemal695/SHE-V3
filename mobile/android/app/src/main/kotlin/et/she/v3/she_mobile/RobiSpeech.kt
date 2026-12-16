@@ -65,19 +65,21 @@ class RobiSpeech(
         private const val TAG = "RobiSpeech"
 
         /**
-         * Biasing is OFF while we establish a baseline.
+         * Biasing is ON, with FULL SENTENCES.
          *
-         * Measured on the LE6 with 65 fragment phrases ("socket one", "light
-         * two", …): the recogniser opened the microphone, ran for 8 s and then
-         * returned `final 0 hypothesis(es)` / `ERROR_NO_MATCH` — i.e. it heard
-         * audio but produced no text at all. Android's biasing is "speech
-         * adaptation" and expects FULL utterances a user would say, not
-         * vocabulary fragments, so a fragment list can starve the model.
+         * The first attempt sent 65 vocabulary fragments ("socket one", "light
+         * two") and the recogniser opened the microphone, ran for 8 s and then
+         * returned `final 0 hypothesis(es)` / `ERROR_NO_MATCH` — it heard audio
+         * but produced no text at all. Android's biasing is "speech adaptation"
+         * and expects FULL UTTERANCES a user would say, not vocabulary
+         * fragments, so a fragment list can starve the model.
          *
-         * Kept behind this flag so it is one line to re-enable with proper
-         * full-sentence phrases once we have a clean baseline.
+         * The Dart side now sends complete sentences ("turn on the bedroom
+         * light", "turn on socket two"), capped at 48, so biasing helps the
+         * names the customer actually says without crowding out the rest of the
+         * language. Set this to false to A/B the recogniser without a release.
          */
-        private const val BIAS_ENABLED = false
+        private const val BIAS_ENABLED = true
 
         /** True when this device can recognise speech at all. */
         fun isAvailable(context: Context): Boolean = try {

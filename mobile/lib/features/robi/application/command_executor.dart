@@ -113,13 +113,6 @@ class CommandExecutor {
       devices.addAll(_devicesFromSnapshot(homeId));
     }
 
-    // Teach the recogniser the names the user actually says. Without this the
-    // bias list holds only the firmware defaults ("socket one", "light two"),
-    // and a renamed device ("Tv soket", "bedroom light") stays unrecognisable.
-    addBiasPhrases([
-      for (final d in devices) ...[d.deviceName, d.label],
-    ]);
-
     final scenes = <VoiceScene>[];
     try {
       for (final s in await ref.read(sceneServiceProvider).listScenes(homeId)) {
@@ -189,6 +182,19 @@ class CommandExecutor {
         }
       }
     }
+
+    // Teach the recogniser the names the user actually says. Without this the
+    // bias list holds only the firmware defaults ("socket one", "light two"),
+    // and a renamed device ("Tv soket", "bedroom light") stays unrecognisable.
+    // Groups, scenes, automations and custom command phrases are vocabulary
+    // too: the recogniser cannot prefer a name it has never been shown.
+    addBiasPhrases([
+      for (final d in devices) ...[d.deviceName, d.label],
+      for (final g in groups) g.name,
+      for (final s in scenes) s.name,
+      for (final a in automations) a.name,
+      for (final c in ref.read(customCommandsProvider)) c.phrase,
+    ]);
 
     final ctx = (
       devices: devices,
