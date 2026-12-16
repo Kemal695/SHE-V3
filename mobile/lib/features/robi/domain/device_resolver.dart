@@ -75,14 +75,42 @@ const Map<String, String> _spokenNumbers = {
   'twenty': '20',
 };
 
+/// Tens words that combine with a unit ("twenty one" -> 21).
+const Map<String, int> _tensWords = {
+  'twenty': 20,
+  'thirty': 30,
+  'forty': 40,
+  'fifty': 50,
+};
+
 /// Replace spoken cardinal-number words with their digits, after normalising.
 ///
 /// Applied on the device-matching path only (not to verbs, scenes or group
 /// nouns), so "turn on the lights" stays a group action and a scene named
 /// "Movie Night" is untouched. Non-number words pass through unchanged.
 String normalizeSpokenNumbers(String s) {
-  final normalised = norm(s);
+  var normalised = norm(s);
   if (normalised.isEmpty) return '';
+
+  // Compounds FIRST, so "twenty four" becomes "24" and not "20 4" (which can
+  // never match "Socket 24" — the board is a 24-relay unit, so "socket twenty
+  // four" is a phrase the app hears every day). Every spelling the recognizer
+  // might emit for the unit is folded in ("twenty tree" -> 23), because a
+  // compound with one homophone in it used to degrade the whole number.
+  for (final tens in _tensWords.keys) {
+    for (var unit = 1; unit <= 9; unit++) {
+      final spellings = [
+        _spokenNumbers.entries.firstWhere((e) => e.value == '$unit').key,
+        for (final e in _digitHomophones.entries)
+          if (e.value == '$unit') e.key,
+      ];
+      for (final w in spellings) {
+        normalised =
+            normalised.replaceAll('$tens $w', '${_tensWords[tens]! + unit}');
+      }
+    }
+  }
+
   final toks = normalised.split(RegExp(r'\s+'));
   for (var i = 0; i < toks.length; i++) {
     final word = toks[i];
@@ -250,10 +278,55 @@ const List<String> _amharicSuffixes = ['ን', 'ው', 'ዋ', 'ም'];
 /// the same way.
 bool tokenMatches(String nameToken, String transcriptToken) {
   if (nameToken == transcriptToken) return true;
+
+  // ASR noise: a recogniser that heard "badroom" for the stored "Bedroom" used
+  // to lose the WHOLE command — every numbered device matched nothing and the
+  // user got "not a command I know" for a phrase they say every day. One edit
+  // (insertion, deletion or substitution) is forgiven for tokens long enough
+  // that a single edit cannot turn them into a different common word. Short
+  // tokens stay exact: distance-1 on "on"/"off" or a two-digit number is
+  // indistinguishable from a different word.
+  //
+  // Runs BEFORE the Amharic-suffix rule: a same-length substitution
+  // ("badroom" for "bedroom") trips that rule's length guard and would never
+  // reach the fuzzy check otherwise.
+  if (nameToken.length >= 4 && transcriptToken.length >= 4) {
+    if (_editDistanceAtMost1(nameToken, transcriptToken)) return true;
+  }
+
+  // Amharic object/definite suffixes ("ክፍልን" said for the stored "ክፍል").
   if (transcriptToken.length <= nameToken.length) return false;
-  if (!transcriptToken.startsWith(nameToken)) return false;
-  final suffix = transcriptToken.substring(nameToken.length);
-  return _amharicSuffixes.contains(suffix);
+  if (transcriptToken.startsWith(nameToken)) {
+    final suffix = transcriptToken.substring(nameToken.length);
+    if (_amharicSuffixes.contains(suffix)) return true;
+  }
+  return false;
+}
+
+/// True when [a] and [b] differ by at most one edit (insert/delete/substitute).
+bool _editDistanceAtMost1(String a, String b) {
+  if (a == b) return true;
+  final lenA = a.length, lenB = b.length;
+  if ((lenA - lenB).abs() > 1) return false;
+  var i = 0, j = 0, edits = 0;
+  while (i < lenA && j < lenB) {
+    if (a.codeUnitAt(i) == b.codeUnitAt(j)) {
+      i++;
+      j++;
+      continue;
+    }
+    if (++edits > 1) return false;
+    if (lenA > lenB) {
+      i++;
+    } else if (lenB > lenA) {
+      j++;
+    } else {
+      i++;
+      j++;
+    }
+  }
+  edits += (lenA - i) + (lenB - j);
+  return edits <= 1;
 }
 
 /// Match [name] against the transcript's tokens at word boundaries.
@@ -324,6 +397,20 @@ double matchDevice(String transcript, VoiceDevice device) {
       if (score > best) best = score;
     }
 
+    // Partial match: the user said only the HEAD token of a multi-token name
+    // ("bedroom" for "Bedroom light"). Generic nouns are excluded so a bare
+    // "light"/"socket" can never latch onto one specific device — that is the
+    // group action's job. The weak score (below the 0.8 action threshold,
+    // above 0) flows through the parser's weak-match branch, and when several
+    // devices share the head token the NLU's ambiguity check asks instead of
+    // guessing.
+    if (nameTokens.length >= 2 && !_genericNouns.contains(nameTokens.first)) {
+      if (nameTokens.first.length >= 4) {
+        final spoken = tTokens.any((tok) => tokenMatches(nameTokens.first, tok));
+        if (spoken && best < 0.55) best = 0.55;
+      }
+    }
+
     // Substring fallback, only for names long enough to be meaningful —
     // and never on token evidence, so a short device name cannot be found
     // inside a longer word.
@@ -367,6 +454,16 @@ const Map<String, String> _pluralNouns = {
   'bulbs': 'bulb',
   'fans': 'fan',
   'switches': 'switch',
+};
+
+/// Head tokens too generic to partially match a specific device.
+///
+/// "turn on the light" is a CLASS command; partially matching it to the first
+/// device whose name starts with "Light" would silently act on one light. Only
+/// distinctive head nouns ("bedroom", "kitchen", "hall") may partially match.
+const Set<String> _genericNouns = {
+  'light', 'socket', 'lamp', 'switch', 'outlet', 'plug', 'bulb', 'fan',
+  'device', 'relay', 'power', 'sensor', 'camera', 'lock', 'gate', 'meter',
 };
 
 /// Singularise plural device nouns so "sockets 1" matches the name "Socket 1".

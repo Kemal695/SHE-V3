@@ -309,6 +309,7 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
 
   @override
   void dispose() {
+    _reconcileTimer?.cancel();
     _localPoll?.cancel();
     _searchController.dispose();
     super.dispose();
@@ -658,6 +659,20 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
     );
   }
 
+  /// One-shot reconciliation timer for the post-toggle refetch.
+  Timer? _reconcileTimer;
+
+  /// Refetch the device lists once, after the WS event has landed.
+  void _scheduleReconcile(_DeviceRow d) {
+    _reconcileTimer?.cancel();
+    _reconcileTimer = Timer(const Duration(milliseconds: 1200), () {
+      if (!mounted) return;
+      ref.invalidate(_homeDevicesFlatProvider(_homeId));
+      ref.invalidate(homeNodesProvider(_homeId));
+      ref.invalidate(nodeDeviceParamsProvider('${d.nodeId}|${d.deviceId}'));
+    });
+  }
+
   Future<void> _toggle(_DeviceRow d, bool current) async {
     final l10n = AppLocalizations.of(context);
     if (!d.isOnline) {
@@ -731,13 +746,16 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
       // The board's own MQTT report refreshes the list once the link returns.
       if (!ref.read(wsConnectedProvider)) return;
 
-      // Invalidate all three: the flat list caches the resolved devices,
-      // homeNodesProvider is what the dashboard reads, and the per-device params
-      // provider is what THIS switch now reads (and what the group panel reads).
-      // Invalidating only the first two left the switch stale.
-      ref.invalidate(_homeDevicesFlatProvider(_homeId));
-      ref.invalidate(homeNodesProvider(_homeId));
-      ref.invalidate(nodeDeviceParamsProvider('${d.nodeId}|${d.deviceId}'));
+      // Reconcile the lists in the BACKGROUND, not on the tap: the switch is
+      // already updated reactively (pendingPowerProvider now, then the WS
+      // node.state event), so the refetch exists only to refresh isOnline and
+      // the other params. Firing three invalidations the instant the command
+      // is sent made the whole grid rebuild several times within ~300 ms —
+      // every row visibly churned ("moving up and down") — while racing the
+      // WS event that invalidates them again. Waiting one beat lets the WS
+      // event land first, so ONE reconciliation happens instead of four, and
+      // nothing moves on screen.
+      _scheduleReconcile(d);
     } catch (e) {
       // The command never reached the board — drop the optimistic value so the
       // switch returns to the last reported state instead of showing a tap
@@ -1007,17 +1025,25 @@ class _DeviceTile extends StatelessWidget {
                         const SHEStatusBadge(cmdState: 'queued')
                       else
                         SHEStatusBadge(online: device.isOnline),
-                      if (isOn && canOperate && !queued) ...[
-                        const SizedBox(width: 6),
-                        Text(
-                          AppLocalizations.of(context)?.onLabel ?? 'On',
-                          style: TextStyle(
-                            color: V3Colors.primary,
-                            fontSize: V3Typography.meta,
-                            fontWeight: FontWeight.w600,
+                      // Fixed-width, cross-fading "On" label: the row's layout
+                      // never changes when the toggle flips, so nothing shifts.
+                      const SizedBox(width: 6),
+                      SizedBox(
+                        width: 22,
+                        child: AnimatedOpacity(
+                          duration: const Duration(milliseconds: 150),
+                          opacity: (isOn && canOperate && !queued) ? 1 : 0,
+                          child: Text(
+                            AppLocalizations.of(context)?.onLabel ?? 'On',
+                            maxLines: 1,
+                            style: TextStyle(
+                              color: V3Colors.primary,
+                              fontSize: V3Typography.meta,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
-                      ],
+                      ),
                     ],
                   ),
                 ],

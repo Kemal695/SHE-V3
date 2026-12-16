@@ -282,6 +282,12 @@ const List<String> _amOn = [
   'ክፈት', 'ክፈቱ',
   'አስጀምር', 'አስጀምሩ', 'አስጀምሪ',
   'ላይ አድርግ',
+  // Conjugated with attached prepositions — the radical shifts (ር->ረ), so the
+  // base forms above never substring-match these. Heard constantly in natural
+  // speech ("አብረልኝ" = turn on for me) and every one of them used to fall to
+  // "not a command I know" on the first attempt.
+  'አብረልኝ', 'አብረልን', 'አብርልኝ', 'አብራልኝ', 'አብረህ', 'አብራቸው',
+  'ክፈተልኝ', 'ክፈትልኝ', 'ክፈታቸው', 'ክፈተው',
 ];
 
 /// Amharic OFF verbs.
@@ -298,6 +304,8 @@ const List<String> _amOff = [
   'ዝጋ', 'ዝጉ', 'ዘግተው',
   'አቁም', 'አቁሚ', 'አቁሙ',
   'አጥበው',
+  // Conjugated with attached prepositions (see the note on _amOn).
+  'አጥፌልኝ', 'አጥፍልኝ', 'አጥፋልኝ', 'አጥፍተልኝ', 'አጥፋቸው', 'ዝገልኝ', 'ዝጋቸው',
 ];
 
 /// "all" / "everything".
@@ -312,10 +320,12 @@ const List<String> _amAll = ['ሁሉም', 'ሁሉንም', 'ሁሉ', 'ሁሉን',
 const List<String> _enOn = [
   'on', 'enable', 'open', 'start', 'activate', 'resume', 'begin', 'boot',
   'turn on', 'switch on', 'power on', 'put on', 'fire up', 'light up',
+  'power up',
 ];
 const List<String> _enOff = [
   'off', 'disable', 'close', 'stop', 'shut', 'pause', 'deactivate',
   'turn off', 'switch off', 'power off', 'shut off', 'shut down', 'cut off',
+  'power down', 'kill',
 ];
 // NOTE: "end" is deliberately NOT an off verb. Recognizers spell the conjunction
 // "and" as "end" ("light one end light two"), and with "end" in this list a
@@ -589,10 +599,14 @@ VoiceIntent parseVoiceIntent(
     }
   }
 
-  if (on != null && group != null && (wantsAll || bestDevice < 0.8)) {
+  // A quantifier with NO class noun ("turn off everything", "ሁሉንም አጥፋቸው") used
+  // to fall through here — detectGroup found no light/socket word, so group
+  // was null, and "turn off everything" answered "not a command I know".
+  // The quantifier alone means every class.
+  if (on != null && (group != null || wantsAll) && (wantsAll || bestDevice < 0.8)) {
     return VoiceIntent(
       action: on ? VoiceAction.turnAllOn : VoiceAction.turnAllOff,
-      group: group,
+      group: group ?? 'all',
       confidence: 0.85,
     );
   }
