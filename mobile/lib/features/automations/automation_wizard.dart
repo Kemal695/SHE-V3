@@ -865,7 +865,6 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
             _trigger = AutomationTriggerType.manual;
           }),
         ),
-        if (_trigger == AutomationTriggerType.location) ..._locationConfig(),
       ];
 
   // ------------------------------------------------------------- Location
@@ -1096,19 +1095,16 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
           _conditionRow(),
         ];
       case AutomationTriggerType.location:
-        // The fence is configured on the "When" step, so there is nothing left
-        // to pick here — step 2 only confirms the choice.
+        // The fence used to be configured inline on the "When" step, which made
+        // the location flow DIFFERENT from every other trigger (schedule and
+        // device both configure on this step) and left this step with nothing
+        // but static text — the "inconsistent, can't get step 1" report. The
+        // config lives here now, so all triggers follow the same flow.
         return [
-           Text(AppLocalizations.of(context)?.crossesHomeFence ??
+          Text(AppLocalizations.of(context)?.crossesHomeFence ??
               'Runs when your phone crosses the home fence.',
               style: TextStyle(color: V3Colors.text2, fontSize: 12.5)),
-          const SizedBox(height: V3Spacing.sm),
-           Text(
-            AppLocalizations.of(context)?.setDistanceHint ??
-                'Set the distance and capture the home point on the previous step. '
-                'This works while the app is open.',
-            style: TextStyle(color: V3Colors.dim, fontSize: 11.5),
-          ),
+          ..._locationConfig(),
         ];
       case AutomationTriggerType.manual:
         return [
