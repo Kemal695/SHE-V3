@@ -235,17 +235,23 @@ public class QuotaSweepService {
             return new SweepOutcome(key, "WITHIN", 0, released);
         }
 
-        // An explicit "keep these" choice is an EXACT whitelist: everything the
-        // customer did not select is paused, even when that resource is inside
-        // the plan allowance. Selecting 7 of 28 devices therefore leaves 7
-        // active and 21 paused, not 15 active with 9 sweep-chosen extras.
-        // With no explicit choice the plan limit still decides how many are
-        // paused (oldest survive), which preserves the original conformance
-        // behaviour for customers who never opened the picker.
+        // An explicit "keep these" choice is an EXACT whitelist while the
+        // customer is OVER the plan limit: everything they did not select stays
+        // paused, even inside the allowance. Selecting 7 of 28 devices on a
+        // 15-device plan therefore leaves 7 active and 21 paused, not 15 active
+        // with 9 sweep-chosen extras.
+        //
+        // Once the plan allows every resource (total <= limit) the keeper
+        // whitelist no longer applies. A keeper set chosen earlier on a smaller
+        // plan (e.g. 11 of 28 devices on Free) must not keep the other 17
+        // paused after an upgrade to Premium — that was the "I am on Premium
+        // but my devices are still paused" report. Within the allowance the
+        // plan decides: zero locks.
         long explicitKeepers = rows.stream().filter(ResourceRow::keeper).count();
-        int targetLocked = explicitKeepers > 0
-                ? Math.max(0, total - (int) explicitKeepers)
-                : Math.max(0, total - limit);
+        int planTarget = Math.max(0, total - limit);
+        int targetLocked = explicitKeepers > 0 && planTarget > 0
+                ? Math.max(planTarget, total - (int) explicitKeepers)
+                : planTarget;
 
         // A plan upgrade can leave us OVER quota but with TOO MANY locks: e.g.
         // 28 devices on a 5-device plan has 23 locks, and moving to a 15-device

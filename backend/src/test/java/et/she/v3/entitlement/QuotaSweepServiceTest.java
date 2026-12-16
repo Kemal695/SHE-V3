@@ -281,6 +281,68 @@ class QuotaSweepServiceTest {
         verify(jdbc).update(contains("DELETE FROM quota_states"), eq(CUSTOMER), eq("devices.total"));
     }
 
+    @Test
+    @DisplayName("stale keepers from a smaller plan do not hold locks after an upgrade")
+    void staleKeepersReleaseOnUpgrade() {
+        env.setProperty("ent.check.sweep.mode", "enforce");
+        givenTenant();
+        givenOtherKeysEmpty();
+        givenEffective(devices(100));
+        // The reported bug: 28 devices, 11 chosen as keepers on an earlier
+        // smaller plan, the other 17 locked. Premium allows 100 — every lock
+        // must release even though the keeper whitelist is still present.
+        List<QuotaSweepService.ResourceRow> rows = new ArrayList<>();
+        for (int i = 0; i < 11; i++) {
+            rows.add(row(UUID.randomUUID(), false, true, T0.minusSeconds(100 + i)));
+        }
+        for (int i = 0; i < 17; i++) {
+            rows.add(row(UUID.randomUUID(), true, false, T0.minusSeconds(1000 + i)));
+        }
+        givenRows("devices.total", rows);
+        when(jdbc.update(contains("DELETE FROM quota_locks"), eq(CUSTOMER), eq("devices.total")))
+                .thenReturn(17);
+        givenState("devices.total", new QuotaSweepService.StateRow(
+                T0.minusSeconds(20L * 24 * 3600), T0.minusSeconds(6L * 24 * 3600), "ENFORCED"));
+
+        List<QuotaSweepService.SweepOutcome> out = svc().sweepCustomer(CUSTOMER, "PLAN_CHANGE");
+
+        QuotaSweepService.SweepOutcome devices = outcome(out, "devices.total");
+        assertEquals("WITHIN", devices.state());
+        assertEquals(17, devices.released());
+        verify(jdbc).update(contains("DELETE FROM quota_locks"), eq(CUSTOMER), eq("devices.total"));
+        verify(jdbc).update(contains("DELETE FROM quota_states"), eq(CUSTOMER), eq("devices.total"));
+        verify(jdbc, never()).update(contains("INSERT INTO quota_locks"), any(Object[].class));
+    }
+
+    @Test
+    @DisplayName("over the limit, keepers still act as an exact whitelist")
+    void keepersWhitelistWhileOverLimit() {
+        env.setProperty("ent.check.sweep.mode", "enforce");
+        givenTenant();
+        givenOtherKeysEmpty();
+        givenEffective(devices(15));
+        // 28 devices on a 15-device plan with 7 keepers: 7 active, 21 paused.
+        List<QuotaSweepService.ResourceRow> rows = new ArrayList<>();
+        for (int i = 0; i < 7; i++) {
+            rows.add(row(UUID.randomUUID(), false, true, T0.minusSeconds(100 + i)));
+        }
+        for (int i = 0; i < 21; i++) {
+            rows.add(row(UUID.randomUUID(), true, false, T0.minusSeconds(1000 + i)));
+        }
+        givenRows("devices.total", rows);
+        givenState("devices.total", new QuotaSweepService.StateRow(
+                T0.minusSeconds(20L * 24 * 3600), T0.minusSeconds(6L * 24 * 3600), "ENFORCED"));
+
+        List<QuotaSweepService.SweepOutcome> out = svc().sweepCustomer(CUSTOMER, "GRACE_EXPIRED");
+
+        QuotaSweepService.SweepOutcome devices = outcome(out, "devices.total");
+        assertEquals("ENFORCED", devices.state());
+        assertEquals(0, devices.released());
+        assertEquals(0, devices.lockedNow());
+        verify(jdbc, never()).update(contains("DELETE FROM quota_locks"), eq(CUSTOMER), eq("devices.total"));
+        verify(jdbc, never()).update(contains("INSERT INTO quota_locks"), any(Object[].class));
+    }
+
     // ── V3.4 review H5: the sweep must not release its own locks ──────────────
 
     @Test
