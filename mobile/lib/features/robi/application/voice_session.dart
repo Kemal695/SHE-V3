@@ -147,6 +147,17 @@ class VoiceSession {
       _state == SessionState.awaitingActionClarification ||
       _state == SessionState.awaitingYesNoConfirmation;
 
+  /// True when the open question asks for a VALUE (which device / room /
+  /// action), as opposed to a yes/no confirmation. A value answer is a slot
+  /// fill; a yes/no answer authorises the pending action.
+  bool get awaitingClarification =>
+      _state == SessionState.awaitingRoomClarification ||
+      _state == SessionState.awaitingDeviceClarification ||
+      _state == SessionState.awaitingActionClarification;
+
+  /// The field the open clarification is about.
+  ClarifyField? get currentField => _currentField;
+
   /// §6.3: what the user's next utterance should be interpreted as.
   DialogueExpectation get expectation => switch (_state) {
         SessionState.awaitingYesNoConfirmation =>

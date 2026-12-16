@@ -81,6 +81,25 @@ class NluResult {
     this.candidates = const [],
   });
 
+  /// An empty, unknown interpretation — used when a caller needs a value but
+  /// has nothing pending.
+  const NluResult.empty()
+      : transcript = '',
+        normalized = '',
+        language = 'unknown',
+        action = VoiceAction.unknown,
+        devices = const [],
+        group = null,
+        sceneId = null,
+        deviceGroup = null,
+        automation = null,
+        deviceType = null,
+        locked = false,
+        fromCustom = false,
+        level = null,
+        confidence = 0,
+        candidates = const [];
+
   bool get isUnknown => action == VoiceAction.unknown;
   bool get isAmbiguous => candidates.length > 1;
 

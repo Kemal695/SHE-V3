@@ -24,6 +24,7 @@ import '../../core/theme/v3_design_tokens.dart';
 import '../../core/entitlements/entitlement_service.dart';
 import '../../core/voice/robi_wake.dart';
 import '../robi/application/command_executor.dart';
+import '../robi/application/handle_utterance.dart' show UtteranceOutcome;
 import '../robi/data/robi_tts.dart';
 import '../robi/data/voice_diagnostics.dart';
 import '../../core/voice/wake_phrase.dart';
@@ -84,6 +85,18 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
   /// claiming nothing was heard.
   bool _userStopped = false;
 
+  /// True while Robi has asked a question and is waiting for the answer.
+  ///
+  /// The microphone stays warm: after the question is spoken, the recognizer is
+  /// re-opened automatically, so answering "the second one" needs no tap and no
+  /// second "Hey Robi". This is the continued-conversation behaviour people
+  /// expect from a voice assistant, and it is what makes a clarification usable
+  /// at all (the old flow ended the session on every question).
+  bool _awaitingAnswer = false;
+
+  /// Re-opens the microphone after a question has been spoken.
+  Timer? _answerTimer;
+
   /// Guards the partial-result barge-in against restarting twice for the same
   /// utterance (partials arrive repeatedly).
   bool _bargingIn = false;
@@ -143,6 +156,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
   void dispose() {
     _sessionWatchdog?.cancel();
     _hardStop?.cancel();
+    _answerTimer?.cancel();
     // Hand the mic back so the wake word works again after this screen closes.
     unawaited(robiWake.resume());
     _pulseController.dispose();
@@ -198,7 +212,10 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
   /// Records until the finger lifts (push-to-talk), or until the sentence
   /// finishes when [pushToTalk] is false (wake-word activation).
   ///
-  Future<void> _startListening({bool pushToTalk = true}) async {
+  Future<void> _startListening({
+    bool pushToTalk = true,
+    bool keepQuestion = false,
+  }) async {
     if (_phase == VoicePhase.unavailable ||
         _phase == VoicePhase.executing ||
         _listening ||
@@ -224,8 +241,13 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
     setState(() {
       _phase = VoicePhase.listening;
       _transcript = null;
-      _intent = null;
-      _message = null;
+      // A clarification answer must not wipe the question the user is answering.
+      if (!keepQuestion) {
+        _intent = null;
+        _message = null;
+        _suggestions = const [];
+        _awaitingAnswer = false;
+      }
       _releasePending = false;
       _wakeSession = !pushToTalk;
       // A finger on the mic is a fresh intent to speak: the echo allowance from
@@ -471,14 +493,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
         homeId: _homeId,
         latinDeviceTokens: !service.transcriptIsAmharic,
       );
-      if (!mounted) return;
-      setState(() {
-        _intent = result.intent;
-        _message = result.message;
-        _suggestions = result.suggestions;
-        _phase = result.intent.isUnknown ? VoicePhase.error : VoicePhase.done;
-      });
-      unawaited(RobiTts.instance.speak(result.message));
+      _applyOutcome(result);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -486,6 +501,40 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
         _message = 'Command failed: $e';
       });
     }
+  }
+
+  /// Show an outcome and, when Robi asked a question, keep listening for the
+  /// answer instead of ending the session.
+  void _applyOutcome(UtteranceOutcome result) {
+    if (!mounted) return;
+    final awaiting = result.awaitingAnswer;
+    setState(() {
+      _intent = result.intent;
+      _message = result.message;
+      // While a question is open the chips are the ANSWERS Robi offered, not
+      // follow-up commands — tapping one is the same as saying it.
+      _suggestions = awaiting ? result.candidates : result.suggestions;
+      _phase = result.intent.isUnknown && !awaiting
+          ? VoicePhase.error
+          : VoicePhase.done;
+      _awaitingAnswer = awaiting;
+    });
+    unawaited(RobiTts.instance.speak(result.message));
+    if (awaiting) _listenForAnswer();
+  }
+
+  /// Re-open the microphone after a question, once the spoken question has had
+  /// time to finish (a fixed delay — the TTS completion callback never fires on
+  /// the target device, see robi_tts.dart).
+  void _listenForAnswer() {
+    _answerTimer?.cancel();
+    final chars = _message?.length ?? 0;
+    final delayMs = (1100 + chars * 45).clamp(1400, 4200);
+    _answerTimer = Timer(Duration(milliseconds: delayMs), () {
+      if (!mounted || !_awaitingAnswer || _phase == VoicePhase.listening) return;
+      _stage('clarify: listening for the answer');
+      unawaited(_startListening(pushToTalk: false, keepQuestion: true));
+    });
   }
 
   /// The follow-up chips: one tap says the suggestion for the user.
@@ -587,15 +636,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
               latinDeviceTokens: !service.transcriptIsAmharic,
             );
       if (!mounted) return;
-      setState(() {
-        _intent = result.intent;
-        _message = result.message;
-        _suggestions = result.suggestions;
-        _phase = result.intent.isUnknown ? VoicePhase.error : VoicePhase.done;
-      });
-      // Speak the outcome — the action taken, "didn't understand", or a
-      // follow-up question. Fire-and-forget so the UI updates immediately.
-      unawaited(RobiTts.instance.speak(result.message));
+      _applyOutcome(result);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -604,10 +645,13 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
       });
       unawaited(RobiTts.instance.speak('Sorry, that failed.'));
     } finally {
-      // The command is finished, so the microphone is free again. Resuming here
-      // (not only on dispose) keeps the notification honest — it used to sit on
-      // "In a conversation…" for as long as the card stayed open.
-      unawaited(robiWake.resume());
+      // The command is finished, so the microphone is free again — UNLESS Robi
+      // just asked a question, in which case the recognizer is about to reopen
+      // for the answer and the wake detector must not take the microphone back
+      // in between. Resuming here (not only on dispose) keeps the notification
+      // honest — it used to sit on "In a conversation…" for as long as the
+      // card stayed open.
+      if (!_awaitingAnswer) unawaited(robiWake.resume());
     }
   }
 
@@ -737,7 +781,11 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
           // ---- Subtitle / what it heard or did ------------------------------
           Text(
             listening
-                ? (_wakeSession ? 'Say your command' : 'Speak now')
+                ? (_awaitingAnswer
+                    ? 'Say your answer'
+                    : _wakeSession
+                        ? 'Say your command'
+                        : 'Speak now')
                 : (_message ?? (done ? 'Done' : '')),
             textAlign: TextAlign.center,
             maxLines: 3,

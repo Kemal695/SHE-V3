@@ -256,6 +256,25 @@ class CommandExecutor {
     );
   }
 
+  /// Execute an intent that has ALREADY been parsed and approved.
+  ///
+  /// Used by the dialogue layer when the target came from an answer to a
+  /// clarification ("the second one") or from "undo": re-parsing a transcript
+  /// would lose the merged target and the memory-implied device. The intent is
+  /// still executed through exactly the same dispatch as a spoken command.
+  Future<CommandResult> executeIntent(
+    VoiceIntent intent, {
+    required String homeId,
+  }) async {
+    final ctx = await loadContext(homeId);
+    return _executeIntent(
+      intent,
+      transcript: '',
+      ctx: ctx,
+      latinDeviceTokens: true,
+    );
+  }
+
   Future<CommandResult> _executeIntent(
     VoiceIntent intent, {
     required String transcript,

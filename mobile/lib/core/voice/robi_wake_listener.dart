@@ -168,7 +168,7 @@ class _RobiWakeListenerState extends ConsumerState<RobiWakeListener> {
   /// front. There is no screen to draw on, but the process is alive (the
   /// foreground service keeps it that way), so the recognizer and the command
   /// engine work exactly as they do on screen.
-  Future<void> _runHeadless() async {
+  Future<void> _runHeadless({bool forAnswer = false}) async {
     if (_headlessBusy) return;
     _headlessBusy = true;
     // Set once a final transcript has been handled, so onDone knows whether to
@@ -203,7 +203,8 @@ class _RobiWakeListenerState extends ConsumerState<RobiWakeListener> {
           .loadContext(id ?? placeholderHome)));
       // The notification now announces the session — the only feedback there is
       // when no window can be shown.
-      unawaited(robiWake.notify('Listening… say your command'));
+      unawaited(robiWake.notify(
+          forAnswer ? 'Listening for your answer…' : 'Listening… say your command'));
 
       // Watchdog for a session that never reports. The visible card has one;
       // without it here, a recognizer that loses the mic silently leaves the
@@ -233,7 +234,7 @@ class _RobiWakeListenerState extends ConsumerState<RobiWakeListener> {
       // for the engine's completion callback, which never fires on this device.
       // Only on the first attempt: retries used to say "Yes?" again, so the user
       // heard "yes, yes, yes" and never got a turn to speak.
-      if (_headlessRetries == 0) {
+      if (_headlessRetries == 0 && !forAnswer) {
         unawaited(RobiTts.instance.speak('Yes?'));
         unawaited(SystemSound.play(SystemSoundType.click));
         await Future<void>.delayed(const Duration(milliseconds: 900));
@@ -272,6 +273,25 @@ class _RobiWakeListenerState extends ConsumerState<RobiWakeListener> {
                   latinDeviceTokens: true,
                 );
           VoiceLog.log('headless: ${result.message}');
+          // A question keeps the conversation open: speak it, then re-open the
+          // microphone for the answer — hands-free, no second wake word. The
+          // answer round is bounded at one so a noisy room cannot loop.
+          if (result.awaitingAnswer) {
+            await robiWake.notify(result.message);
+            await RobiTts.instance.speak(result.message);
+            if (!forAnswer) {
+              final delayMs =
+                  (1100 + result.message.length * 45).clamp(1400, 4200);
+              await Future<void>.delayed(Duration(milliseconds: delayMs));
+              _headlessRetries = 1;
+              VoiceLog.log('headless: listening for the answer');
+              unawaited(_runHeadless(forAnswer: true));
+              return;
+            }
+            await Future<void>.delayed(const Duration(seconds: 2));
+            await robiWake.resume();
+            return;
+          }
           // Show what happened — the user cannot see the card. Speak the outcome
           // (success, "didn't understand", or a follow-up question), then let the
           // notification sit briefly before resume() replaces it with the armed
@@ -302,8 +322,11 @@ class _RobiWakeListenerState extends ConsumerState<RobiWakeListener> {
           // Covers "the user said nothing": nothing else will resume the
           // detector, and without this the notification stayed on "listening
           // for your command" forever.
-          await robiWake.notify('I didn\'t hear anything');
-          await RobiTts.instance.speak('I didn\'t hear anything');
+          final msg = forAnswer
+              ? "I didn't catch your answer"
+              : "I didn't hear anything";
+          await robiWake.notify(msg);
+          await RobiTts.instance.speak(msg);
           await robiWake.resume();
         },
       );
