@@ -84,6 +84,30 @@ class NluResult {
   bool get isUnknown => action == VoiceAction.unknown;
   bool get isAmbiguous => candidates.length > 1;
 
+  /// The same parse, targeted at [implied] instead of nothing.
+  ///
+  /// Used by the assistant memory: "turn it off" parses with no devices, and
+  /// the remembered device from the previous utterance is applied here — after
+  /// the parse, before the safety decision, so the decision and the executor
+  /// both see the real target.
+  NluResult withImpliedDevices(List<VoiceDevice> implied) => NluResult(
+        transcript: transcript,
+        normalized: normalized,
+        language: language,
+        action: action,
+        devices: implied,
+        group: group,
+        sceneId: sceneId,
+        deviceGroup: deviceGroup,
+        automation: automation,
+        deviceType: deviceType,
+        locked: locked,
+        fromCustom: fromCustom,
+        level: level,
+        confidence: confidence,
+        candidates: candidates,
+      );
+
   /// The first target, or null when none. Kept for callers that only care about
   /// one device.
   VoiceDevice? get device => devices.isEmpty ? null : devices.first;
