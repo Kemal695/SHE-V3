@@ -41,7 +41,6 @@ import '../device_detail/node_models.dart'
     show DeviceGroup, NodeDevice, NodeSummary;
 import '../device_detail/node_service.dart';
 import '../notifications/notification_store.dart';
-import '../voice/voice_hold_button.dart';
 import '../scenes/scene_service.dart';
 import 'widgets/climate_sensors_cards.dart';
 import 'widgets/dashboard_header.dart';
@@ -139,10 +138,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     // here would double-handle the same gesture.
     return Scaffold(
       backgroundColor: V3Colors.background,
-      // The floating voice button lives on the board page so a command can be
-      // given while looking at the devices it controls (added previously and
-      // kept).
-      floatingActionButton: const VoiceHoldButton(),
+      // The mic is the draggable dock mounted in app.dart above the navigator,
+      // not a per-screen FAB — one movable button on every page.
       body: SafeArea(
         bottom: false,
         child: RefreshIndicator(

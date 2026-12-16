@@ -130,7 +130,7 @@ class SheTheme {
         // ---- Prototype parity (SHE-V3 UI/UX redesign) ----
         // Snackbars in the prototype are a raised navy panel with a hairline
         // edge and a colour dot, not a flat Material pill. Matching that here
-        // means the voice button's SnackBar feedback (voice_hold_button.dart)
+        // means the voice dock's SnackBar feedback (voice_dock_button.dart)
         // and the scene-activation toasts land on the redesign automatically.
         snackBarTheme: SnackBarThemeData(
           backgroundColor: raisedNavy,

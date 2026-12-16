@@ -18,7 +18,6 @@ import '../../core/network/device_kind.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import '../../core/widgets/she_kit.dart';
 import '../../core/widgets/she_toggle.dart';
-import '../voice/voice_hold_button.dart';
 import '../../l10n/app_localizations.dart';
 import 'node_models.dart';
 import 'node_service.dart';
@@ -80,8 +79,7 @@ class _DeviceDetailScreenState extends ConsumerState<DeviceDetailScreen> {
           ),
         ],
       ),
-      // Push-to-talk voice control, on the board page: hold to record.
-      floatingActionButton: const VoiceHoldButton(),
+      // The draggable voice dock in app.dart provides push-to-talk here too.
       body: SafeArea(
         child: nodeAsync.when(
           loading: () => Center(

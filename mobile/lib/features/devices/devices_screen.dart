@@ -37,7 +37,6 @@ import '../device_detail/device_detail_screen.dart'
     show nodeDeviceParamsProvider;
 import '../device_detail/node_models.dart';
 import '../device_detail/node_service.dart';
-import '../voice/voice_hold_button.dart';
 
 /// A device flattened out of its node, so the list can render one row per
 /// physical device rather than one card per board.
@@ -428,10 +427,8 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
 
     return Scaffold(
       backgroundColor: V3Colors.background,
-      // Push-to-talk voice control, matching the R24 detail page and the
-      // dashboard. The Devices tab was the one screen of the three without it,
-      // which read as "the mic is missing" after the new UI/UX landed.
-      floatingActionButton: const VoiceHoldButton(),
+      // Voice control comes from the draggable dock in app.dart; no per-screen
+      // FAB here (that produced a second, fixed mic on the same page).
       body: SafeArea(
         bottom: false,
         child: Column(
