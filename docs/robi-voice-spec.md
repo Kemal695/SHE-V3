@@ -594,3 +594,91 @@ Test screen-locked behavior, security-sensitive confirmation, authorization, off
 ## 16. Final instruction to the local coding agent
 
 Treat this document as locked scope. Start with Phase 0. Do not skip the audit, do not rewrite unrelated parts of S.H.E., and do not invent APIs or Android capabilities. Preserve the current architecture and use the smallest safe changes that meet the requirements. If a requirement cannot be met on the target Android version, explain the exact platform limitation and deliver the best supported fallback. Mark each acceptance item as **PASS**, **FAIL**, or **NOT VERIFIED** with evidence.
+
+---
+
+## 17. Implementation addendum — first-attempt understanding (December 2026)
+
+This section records the December 2026 changes to the understanding layer. It
+does not change the locked decisions above; it implements the clarification
+behaviour §6 already requires and adds a bounded semantic fallback behind the
+existing entitlement model.
+
+### 17.1 Clarification answers are slot fills (§6.1, §6.2)
+
+A clarification answer is no longer parsed as a fresh command. While a value
+question is open, the answer is resolved against the pending interpretation and
+the offered candidates:
+
+| Answer | Resolution |
+|---|---|
+| "the second one", "2", "ሁለተኛ" | Candidate #2 from the list Robi offered |
+| "the other one" | The candidate that is not the pending device |
+| "light 1", "socket 1" | The named device from the home catalogue |
+| "the living room" | The user-defined group with that name |
+| "good morning" | The scene with that name |
+| "morning routine" | The automation with that name |
+| "40 percent" | The brightness level of the pending action |
+| "no, turn off light 2" | A restated command; the new action wins |
+
+The pending action is preserved unless the user restates a whole command. An
+answer that resolves nothing re-asks once, within the existing retry budget;
+it never falls through to "I did not understand".
+
+### 17.2 Hands-free continuation
+
+After Robi asks a question, the recogniser is re-opened for the answer — on the
+voice card, in the compact wake card, and in the headless background path. The
+answer round is bounded at one, so a noisy room cannot loop. The wake detector
+stays paused while the answer is expected.
+
+### 17.3 Undo
+
+`command.undo_last` is implemented for the last on/off action: a single-slot
+record with a two-minute TTL, cleared after use. Brightness, scenes and
+automations are not reversed because no previous state is stored; the assistant
+says so rather than guessing. The spoken "undo" and the on-screen Undo chip run
+the same control intent.
+
+### 17.4 Semantic fallback (opt-in by plan)
+
+When the built-in grammar returns `unknown` or a confidence below the clarify
+floor, the app may call `POST /api/v3/assistant/interpret`. The request carries
+the transcript, the alternative recogniser guesses and the home catalogue; the
+reply must be one of the supported actions and may only reference ids from that
+catalogue. The server validates every id and refuses a target-specific command
+that resolved no target. The app maps the reply to its own `VoiceIntent` and
+runs it through the unchanged safety policy and executor.
+
+- Entitlement: `voice.advanced_interpretation` (403 `ENTITLEMENT_LOCKED`).
+- No key, timeout or unusable reply: 503 `ASSISTANT_UNAVAILABLE`; the app keeps
+  the grammar result and its normal fallback message.
+- Configuration: `SHE_ASSISTANT_LLM_*` (see `application.yml`).
+- Privacy: the backend logs model, latency and outcome, never the transcript.
+- Offline: the fallback is not attempted; the grammar, snapshots and queue
+  remain the primary path.
+
+### 17.5 Recognition biasing and spoken language
+
+The recogniser is biased toward full sentences built from the customer's own
+device, group, scene, automation and custom-command names, capped at 48 phrases.
+`BIAS_ENABLED` in `RobiSpeech.kt` is the one-line kill switch. Text-to-speech
+follows the text: Ethiopic messages use the Amharic voice when the phone has
+one and fall back to English rather than silence; other messages use the
+customer's voice locale.
+
+### 17.6 Live preview and latency budget
+
+The partial transcript is parsed locally and shown as "Understanding: …" while
+the customer is still speaking; nothing executes until the final result. The
+end-to-end heard-to-outcome time is traced, and anything over 2.5 seconds is
+logged as a budget violation.
+
+### 17.7 Verification status
+
+- PASS — 297 mobile tests, including 14 clarification-answer cases and 10
+  semantic-mapping cases; `dart analyze` clean on the voice packages.
+- PASS — backend assistant package compiles against the project classpath.
+- NOT VERIFIED — on-device recognition accuracy, Amharic voice availability and
+  end-to-end latency. These require the device matrix and corpus in the research
+  blueprint (§5) and must not be claimed until measured.

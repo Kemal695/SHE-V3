@@ -24,7 +24,9 @@ import '../../core/theme/v3_design_tokens.dart';
 import '../../core/entitlements/entitlement_service.dart';
 import '../../core/voice/robi_wake.dart';
 import '../robi/application/command_executor.dart';
+import '../robi/application/handle_utterance.dart' show UtteranceOutcome;
 import '../robi/data/robi_tts.dart';
+import '../robi/domain/command_nlu.dart';
 import '../robi/data/voice_diagnostics.dart';
 import '../../core/voice/wake_phrase.dart';
 import '../device_detail/node_service.dart';
@@ -83,6 +85,28 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
   /// Set when the user pressed "Stop listening", so the UI can say so instead of
   /// claiming nothing was heard.
   bool _userStopped = false;
+
+  /// True while Robi has asked a question and is waiting for the answer.
+  ///
+  /// The microphone stays warm: after the question is spoken, the recognizer is
+  /// re-opened automatically, so answering "the second one" needs no tap and no
+  /// second "Hey Robi". This is the continued-conversation behaviour people
+  /// expect from a voice assistant, and it is what makes a clarification usable
+  /// at all (the old flow ended the session on every question).
+  bool _awaitingAnswer = false;
+
+  /// Re-opens the microphone after a question has been spoken.
+  Timer? _answerTimer;
+
+  /// What Robi understands from the PARTIAL transcript, shown while the user
+  /// is still speaking. Local parse only — nothing executes until the final.
+  /// This is the difference between "it is thinking about me" and a dead mic.
+  VoiceIntent? _preview;
+  Timer? _previewDebounce;
+
+  /// When the current capture started, for the end-to-end latency log.
+  DateTime? _captureStartedAt;
+
 
   /// Guards the partial-result barge-in against restarting twice for the same
   /// utterance (partials arrive repeatedly).
@@ -143,6 +167,8 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
   void dispose() {
     _sessionWatchdog?.cancel();
     _hardStop?.cancel();
+    _answerTimer?.cancel();
+    _previewDebounce?.cancel();
     // Hand the mic back so the wake word works again after this screen closes.
     unawaited(robiWake.resume());
     _pulseController.dispose();
@@ -176,6 +202,11 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
   Future<void> _bootstrap() async {
     final availability = await ref.read(voiceAvailabilityProvider.future);
     if (!mounted) return;
+    // Tell the spoken feedback which voice to use. The old code forced en-US
+    // for every message, so an Amharic transcript was read back in an English
+    // voice. An Ethiopic message always switches to Amharic on its own; this
+    // covers the English messages too.
+    RobiTts.instance.setPreferredLanguage(availability.localeId);
     setState(() {
       _phase = availability.available ? VoicePhase.idle : VoicePhase.unavailable;
       _message = availability.reason;
@@ -195,10 +226,29 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
 
   bool get _listening => _phase == VoicePhase.listening;
 
+  /// True when the last action can be reversed with one command.
+  bool get _canUndo {
+    final i = _intent;
+    if (i == null || i.isUnknown) return false;
+    return switch (i.action) {
+      VoiceAction.turnOn ||
+      VoiceAction.turnOff ||
+      VoiceAction.turnAllOn ||
+      VoiceAction.turnAllOff ||
+      VoiceAction.turnOnGroup ||
+      VoiceAction.turnOffGroup =>
+        true,
+      _ => false,
+    };
+  }
+
   /// Records until the finger lifts (push-to-talk), or until the sentence
   /// finishes when [pushToTalk] is false (wake-word activation).
   ///
-  Future<void> _startListening({bool pushToTalk = true}) async {
+  Future<void> _startListening({
+    bool pushToTalk = true,
+    bool keepQuestion = false,
+  }) async {
     if (_phase == VoicePhase.unavailable ||
         _phase == VoicePhase.executing ||
         _listening ||
@@ -224,8 +274,14 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
     setState(() {
       _phase = VoicePhase.listening;
       _transcript = null;
-      _intent = null;
-      _message = null;
+      _preview = null;
+      // A clarification answer must not wipe the question the user is answering.
+      if (!keepQuestion) {
+        _intent = null;
+        _message = null;
+        _suggestions = const [];
+        _awaitingAnswer = false;
+      }
       _releasePending = false;
       _wakeSession = !pushToTalk;
       // A finger on the mic is a fresh intent to speak: the echo allowance from
@@ -257,6 +313,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
     }
 
     _starting = true;
+    _captureStartedAt = DateTime.now();
     _stage('capture: start (pushToTalk=$pushToTalk fromWake=${!pushToTalk})');
     // Backstop: force the recognizer shut if it never reports back. The plugin's
     // own listenFor is NOT honoured on this device, so this is the real cap.
@@ -319,6 +376,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
           setState(() => _transcript = text);
           // Keep every hypothesis so the parse can pick the best one.
           _lastHypotheses = hypotheses;
+          if (!isFinal) _schedulePreview(text);
 
           // Barge-in on a PARTIAL result. The recognizer streams partials while
           // the user is still speaking (partialResults: true), so checking here
@@ -413,6 +471,48 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
     }
   }
 
+  /// Parse the partial transcript locally and preview what Robi understands.
+  ///
+  /// Debounced because partials arrive many times a second; the parse itself is
+  /// pure Dart against a cached catalogue, so it costs a few milliseconds.
+  void _schedulePreview(String partial) {
+    _previewDebounce?.cancel();
+    _previewDebounce = Timer(const Duration(milliseconds: 140), () async {
+      if (!mounted || _phase != VoicePhase.listening) return;
+      try {
+        final service = ref.read(voiceServiceProvider);
+        final ctx = await ref.read(commandExecutorProvider).loadContext(_homeId);
+        if (!mounted || _phase != VoicePhase.listening) return;
+        final r = commandNlu.interpret(
+          partial,
+          devices: ctx.devices,
+          scenes: ctx.scenes,
+          groups: ctx.groups,
+          automations: ctx.automations,
+          customCommands: ctx.customCommands,
+          latinDeviceTokens: !service.transcriptIsAmharic,
+          amharic: service.transcriptIsAmharic,
+        );
+        setState(() {
+          _preview = r.isUnknown
+              ? null
+              : VoiceIntent(
+                  action: r.action,
+                  devices: r.devices,
+                  group: r.group,
+                  sceneId: r.sceneId,
+                  deviceGroup: r.deviceGroup,
+                  automation: r.automation,
+                  level: r.level,
+                  confidence: r.confidence,
+                );
+        });
+      } catch (_) {
+        // Preview is best-effort; the final path is authoritative.
+      }
+    });
+  }
+
   /// Called on pointer-up / pointer-cancel. Finalizing here (rather than letting
   /// the recognizer time out) is the whole point of push-to-talk: `stop()`
   /// flushes the last partial result as final, so a short command is sent the
@@ -471,14 +571,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
         homeId: _homeId,
         latinDeviceTokens: !service.transcriptIsAmharic,
       );
-      if (!mounted) return;
-      setState(() {
-        _intent = result.intent;
-        _message = result.message;
-        _suggestions = result.suggestions;
-        _phase = result.intent.isUnknown ? VoicePhase.error : VoicePhase.done;
-      });
-      unawaited(RobiTts.instance.speak(result.message));
+      _applyOutcome(result);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -488,9 +581,43 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
     }
   }
 
+  /// Show an outcome and, when Robi asked a question, keep listening for the
+  /// answer instead of ending the session.
+  void _applyOutcome(UtteranceOutcome result) {
+    if (!mounted) return;
+    final awaiting = result.awaitingAnswer;
+    setState(() {
+      _intent = result.intent;
+      _message = result.message;
+      // While a question is open the chips are the ANSWERS Robi offered, not
+      // follow-up commands — tapping one is the same as saying it.
+      _suggestions = awaiting ? result.candidates : result.suggestions;
+      _phase = result.intent.isUnknown && !awaiting
+          ? VoicePhase.error
+          : VoicePhase.done;
+      _awaitingAnswer = awaiting;
+    });
+    unawaited(RobiTts.instance.speak(result.message));
+    if (awaiting) _listenForAnswer();
+  }
+
+  /// Re-open the microphone after a question, once the spoken question has had
+  /// time to finish (a fixed delay — the TTS completion callback never fires on
+  /// the target device, see robi_tts.dart).
+  void _listenForAnswer() {
+    _answerTimer?.cancel();
+    final chars = _message?.length ?? 0;
+    final delayMs = (1100 + chars * 45).clamp(1400, 4200);
+    _answerTimer = Timer(Duration(milliseconds: delayMs), () {
+      if (!mounted || !_awaitingAnswer || _phase == VoicePhase.listening) return;
+      _stage('clarify: listening for the answer');
+      unawaited(_startListening(pushToTalk: false, keepQuestion: true));
+    });
+  }
+
   /// The follow-up chips: one tap says the suggestion for the user.
   Widget _suggestionChips() {
-    if (_suggestions.isEmpty) return const SizedBox.shrink();
+    if (_suggestions.isEmpty && !_canUndo) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: V3Spacing.sm),
       child: Wrap(
@@ -498,6 +625,22 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
         runSpacing: 6,
         alignment: WrapAlignment.center,
         children: [
+          // "Undo" is a first-class recovery action (spec §6.1), not a
+          // follow-up suggestion. It is only offered when the last action can
+          // actually be reversed.
+          if (_canUndo)
+            ActionChip(
+              avatar: Icon(Icons.undo, size: 14, color: V3Colors.error),
+              label: Text(
+                'Undo',
+                style: TextStyle(fontSize: 11.5, color: V3Colors.error),
+              ),
+              backgroundColor: V3Colors.error.withValues(alpha: 0.08),
+              side: BorderSide(
+                color: V3Colors.error.withValues(alpha: 0.25),
+              ),
+              onPressed: () => _runSuggestion('undo'),
+            ),
           for (final s in _suggestions)
             ActionChip(
               label: Text(
@@ -544,6 +687,10 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
       {List<String> hypotheses = const []}) async {
     _sessionWatchdog?.cancel();
     _pulseController.stop();
+    _previewDebounce?.cancel();
+    final captureMs = _captureStartedAt == null
+        ? null
+        : DateTime.now().difference(_captureStartedAt!).inMilliseconds;
 
     // Nothing but the wake phrase, even after the retries in the result handler
     // were used up. Restarting here would loop forever on a noisy room, and
@@ -587,15 +734,16 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
               latinDeviceTokens: !service.transcriptIsAmharic,
             );
       if (!mounted) return;
-      setState(() {
-        _intent = result.intent;
-        _message = result.message;
-        _suggestions = result.suggestions;
-        _phase = result.intent.isUnknown ? VoicePhase.error : VoicePhase.done;
-      });
-      // Speak the outcome — the action taken, "didn't understand", or a
-      // follow-up question. Fire-and-forget so the UI updates immediately.
-      unawaited(RobiTts.instance.speak(result.message));
+      _applyOutcome(result);
+      // The whole point of the latency budget: a command that takes longer than
+      // a breath reads as "it didn't hear me". Log the end-to-end time so a
+      // regression is visible before a customer reports it.
+      if (captureMs != null) {
+        VoiceDiagnostics.traceStage('heard->outcome', durationMs: captureMs);
+        if (captureMs > 2500) {
+          VoiceLog.log('latency: ${captureMs}ms exceeds the 2.5 s budget');
+        }
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -604,10 +752,13 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
       });
       unawaited(RobiTts.instance.speak('Sorry, that failed.'));
     } finally {
-      // The command is finished, so the microphone is free again. Resuming here
-      // (not only on dispose) keeps the notification honest — it used to sit on
-      // "In a conversation…" for as long as the card stayed open.
-      unawaited(robiWake.resume());
+      // The command is finished, so the microphone is free again — UNLESS Robi
+      // just asked a question, in which case the recognizer is about to reopen
+      // for the answer and the wake detector must not take the microphone back
+      // in between. Resuming here (not only on dispose) keeps the notification
+      // honest — it used to sit on "In a conversation…" for as long as the
+      // card stayed open.
+      if (!_awaitingAnswer) unawaited(robiWake.resume());
     }
   }
 
@@ -737,7 +888,13 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
           // ---- Subtitle / what it heard or did ------------------------------
           Text(
             listening
-                ? (_wakeSession ? 'Say your command' : 'Speak now')
+                ? (_preview != null
+                    ? _preview!.describe()
+                    : _awaitingAnswer
+                        ? 'Say your answer'
+                        : _wakeSession
+                            ? 'Say your command'
+                            : 'Speak now')
                 : (_message ?? (done ? 'Done' : '')),
             textAlign: TextAlign.center,
             maxLines: 3,
@@ -947,6 +1104,9 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
                 title: 'Heard',
                 body: _transcript!,
                 bodyIsPrimary: true,
+                extra: _preview == null
+                    ? null
+                    : 'Understanding: ${_preview!.describe()}',
               ),
             ],
 
@@ -969,6 +1129,10 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
               ),
               // When nothing was understood, show what Robi DOES take, so the
               // user is not guessing.
+              if (_intent != null && !_intent!.isUnknown) ...[
+                const SizedBox(height: V3Spacing.sm),
+                _suggestionChips(),
+              ],
               if (_intent != null && _intent!.isUnknown) ...[
                 const SizedBox(height: V3Spacing.sm),
                 _panel(

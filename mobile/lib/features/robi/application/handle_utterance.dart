@@ -8,22 +8,50 @@
 //
 // Order (Plan §4): control intents -> normalize (in the NLU) -> parse ->
 // resolve -> safety policy -> execute (via CommandExecutor).
+//
+// DIALOGUE, NOT A REMOTE CONTROL
+// ------------------------------
+// A clarification is only useful if the ANSWER is understood. Robi asks "Which
+// one — Light 1, Light 2?" and then used to hand "light 1" to the full command
+// parser, which saw no verb and answered "I did not understand". The answer is
+// now resolved against the open question (see clarification_resolver.dart):
+// a bare name, an ordinal ("the second one"), "the other one", a bare level or
+// a user group all fill the missing field, and the action is preserved.
+//
+// The outcome also says whether a question is open (`awaitingAnswer`), so the
+// UI can keep the microphone warm instead of making the user tap again — the
+// "continued conversation" behaviour people expect from a voice assistant.
 // =============================================================================
 
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/semantic_intent_resolver.dart';
 import '../data/voice_diagnostics.dart';
 import '../data/amharic_normalizer.dart';
 import '../domain/command_nlu.dart';
 import '../domain/command_safety_policy.dart';
 import '../domain/assistant_intelligence.dart';
+import '../domain/clarification_resolver.dart';
 import '../domain/control_intents.dart';
 import '../domain/voice_command.dart';
+import '../domain/command_result.dart';
 import 'voice_session.dart';
 import 'command_executor.dart';
 import '../../../core/logging/app_logger.dart';
+
+/// Everything a surface needs to render the outcome of one utterance.
+///
+/// [awaitingAnswer] is true when Robi just asked a question and is waiting for
+/// the answer; [candidates] are the labels it offered (for chips).
+typedef UtteranceOutcome = ({
+  VoiceIntent intent,
+  String message,
+  List<String> suggestions,
+  bool awaitingAnswer,
+  List<String> candidates,
+});
 
 class HandleUtterance {
   final Ref ref;
@@ -31,16 +59,29 @@ class HandleUtterance {
 
   HandleUtterance(this.ref, this.executor);
 
+  /// Cloud fallback for the phrasings the grammar does not know.
+  late final SemanticIntentResolver _semantic = SemanticIntentResolver(ref);
+
   /// Dialogue state. A pending confirmation is tied to the stored transcript
   /// (re-read at execution time, so a rename cannot send a command to the
   /// wrong channel) and to a transaction id owned by [_session].
   VoiceSession? _session;
   String? _pendingTranscript;
 
+  /// The interpretation that produced the open question. Kept so an answer can
+  /// be merged into it without re-parsing the original sentence (which would
+  /// lose implied devices and the ambiguity candidates).
+  NluResult? _pendingResult;
+
   /// What the user just talked about, so "turn it off" can follow
   /// "turn on the bedroom light". See AssistantMemory.
   // ignore: prefer_final_fields
   AssistantMemory _memory = const AssistantMemory();
+
+  /// The last executed, invertible action — what "undo" reverses. One slot,
+  /// short TTL, cleared after use: undo is a convenience, not a history.
+  VoiceIntent? _lastAction;
+  DateTime? _lastActionAt;
 
   void _expireIfStale() {
     final s = _session;
@@ -52,6 +93,7 @@ class HandleUtterance {
   void _clearDialogue() {
     _session = null;
     _pendingTranscript = null;
+    _pendingResult = null;
   }
 
   VoiceIntent _toIntent(NluResult r) => VoiceIntent(
@@ -67,10 +109,27 @@ class HandleUtterance {
         confidence: r.confidence,
       );
 
+  UtteranceOutcome _outcome({
+    required VoiceIntent intent,
+    required String message,
+    List<String> suggestions = const [],
+    bool awaitingAnswer = false,
+    List<String> candidates = const [],
+  }) =>
+      (
+        intent: intent,
+        message: message,
+        suggestions: suggestions,
+        awaitingAnswer: awaitingAnswer,
+        candidates: candidates,
+      );
+
+  List<String> _candidateLabels(NluResult r) =>
+      r.candidates.map((c) => c.device.label).toList(growable: false);
+
   /// Interpret [transcript], decide whether it is safe to run, and either run
   /// it or ask a question. Returns the same shape the UI already consumes.
-  Future<({VoiceIntent intent, String message, List<String> suggestions})>
-      handleUtterance(
+  Future<UtteranceOutcome> handleUtterance(
     String transcript, {
     required String homeId,
     required bool latinDeviceTokens,
@@ -116,38 +175,60 @@ class HandleUtterance {
       switch (step) {
         case SessionStep.cancelled:
           _clearDialogue();
-          return (
+          return _outcome(
             intent: const VoiceIntent.unknown(),
             message: 'Cancelled — nothing was changed.',
-            suggestions: const <String>[],
           );
 
         case SessionStep.execute:
+          // A "yes" to a confirmation. Execute the interpretation that was
+          // actually proposed — including any implied device — rather than
+          // re-parsing the old transcript.
+          final proposed = _pendingResult;
           _clearDialogue();
+          if (proposed == null) {
+            return _outcome(
+              intent: const VoiceIntent.unknown(),
+              message: 'Sorry, that question has expired.',
+            );
+          }
           final execT0 = DateTime.now();
-          final result = await executor.executeTranscript(
-            pending,
+          final result = await executor.executeIntent(
+            _toIntent(proposed),
             homeId: homeId,
-            latinDeviceTokens: effectiveLatin,
-            amharic: amharic,
           );
           VoiceDiagnostics.traceStage(
             'execute',
             durationMs: DateTime.now().difference(execT0).inMilliseconds,
           );
-          return (intent: result.intent, message: result.message, suggestions: const <String>[]);
+          _rememberAction(result);
+          return _outcome(
+            intent: result.intent,
+            message: result.message,
+            suggestions: followUpSuggestions(result.intent),
+          );
 
         case SessionStep.notUnderstood:
-          return (
+          return _outcome(
             intent: const VoiceIntent.unknown(),
             message: session.currentQuestion ?? 'Sorry, can you say that again?',
-            suggestions: const <String>[],
+            awaitingAnswer: true,
+            candidates: _candidateLabels(_pendingResult ?? const NluResult.empty()),
           );
 
         case SessionStep.interpret:
-          final text = match.correctionText ?? transcript;
+          // Either a correction ("no, the other room") or a plain answer to an
+          // open clarification. Both are slot fills, not fresh commands.
+          if (session.awaitingClarification) {
+            return _answerAndAct(
+              match.correctionText ?? transcript,
+              homeId: homeId,
+              latinDeviceTokens: effectiveLatin,
+              amharic: amharic,
+            );
+          }
           return _decideAndAct(
-            text,
+            match.correctionText ?? transcript,
             homeId: homeId,
             latinDeviceTokens: effectiveLatin,
             amharic: amharic,
@@ -158,12 +239,90 @@ class HandleUtterance {
       }
     }
 
-    // ---- 2. A fresh command ----------------------------------------------
+    // ---- 2. Undo, outside any dialogue -----------------------------------
+    // "undo that" is a control intent in the spec (§6.1) and must not be parsed
+    // as a device command. With no session open it still reverses the last
+    // invertible action.
+    final standalone = controlIntentClassifier.classify(transcript);
+    if (standalone.intent == ControlIntent.undo) {
+      return _undo(homeId: homeId);
+    }
+
+    // ---- 3. A fresh command ----------------------------------------------
     return _decideAndAct(
       transcript,
       homeId: homeId,
       latinDeviceTokens: effectiveLatin,
       amharic: amharic,
+    );
+  }
+
+  /// Resolve a bare answer against the question that is open, then act on the
+  /// merged interpretation.
+  Future<UtteranceOutcome> _answerAndAct(
+    String answer, {
+    required String homeId,
+    required bool latinDeviceTokens,
+    required bool amharic,
+  }) async {
+    final pending = _pendingResult;
+    if (pending == null) {
+      return _decideAndAct(
+        answer,
+        homeId: homeId,
+        latinDeviceTokens: latinDeviceTokens,
+        amharic: amharic,
+      );
+    }
+    final ctx = await executor.loadContext(homeId);
+    final resolution = resolveClarificationAnswer(
+      answer: answer,
+      pending: pending,
+      devices: ctx.devices,
+      scenes: ctx.scenes,
+      groups: ctx.groups,
+      automations: ctx.automations,
+      customCommands: ctx.customCommands,
+      candidates: pending.candidates,
+      latinDeviceTokens: latinDeviceTokens,
+      amharic: amharic,
+    );
+    VoiceLog.log('clarify: answer="$answer" -> ${resolution.source} '
+        'target=${resolution.result.deviceLabels}');
+
+    if (!resolution.namedTarget) {
+      // The grammar could not place the answer. Before re-asking, give the
+      // semantic fallback one chance to resolve it ("the blue one", "the one in
+      // the back"). It only answers with catalogue ids.
+      final semantic = await _semantic.resolve(
+        transcript: answer,
+        hypotheses: const [],
+        ctx: ctx,
+        language: pending.language,
+        amharic: amharic,
+      );
+      if (semantic != null) {
+        return _actOnResult(
+          semantic,
+          homeId: homeId,
+          latinDeviceTokens: latinDeviceTokens,
+        );
+      }
+      // The answer did not resolve the field. Re-ask once (the session owns the
+      // retry budget) instead of pretending the user said a new command.
+      _session?.onUnusableAnswer();
+      return _outcome(
+        intent: _toIntent(pending),
+        message: _session?.currentQuestion ??
+            'Which one — ${_candidateLabels(pending).join(', ')}?',
+        awaitingAnswer: true,
+        candidates: _candidateLabels(pending),
+      );
+    }
+    return _actOnResult(
+      resolution.result,
+      homeId: homeId,
+      latinDeviceTokens: latinDeviceTokens,
     );
   }
 
@@ -239,8 +398,7 @@ class HandleUtterance {
     return best;
   }
 
-  Future<({VoiceIntent intent, String message, List<String> suggestions})>
-      _decideAndAct(
+  Future<UtteranceOutcome> _decideAndAct(
     String transcript, {
     required String homeId,
     required bool latinDeviceTokens,
@@ -262,27 +420,51 @@ class HandleUtterance {
       'parse',
       durationMs: DateTime.now().difference(t0).inMilliseconds,
     );
+    // The grammar missed (or is unsure). One bounded cloud attempt covers the
+    // long tail of natural phrasing; on any failure the grammar result stands
+    // and the user gets the normal teaching fallback.
+    var effective = result;
+    if (result.isUnknown || result.confidence < commandSafetyPolicy.clarifyFloor) {
+      final semantic = await _semantic.resolve(
+        transcript: transcript,
+        hypotheses: const [],
+        ctx: ctx,
+        language: result.language,
+        amharic: amharic,
+      );
+      if (semantic != null) effective = semantic;
+    }
     // Assistant memory: "turn it off" right after "turn on the bedroom light"
     // inherits the bedroom light. Only a target-less control parse inherits —
     // an ambiguous or unknown parse must not silently act on a stale device.
-    var effective = result;
-    if (result.devices.isEmpty && !result.isAmbiguous && !result.isUnknown) {
-      final implied = _memory.resolveImpliedTarget(_toIntent(result));
+    if (effective.devices.isEmpty && !effective.isAmbiguous && !effective.isUnknown) {
+      final implied = _memory.resolveImpliedTarget(_toIntent(effective));
       if (implied.devices.isNotEmpty) {
-        effective = result.withImpliedDevices(implied.devices);
+        effective = effective.withImpliedDevices(implied.devices);
         VoiceLog.log('memory: implied target '
             '${effective.devices.map((d) => d.label).join(' + ')}');
       }
     }
-    final decision = commandSafetyPolicy.decide(effective);
+    return _actOnResult(
+      effective,
+      homeId: homeId,
+      latinDeviceTokens: latinDeviceTokens,
+    );
+  }
+
+  /// Run the safety policy on an interpretation and execute / ask / refuse.
+  Future<UtteranceOutcome> _actOnResult(
+    NluResult result, {
+    required String homeId,
+    required bool latinDeviceTokens,
+  }) async {
+    final decision = commandSafetyPolicy.decide(result);
 
     // Log EVERY target, not just the first: a multi-device command that only
     // acted on some of them is indistinguishable from a parse that only found
     // one, and the log is the only place that difference is visible.
-    final targets =
-        result.devices.map((d) => d.label).join(' + ');
-    VoiceLog.log('heard="$transcript" lang=${result.language} '
-        'action=${result.action} '
+    final targets = result.devices.map((d) => d.label).join(' + ');
+    VoiceLog.log('action=${result.action} '
         'devices=[${targets.isEmpty ? '-' : targets}] '
         'group=${result.group} scene=${result.sceneId != null} '
         'confidence=${result.confidence.toStringAsFixed(2)} '
@@ -293,11 +475,9 @@ class HandleUtterance {
       case Decision.execute:
         _clearDialogue();
         final execT0 = DateTime.now();
-        final cmd = await executor.executeTranscript(
-          transcript,
+        final cmd = await executor.executeIntent(
+          _toIntent(result),
           homeId: homeId,
-          latinDeviceTokens: latinDeviceTokens,
-          amharic: amharic,
         );
         VoiceDiagnostics.traceStage(
           'execute',
@@ -306,7 +486,8 @@ class HandleUtterance {
         // Remember what this command was about, and offer the next sensible
         // thing to say — the two halves of acting like an assistant.
         _memory = _memory.rememberIntent(cmd.intent);
-        return (
+        _rememberAction(cmd);
+        return _outcome(
           intent: cmd.intent,
           message: cmd.message,
           suggestions: followUpSuggestions(cmd.intent),
@@ -328,20 +509,94 @@ class HandleUtterance {
           );
         }
         _session = session;
-        _pendingTranscript = transcript;
-        return (
+        _pendingTranscript = result.transcript;
+        _pendingResult = result;
+        return _outcome(
           intent: _toIntent(result),
           message: decision.question ?? 'Did you mean that?',
-          suggestions: const <String>[],
+          awaitingAnswer: true,
+          candidates: _candidateLabels(result),
         );
 
       case Decision.reject:
         _clearDialogue();
         final intent = _toIntent(result);
         final message = intent.isUnknown
-            ? assistantFallback(transcript: transcript)
+            ? assistantFallback(transcript: result.transcript)
             : decision.reason;
-        return (intent: intent, message: message, suggestions: const <String>[]);
+        return _outcome(intent: intent, message: message);
     }
+  }
+
+  // ---- Undo ----------------------------------------------------------------
+
+  /// Reverse the last invertible action ("undo that").
+  ///
+  /// Only on/off actions are reversible with the data we keep: a brightness
+  /// change has no stored previous level, and a scene/automation is not a
+  /// single compensating command. That is stated plainly rather than guessed.
+  Future<UtteranceOutcome> _undo({required String homeId}) async {
+    final last = _lastAction;
+    final at = _lastActionAt;
+    if (last == null ||
+        at == null ||
+        DateTime.now().difference(at) > AssistantMemory.ttl) {
+      return _outcome(
+        intent: const VoiceIntent.unknown(),
+        message: 'There is nothing to undo.',
+      );
+    }
+    final inverse = _inverseOf(last);
+    _lastAction = null;
+    _lastActionAt = null;
+    if (inverse == null) {
+      return _outcome(
+        intent: const VoiceIntent.unknown(),
+        message: 'I can only undo the last on or off action.',
+      );
+    }
+    final cmd = await executor.executeIntent(inverse, homeId: homeId);
+    return _outcome(
+      intent: cmd.intent,
+      message: 'Undone — ${cmd.message}',
+      suggestions: followUpSuggestions(cmd.intent),
+    );
+  }
+
+  VoiceIntent? _inverseOf(VoiceIntent intent) {
+    final action = switch (intent.action) {
+      VoiceAction.turnOn => VoiceAction.turnOff,
+      VoiceAction.turnOff => VoiceAction.turnOn,
+      VoiceAction.turnAllOn => VoiceAction.turnAllOff,
+      VoiceAction.turnAllOff => VoiceAction.turnAllOn,
+      VoiceAction.turnOnGroup => VoiceAction.turnOffGroup,
+      VoiceAction.turnOffGroup => VoiceAction.turnOnGroup,
+      _ => null,
+    };
+    if (action == null) return null;
+    return VoiceIntent(
+      action: action,
+      devices: intent.devices,
+      group: intent.group,
+      sceneId: intent.sceneId,
+      deviceGroup: intent.deviceGroup,
+      automation: intent.automation,
+      locked: intent.locked,
+      fromCustom: intent.fromCustom,
+      level: intent.level,
+      confidence: intent.confidence,
+    );
+  }
+
+  /// Keep the last successful, invertible action for "undo". A rejected or
+  /// cancelled command never becomes undoable.
+  void _rememberAction(CommandResult result) {
+    if (result.status == CommandStatus.rejected ||
+        result.status == CommandStatus.cancelled) {
+      return;
+    }
+    if (_inverseOf(result.intent) == null) return;
+    _lastAction = result.intent;
+    _lastActionAt = DateTime.now();
   }
 }

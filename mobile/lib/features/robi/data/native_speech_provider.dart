@@ -40,17 +40,35 @@ const List<String> _numberWords = [
 /// Built from the firmware's own channel names (device_profiles.c: channels 0-7
 /// Light 1-8, 8-15 Socket 1-8, 16-23 Light 9-16) so it needs no runtime data.
 /// Renamed devices can be added with [addBiasPhrases].
-List<String> biasPhrases() => [
-      for (final n in _numberWords) 'socket $n',
-      for (final n in _numberWords) 'light $n',
-      'turn on',
-      'turn off',
-      'switch on',
-      'switch off',
-      'all lights',
-      'all sockets',
-      ..._extra,
-    ];
+///
+/// Android's biasing ("speech adaptation") expects FULL UTTERANCES a person
+/// would say, not vocabulary fragments. The first version sent 65 fragments
+/// ("socket one", "light two") and the LE6 opened the microphone, ran for 8 s
+/// and returned no text at all. So every entry here is a sentence, and the list
+/// is capped: a user with ten renamed devices gets four sentences each, which
+/// is what the engine is documented to handle.
+List<String> biasPhrases() {
+  final phrases = <String>{
+    for (final n in _numberWords) 'turn on socket $n',
+    for (final n in _numberWords) 'turn off socket $n',
+    for (final n in _numberWords) 'turn on light $n',
+    for (final n in _numberWords) 'turn off light $n',
+    'turn on all the lights',
+    'turn off all the lights',
+    'turn on all the sockets',
+    'turn off all the sockets',
+  };
+  for (final name in _extra) {
+    phrases
+      ..add('turn on $name')
+      ..add('turn off $name')
+      ..add('$name on')
+      ..add('$name off');
+  }
+  // Keep the list bounded and stable: a longer list is not a better bias, and
+  // on some engines it crowds out the very names it is meant to protect.
+  return phrases.take(48).toList(growable: false);
+}
 
 final Set<String> _extra = <String>{};
 

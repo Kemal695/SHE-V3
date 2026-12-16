@@ -173,6 +173,12 @@ Run or toggle an automation by name:
 | **Cancel** | cancel, abort, quit, stop, nevermind, "never mind", "forget it", "stop listening", "cancel that" | ተወው, ተወውት, ሰርዝ, አቋርጥ, ቀረው |
 | **Undo** | undo, revert, "undo that", "put it back", "turn it back" | — |
 | **Correct** | "I meant the bedroom", "change it to the living room", "no, the other room", "the other one" | — |
+| **Answer by position** | "the second one", "2", "number two" | ሁለተኛ |
+| **Answer by name** | "light 1", "socket 1", "the living room", "good morning", "morning routine", "40 percent" | the device / group / scene name |
+
+A clarification answer fills the missing field; you do **not** need to repeat
+the whole command. "Which one — Light 1, Light 2?" → "the second one" is enough.
+Robi keeps listening for the answer after it asks, so you can answer hands-free.
 
 ---
 
@@ -188,7 +194,8 @@ Run or toggle an automation by name:
 |---|---|
 | Two devices match ("Light 1" on two boards) | "Which one — Light 1, Light 1?" |
 | Low confidence (0.55–0.80) | "Did you mean Light 1?" |
-| Nothing understood | "I heard '…' but didn't understand it." |
+| Nothing understood (grammar) | "I did not understand that. I heard '…'. You can control devices …" |
+| Nothing understood (advanced plan) | The semantic fallback gets one bounded attempt to resolve the phrasing before the message above is shown. |
 | Very low confidence (< 0.55) | "I didn't understand that clearly. Please say it again." |
 | High-impact target (gate / door / lock) | Always asks "Do you want me to do that?" |
 

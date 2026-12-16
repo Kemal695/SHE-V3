@@ -113,13 +113,6 @@ class CommandExecutor {
       devices.addAll(_devicesFromSnapshot(homeId));
     }
 
-    // Teach the recogniser the names the user actually says. Without this the
-    // bias list holds only the firmware defaults ("socket one", "light two"),
-    // and a renamed device ("Tv soket", "bedroom light") stays unrecognisable.
-    addBiasPhrases([
-      for (final d in devices) ...[d.deviceName, d.label],
-    ]);
-
     final scenes = <VoiceScene>[];
     try {
       for (final s in await ref.read(sceneServiceProvider).listScenes(homeId)) {
@@ -190,6 +183,19 @@ class CommandExecutor {
       }
     }
 
+    // Teach the recogniser the names the user actually says. Without this the
+    // bias list holds only the firmware defaults ("socket one", "light two"),
+    // and a renamed device ("Tv soket", "bedroom light") stays unrecognisable.
+    // Groups, scenes, automations and custom command phrases are vocabulary
+    // too: the recogniser cannot prefer a name it has never been shown.
+    addBiasPhrases([
+      for (final d in devices) ...[d.deviceName, d.label],
+      for (final g in groups) g.name,
+      for (final s in scenes) s.name,
+      for (final a in automations) a.name,
+      for (final c in ref.read(customCommandsProvider)) c.phrase,
+    ]);
+
     final ctx = (
       devices: devices,
       scenes: scenes,
@@ -253,6 +259,25 @@ class CommandExecutor {
       transcript: transcript,
       ctx: ctx,
       latinDeviceTokens: latinDeviceTokens,
+    );
+  }
+
+  /// Execute an intent that has ALREADY been parsed and approved.
+  ///
+  /// Used by the dialogue layer when the target came from an answer to a
+  /// clarification ("the second one") or from "undo": re-parsing a transcript
+  /// would lose the merged target and the memory-implied device. The intent is
+  /// still executed through exactly the same dispatch as a spoken command.
+  Future<CommandResult> executeIntent(
+    VoiceIntent intent, {
+    required String homeId,
+  }) async {
+    final ctx = await loadContext(homeId);
+    return _executeIntent(
+      intent,
+      transcript: '',
+      ctx: ctx,
+      latinDeviceTokens: true,
     );
   }
 
