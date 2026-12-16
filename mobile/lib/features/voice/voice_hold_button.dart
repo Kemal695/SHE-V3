@@ -23,6 +23,7 @@ import '../../core/voice/robi_wake.dart';
 import '../../l10n/app_localizations.dart';
 import '../device_detail/node_service.dart';
 import '../robi/data/robi_tts.dart';
+import '../robi/domain/assistant_intelligence.dart';
 import 'voice_service.dart';
 
 class VoiceHoldButton extends ConsumerStatefulWidget {
@@ -225,7 +226,7 @@ class _VoiceHoldButtonState extends ConsumerState<VoiceHoldButton> {
         latinDeviceTokens: !service.transcriptIsAmharic,
       );
       final said = result.intent.isUnknown
-          ? 'Heard "$transcript" — not a command I know.'
+          ? assistantFallback(transcript: transcript)
           : result.message;
       // Spoken feedback so the user hears the outcome without looking.
       unawaited(RobiTts.instance.speak(said));

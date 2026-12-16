@@ -12,6 +12,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'core/location/geofence_watcher.dart';
 import 'core/media/media_service.dart';
 import 'core/voice/robi_wake_listener.dart';
+import 'features/voice/voice_dock_button.dart';
 import 'core/theme/v3_design_tokens.dart';
 import 'core/theme/she_colors.dart';
 import 'core/widgets/offline_banner.dart';
@@ -77,7 +78,13 @@ class SheApp extends ConsumerWidget {
             // banner above every route — tabs and full-screen detail pages
             // alike.
             child: RobiWakeListener(
-            child: OfflineBannerHost(child: GeofenceWatcher(child: child!)),
+            child: OfflineBannerHost(
+              child: GeofenceWatcher(
+                // The draggable mic: on every page, movable so it never
+                // covers content. It hides itself on the voice/auth routes.
+                child: VoiceDockHost(child: child!),
+              ),
+            ),
           ),
           ),
         );
