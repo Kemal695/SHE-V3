@@ -25,6 +25,7 @@ import '../device_detail/node_service.dart' show nodeServiceProvider;
 import '../scenes/scene_service.dart'
     show SceneDeviceOption, homeDevicesProvider;
 import 'automation_service.dart';
+import 'automation_summary.dart';
 import 'automation_time_wheels.dart' show AutomationTimeWheels;
 import '../../l10n/app_localizations.dart';
 
@@ -556,9 +557,113 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
     }
   }
 
+  // ------------------------------------------------------------- live summary
+
+  /// The draft as one readable sentence — the wizard's running answer to "what
+  /// have I just made?". Rendered above every step so the user can verify the
+  /// automation while building it, instead of saving and reading the card.
+  ({String when, String then})? _draftSummary() {
+    return describeAutomationDraft(
+      when: AutomationWhen(
+        kind: _trigger,
+        hour: _hour,
+        minute: _minute,
+        repeat: _repeat,
+        sunrise: _sunrise,
+        solarEvent: _solarEvent,
+        locationMode: _locationMode,
+        radiusM: _radiusM,
+        sourceDeviceName:
+            _sourceDevice?.displayName.isNotEmpty == true
+                ? _sourceDevice!.displayName
+                : _sourceDevice?.deviceName,
+        sourceParam: _sourceParam,
+        comparator: _comparator,
+        triggerValue: _triggerValue,
+        valueText: _valueCtrl.text.trim(),
+      ),
+      actions: [
+        for (final a in _actions)
+          if (a.device != null)
+            AutomationThen(
+              '${a.power ? 'turn on' : 'turn off'} '
+              '${a.device!.displayName.isNotEmpty ? a.device!.displayName : a.device!.deviceName}',
+            ),
+      ],
+    );
+  }
+
+  /// The banner itself: a tinted card with the When and Then halves, so the
+  /// sentence reads in the same order the steps are laid out.
+  Widget _summaryBanner() {
+    final s = _draftSummary();
+    return Container(
+      margin: const EdgeInsets.only(bottom: V3Spacing.md),
+      padding: const EdgeInsets.all(V3Spacing.md),
+      decoration: BoxDecoration(
+        color: V3Colors.primary.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(V3Radius.xl),
+        border: Border.all(color: V3Colors.primary.withValues(alpha: 0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.auto_awesome, size: 14, color: V3Colors.primary),
+              const SizedBox(width: 6),
+              Text(
+                AppLocalizations.of(context)?.automationSummary ?? 'Summary',
+                style: TextStyle(
+                  color: V3Colors.primary,
+                  fontSize: 10.5,
+                  letterSpacing: 0.6,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          if (s == null)
+            Text(
+              AppLocalizations.of(context)?.summaryPlaceholder ??
+                  'Choose when it starts and what it should do.',
+              style: TextStyle(color: V3Colors.dim, fontSize: 12.5),
+            )
+          else ...[
+            Text(
+              s.when,
+              style: TextStyle(
+                color: V3Colors.ink,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('→ ',
+                    style: TextStyle(
+                        color: V3Colors.primary,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700)),
+                Expanded(
+                  child: Text(
+                    s.then,
+                    style: TextStyle(color: V3Colors.text2, fontSize: 13.5),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final titles = ['When', 'If (optional)', 'Then'];
     return Scaffold(
       backgroundColor: V3Colors.background,
       body: SafeArea(
@@ -566,7 +671,8 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
           children: [
             SHEAppBar(
               title: widget.existing == null
-                  ? (AppLocalizations.of(context)?.createAutomation ?? 'Create Automation')
+                  ? (AppLocalizations.of(context)?.createAutomation ??
+                      'Create Automation')
                   : (AppLocalizations.of(context)?.edit ?? 'Edit'),
               onBack: () => Navigator.of(context).pop(),
             ),
@@ -577,6 +683,10 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
                 padding: const EdgeInsets.fromLTRB(
                     V3Spacing.md, 0, V3Spacing.md, V3Spacing.md),
                 children: [
+                  // The running sentence: what this automation will do, in the
+                  // order the steps are laid out. Shown on every step so the
+                  // user always sees what they are building.
+                  _summaryBanner(),
                   Text(
                     switch (_step) {
                       0 => (AppLocalizations.of(context)?.wizardStepWhen ??
@@ -603,7 +713,7 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
                 ],
               ),
             ),
-            _footer(titles),
+            _footer(),
           ],
         ),
       ),
@@ -1485,7 +1595,7 @@ class _AutomationWizardPageState extends ConsumerState<AutomationWizardPage> {
     if (picked != null) onPick(picked);
   }
 
-  Widget _footer(List<String> titles) {
+  Widget _footer() {
     final reason = _blockedReason;
     final canGo = _canAdvance && !_saving;
 

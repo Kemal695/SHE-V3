@@ -18,6 +18,7 @@ import '../data/voice_diagnostics.dart';
 import '../data/amharic_normalizer.dart';
 import '../domain/command_nlu.dart';
 import '../domain/command_safety_policy.dart';
+import '../domain/assistant_intelligence.dart';
 import '../domain/control_intents.dart';
 import '../domain/voice_command.dart';
 import 'voice_session.dart';
@@ -35,6 +36,11 @@ class HandleUtterance {
   /// wrong channel) and to a transaction id owned by [_session].
   VoiceSession? _session;
   String? _pendingTranscript;
+
+  /// What the user just talked about, so "turn it off" can follow
+  /// "turn on the bedroom light". See AssistantMemory.
+  // ignore: prefer_final_fields
+  AssistantMemory _memory = const AssistantMemory();
 
   void _expireIfStale() {
     final s = _session;
@@ -63,7 +69,8 @@ class HandleUtterance {
 
   /// Interpret [transcript], decide whether it is safe to run, and either run
   /// it or ask a question. Returns the same shape the UI already consumes.
-  Future<({VoiceIntent intent, String message})> handleUtterance(
+  Future<({VoiceIntent intent, String message, List<String> suggestions})>
+      handleUtterance(
     String transcript, {
     required String homeId,
     required bool latinDeviceTokens,
@@ -112,6 +119,7 @@ class HandleUtterance {
           return (
             intent: const VoiceIntent.unknown(),
             message: 'Cancelled — nothing was changed.',
+            suggestions: const <String>[],
           );
 
         case SessionStep.execute:
@@ -127,12 +135,13 @@ class HandleUtterance {
             'execute',
             durationMs: DateTime.now().difference(execT0).inMilliseconds,
           );
-          return (intent: result.intent, message: result.message);
+          return (intent: result.intent, message: result.message, suggestions: const <String>[]);
 
         case SessionStep.notUnderstood:
           return (
             intent: const VoiceIntent.unknown(),
             message: session.currentQuestion ?? 'Sorry, can you say that again?',
+            suggestions: const <String>[],
           );
 
         case SessionStep.interpret:
@@ -230,7 +239,8 @@ class HandleUtterance {
     return best;
   }
 
-  Future<({VoiceIntent intent, String message})> _decideAndAct(
+  Future<({VoiceIntent intent, String message, List<String> suggestions})>
+      _decideAndAct(
     String transcript, {
     required String homeId,
     required bool latinDeviceTokens,
@@ -252,7 +262,19 @@ class HandleUtterance {
       'parse',
       durationMs: DateTime.now().difference(t0).inMilliseconds,
     );
-    final decision = commandSafetyPolicy.decide(result);
+    // Assistant memory: "turn it off" right after "turn on the bedroom light"
+    // inherits the bedroom light. Only a target-less control parse inherits —
+    // an ambiguous or unknown parse must not silently act on a stale device.
+    var effective = result;
+    if (result.devices.isEmpty && !result.isAmbiguous && !result.isUnknown) {
+      final implied = _memory.resolveImpliedTarget(_toIntent(result));
+      if (implied.devices.isNotEmpty) {
+        effective = result.withImpliedDevices(implied.devices);
+        VoiceLog.log('memory: implied target '
+            '${effective.devices.map((d) => d.label).join(' + ')}');
+      }
+    }
+    final decision = commandSafetyPolicy.decide(effective);
 
     // Log EVERY target, not just the first: a multi-device command that only
     // acted on some of them is indistinguishable from a parse that only found
@@ -281,7 +303,14 @@ class HandleUtterance {
           'execute',
           durationMs: DateTime.now().difference(execT0).inMilliseconds,
         );
-        return (intent: cmd.intent, message: cmd.message);
+        // Remember what this command was about, and offer the next sensible
+        // thing to say — the two halves of acting like an assistant.
+        _memory = _memory.rememberIntent(cmd.intent);
+        return (
+          intent: cmd.intent,
+          message: cmd.message,
+          suggestions: followUpSuggestions(cmd.intent),
+        );
 
       case Decision.clarify:
         final session = VoiceSession(
@@ -303,11 +332,16 @@ class HandleUtterance {
         return (
           intent: _toIntent(result),
           message: decision.question ?? 'Did you mean that?',
+          suggestions: const <String>[],
         );
 
       case Decision.reject:
         _clearDialogue();
-        return (intent: _toIntent(result), message: decision.reason);
+        final intent = _toIntent(result);
+        final message = intent.isUnknown
+            ? assistantFallback(transcript: transcript)
+            : decision.reason;
+        return (intent: intent, message: message, suggestions: const <String>[]);
     }
   }
 }

@@ -60,6 +60,10 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
   List<String> _lastHypotheses = const [];
   VoiceIntent? _intent;
   String? _message;
+
+  /// Follow-up commands Robi offers after an action ("turn off Bedroom
+  /// light"). Tapping one runs it — the assistant suggests, the user taps.
+  List<String> _suggestions = const [];
   String _homeId = '00000000-0000-0000-0000-000000000001';
 
   /// True between pointer-down and the recognizer actually being live.
@@ -440,11 +444,74 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
     setState(() {
       _phase = VoicePhase.idle;
       _message = 'Restarted — say your command';
+      _suggestions = const [];
       _transcript = null;
       _intent = null;
     });
     unawaited(
       _startListening(pushToTalk: false).whenComplete(() => _bargingIn = false),
+    );
+  }
+
+  /// Run a follow-up suggestion the user tapped.
+  ///
+  /// Goes through the same pipeline as a spoken utterance, so the assistant
+  /// memory and the next round of suggestions keep working.
+  Future<void> _runSuggestion(String text) async {
+    if (!mounted) return;
+    setState(() {
+      _phase = VoicePhase.executing;
+      _message = text;
+      _suggestions = const [];
+    });
+    final service = ref.read(voiceServiceProvider);
+    try {
+      final result = await service.handleUtterance(
+        text,
+        homeId: _homeId,
+        latinDeviceTokens: !service.transcriptIsAmharic,
+      );
+      if (!mounted) return;
+      setState(() {
+        _intent = result.intent;
+        _message = result.message;
+        _suggestions = result.suggestions;
+        _phase = result.intent.isUnknown ? VoicePhase.error : VoicePhase.done;
+      });
+      unawaited(RobiTts.instance.speak(result.message));
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _phase = VoicePhase.error;
+        _message = 'Command failed: $e';
+      });
+    }
+  }
+
+  /// The follow-up chips: one tap says the suggestion for the user.
+  Widget _suggestionChips() {
+    if (_suggestions.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: V3Spacing.sm),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        alignment: WrapAlignment.center,
+        children: [
+          for (final s in _suggestions)
+            ActionChip(
+              label: Text(
+                s,
+                style: TextStyle(fontSize: 11.5, color: V3Colors.primary),
+              ),
+              backgroundColor: V3Colors.primary.withValues(alpha: 0.08),
+              side: BorderSide(
+                color: V3Colors.primary.withValues(alpha: 0.25),
+              ),
+              onPressed: () => _runSuggestion(s),
+            ),
+        ],
+      ),
     );
   }
 
@@ -468,6 +535,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
       _phase = VoicePhase.idle;
       _transcript = null;
       _message = 'Listening…';
+      _suggestions = const [];
     });
     await _startListening(pushToTalk: false);
   }
@@ -522,6 +590,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
       setState(() {
         _intent = result.intent;
         _message = result.message;
+        _suggestions = result.suggestions;
         _phase = result.intent.isUnknown ? VoicePhase.error : VoicePhase.done;
       });
       // Speak the outcome — the action taken, "didn't understand", or a
@@ -679,6 +748,10 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
               height: 1.4,
             ),
           ),
+
+          // ---- Follow-up suggestions ---------------------------------------
+          // Robi offers the next sensible command; one tap runs it.
+          if (done) _suggestionChips(),
 
           // ---- Stop listening ----------------------------------------------
           // Background noise never looks like silence, so the recognizer can

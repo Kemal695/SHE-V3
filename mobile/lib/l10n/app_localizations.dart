@@ -2565,6 +2565,18 @@ abstract class AppLocalizations {
   /// **'Create Automation'**
   String get createAutomation;
 
+  /// Live plain-language preview of the automation being built
+  ///
+  /// In en, this message translates to:
+  /// **'Summary'**
+  String get automationSummary;
+
+  /// Shown in the summary banner before a trigger is chosen
+  ///
+  /// In en, this message translates to:
+  /// **'Choose when it starts and what it should do.'**
+  String get summaryPlaceholder;
+
   /// No description provided for @cronLabel.
   ///
   /// In en, this message translates to:

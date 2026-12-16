@@ -54,8 +54,72 @@ class LivePower extends Notifier<Map<String, bool>> {
   void set(String deviceId, bool on) {
     if (state[deviceId] == on) return;
     state = {...state, deviceId: on};
+    // Reconcile a pending tap the moment the board confirms it: once the
+    // reported value agrees with the user's intent, the pending entry has
+    // done its job and the switch can follow the board again.
+    final pending = ref.read(pendingPowerProvider.notifier);
+    if (pending.effectiveOn(deviceId) == on) pending.clear(deviceId);
   }
 }
+
+/// One optimistic Power tap, held while the board confirms it.
+///
+/// The switch used to blink on every toggle: `_toggle` invalidates three
+/// providers (the flat device list, the dashboard nodes and the per-device
+/// params), and while those reload the tile's `liveOn` map has no entry for
+/// the device — so `_effectiveOn` fell back to OFF, the switch animated back,
+/// then the refetch landed and it animated forward again. One tap, two
+/// animations, and the row visibly "blinks".
+///
+/// This provider lives OUTSIDE that invalidation chain, so it survives the
+/// reload and holds the user's intent for [freshness]. Once the board reports
+/// (WS `node.state` or the local poll -> [livePowerProvider]), the value agrees
+/// with the pending entry and the switch never moves twice.
+///
+/// Entries expire on their own: a pending value that is older than
+/// [freshness] is ignored by [effectiveOn], so a command that never got a
+/// confirmation cannot pin the switch forever. No timers, no disposal hooks.
+class PendingPower extends Notifier<Map<String, PendingPowerEntry>> {
+  /// How long a tap stays authoritative without board confirmation.
+  static const freshness = Duration(seconds: 6);
+
+  @override
+  Map<String, PendingPowerEntry> build() => const {};
+
+  /// Record the user's intent for [deviceId].
+  void set(String deviceId, bool on) {
+    state = {
+      ...state,
+      deviceId: PendingPowerEntry(on: on, at: DateTime.now()),
+    };
+  }
+
+  /// Drop the entry (command failed, was queued, or the board confirmed).
+  void clear(String deviceId) {
+    if (!state.containsKey(deviceId)) return;
+    state = {...state}..remove(deviceId);
+  }
+
+  /// The pending value for [deviceId], or null when absent or expired.
+  bool? effectiveOn(String deviceId) {
+    final e = state[deviceId];
+    if (e == null) return null;
+    if (DateTime.now().difference(e.at) > freshness) return null;
+    return e.on;
+  }
+}
+
+/// One pending Power tap and when it was made.
+class PendingPowerEntry {
+  final bool on;
+  final DateTime at;
+
+  const PendingPowerEntry({required this.on, required this.at});
+}
+
+final pendingPowerProvider =
+    NotifierProvider<PendingPower, Map<String, PendingPowerEntry>>(
+        PendingPower.new);
 
 class WsClient {
   final Ref ref;

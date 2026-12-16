@@ -145,7 +145,8 @@ class VoiceService {
 
   /// Interpret [transcript], decide whether it is safe to run, and either run it
   /// or ask a question. Delegates to [HandleUtterance] (the shared brain).
-  Future<({VoiceIntent intent, String message})> handleUtterance(
+  Future<({VoiceIntent intent, String message, List<String> suggestions})>
+      handleUtterance(
     String transcript, {
     required String homeId,
     required bool latinDeviceTokens,
@@ -165,7 +166,8 @@ class VoiceService {
   /// "turn on socket one socket to sock" is the one that actually names devices.
   /// Parsing them all costs a few milliseconds and turns "Robi doesn't
   /// understand me" into a command that runs.
-  Future<({VoiceIntent intent, String message})> handleUtterances(
+  Future<({VoiceIntent intent, String message, List<String> suggestions})>
+      handleUtterances(
     List<String> hypotheses, {
     required String homeId,
     required bool latinDeviceTokens,
