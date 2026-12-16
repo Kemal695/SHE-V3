@@ -73,6 +73,7 @@ public class PaymentService {
     private final et.she.v3.billing.PlanPricingService planPricing;
     private final org.springframework.transaction.support.TransactionTemplate txTemplate;
     private final AuditService auditService;
+    private final et.she.v3.entitlement.QuotaSweepService quotaSweepService;
     /** QUA-11 fix — one shared mapper; the webhook body used to build a new one per call. */
     private final com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
 
@@ -98,7 +99,8 @@ public class PaymentService {
                           NotificationService notificationService,
                           et.she.v3.billing.PlanPricingService planPricing,
                           org.springframework.transaction.PlatformTransactionManager txManager,
-                          AuditService auditService) {
+                          AuditService auditService,
+                          et.she.v3.entitlement.QuotaSweepService quotaSweepService) {
         this.chapaClient = chapaClient;
         this.paymentRepository = paymentRepository;
         this.subscriptionRepository = subscriptionRepository;
@@ -111,7 +113,33 @@ public class PaymentService {
         this.notificationService = notificationService;
         this.planPricing = planPricing;
         this.auditService = auditService;
+        this.quotaSweepService = quotaSweepService;
         this.txTemplate = new org.springframework.transaction.support.TransactionTemplate(txManager);
+    }
+
+    /**
+     * Release quota locks the moment a payment lands (the "I paid, why are my
+     * devices still paused" gap).
+     *
+     * <p>Every completion path (webhook, verify, manual mark) grants the period
+     * and then returns — the quota sweep that re-reconciles the customer's
+     * paused devices runs nightly at 03:30 UTC. Until then the customer sees
+     * exactly what they reported: a paid Premium subscription and 13 devices
+     * still paused. Reconciling here makes the upgrade visible the instant the
+     * payment is claimed. The manual-activation path already did this (see
+     * ManualActivationService); this closes the self-service gap.
+     *
+     * <p>Deliberately best-effort: the payment and its subscription are already
+     * committed, so a failed reconciliation is logged and retried by the nightly
+     * sweep — it must never fail the webhook response Chapa expects.
+     */
+    private void reconcileQuotasAfterPayment(Payment payment) {
+        try {
+            quotaSweepService.reconcileAfterPlanChange(payment.getUserId());
+        } catch (Exception e) {
+            log.error("quota reconcile after payment {} FAILED — the nightly sweep "
+                    + "will retry: {}", payment.getId(), e.getMessage());
+        }
     }
 
     // =========================================================================
@@ -302,6 +330,10 @@ public class PaymentService {
         // Step 6: WebSocket push
         wsEventBus.publishSubscriptionActivated(payment.getTenantId(), payment.getUserId(), payment.getPlan());
 
+        // Step 6b: the customer just paid — un-pause what the old plan locked,
+        // now, not at the 03:30 UTC sweep.
+        reconcileQuotasAfterPayment(payment);
+
         // Design sheet #15: record the payment in the user's notification inbox.
         try {
             String plan = payment.getPlan();
@@ -395,6 +427,9 @@ public class PaymentService {
             payment = readPaymentCrossTenant(paymentId).orElse(null);
         } else if (result.outcome() == ClaimOutcome.CLAIMED) {
             log.info("verify completed a pending payment: tx_ref={}", txRef);
+            // The webhook never arrived (test mode, dev host) — the upgrade is
+            // only visible to the user once the quota locks release.
+            reconcileQuotasAfterPayment(result.payment());
         }
 
         return new VerifyPaymentResponse(
@@ -551,6 +586,11 @@ public class PaymentService {
             activateOrExtendSubscription(payment);
             return Boolean.TRUE;
         });
+        if (Boolean.TRUE.equals(claimed)) {
+            // "Mark paid" grants the period; the locks must follow it immediately.
+            readPaymentCrossTenant(paymentId)
+                    .ifPresent(this::reconcileQuotasAfterPayment);
+        }
         return Boolean.TRUE.equals(claimed);
     }
 

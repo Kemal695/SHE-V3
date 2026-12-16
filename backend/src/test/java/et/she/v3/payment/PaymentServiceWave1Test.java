@@ -68,6 +68,7 @@ class PaymentServiceWave1Test {
     private NotificationService notificationService;
     private PlanPricingService planPricing;
     private et.she.v3.audit.AuditService auditService;
+    private et.she.v3.entitlement.QuotaSweepService quotaSweep;
     private PaymentService service;
 
     private final UUID paymentId = UUID.randomUUID();
@@ -96,9 +97,13 @@ class PaymentServiceWave1Test {
 
         // AuditService mock added with the SEC-06/QUA-11 fix (payment.completed row).
         auditService = mock(et.she.v3.audit.AuditService.class);
+        // QuotaSweepService mock (the "paid but devices still paused" fix):
+        // a completed payment must reconcile the customer's quota locks NOW,
+        // not at the 03:30 UTC nightly sweep.
+        quotaSweep = mock(et.she.v3.entitlement.QuotaSweepService.class);
         service = new PaymentService(chapaClient, paymentRepository, subscriptionRepository,
                 lifecycle, jdbc, userRepository, redis, tenantContext, wsEventBus,
-                notificationService, planPricing, ptm, auditService);
+                notificationService, planPricing, ptm, auditService, quotaSweep);
 
         @SuppressWarnings("unchecked")
         ValueOperations<String, String> ops = mock(ValueOperations.class);
@@ -347,6 +352,10 @@ class PaymentServiceWave1Test {
         // The advisory lock must be taken before the claim (serialization).
         verify(jdbc).query(eq("SELECT pg_advisory_xact_lock(hashtext(?))"),
                 any(RowCallbackHandler.class), eq("pay:" + paymentId));
+        // The "I paid, why are my devices still paused" regression: the webhook
+        // must reconcile the customer's quota locks the moment the payment lands,
+        // not at the 03:30 UTC nightly sweep.
+        verify(quotaSweep).reconcileAfterPlanChange(customerId);
     }
 
     // =========================================================================
