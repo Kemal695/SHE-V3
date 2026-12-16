@@ -27,6 +27,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/semantic_intent_resolver.dart';
 import '../data/voice_diagnostics.dart';
 import '../data/amharic_normalizer.dart';
 import '../domain/command_nlu.dart';
@@ -57,6 +58,9 @@ class HandleUtterance {
   final CommandExecutor executor;
 
   HandleUtterance(this.ref, this.executor);
+
+  /// Cloud fallback for the phrasings the grammar does not know.
+  late final SemanticIntentResolver _semantic = SemanticIntentResolver(ref);
 
   /// Dialogue state. A pending confirmation is tied to the stored transcript
   /// (re-read at execution time, so a rename cannot send a command to the
@@ -287,6 +291,23 @@ class HandleUtterance {
         'target=${resolution.result.deviceLabels}');
 
     if (!resolution.namedTarget) {
+      // The grammar could not place the answer. Before re-asking, give the
+      // semantic fallback one chance to resolve it ("the blue one", "the one in
+      // the back"). It only answers with catalogue ids.
+      final semantic = await _semantic.resolve(
+        transcript: answer,
+        hypotheses: const [],
+        ctx: ctx,
+        language: pending.language,
+        amharic: amharic,
+      );
+      if (semantic != null) {
+        return _actOnResult(
+          semantic,
+          homeId: homeId,
+          latinDeviceTokens: latinDeviceTokens,
+        );
+      }
       // The answer did not resolve the field. Re-ask once (the session owns the
       // retry budget) instead of pretending the user said a new command.
       _session?.onUnusableAnswer();
@@ -399,14 +420,27 @@ class HandleUtterance {
       'parse',
       durationMs: DateTime.now().difference(t0).inMilliseconds,
     );
+    // The grammar missed (or is unsure). One bounded cloud attempt covers the
+    // long tail of natural phrasing; on any failure the grammar result stands
+    // and the user gets the normal teaching fallback.
+    var effective = result;
+    if (result.isUnknown || result.confidence < commandSafetyPolicy.clarifyFloor) {
+      final semantic = await _semantic.resolve(
+        transcript: transcript,
+        hypotheses: const [],
+        ctx: ctx,
+        language: result.language,
+        amharic: amharic,
+      );
+      if (semantic != null) effective = semantic;
+    }
     // Assistant memory: "turn it off" right after "turn on the bedroom light"
     // inherits the bedroom light. Only a target-less control parse inherits —
     // an ambiguous or unknown parse must not silently act on a stale device.
-    var effective = result;
-    if (result.devices.isEmpty && !result.isAmbiguous && !result.isUnknown) {
-      final implied = _memory.resolveImpliedTarget(_toIntent(result));
+    if (effective.devices.isEmpty && !effective.isAmbiguous && !effective.isUnknown) {
+      final implied = _memory.resolveImpliedTarget(_toIntent(effective));
       if (implied.devices.isNotEmpty) {
-        effective = result.withImpliedDevices(implied.devices);
+        effective = effective.withImpliedDevices(implied.devices);
         VoiceLog.log('memory: implied target '
             '${effective.devices.map((d) => d.label).join(' + ')}');
       }

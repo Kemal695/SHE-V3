@@ -205,6 +205,20 @@ she:
     apple:
       client-ids: ${SHE_OAUTH_APPLE_CLIENT_IDS:}
 
+  # ---- Robi semantic interpretation (optional cloud fallback) ----
+  # Only used when the on-phone grammar returns unknown / low confidence and the
+  # customer's plan includes voice.advanced_interpretation. With no key the
+  # endpoint answers 503 ASSISTANT_UNAVAILABLE and the app keeps using the
+  # grammar — voice never dies because this is unset.
+  assistant:
+    llm:
+      enabled: ${SHE_ASSISTANT_LLM_ENABLED:true}
+      base-url: ${SHE_ASSISTANT_LLM_BASE_URL:https://api.openai.com/v1}
+      api-key: ${SHE_ASSISTANT_LLM_API_KEY:}
+      model: ${SHE_ASSISTANT_LLM_MODEL:gpt-4o-mini}
+      timeout-ms: ${SHE_ASSISTANT_LLM_TIMEOUT_MS:4000}
+      temperature: 0.0
+
   jwt:
     signing-private-key-path: ${JWT_SIGNING_PRIVATE_KEY_PATH}
     signing-key-id: ${JWT_SIGNING_KEY_ID}

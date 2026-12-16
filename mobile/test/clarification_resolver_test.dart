@@ -12,7 +12,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:she_mobile/features/robi/domain/clarification_resolver.dart';
 import 'package:she_mobile/features/robi/domain/command_nlu.dart';
-import 'package:she_mobile/features/robi/domain/device_resolver.dart';
+// device_resolver is exercised indirectly through the resolver.
 import 'package:she_mobile/features/robi/domain/voice_command.dart';
 
 void main() {
