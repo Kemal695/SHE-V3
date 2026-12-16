@@ -26,7 +26,7 @@ import '../../core/network/active_home.dart';
 import '../../core/network/device_kind.dart';
 import '../../core/offline/device_snapshot.dart';
 import '../../core/network/ws_client.dart'
-    show livePowerProvider, wsConnectedProvider;
+    show livePowerProvider, pendingPowerProvider, wsConnectedProvider;
 import '../../core/offline/command_queue.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import '../../core/widgets/she_kit.dart';
@@ -577,6 +577,15 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
                     // (it would blank the list), so the switch never moved at all.
                     final wsOn = ref.watch(livePowerProvider);
 
+                    // The user's own tap, held while the board confirms it.
+                    // Watched up here like the others (ref.watch is unsafe inside
+                    // an itemBuilder). This is what stops the blink: the three
+                    // providers above are all invalidated by `_toggle`, and
+                    // during their reload `liveOn` has no entry for the device,
+                    // so without this entry the switch animated back to OFF and
+                    // forward again when the refetch landed.
+                    final pendingOn = ref.watch(pendingPowerProvider);
+
                     // Design sheet #23 — devices with a command waiting to send.
                     // Watched up here (like liveOn) because ref.watch is unsafe
                     // inside an itemBuilder callback. The map holds the QUEUED
@@ -604,11 +613,14 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
                         device: row,
                         // Pass the optimistic value, not the raw server one, so
                         // the switch reflects the tap immediately.
-                        isOn: _effectiveOn(row, liveOn, queuedOn, wsOn),
+                        isOn: _effectiveOn(row, liveOn, queuedOn, wsOn,
+                            pendingOn[row.deviceId]?.on),
                         queued: queuedOn.containsKey(row.deviceId),
                         onRename: () => _renameDevice(row),
                         onToggle: () => _toggle(
-                            row, _effectiveOn(row, liveOn, queuedOn, wsOn)),
+                            row,
+                            _effectiveOn(row, liveOn, queuedOn, wsOn,
+                                pendingOn[row.deviceId]?.on)),
                       );
                     }
 
@@ -659,10 +671,14 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
       return;
     }
 
-    // No optimistic flip. The board's feedback circuit senses the light line,
-    // so the switch must only move once the board reports the bulb actually
-    // changed — never before. Send the command, then let the refetch catch up.
+    // Optimistic flip, then confirm. The switch moves the instant the user taps
+    // (pendingPowerProvider holds the intent for a few seconds), and the
+    // board's feedback circuit reconciles it: the refetch below lands the
+    // reported value, which replaces the pending one. Before this, the switch
+    // waited for the refetch and the whole row visibly blinked on every tap —
+    // the pending entry is what keeps it steady.
     final target = !current;
+    ref.read(pendingPowerProvider.notifier).set(d.deviceId, target);
 
     try {
       // Offline-tolerant: if the app cannot reach SHE the command is queued
@@ -677,6 +693,9 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
             deviceName: d.deviceName,
           );
       if (outcome == SendOutcome.queued) {
+        // The queue badge carries the intent from here — drop the pending entry
+        // so it cannot mask the board's real value later.
+        ref.read(pendingPowerProvider.notifier).clear(d.deviceId);
         // Offline, "queued" means local control did NOT take. Say why — a silent
         // queue makes a broken local-control setup look like a working one, and
         // there is no other way to see the reason on a release build.
@@ -698,6 +717,12 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
         return; // the badge reflects it
       }
 
+      // The command went out. Keep the pending entry: it holds the switch
+      // until the board reports (LivePower.set reconciles it the moment the
+      // values agree), and it expires on its own if the board never answers.
+      // The queued outcome above clears it instead, because the queue badge
+      // carries the intent from there.
+
       // If the command went out over LOCAL CONTROL the cloud is by definition
       // unreachable, and the value is already applied in memory
       // (livePowerProvider). Refetching here could only fail — and a failed
@@ -714,6 +739,10 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
       ref.invalidate(homeNodesProvider(_homeId));
       ref.invalidate(nodeDeviceParamsProvider('${d.nodeId}|${d.deviceId}'));
     } catch (e) {
+      // The command never reached the board — drop the optimistic value so the
+      // switch returns to the last reported state instead of showing a tap
+      // that did not happen.
+      ref.read(pendingPowerProvider.notifier).clear(d.deviceId);
       if (!mounted) return;
       final paused = e is QuotaPausedDevice;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -810,7 +839,15 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
 
   /// What the switch displays.
   ///
-  /// Priority: a still-fresh optimistic tap, then the board's **reported** Power,  /// then the cached value from the flat list.
+  /// Priority: a still-fresh optimistic tap, then a queued command's intent,
+  /// then the board's **reported** Power, then the cached value from the flat
+  /// list.
+  ///
+  /// [pending] is the user's own tap, held by `pendingPowerProvider` while the
+  /// board confirms it. It MUST be first: `_toggle` invalidates the three
+  /// providers below, and during that reload [liveOn] has no entry for the
+  /// device — without this priority the switch fell back to OFF and animated
+  /// twice per tap (the blink this fixes).
   ///
   /// [liveOn] comes from `nodeDeviceParamsProvider` — the same provider the R24
   /// detail page and the group panel read, and the one `ws_client` invalidates on
@@ -818,7 +855,10 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
   /// (a wall switch, AC feedback, a scene, master control) instead of only the
   /// last thing the app asked for.
   bool _effectiveOn(_DeviceRow d, Map<String, bool> liveOn,
-      Map<String, bool> queuedOn, Map<String, bool> wsOn) {
+      Map<String, bool> queuedOn, Map<String, bool> wsOn,
+      [bool? pending]) {
+    // A fresh tap is the user's most recent intent — show it immediately.
+    if (pending != null) return pending;
     // A QUEUED command is the user's most recent intent and the board has not
     // seen it yet — show it, so an offline tap visibly takes effect. The entry
     // is dropped when the queue flushes, at which point the board's real value
