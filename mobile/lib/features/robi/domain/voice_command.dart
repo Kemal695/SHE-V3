@@ -488,7 +488,16 @@ VoiceIntent parseVoiceIntent(
     final dim = _hasVerbToken(t, _enDim);
     final brighten = _hasVerbToken(t, _enBrighten);
     // An explicit level is enough on its own: "set light 1 to 50 percent".
-    final explicit = _hasVerbToken(t, const ['percent', 'to']) || t.contains('%');
+    // But the marker alone is NOT: capture 2026-12-17 heard "socket two" as
+    // "sockets to" and the parser executed 'set Socket 2 to 70%' — "to" is
+    // the homophone of "two" (the device's number), not a level marker, and
+    // the old unconditional default turned a bare device mention into a
+    // brightness change the user never asked for. The explicit branch now
+    // requires a number that actually parses.
+    final explicitMarker =
+        _hasVerbToken(t, const ['percent', 'to']) || t.contains('%');
+    final explicitLevel = _levelFrom(t);
+    final explicit = explicitMarker && explicitLevel != null;
     if (dim || brighten || explicit) {
       final targets = _resolveTargets(t, devices);
       if (targets.isNotEmpty) {
@@ -497,7 +506,7 @@ VoiceIntent parseVoiceIntent(
           devices: targets,
           // The device's OWN number must never be read as a level, so "dim
           // light 1" means 30%, not 1%.
-          level: (explicit ? _levelFrom(t) : null) ?? (dim ? 30 : 70),
+          level: explicitLevel ?? (dim ? 30 : 70),
           confidence: 0.8,
         );
       }
@@ -726,26 +735,53 @@ VoiceIntent? _queryTarget(
 }
 
 /// The brightness level spoken EXPLICITLY in [t] — the number after "to", or the
-/// one next to "percent"/"%". Null when none was said, so the verb's own default
-/// applies. Deliberately ignores bare numbers, which are usually the device's
-/// own index ("dim light 1" is not 1%).
+/// one next to "percent"/"%", as digits ("50") or words ("fifty"). Null when
+/// none was said, so the verb's own default applies. Deliberately ignores bare
+/// numbers, which are usually the device's own index ("dim light 1" is not 1%).
 int? _levelFrom(String t) {
   final toks = tokens(t);
   for (var i = 0; i < toks.length - 1; i++) {
     if (toks[i] == 'to') {
-      final n = int.tryParse(toks[i + 1]);
+      final n = _levelNumberAt(toks, i + 1);
       if (n != null) return n.clamp(0, 100);
     }
   }
   for (var i = 0; i < toks.length; i++) {
     if (toks[i] == 'percent' || toks[i] == '%') {
       for (var j = i - 1; j >= 0; j--) {
-        final n = int.tryParse(toks[j]);
+        final n = _levelNumberAt(toks, j);
         if (n != null) return n.clamp(0, 100);
       }
     }
   }
   return null;
+}
+
+/// Brightness words the recogniser returns instead of digits. "set light 1
+/// to fifty" used to find no level at all; with the false-positive fix that
+/// would silently drop the whole brightness intent.
+const Map<String, int> _levelWords = {
+  'zero': 0, 'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5,
+  'six': 6, 'seven': 7, 'eight': 8, 'nine': 9, 'ten': 10, 'eleven': 11,
+  'twelve': 12, 'thirteen': 13, 'fourteen': 14, 'fifteen': 15,
+  'sixteen': 16, 'seventeen': 17, 'eighteen': 18, 'nineteen': 19,
+  'twenty': 20, 'thirty': 30, 'forty': 40, 'fifty': 50, 'sixty': 60,
+  'seventy': 70, 'eighty': 80, 'ninety': 90, 'hundred': 100,
+};
+
+/// The level at [i]: a digit ("50"), a word ("fifty"), or a compound
+/// ("seventy five" -> 75). Null when the token is not a number.
+int? _levelNumberAt(List<String> toks, int i) {
+  if (i < 0 || i >= toks.length) return null;
+  final digit = int.tryParse(toks[i]);
+  if (digit != null) return digit;
+  final word = _levelWords[toks[i]];
+  if (word == null) return null;
+  if (word >= 20 && word < 100 && i + 1 < toks.length) {
+    final unit = _levelWords[toks[i + 1]];
+    if (unit != null && unit >= 1 && unit <= 9) return word + unit;
+  }
+  return word;
 }
 
 /// Best single-device match at or above the 0.8 acting threshold, or null.
