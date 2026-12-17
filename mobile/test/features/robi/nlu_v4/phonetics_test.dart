@@ -1,7 +1,7 @@
 /// Unit tests for the phonetic building blocks.
 library;
 
-import 'package:test/test.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:she_mobile/features/robi/nlu_v4/phonetics.dart';
 
 void main() {

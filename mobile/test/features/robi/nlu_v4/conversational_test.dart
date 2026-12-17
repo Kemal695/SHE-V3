@@ -2,7 +2,7 @@
 /// guards that keep the fallback from eating real commands.
 library;
 
-import 'package:test/test.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:she_mobile/features/robi/nlu_v4/model.dart';
 import 'package:she_mobile/features/robi/nlu_v4/conversational.dart';
 
