@@ -80,3 +80,15 @@ actually said when verb-first phrasing failed.
 - `en-044` — bedroom light
 - `en-045` — socket two
 - `en-046` — on  *(the answer to "socket three — on or off?"; say `en-043` first, wait for the question, then say this)*
+
+## NLU v4 additions (en-047 .. en-052)
+
+From capture #3 and the v4 port spec. `en-051` and `en-052` are deliberately
+non-canonical spellings: they measure phonetic rescue, not ASR accuracy.
+
+- `en-047` — tell me which device is on  *(full report: on devices only)*
+- `en-048` — tell me which devices  *(full report)*
+- `en-049` — tell me all my device status  *(full report)*
+- `en-050` — is there anything else  *(capabilities answer)*
+- `en-051` — sock it three on  *(turn on Socket 3, phonetic-rescue tagged)*
+- `en-052` — also gat to on  *(turn on Socket 2, unseen variant, phonetic-rescue tagged)*

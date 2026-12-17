@@ -37,6 +37,9 @@ import '../domain/clarification_resolver.dart';
 import '../domain/control_intents.dart';
 import '../domain/voice_command.dart';
 import '../domain/command_result.dart';
+import '../nlu_v4/model.dart' as v4model;
+import '../nlu_v4/nlu.dart' as v4;
+import '../../../core/offline/device_snapshot.dart' show readDeviceSnapshot;
 import 'voice_session.dart';
 import 'command_executor.dart';
 import '../../../core/logging/app_logger.dart';
@@ -434,6 +437,14 @@ class HandleUtterance {
       );
       if (semantic != null) effective = semantic;
     }
+    // NLU v4: only after the grammar AND the cloud fallback have missed.
+    // Whole-home status reports, conversational replies, bare-device questions
+    // and by-sound device rescue all live here; everything else stays on the
+    // existing, tested path.
+    if (effective.isUnknown) {
+      final rescued = await _v4Rescue(transcript, ctx, homeId, latinDeviceTokens);
+      if (rescued != null) return rescued;
+    }
     // Assistant memory: "turn it off" right after "turn on the bedroom light"
     // inherits the bedroom light. Only a target-less control parse inherits —
     // an ambiguous or unknown parse must not silently act on a stale device.
@@ -453,6 +464,112 @@ class HandleUtterance {
   }
 
   /// Run the safety policy on an interpretation and execute / ask / refuse.
+  /// NLU v4 rescue, called ONLY when the grammar and the cloud fallback both
+  /// missed. The reference implementation (PORT-SPEC.md) is English-path only,
+  /// so an Amharic/latin-transliteration session is left to the existing path.
+  Future<UtteranceOutcome?> _v4Rescue(
+    String transcript,
+    VoiceContext ctx,
+    String homeId,
+    bool latinDeviceTokens,
+  ) async {
+    if (!latinDeviceTokens) return null;
+
+    final rows = readDeviceSnapshot(homeId) ?? const <Map<String, dynamic>>[];
+    final stateByKey = <String, bool>{
+      for (final row in rows)
+        '${row['nodeId']}|${row['deviceId']}': row['isOn'] == true,
+    };
+    final home = ctx.devices
+        .map((d) => v4model.Device(
+              d.label,
+              isOn: stateByKey['${d.nodeId}|${d.deviceId}'] ?? false,
+            ))
+        .toList(growable: false);
+
+    final parsed = v4.RobiNluV4(home).parse(transcript);
+    if (parsed.decision == v4model.Decision.reject) return null;
+    VoiceLog.log('v4: layer=${parsed.layer} '
+        'phonetic=${parsed.viaPhoneticRescue} action=${parsed.action}');
+
+    // Status reports and conversational replies are speak-only. The v4 model
+    // already builds the spoken answer from the real home list.
+    final isReport = parsed.reportFilter != null || parsed.reportCount;
+    if ((isReport || parsed.decision == v4model.Decision.respond) &&
+        parsed.spoken != null &&
+        parsed.spoken!.isNotEmpty) {
+      return _outcome(
+        intent: VoiceIntent(
+          action: VoiceAction.unknown,
+          confidence: parsed.confidence,
+        ),
+        message: parsed.spoken!,
+        suggestions: isReport
+            ? const []
+            : const ['What can you do?', 'Tell me all my device status'],
+      );
+    }
+
+    VoiceAction? action;
+    switch (parsed.action) {
+      case v4model.VoiceAction.turnOn:
+        action = VoiceAction.turnOn;
+      case v4model.VoiceAction.turnOff:
+        action = VoiceAction.turnOff;
+      case v4model.VoiceAction.turnOnGroup:
+        action = VoiceAction.turnOnGroup;
+      case v4model.VoiceAction.turnOffGroup:
+        action = VoiceAction.turnOffGroup;
+      case v4model.VoiceAction.queryState:
+        action = VoiceAction.queryState;
+      // v4 has no brightness level in its model and no app-side help handler;
+      // leave both to the existing parser rather than guessing.
+      case v4model.VoiceAction.setBrightness:
+      case v4model.VoiceAction.help:
+      case v4model.VoiceAction.unknown:
+        return null;
+    }
+
+    final byLabel = <String, VoiceDevice>{
+      for (final device in ctx.devices) device.label: device,
+    };
+    final targets = parsed.devices
+        .map((name) => byLabel[name])
+        .whereType<VoiceDevice>()
+        .toList(growable: false);
+    if (targets.isEmpty && parsed.decision == v4model.Decision.execute) {
+      return null;
+    }
+
+    final nlu = NluResult(
+      transcript: transcript,
+      normalized: transcript.toLowerCase(),
+      language: 'en',
+      action: action,
+      devices: targets,
+      confidence: parsed.confidence,
+    );
+    final outcome = await _actOnResult(
+      nlu,
+      homeId: homeId,
+      latinDeviceTokens: latinDeviceTokens,
+    );
+    // Keep the v4 question ("Did you mean Socket 2?" / "Socket 3 — on or
+    // off?") while reusing the app's dialogue state and candidate chips.
+    if (parsed.decision == v4model.Decision.clarify &&
+        parsed.spoken != null &&
+        parsed.spoken!.isNotEmpty) {
+      return (
+        intent: outcome.intent,
+        message: parsed.spoken!,
+        suggestions: outcome.suggestions,
+        awaitingAnswer: outcome.awaitingAnswer,
+        candidates: outcome.candidates,
+      );
+    }
+    return outcome;
+  }
+
   Future<UtteranceOutcome> _actOnResult(
     NluResult result, {
     required String homeId,

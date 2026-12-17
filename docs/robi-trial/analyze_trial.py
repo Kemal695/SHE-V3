@@ -124,6 +124,7 @@ def main():
         ("language", "By language"),
         ("phone_id", "By phone"),
         ("speaker_id", "By speaker"),
+        ("layer", "By NLU layer (phonetic rescue measured apart)"),
     ):
         lines.extend([f"## {heading}", "", HEADER])
         lines.extend(summarise(group, key) for key, group in grouped(rows, field))

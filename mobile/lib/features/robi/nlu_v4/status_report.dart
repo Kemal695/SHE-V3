@@ -1,0 +1,148 @@
+/// The whole-home status report intent — capture #3 rows 11-18.
+///
+/// The user asked `tell me which device is on`, `tell me all my
+/// device status`, `tell me which devices` — the recogniser heard every
+/// word **perfectly**, and the assistant still answered only about
+/// Socket 3 (the last mentioned device, at 0.60 confidence). Eight of
+/// the thirteen failures in capture #3 were perfect hearing met by a
+/// grammar that had no status-report intent at all. That gap is this
+/// file.
+///
+/// Grammar, deliberately loose where the user's grammar was loose:
+///
+///   (tell me | give me | show me | what's) ... (which | all | every)
+///   ... device[s] [is|are] [on|off]      -> filtered report
+///   status report / device status        -> full report
+///   what's on / what is off              -> filtered report
+///   how many devices are on              -> count
+///   is anything on / is everything off   -> boolean report
+///
+/// The copula (`is`/`are`) and the number agreement (`device`/
+/// `devices`) are OPTIONAL because row 13 (`tell me which devices`,
+/// no copula) was rejected by the shipped grammar — a grammatical
+/// variation must never be a dead end again.
+library;
+
+import 'model.dart';
+
+/// Returns a status-report [ParsedCommand] when [utterance] matches,
+/// else null. [home] supplies the device states for the spoken answer.
+ParsedCommand? parseStatusReport(String utterance, List<Device> home) {
+  final t = _normalise(utterance);
+  if (t.isEmpty) return null;
+  final words = t.split(' ');
+
+  // -- shape: <ask> ... which/all/every ... device[s] [is/are] [on/off]
+  final ask =
+      RegExp(r'^(tell|give|show)\s+me\b|^what(?: i?s| are)?\b|^how\b');
+  final which = RegExp(r'\b(which|all|every|any|how many)\b');
+  final device = RegExp(r'\bdevices?\b');
+  final state = RegExp(r'\b(is|are)\s+(on|off)\b');
+  final bareState = RegExp(r'\b(on|off)\b');
+
+  if (ask.hasMatch(t) && which.hasMatch(t) && device.hasMatch(t)) {
+    // how many -> count
+    if (t.contains('how many')) {
+      final m = bareState.allMatches(t).lastOrNull;
+      final filter = m?.group(1);
+      return _report(home, filter, count: true);
+    }
+    final st = state.allMatches(t).lastOrNull;
+    if (st != null) return _report(home, st.group(2));
+    // `tell me which devices` — bare plural, no copula. Full report.
+    return _report(home, null);
+  }
+
+  // -- shape: status report / device status / (my) device[s] status
+  if (RegExp(r'\bstatus\b').hasMatch(t) &&
+      RegExp(r'\breport\b|\bdevices?\b').hasMatch(t)) {
+    final off = RegExp(r'\boff\b').hasMatch(t);
+    final on = RegExp(r'\bon\b').hasMatch(t);
+    return _report(home, on && !off ? 'on' : (off && !on ? 'off' : null));
+  }
+
+  // -- shape: what's on / what is off (short form; must be short AND
+  //    contain no device-class word, so `what's on the TV` is never
+  //    eaten by this shape)
+  if (words.length <= 4 &&
+      RegExp(r"^what(?:'?s| is)?\b").hasMatch(t) &&
+      !_mentionsDeviceClass(home, t)) {
+    final m = bareState.allMatches(t).lastOrNull;
+    if (m != null) return _report(home, m.group(1));
+  }
+
+  // -- shape: is anything on / is everything off
+  if (RegExp(r'^is\s+(anything|everything|any)\b').hasMatch(t) &&
+      bareState.hasMatch(t)) {
+    return _report(home, t.contains(' off') ? 'off' : 'on');
+  }
+
+  return null; // not a status report
+}
+
+ParsedCommand _report(List<Device> home, String? filter,
+    {bool count = false}) {
+  final on = home.where((d) => d.isOn).map((d) => d.name).toList();
+  final off = home.where((d) => !d.isOn).map((d) => d.name).toList();
+
+  String spoken;
+  if (count) {
+    spoken = filter == 'off'
+        ? '${off.length} device${off.length == 1 ? '' : 's'} '
+            '${off.length == 1 ? 'is' : 'are'} off.'
+        : '${on.length} device${on.length == 1 ? '' : 's'} '
+            '${on.length == 1 ? 'is' : 'are'} on.';
+  } else if (filter == 'on') {
+    spoken = on.isEmpty
+        ? 'Nothing is on.'
+        : '${on.length} ${on.length == 1 ? 'device is' : 'devices are'} '
+            'on: ${_join(on)}.';
+  } else if (filter == 'off') {
+    spoken = off.isEmpty
+        ? 'Everything is off.'
+        : '${off.length} ${off.length == 1 ? 'device is' : 'devices are'} '
+            'off: ${_join(off)}.';
+  } else {
+    spoken = 'You have ${home.length} devices. '
+        '${on.isEmpty ? 'None is on' : '${on.length} ${on.length == 1 ? 'is' : 'are'} on: ${_join(on)}'}. '
+        '${off.isEmpty ? 'None is off' : '${off.length} ${off.length == 1 ? 'is' : 'are'} off: ${_join(off)}'}.';
+  }
+
+  return ParsedCommand(
+    action: VoiceAction.queryState,
+    devices: home.map((d) => d.name).toList(),
+    decision: Decision.execute,
+    confidence: 0.90,
+    spoken: spoken,
+    reportFilter: filter,
+    reportCount: count,
+    layer: 'status',
+  );
+}
+
+String _join(List<String> names) =>
+    names.length == 1 ? names.first : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
+
+String _normalise(String utterance) => utterance
+    .toLowerCase()
+    .replaceAll(RegExp(r"[^a-z0-9\s']"), ' ')
+    .replaceAll("'", '')
+    .trim()
+    .replaceAll(RegExp(r'\s+'), ' ');
+
+/// True when the utterance names a device class word from THIS home
+/// — used to keep short-form status shapes from eating
+/// device-specific questions like `what's on the TV`.
+bool _mentionsDeviceClass(List<Device> home, String t) {
+  for (final d in home) {
+    for (final w in d.nameTokens) {
+      if (int.tryParse(w) != null) continue; // skip instance numbers
+      if (RegExp('\\b${RegExp.escape(w)}\\b').hasMatch(t)) return true;
+    }
+  }
+  return false;
+}
+
+extension _LastOrNull<T> on Iterable<T> {
+  T? get lastOrNull => isEmpty ? null : last;
+}

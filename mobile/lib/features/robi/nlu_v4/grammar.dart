@@ -1,0 +1,411 @@
+/// The deterministic grammar core — the shapes the app already gets
+/// right today, reproduced so the corpus tests can prove v4 never
+/// regresses them. Behavioural source: the three live captures.
+///
+/// Shapes, with the capture rows that pin each:
+///   `turn on socket three`  -> turnOn Socket 3      (3-1)
+///   `bedroom light on`      -> turnOn Bedroom light (1-2)
+///   `please okay three on`  -> turnOn Socket 3      (3-10, alias)
+///   `turn on socket`        -> turnOnGroup          (2-7, 3-3)
+///   `on socket`             -> turnOnGroup          (3-5)
+///   `is Socket to (on)`     -> queryState Socket 2  (3-9, 3-19)
+///   `is okay to off`        -> turnOff Socket 2     (3-24, alias)
+///   `socket three` (bare)   -> clarify on/off       (3-8 via alias)
+///   `sockets to`            -> clarify — NEVER
+///                            setBrightness          (2-1, PR #112)
+///
+/// The PR #112 exact-string alias table is kept as normalisation
+/// rules (behavioural parity), but the generalisation work is done by
+/// the phonetic layer in phonetics.dart — new mishearings of the same
+/// sound never need a new entry.
+library;
+
+import 'model.dart';
+import 'phonetics.dart';
+
+/// Leading/filler words safe to strip anywhere EXCEPT numbers.
+const _fillers = {
+  'hey', 'robi', 'please', 'the', 'a', 'an', 'and', 'also', 'just',
+  'can', 'you', 'will', 'could', 'would', 'now', 'my', 'at',
+};
+
+/// PR #112 alias families, expressed as token rules (longest first).
+/// Each entry cites the capture row that produced it.
+const _aliasFamilies = <_AliasRule>[
+  // `it's okay three on` (1-3), `it's okay too` (3-23),
+  // `he's okay to` (3-8), `is okay to off` (3-24)
+  _AliasRule(['its', 'okay'], 'socket'),
+  _AliasRule(['is', 'okay'], 'socket'),
+  _AliasRule(['hes', 'okay'], 'socket'),
+  // `so get three` (1-4), `also get three` (3-2) — `also` is a filler,
+  // so the rule sees `get three`.
+  _AliasRule(['get'], 'socket'),
+  _AliasRule(['cat'], 'socket'),
+  // `okay five` (2-8), `it's okay at 5:00` (2-9)
+  _AliasRule(['okay'], 'socket'),
+];
+
+class _AliasRule {
+  final List<String> pattern; // token sequence (after s-stripping)
+  final String rewrite; // class word to substitute
+  const _AliasRule(this.pattern, this.rewrite);
+}
+
+/// Normalised utterance: lowercase, punctuation gone, apostrophes
+/// deleted (`it's` -> `its`), PR #112 aliases applied. By default the
+/// filler words are stripped for the GRAMMAR. The phonetic layer calls
+/// with [stripFillers] = false — fillers like `also` carry real
+/// evidence (`also get` hides the `s` of `socket`).
+List<String> normalise(String utterance, {bool stripFillers = true}) {
+  var t = utterance
+      .toLowerCase()
+      .replaceAll("'", '')
+      .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')
+      .trim()
+      .replaceAll(RegExp(r'\s+'), ' ');
+  if (t.isEmpty) return const [];
+  var tokens = stripFillers
+      ? t.split(' ').where((w) => !_fillers.contains(w)).toList()
+      : t.split(' ');
+
+  // Alias families: rewrite pattern -> class word, keep the rest.
+  // Applied only to SHORT, command-shaped utterances: `cat` in `the
+  // cat sat on the mat` is a cat, not a socket. Longer utterances
+  // still reach the guarded phonetic layer.
+  if (tokens.length <= 5) {
+    for (final rule in _aliasFamilies) {
+      tokens = _applyAlias(tokens, rule);
+    }
+  }
+  return tokens;
+}
+
+List<String> _applyAlias(List<String> tokens, _AliasRule rule) {
+  final out = <String>[];
+  var i = 0;
+  while (i < tokens.length) {
+    var hit = true;
+    for (var j = 0; j < rule.pattern.length; j++) {
+      if (i + j >= tokens.length || tokens[i + j] != rule.pattern[j]) {
+        hit = false;
+        break;
+      }
+    }
+    if (hit) {
+      out.add(rule.rewrite);
+      i += rule.pattern.length;
+    } else {
+      out.add(tokens[i]);
+      i++;
+    }
+  }
+  return out;
+}
+
+/// Resolve a device exactly from [tokens] starting at [start].
+/// Returns the device and how many tokens it consumed, or null.
+/// Handles `socket three` (class + number word) and full names
+/// (`bedroom light`, `tv soket` — spelling-exact, like the app).
+({Device device, int consumed})? resolveExact(
+    List<Device> home, List<String> tokens, int start) {
+  // Try the longest name first (two-token names beat class words).
+  for (final d in home) {
+    final name = d.nameTokens;
+    if (start + name.length <= tokens.length) {
+      var ok = true;
+      for (var j = 0; j < name.length; j++) {
+        if (tokens[start + j] != name[j]) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) return (device: d, consumed: name.length);
+    }
+  }
+  // --- class word + number word: `socket three`, `socket 3`.
+  //     Tolerates the plural (`sockets three`) — the recogniser and
+  //     the user both say it.
+  if (start + 1 < tokens.length) {
+    final cls = _singularize(tokens[start]);
+    final n = numberFor(tokens[start + 1]);
+    if (n != null) {
+      for (final d in home) {
+        final words = d.nameTokens;
+        if (words.length == 2 && words[0] == cls) {
+          if (int.tryParse(words[1]) == n) {
+            return (device: d, consumed: 2);
+          }
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/// Spoken numbers 0-100 (`fifty` -> 50, `seventy five` -> 75).
+int? parseSpokenNumber(String a, [String? b]) {
+  const units = {
+    'zero': 0, 'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5,
+    'six': 6, 'seven': 7, 'eight': 8, 'nine': 9, 'ten': 10,
+    'eleven': 11, 'twelve': 12, 'thirteen': 13, 'fourteen': 14,
+    'fifteen': 15, 'sixteen': 16, 'seventeen': 17, 'eighteen': 18,
+    'nineteen': 19, 'twenty': 20, 'thirty': 30, 'forty': 40,
+    'fifty': 50, 'sixty': 60, 'seventy': 70, 'eighty': 80,
+    'ninety': 90, 'hundred': 100,
+  };
+  final x = units[a] ?? int.tryParse(a);
+  if (x == null) return null;
+  if (b == null) return x;
+  final y = units[b] ?? int.tryParse(b);
+  if (y == null || y >= 10) return x;
+  if (x == 100) return y == 0 ? 100 : null; // `one hundred` alone
+  if (x >= 20 && x % 10 == 0) return x + y; // `seventy five` -> 75
+  return x;
+}
+
+/// The parse entry point used by the pipeline after normalisation.
+/// [viaPhonetic] switches the confidence and tags the result.
+ParsedCommand parseShapes(
+  List<Device> home,
+  List<String> tokens, {
+  bool viaPhonetic = false,
+}) {
+  final conf = viaPhonetic ? 0.75 : 0.82;
+  final tag = viaPhonetic;
+
+  // --- brightness first: explicit verb or explicit percent only
+  //     (PR #112 goal 1: `sockets to` must never set brightness).
+  for (var i = 0; i < tokens.length; i++) {
+    if (tokens[i] == 'set' || tokens[i] == 'dim' || tokens[i] == 'make') {
+      final d = _findDeviceFrom(home, tokens, i + 1);
+      if (d != null) {
+        final rest = tokens.sublist(d.at + d.consumed);
+        if (rest.isNotEmpty && rest[0] == 'to' && rest.length > 1) {
+          final lvl = parseSpokenNumber(rest[1],
+              rest.length > 2 ? rest[2] : null);
+          if (lvl != null && lvl >= 0 && lvl <= 100) {
+            return ParsedCommand(
+              action: VoiceAction.setBrightness,
+              devices: [d.device.name],
+              decision: Decision.execute,
+              confidence: viaPhonetic ? 0.75 : 0.85,
+              layer: viaPhonetic ? 'phonetic' : 'grammar',
+              viaPhoneticRescue: tag,
+            );
+          }
+        }
+      }
+    }
+  }
+  for (var i = 0; i + 1 < tokens.length; i++) {
+    final lvl = parseSpokenNumber(tokens[i], tokens[i + 1]);
+    if (tokens.contains('percent') && lvl != null) {
+      final d = _findDeviceFrom(home, tokens, 0);
+      if (d != null) {
+        return ParsedCommand(
+          action: VoiceAction.setBrightness,
+          devices: [d.device.name],
+          decision: Decision.execute,
+          confidence: 0.85,
+          layer: 'grammar',
+        );
+      }
+    }
+  }
+
+  // --- question FIRST: `is <device> (on)?` — capture #3 rows 9, 19,
+  //     20, 22 prove the is-question must win over device-first
+  //     (`is TV socket on` is a question, never a turn-on).
+  if (tokens.isNotEmpty &&
+      (tokens[0] == 'is' || tokens[0] == 'whats' || tokens[0] == 'what')) {
+    final d = _findDeviceFrom(home, tokens, 1);
+    if (d != null) {
+      return ParsedCommand(
+        action: VoiceAction.queryState,
+        devices: [d.device.name],
+        decision: Decision.execute,
+        confidence: viaPhonetic ? 0.75 : 0.90,
+        layer: viaPhonetic ? 'phonetic' : 'grammar',
+        viaPhoneticRescue: tag,
+      );
+    }
+  }
+
+  // --- power verb first: `turn on <device>` / `turn off <device>`
+  for (var i = 0; i + 1 < tokens.length; i++) {
+    if (tokens[i] == 'turn' || tokens[i] == 'switch' || tokens[i] == 'put') {
+      if (tokens[i + 1] == 'on' || tokens[i + 1] == 'off') {
+        final on = tokens[i + 1] == 'on';
+        final after = tokens.sublist(i + 2);
+        final group = _classOnly(home, after);
+        if (group) {
+          return ParsedCommand(
+            action: on ? VoiceAction.turnOnGroup : VoiceAction.turnOffGroup,
+            devices: _classMembers(home, after),
+            decision: Decision.execute,
+            confidence: 0.85,
+            layer: 'grammar',
+          );
+        }
+        final d = _findDeviceFrom(home, after, 0);
+        if (d != null) {
+          return ParsedCommand(
+            action: on ? VoiceAction.turnOn : VoiceAction.turnOff,
+            devices: [d.device.name],
+            decision: Decision.execute,
+            confidence: conf,
+            layer: viaPhonetic ? 'phonetic' : 'grammar',
+            viaPhoneticRescue: tag,
+          );
+        }
+      }
+    }
+  }
+
+  // --- device-first: `<device> on/off`
+  final d0 = _findDeviceFrom(home, tokens, 0);
+  if (d0 != null) {
+    final rest = tokens.sublist(d0.at + d0.consumed);
+    if (rest.contains('on') || rest.contains('off')) {
+      final on = rest.contains('on');
+      return ParsedCommand(
+        action: on ? VoiceAction.turnOn : VoiceAction.turnOff,
+        devices: [d0.device.name],
+        decision: Decision.execute,
+        confidence: conf,
+        layer: viaPhonetic ? 'phonetic' : 'grammar',
+        viaPhoneticRescue: tag,
+      );
+    }
+  }
+
+  // --- group short form: `on socket` / `off sockets` / `on all sockets`
+  for (var i = 0; i < tokens.length; i++) {
+    if (tokens[i] == 'on' || tokens[i] == 'off') {
+      final after = tokens.sublist(i + 1);
+      if (_classOnly(home, after)) {
+        return ParsedCommand(
+          action:
+              tokens[i] == 'on' ? VoiceAction.turnOnGroup : VoiceAction.turnOffGroup,
+          devices: _classMembers(home, after),
+          decision: Decision.execute,
+          confidence: 0.85,
+          layer: 'grammar',
+        );
+      }
+    }
+  }
+
+  // --- `<device> status` / `what about <device>`: a status question
+  //     phrased device-first (`socket one status`).
+  final dStatus = _findDeviceFrom(home, tokens, 0);
+  if (dStatus != null) {
+    final rest = tokens.sublist(dStatus.at + dStatus.consumed);
+    if (rest.contains('status') || rest.contains('state')) {
+      return ParsedCommand(
+        action: VoiceAction.queryState,
+        devices: [dStatus.device.name],
+        decision: Decision.execute,
+        confidence: 0.90,
+        layer: 'grammar',
+      );
+    }
+  }
+
+  // --- bare device -> the on/off question (PR #112 goal 2)
+  final d1 = _findDeviceFrom(home, tokens, 0);
+  if (d1 != null) {
+    return ParsedCommand(
+      action: VoiceAction.unknown,
+      devices: [d1.device.name],
+      decision: Decision.clarify,
+      confidence: 0.82,
+      spoken: '${d1.device.name} — on or off?',
+      layer: viaPhonetic ? 'phonetic' : 'grammar',
+      viaPhoneticRescue: tag,
+    );
+  }
+
+  // --- class word alone: `socket` -> which one?
+  if (tokens.length <= 2 && _classOnly(home, tokens)) {
+    return ParsedCommand(
+      action: VoiceAction.unknown,
+      devices: _classMembers(home, tokens),
+      decision: Decision.clarify,
+      confidence: 0.70,
+      spoken: 'Which one — ${_classMembers(home, tokens).join(", ")}?',
+      layer: 'grammar',
+    );
+  }
+
+  // --- class word + a number the home does not have:
+  //     `socket five` (capture 2-8, 2-9) -> name the real candidates
+  for (var i = 0; i + 1 < tokens.length; i++) {
+    final cls = tokens[i];
+    final n = numberFor(tokens[i + 1]);
+    if (n != null && _isClass(home, cls)) {
+      final members = _classMembers(home, [cls]);
+      final display =
+          cls[0].toUpperCase() + cls.substring(1);
+      return ParsedCommand(
+        action: VoiceAction.unknown,
+        devices: const [],
+        decision: Decision.clarify,
+        confidence: 0.60,
+        spoken:
+            "I don't have a $display $n. I have ${members.join(', ')}.",
+        layer: 'grammar',
+      );
+    }
+  }
+
+  return ParsedCommand.reject(tokens.join(' '), layer: viaPhonetic ? 'phonetic' : 'grammar');
+}
+
+/// Where a device name starts in [tokens], how many tokens it ate, and
+/// the device. [at] lets callers compute the *rest* correctly when
+/// the device is not at position 0 (e.g. `so socket three on`).
+class DeviceAt {
+  final Device device;
+  final int consumed;
+  final int at;
+  const DeviceAt(this.device, this.consumed, this.at);
+}
+
+DeviceAt? _findDeviceFrom(
+    List<Device> home, List<String> tokens, int start) {
+  for (var i = start; i < tokens.length; i++) {
+    final r = resolveExact(home, tokens, i);
+    if (r != null) return DeviceAt(r.device, r.consumed, i);
+  }
+  return null;
+}
+
+String _singularize(String w) =>
+    w.length >= 4 && w.endsWith('s') ? w.substring(0, w.length - 1) : w;
+
+bool _isClass(List<Device> home, String word) =>
+    home.map((d) => d.nameTokens.first).contains(_singularize(word));
+
+/// True when the tokens name a device CLASS only (`socket`,
+/// `sockets`, `all sockets`, `every socket`).
+bool _classOnly(List<Device> home, List<String> tokens) {
+  if (tokens.isEmpty || tokens.length > 3) return false;
+  final t = tokens.map(_singularize).toSet();
+  if (t.contains('all')) t.remove('all');
+  if (t.contains('every')) t.remove('every');
+  if (t.isEmpty) return false;
+  final classes = home.map((d) => d.nameTokens.first).toSet();
+  return t.length == 1 && classes.contains(t.first);
+}
+
+List<String> _classMembers(List<Device> home, List<String> tokens) {
+  final cls = tokens
+      .map(_singularize)
+      .where((w) => w != 'all' && w != 'every')
+      .first;
+  return home
+      .where((d) => d.nameTokens.first == cls)
+      .map((d) => d.name)
+      .toList();
+}
