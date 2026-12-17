@@ -16,7 +16,10 @@ has actually been run.
 ## What you need before starting
 
 1. **Three phones** with the app installed, and **five speakers** — at least two
-   who are not on the product team.
+   who are not on the product team. Android re-randomises the wireless-debugging
+   port between sessions: run `docs/robi-trial/adb-trial-connect.sh <phone-ip>`
+   (or with no argument to discover paired phones via mDNS) before each session;
+   see the script header for one-time `adb tcpip 5555` / pairing setup.
 2. **A fluent Amharic speaker** to review `corpus-am.md`. Until they sign it off,
    the Amharic corpus is provisional and no Amharic number may be published.
 3. **Four builds** for a clean comparison, all using the same API/WS endpoints:
