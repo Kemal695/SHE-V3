@@ -46,6 +46,10 @@ void main() {
       expect(numberFor('to'), 2);
       expect(numberFor('too'), 2);
       expect(numberFor('sweet'), 3, reason: 'capture 3-7');
+      expect(numberFor('siri'), 3, reason: 'capture 4-1/4-2 — this '
+          'speaker\'s "three": Amharic has no /th/');
+      expect(numberFor('for'), 4, reason: 'capture 4-6, "socket four" '
+          'heard as "he\'s okay for"');
     });
 
     test('standard words', () {

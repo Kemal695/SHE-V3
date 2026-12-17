@@ -18,6 +18,12 @@
 /// network call belongs. The hook is [RobiNluV4.onUnknown] — inject
 /// the app's fallback client there; the tests inject a stub to prove
 /// the seam works.
+///
+/// PR #114 adds [RobiNluV4.parseSpeakOnly]: the app calls the
+/// speak-only layers (3-4) BEFORE the legacy parser, then this full
+/// pipeline as the legacy parser's rescue. See PORT-SPEC §4 —
+/// capture #4 proved the opposite order lets a 0.60 legacy
+/// `queryState` hijack a perfect whole-home status question.
 library;
 
 import 'model.dart';
@@ -33,6 +39,23 @@ class RobiNluV4 {
   final SemanticFallback? onUnknown;
 
   RobiNluV4(this.home, {this.onUnknown});
+
+  /// The PR #114 app wiring, step 1: the speak-only layers —
+  /// whole-home status reports and conversational replies. The app
+  /// calls this BEFORE the legacy parser, so `tell me my home
+  /// status` is answered as a whole-home report and never hijacked
+  /// by the legacy parser's low-confidence single-device `queryState`
+  /// (capture #4 rows 8-12: `queryState Socket 2` at 0.60 when the
+  /// user asked about every device). Both layers only ever SPEAK —
+  /// no path here toggles a device — which is what makes running
+  /// them first safe. Returns null when neither layer matches; the
+  /// caller then runs the legacy parser, with the full v4 pipeline
+  /// ([parse]) as its rescue.
+  ParsedCommand? parseSpeakOnly(String utterance) {
+    final report = status.parseStatusReport(utterance, home);
+    if (report != null) return report;
+    return chat.parseConversational(utterance);
+  }
 
   /// Synchronous parse of one recogniser transcript.
   ParsedCommand parse(String utterance) {
@@ -64,14 +87,31 @@ class RobiNluV4 {
       final m = matchDevices(home, rawTokens);
       if (m != null) {
         if (m.coverage < 0.99) {
-          // Near miss: never execute on a 2/3 sound match — ask. But
-          // only for SHORT, command-shaped utterances: a rambling
-          // sentence that happens to contain device-like sounds is
-          // noise, not a request (`the cat sat on the mat`).
+          // Near miss: never execute on a 2/3 sound match — ask.
+          if (m.device != null) {
+            // The class sound was only 2/3 but the number word
+            // resolved a real instance (unseen surface forms like
+            // `as okay siri`): name THAT device and ask on/off. A
+            // question about a real device beats the class
+            // question — and executions stay behind full coverage.
+            return ParsedCommand(
+              action: VoiceAction.unknown,
+              devices: [m.device!.name],
+              decision: Decision.clarify,
+              confidence: 0.60,
+              spoken: '${m.device!.name} — on or off?',
+              layer: 'phonetic',
+              viaPhoneticRescue: true,
+            );
+          }
+          // Class-only near miss: ask — but only for SHORT,
+          // command-shaped utterances: a rambling sentence that
+          // happens to contain device-like sounds is noise, not a
+          // request (`the cat sat on the mat`).
           if (rawTokens.length <= 4) {
             return ParsedCommand(
               action: VoiceAction.unknown,
-              devices: const [],
+              devices: m.candidates,
               decision: Decision.clarify,
               confidence: 0.50,
               spoken: _didYouMean(m),

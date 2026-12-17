@@ -39,8 +39,6 @@ import '../domain/voice_command.dart';
 import '../domain/command_result.dart';
 import '../nlu_v4/model.dart' as v4model;
 import '../nlu_v4/nlu.dart' as v4;
-import '../nlu_v4/status_report.dart' as v4status;
-import '../nlu_v4/conversational.dart' as v4chat;
 import '../../../core/offline/device_snapshot.dart' show readDeviceSnapshot;
 import 'voice_session.dart';
 import 'command_executor.dart';
@@ -417,7 +415,7 @@ class HandleUtterance {
     final quick = _v4QuickResponse(transcript, ctx, homeId, latinDeviceTokens);
     if (quick != null) return quick;
     final t0 = DateTime.now();
-    final result = commandNlu.interpret(
+    var result = commandNlu.interpret(
       transcript,
       devices: ctx.devices,
       scenes: ctx.scenes,
@@ -431,27 +429,44 @@ class HandleUtterance {
       'parse',
       durationMs: DateTime.now().difference(t0).inMilliseconds,
     );
-    // The grammar missed (or is unsure). One bounded cloud attempt covers the
+    // Wiring step 2 (PORT-SPEC §4): a legacy result with no device and no
+    // group / scene / automation / custom-command scope is not a real result.
+    // Capture #4 row 2: `is okay Siri on` parsed to a no-device queryState
+    // that executed anyway. Treat it as unknown so v4 can answer instead —
+    // unless the assistant memory can supply the target ("turn it off").
+    if (!result.isUnknown && !_hasTargetScope(result)) {
+      final implied = _memory.resolveImpliedTarget(_toIntent(result));
+      if (implied.devices.isEmpty && implied.group == null) {
+        VoiceLog.log('legacy: ${result.action} has no target scope '
+            '— treated as unknown');
+        result = NluResult(
+          transcript: result.transcript,
+          normalized: result.normalized,
+          language: result.language,
+          action: VoiceAction.unknown,
+        );
+      }
+    }
+    var effective = result;
+    // Wiring step 3 (PORT-SPEC §4): the full v4 pipeline runs BEFORE the
+    // semantic fallback — deterministic layers first, the LLM last. Every
+    // non-reject v4 result is surfaced by _v4Rescue.
+    if (effective.isUnknown) {
+      final rescued = await _v4Rescue(transcript, ctx, homeId, latinDeviceTokens);
+      if (rescued != null) return rescued;
+    }
+    // The grammar and v4 both missed. One bounded cloud attempt covers the
     // long tail of natural phrasing; on any failure the grammar result stands
     // and the user gets the normal teaching fallback.
-    var effective = result;
-    if (result.isUnknown || result.confidence < commandSafetyPolicy.clarifyFloor) {
+    if (effective.isUnknown || effective.confidence < commandSafetyPolicy.clarifyFloor) {
       final semantic = await _semantic.resolve(
         transcript: transcript,
         hypotheses: const [],
         ctx: ctx,
-        language: result.language,
+        language: effective.language,
         amharic: amharic,
       );
       if (semantic != null) effective = semantic;
-    }
-    // NLU v4: only after the grammar AND the cloud fallback have missed.
-    // Whole-home status reports, conversational replies, bare-device questions
-    // and by-sound device rescue all live here; everything else stays on the
-    // existing, tested path.
-    if (effective.isUnknown) {
-      final rescued = await _v4Rescue(transcript, ctx, homeId, latinDeviceTokens);
-      if (rescued != null) return rescued;
     }
     // Assistant memory: "turn it off" right after "turn on the bedroom light"
     // inherits the bedroom light. Only a target-less control parse inherits —
@@ -471,10 +486,28 @@ class HandleUtterance {
     );
   }
 
-  /// Run the safety policy on an interpretation and execute / ask / refuse.
-  /// The v4 layers that answer without touching a device. These run BEFORE
-  /// the old parser: "all device status" is not an unknown result there — it
-  /// silently becomes a query about the last-mentioned device.
+  /// True when a legacy parse actually names something to act on: devices, a
+  /// class/group scope, a scene, an automation, a custom command, or ambiguous
+  /// candidates. A result without any of these is not actionable (capture #4
+  /// row 2: a no-device `queryState` executed anyway).
+  bool _hasTargetScope(NluResult r) =>
+      r.devices.isNotEmpty ||
+      r.group != null ||
+      r.deviceGroup != null ||
+      r.sceneId != null ||
+      r.automation != null ||
+      r.fromCustom ||
+      r.isAmbiguous ||
+      r.action == VoiceAction.turnOnGroup ||
+      r.action == VoiceAction.turnOffGroup ||
+      r.action == VoiceAction.turnAllOn ||
+      r.action == VoiceAction.turnAllOff;
+
+  /// The v4 layers that answer without touching a device (wiring step 1,
+  /// PORT-SPEC §4: `parseSpeakOnly` = status reports + conversational
+  /// replies). These run BEFORE the old parser: "all device status" is not
+  /// an unknown result there — it silently becomes a query about the
+  /// last-mentioned device.
   UtteranceOutcome? _v4QuickResponse(
     String transcript,
     VoiceContext ctx,
@@ -483,8 +516,7 @@ class HandleUtterance {
   ) {
     if (!latinDeviceTokens) return null;
     final home = _v4Home(ctx, homeId);
-    final reply = v4status.parseStatusReport(transcript, home) ??
-        v4chat.parseConversational(transcript);
+    final reply = v4.RobiNluV4(home).parseSpeakOnly(transcript);
     if (reply?.spoken == null || reply!.spoken!.isEmpty) return null;
     VoiceLog.log('v4: layer=${reply.layer} respond="${reply.spoken}"');
     return _outcome(
@@ -513,9 +545,11 @@ class HandleUtterance {
         .toList(growable: false);
   }
 
-  /// NLU v4 rescue, called ONLY when the grammar and the cloud fallback both
-  /// missed. The reference implementation (PORT-SPEC.md) is English-path only,
-  /// so an Amharic/latin-transliteration session is left to the existing path.
+  /// NLU v4 rescue (wiring step 3, PORT-SPEC §4), called when the speak-only
+  /// layers and the legacy parser both missed (or the legacy result had no
+  /// target scope). The reference implementation (PORT-SPEC.md) is
+  /// English-path only, so an Amharic/latin-transliteration session is left
+  /// to the existing path.
   Future<UtteranceOutcome?> _v4Rescue(
     String transcript,
     VoiceContext ctx,

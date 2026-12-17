@@ -23,6 +23,21 @@ void main() {
     test('a bare number', () {
       expect(robi.parse('seventy five').decision, Decision.reject);
     });
+
+    test('"hey siri" never touches a device (siri -> 3 confusion)', () {
+      // `siri` maps to 3 for the capture-4 question family; a bare
+      // greeting to another assistant must never reach an action.
+      final r = robi.parse('hey siri');
+      expect(r.decision, isNot(Decision.execute));
+      expect(r.action, isNot(VoiceAction.turnOn));
+      expect(r.action, isNot(VoiceAction.setBrightness));
+    });
+
+    test('a garbled all-devices sentence never becomes a toggle', () {
+      final r = robi.parse('not only talking to all device that has tell me');
+      expect(r.action, isNot(VoiceAction.turnOn));
+      expect(r.action, isNot(VoiceAction.turnOff));
+    });
   });
 
   group('commands the user will say, phrased naturally', () {

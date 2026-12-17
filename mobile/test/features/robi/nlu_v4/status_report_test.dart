@@ -49,6 +49,31 @@ void main() {
     });
   });
 
+  group('capture #4 rows 8-12 (the home-status cluster)', () {
+    test('"tell me my home status" -> full report', () {
+      final r = status('tell me my home status');
+      expect(r.reportFilter, isNull);
+      expect(r.spoken, contains('devices'));
+    });
+
+    test('"home status" (short form) -> full report', () {
+      final r = status('home status');
+      expect(r.reportFilter, isNull);
+    });
+
+    test('"all device status" -> full report', () {
+      final r = status('all device status');
+      expect(r.reportFilter, isNull);
+      expect(r.spoken, contains('Socket'));
+    });
+
+    test('capture #4 row 11: garbled all-devices request', () {
+      final r = status('not only talking to all device that has tell me');
+      expect(r.reportFilter, isNull);
+      expect(r.spoken, contains('devices'));
+    });
+  });
+
   group('plausible next phrasings', () {
     test('give me a status report', () => status('give me a status report'));
     test('status report', () => status('status report'));
@@ -82,6 +107,16 @@ void main() {
     });
     test('is socket two on is a single-device question', () {
       expect(parseStatusReport('is socket two on', home), isNull);
+    });
+    test('a command with "all devices" and "tell me" is NOT a report '
+        '(PR #114 marker-shape guard)', () {
+      expect(
+          parseStatusReport(
+              'turn on all devices and tell me when done', home),
+          isNull);
+    });
+    test('socket one status is a device question, not a report', () {
+      expect(parseStatusReport('socket one status', home), isNull);
     });
   });
 }
