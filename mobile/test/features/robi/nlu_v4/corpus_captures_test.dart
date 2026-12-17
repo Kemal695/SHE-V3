@@ -83,8 +83,11 @@ void main() {
     row('3-6', 'also get', VoiceAction.unknown, Decision.clarify,
         ['Socket 1', 'Socket 2', 'Socket 3']);
     // "socket three" heard as "is okay sweet" — sweet -> 3 is the
-    // captured accent confusion.
-    row('3-7', 'is okay sweet', VoiceAction.unknown, Decision.clarify,
+    // captured accent confusion. PR #114: the alias now keeps the
+    // `is`, so this QUESTION is answered (queryState) instead of
+    // the pre-#114 clarify round-trip — "don't make me repeat
+    // myself" was the capture #4 complaint.
+    row('3-7', 'is okay sweet', VoiceAction.queryState, Decision.execute,
         ['Socket 3']);
     row('3-8', "he's okay to", VoiceAction.unknown, Decision.clarify,
         ['Socket 2']);
@@ -130,7 +133,12 @@ void main() {
         ['Tv soket']);
     row('3-23', "it's okay too", VoiceAction.unknown, Decision.clarify,
         ['Socket 2']);
-    row('3-24', 'is okay to off', VoiceAction.turnOff, Decision.execute,
+    // PR #114 behavior change, deliberate: `is okay to off` =
+    // "is socket two off?" — a QUESTION. Pre-#114 the destroyed `is`
+    // let the device-first command shapes execute turnOff for a
+    // question. A question must be ANSWERED (queryState), never
+    // toggled. See capture #4 rows 1-2 for the same family.
+    row('3-24', 'is okay to off', VoiceAction.queryState, Decision.execute,
         ['Socket 2']);
   });
 }

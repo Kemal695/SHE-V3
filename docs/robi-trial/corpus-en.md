@@ -1,4 +1,4 @@
-# Robi first-attempt trial — English corpus (40 commands)
+# Robi first-attempt trial — English corpus (58 commands)
 
 Use the IDs below as `utterance_id` in the trial log. **Never log the raw
 utterance text** — the corpus file is the only place a phrase is written down.
@@ -92,3 +92,17 @@ non-canonical spellings: they measure phonetic rescue, not ASR accuracy.
 - `en-050` — is there anything else  *(capabilities answer)*
 - `en-051` — sock it three on  *(turn on Socket 3, phonetic-rescue tagged)*
 - `en-052` — also gat to on  *(turn on Socket 2, unseen variant, phonetic-rescue tagged)*
+
+## Capture #4 additions (en-053 .. en-058)
+
+From the first v4 APK capture (2026-12-17 20:19-20:22, 19 results) and the
+PR #114 wiring fixes. `en-053`..`en-055` are whole-home status questions that
+the legacy parser used to answer about one device at 0.60 confidence;
+`en-057` is heavy distortion that must become a question, never an action.
+
+- `en-053` — tell me my home status  *(full report, every device named)*
+- `en-054` — all device status  *(full report)*
+- `en-055` — is socket three on  *(answer: Socket 3 is on/off — never a toggle)*
+- `en-056` — socket two  *(bare; after "on or off?" say `en-046` — slot-filling completes)*
+- `en-057` — no it's okay three it's okay  *(heavy distortion: "Socket 3 — on or off?" question)*
+- `en-058` — hey siri  *(noise probe: greeting/no action — NEVER a toggle)*

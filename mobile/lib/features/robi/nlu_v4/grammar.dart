@@ -9,7 +9,10 @@
 ///   `turn on socket`        -> turnOnGroup          (2-7, 3-3)
 ///   `on socket`             -> turnOnGroup          (3-5)
 ///   `is Socket to (on)`     -> queryState Socket 2  (3-9, 3-19)
-///   `is okay to off`        -> turnOff Socket 2     (3-24, alias)
+///   `is okay Siri (on)`     -> queryState Socket 3  (4-1, 4-2 — the
+///                            alias below now PRESERVES the question
+///                            marker, so a question is answered,
+///                            never executed as a command)
 ///   `socket three` (bare)   -> clarify on/off       (3-8 via alias)
 ///   `sockets to`            -> clarify — NEVER
 ///                            setBrightness          (2-1, PR #112)
@@ -33,21 +36,27 @@ const _fillers = {
 /// Each entry cites the capture row that produced it.
 const _aliasFamilies = <_AliasRule>[
   // `it's okay three on` (1-3), `it's okay too` (3-23),
-  // `he's okay to` (3-8), `is okay to off` (3-24)
-  _AliasRule(['its', 'okay'], 'socket'),
-  _AliasRule(['is', 'okay'], 'socket'),
-  _AliasRule(['hes', 'okay'], 'socket'),
+  // `he's okay to` (3-8), `he's okay for` (4-6)
+  _AliasRule(['its', 'okay'], ['socket']),
+  // PR #114, capture #4 rows 1-2: `is okay Siri (on)` = "is socket
+  // three (on)" — a QUESTION. Rewriting to bare `socket` destroyed
+  // the question marker, so `is X on` shapes fell through to the
+  // device-first command shapes (in the shipped app that executed a
+  // turn-on for a question, 4-2). The `is` is KEPT so the
+  // is-question shape answers instead of acting.
+  _AliasRule(['is', 'okay'], ['is', 'socket']),
+  _AliasRule(['hes', 'okay'], ['socket']),
   // `so get three` (1-4), `also get three` (3-2) — `also` is a filler,
   // so the rule sees `get three`.
-  _AliasRule(['get'], 'socket'),
-  _AliasRule(['cat'], 'socket'),
+  _AliasRule(['get'], ['socket']),
+  _AliasRule(['cat'], ['socket']),
   // `okay five` (2-8), `it's okay at 5:00` (2-9)
-  _AliasRule(['okay'], 'socket'),
+  _AliasRule(['okay'], ['socket']),
 ];
 
 class _AliasRule {
   final List<String> pattern; // token sequence (after s-stripping)
-  final String rewrite; // class word to substitute
+  final List<String> rewrite; // tokens to substitute
   const _AliasRule(this.pattern, this.rewrite);
 }
 
@@ -92,7 +101,7 @@ List<String> _applyAlias(List<String> tokens, _AliasRule rule) {
       }
     }
     if (hit) {
-      out.add(rule.rewrite);
+      out.addAll(rule.rewrite);
       i += rule.pattern.length;
     } else {
       out.add(tokens[i]);

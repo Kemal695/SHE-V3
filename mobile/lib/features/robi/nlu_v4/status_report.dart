@@ -53,9 +53,13 @@ ParsedCommand? parseStatusReport(String utterance, List<Device> home) {
     return _report(home, null);
   }
 
-  // -- shape: status report / device status / (my) device[s] status
+  // -- shape: status report / device status / home status
+  //    (`tell me my home status`, capture #4 rows 8-9 — the user's
+  //    word was HOME, not DEVICE; the pre-#114 grammar only knew
+  //    `device`/`report`, so these fell through to the legacy parser,
+  //    which answered about Socket 2 alone at 0.60)
   if (RegExp(r'\bstatus\b').hasMatch(t) &&
-      RegExp(r'\breport\b|\bdevices?\b').hasMatch(t)) {
+      RegExp(r'\breport\b|\bdevices?\b|\bhome\b|\bhouse\b').hasMatch(t)) {
     final off = RegExp(r'\boff\b').hasMatch(t);
     final on = RegExp(r'\bon\b').hasMatch(t);
     return _report(home, on && !off ? 'on' : (off && !on ? 'off' : null));
@@ -75,6 +79,21 @@ ParsedCommand? parseStatusReport(String utterance, List<Device> home) {
   if (RegExp(r'^is\s+(anything|everything|any)\b').hasMatch(t) &&
       bareState.hasMatch(t)) {
     return _report(home, t.contains(' off') ? 'off' : 'on');
+  }
+
+  // -- shape: a garbled whole-home request. Capture #4 row 11:
+  //    `not only talking to all device that has tell me` — the user
+  //    is explaining they want ALL devices to tell them the state,
+  //    mid-sentence, with no `status` word anywhere. The markers:
+  //    `all` + `device[s]` + a `tell/show/give me` verb, and NO
+  //    power verb (`turn on all devices and tell me when done` is
+  //    a command, not a question — the command shapes above already
+  //    rejected it, but a power verb anywhere vetoes this shape too).
+  if (RegExp(r'\ball\b').hasMatch(t) &&
+      RegExp(r'\bdevices?\b').hasMatch(t) &&
+      RegExp(r'\b(tell|show|give)\s+me\b').hasMatch(t) &&
+      !RegExp(r'\b(turn|switch|put)\s+(on|off)\b').hasMatch(t)) {
+    return _report(home, null);
   }
 
   return null; // not a status report

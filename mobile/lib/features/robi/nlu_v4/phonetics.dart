@@ -20,7 +20,8 @@
 ///    order, inside the window. Full coverage = strong; 2/3 = near
 ///    miss -> the caller asks a question instead of rejecting.
 /// 3. A number word inside or right after the window resolves the
-///    instance (`three`, `to`, and — from capture #3 row 7 — `sweet`).
+///    instance (`three`, `to`, `sweet` from capture #3, `siri` and
+///    `for` from capture #4).
 ///
 /// Safety: utterances longer than 9 tokens are refused outright —
 /// sound-matching inside a rambling sentence is how false positives
@@ -103,14 +104,17 @@ double subsequenceCoverage(String needle, String haystack) {
 }
 
 /// Number words the recogniser emits, plus the accent confusions the
-/// captures actually produced: `to`/`too` (captures 2-1, 3-9, 3-23) and
-/// `sweet` (capture 3-7, "socket three" heard as "is okay sweet").
+/// captures actually produced: `to`/`too` (captures 2-1, 3-9, 3-23),
+/// `sweet` (capture 3-7, "socket three" heard as "is okay sweet"),
+/// `siri` (capture 4-1/4-2 — this speaker's "three": Amharic has no
+/// /th/, so "is socket three" came back as "is okay Siri"), and
+/// `for` (capture 4-6, "socket four" heard as "he's okay for").
 /// Standard words, evidence-based confusions, nothing speculative.
 const numberConfsions = <String, int>{
   'one': 1,
   'two': 2, 'to': 2, 'too': 2,
-  'three': 3, 'sweet': 3,
-  'four': 4,
+  'three': 3, 'sweet': 3, 'siri': 3,
+  'four': 4, 'for': 4,
   'five': 5,
   'six': 6,
   'seven': 7,
