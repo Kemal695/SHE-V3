@@ -28,60 +28,11 @@ import 'android_speech_provider.dart';
 import 'speech_recognition_provider.dart';
 import 'voice_diagnostics.dart';
 
-/// Number words the recogniser must be able to produce for a device name.
-const List<String> _numberWords = [
-  'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight',
-  'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen',
-  'sixteen',
-];
-
-/// Phrases the recogniser is told to favour.
-///
-/// Built from the firmware's own channel names (device_profiles.c: channels 0-7
-/// Light 1-8, 8-15 Socket 1-8, 16-23 Light 9-16) so it needs no runtime data.
-/// Renamed devices can be added with [addBiasPhrases].
-///
-/// Android's biasing ("speech adaptation") expects FULL UTTERANCES a person
-/// would say, not vocabulary fragments. The first version sent 65 fragments
-/// ("socket one", "light two") and the LE6 opened the microphone, ran for 8 s
-/// and returned no text at all. So every entry here is a sentence, and the list
-/// is capped: a user with ten renamed devices gets four sentences each, which
-/// is what the engine is documented to handle.
-List<String> biasPhrases() {
-  final phrases = <String>{
-    for (final n in _numberWords) 'turn on socket $n',
-    for (final n in _numberWords) 'turn off socket $n',
-    for (final n in _numberWords) 'turn on light $n',
-    for (final n in _numberWords) 'turn off light $n',
-    'turn on all the lights',
-    'turn off all the lights',
-    'turn on all the sockets',
-    'turn off all the sockets',
-  };
-  for (final name in _extra) {
-    phrases
-      ..add('turn on $name')
-      ..add('turn off $name')
-      ..add('$name on')
-      ..add('$name off');
-  }
-  // Keep the list bounded and stable: a longer list is not a better bias, and
-  // on some engines it crowds out the very names it is meant to protect.
-  return phrases.take(48).toList(growable: false);
-}
-
-final Set<String> _extra = <String>{};
-
-/// Add user-defined names (renamed devices, groups) to the bias list.
-///
-/// Called from the command context loader, which is the only place that knows
-/// what the user called their devices ("bedroom light", "Tv soket").
-void addBiasPhrases(Iterable<String> names) {
-  for (final n in names) {
-    final t = n.trim();
-    if (t.length >= 3 && t.length <= 40) _extra.add(t);
-  }
-}
+// The bias list itself moved to `bias_phrases.dart` (2026-12-17 capture
+// post-mortem): its selection under the 48-entry cap is a priority queue, it
+// has its own tests, and this file keeps only the platform plumbing.
+import 'bias_phrases.dart';
+export 'bias_phrases.dart';
 
 /// Recognition through the app's own platform recogniser, with biasing.
 ///
