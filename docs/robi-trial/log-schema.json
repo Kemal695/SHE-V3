@@ -5,7 +5,7 @@
   "type": "object",
   "required": [
     "run_id", "utterance_id", "language", "speaker_id", "phone_id",
-    "build", "bias_enabled", "latency_ms", "fallback_used"
+    "build", "bias_enabled", "latency_ms", "fallback_used", "executed"
   ],
   "properties": {
     "run_id": { "type": "string", "description": "One session; also carries the APK hashes in the run header file." },

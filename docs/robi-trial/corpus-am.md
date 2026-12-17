@@ -6,6 +6,24 @@
 > never log the utterance text itself. Use `am-001` .. `am-040` as
 > `utterance_id`.
 
+### Machine pre-pass — NOT a sign-off
+
+These flags came from a mechanical review. They are prompts for the fluent
+reviewer, not approved edits; the reviewer decides every line.
+
+| ID | Flag | Suggestion for review |
+|---|---|---|
+| `am-001` | reads "accompany me" rather than "turn on"; other turn-ons use አብራ | የመኝታ ክፍል መብራት አብራ (or አብራልኝ) |
+| `am-002` | verb-first plus `-ልኝ` and an explicit object is double-marked | ሶኬት ሁለትን አጥፋ |
+| `am-005`, `am-012` | አድናቂ means "admirer", not the fan device | ፋን (commonly used) |
+| `am-017`, `am-020` | register check for "activate" | አስጀምር — reviewer's call |
+| `am-019` | አስኪያጅ is not a standard verb | የፊልም ምሽት አስጀምር |
+| `am-021` | "scene" rendered as "show/performance" | match the product UI term — reviewer's call |
+| `am-037` | as written says "could you kill **me**?" (`-ኝ` on the verb) | የመግቢያ መብራትን አጥፋ |
+
+Register is mixed across the corpus (polite `-ልኝ` forms and plain imperatives);
+normalising it helps both the recogniser and the reviewer.
+
 ## Single devices (am-001 .. am-008)
 
 - `am-001` — አብረልኝ የመኝታ ክፍል መብራት (turn on the bedroom light)
