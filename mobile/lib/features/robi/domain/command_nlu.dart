@@ -161,6 +161,14 @@ class CommandNlu {
     final normalized = amharicNormalizer.normalize(transcript);
     final language = amharicNormalizer.detectLanguage(transcript);
 
+    // The parser rewrites recogniser confusions ("it's okay three on" ->
+    // "socket three on") before parsing; the NLU must score devices against
+    // the SAME text, or the bare-name surfacing below would see the
+    // mishearing and reject what the parser already rescued.
+    final matchText = latinDeviceTokens
+        ? normalizeAsrConfusions(normalized)
+        : normalized;
+
     final intent = parseVoiceIntent(
       transcript,
       devices: devices,
@@ -179,7 +187,7 @@ class CommandNlu {
     // "turn on the light" must not be re-opened as "which one?". Neither may a
     // multi-device command ("socket 1 and light 2") — each target was named.
     if (intent.devices.length == 1 && !intent.fromCustom) {
-      final scored = scoreDevices(transcript, devices);
+      final scored = scoreDevices(matchText, devices);
       if (scored.isNotEmpty) {
         final top = scored.first.score;
         candidates = scored
@@ -187,6 +195,36 @@ class CommandNlu {
             .toList();
         // A single candidate is not an ambiguity — collapse it.
         if (candidates.length < 2) candidates = const [];
+      }
+    }
+
+    // ---- A bare device name: a target WAS named, no action was ----------
+    // Capture 2026-12-17: "socket three" and "bedroom light" were heard
+    // perfectly and still rejected, because a bare name carries no verb.
+    // Surface the confident, unambiguous match so the safety policy can ask
+    // "on or off?" — a one-word answer then fills the action through the
+    // clarification resolver. This never executes anything by itself: a bare
+    // name is not permission to act.
+    if (intent.isUnknown && !intent.fromCustom) {
+      final scored = scoreDevices(matchText, devices);
+      if (scored.isNotEmpty) {
+        final best = scored.first;
+        final runnerUp = scored.length > 1 ? scored[1].score : 0.0;
+        if (best.score >= 0.8 && best.score - runnerUp > 0.05) {
+          final named = [
+            for (final m in scored)
+              if (m.score >= 0.8) m.device,
+          ];
+          return NluResult(
+            transcript: transcript,
+            normalized: normalized,
+            language: language,
+            action: VoiceAction.unknown,
+            devices: named,
+            deviceType: _deviceTypeOfName(named.first),
+            confidence: best.score,
+          );
+        }
       }
     }
 
@@ -224,6 +262,11 @@ class CommandNlu {
     }
     final device = intent.device;
     if (device == null) return null;
+    return _deviceTypeOfName(device);
+  }
+
+  /// The device-type prefix of a stored channel name ("Socket 3" -> socket).
+  String? _deviceTypeOfName(VoiceDevice device) {
     final name = device.deviceName.toLowerCase();
     if (name.startsWith('light')) return 'light';
     if (name.startsWith('socket')) return 'socket';

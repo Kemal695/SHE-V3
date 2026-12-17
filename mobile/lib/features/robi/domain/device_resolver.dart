@@ -482,6 +482,115 @@ String singularizeDeviceNouns(String s) {
 }
 
 // ---------------------------------------------------------------------------
+// ASR confusion aliases (capture 2026-12-17)
+// ---------------------------------------------------------------------------
+
+/// Token runs the recogniser substitutes for the word "socket" when a number
+/// follows. Capture 1 records what the user said alongside the output; capture
+/// 2 records only the recogniser output, so its rows are cited as heard:
+///
+///   said "socket three on", heard "it's okay three on"  (capture 1, row 3)
+///   said "socket three on", heard "so get three"         (capture 1, row 4)
+///   heard "it's okay to"                                 (capture 2, row 3)
+///   heard "it's a good one"                              (capture 2, row 4)
+///   heard "okay five"                                    (capture 2, row 8)
+///   heard "it's okay at 5:00"                             (capture 2, row 9)
+///
+/// The rewrite targets the NUMBER THE ENGINE WROTE ("okay five" -> Socket 5),
+/// the only signal the parser has. When that is not what was spoken, the
+/// result is a bare-name "on or off?" question — one word to correct — never
+/// a direct execution.
+///
+/// The entries are deliberately FEW and evidence-based, and each fires only
+/// in a command shape: a number must follow (digit or word, including the
+/// digit homophones in [_digitHomophones]) and after the number only digits
+/// and at most one polarity word may appear. "it's okay" in an ordinary
+/// sentence ("it's okay, I'll do it later") has no number run behind it, so
+/// it is never rewritten. [norm] turns "it's" into "it s", which every
+/// pattern spells out.
+const List<String> _socketConfusionRuns = [
+  "it s okay",
+  'its okay',
+  'is okay',
+  'okay',
+  'so get',
+  'so got',
+  'a good',
+];
+
+/// True when [tok] could be a spoken device number: a digit, a number word,
+/// or one of the recogniser's digit homophones ("to" = two, "for" = four...).
+bool _isNumberish(String tok) =>
+    RegExp(r'^\d+$').hasMatch(tok) ||
+    _spokenNumbers.containsKey(tok) ||
+    _digitHomophones.containsKey(tok);
+
+/// Rewrite known recogniser confusions for "socket" in [t], the NORMALISED
+/// transcript. Returns [t] unchanged when nothing applies.
+///
+/// Applied on the English/Latin parse path only — these are artifacts of the
+/// English recognizer's language model, and rewriting Amharic text with them
+/// would be wrong. Pure and idempotent: a transcript already containing
+/// "socket" matches no confusion run.
+String normalizeAsrConfusions(String t) {
+  final toks = tokens(t);
+  if (toks.isEmpty) return t;
+
+  for (var i = 0; i < toks.length; i++) {
+    for (final run in _socketConfusionRuns) {
+      final runToks = run.split(' ');
+      if (i + runToks.length > toks.length) continue;
+      var hit = true;
+      for (var j = 0; j < runToks.length; j++) {
+        if (toks[i + j] != runToks[j]) {
+          hit = false;
+          break;
+        }
+      }
+      if (!hit) continue;
+
+      // A number must follow the confusion ("at" may sit between: "okay
+      // at 5:00"); the "at" is part of the mishearing and is removed with it.
+      var ateAt = false;
+      var k = i + runToks.length;
+      if (k < toks.length && toks[k] == 'at') {
+        k++;
+        ateAt = true;
+      }
+      if (k >= toks.length || !_isNumberish(toks[k])) continue;
+      k++;
+      // After the number: digits only ("5:00" -> "5 00"), and at most one
+      // polarity word at the end.
+      var polaritySeen = false;
+      var ok = true;
+      while (k < toks.length) {
+        final tok = toks[k];
+        if (RegExp(r'^\d+$').hasMatch(tok)) {
+          k++;
+          continue;
+        }
+        if ((tok == 'on' || tok == 'off') && !polaritySeen && k == toks.length - 1) {
+          polaritySeen = true;
+          k++;
+          continue;
+        }
+        ok = false;
+        break;
+      }
+      if (!ok) continue;
+
+      toks.replaceRange(
+        i,
+        i + runToks.length + (ateAt ? 1 : 0),
+        ['socket'],
+      );
+      return toks.join(' ');
+    }
+  }
+  return t;
+}
+
+// ---------------------------------------------------------------------------
 // Device-class detection
 // ---------------------------------------------------------------------------
 

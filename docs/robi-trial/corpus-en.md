@@ -66,3 +66,17 @@ utterance text** — the corpus file is the only place a phrase is written down.
 - `en-038` — I want the socket off
 - `en-039` — give me some light
 - `en-040` — sort the lights out
+
+## Shapes from the live capture 2026-12-17 (en-041 .. en-046)
+
+Every shape below failed on the phone before the capture post-mortem fixes
+(see `docs/robi-capture-analysis-2026-12-17.md`). Device-first phrasing with
+spoken numbers, bare names, and the one-word answer are the forms the user
+actually said when verb-first phrasing failed.
+
+- `en-041` — socket three on
+- `en-042` — socket five on
+- `en-043` — socket three
+- `en-044` — bedroom light
+- `en-045` — socket two
+- `en-046` — on  *(the answer to "socket three — on or off?"; say `en-043` first, wait for the question, then say this)*
