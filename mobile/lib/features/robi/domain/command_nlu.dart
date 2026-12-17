@@ -161,6 +161,14 @@ class CommandNlu {
     final normalized = amharicNormalizer.normalize(transcript);
     final language = amharicNormalizer.detectLanguage(transcript);
 
+    // The parser rewrites recogniser confusions ("it's okay three on" ->
+    // "socket three on") before parsing; the NLU must score devices against
+    // the SAME text, or the bare-name surfacing below would see the
+    // mishearing and reject what the parser already rescued.
+    final matchText = latinDeviceTokens
+        ? normalizeAsrConfusions(normalized)
+        : normalized;
+
     final intent = parseVoiceIntent(
       transcript,
       devices: devices,
@@ -179,7 +187,7 @@ class CommandNlu {
     // "turn on the light" must not be re-opened as "which one?". Neither may a
     // multi-device command ("socket 1 and light 2") — each target was named.
     if (intent.devices.length == 1 && !intent.fromCustom) {
-      final scored = scoreDevices(transcript, devices);
+      final scored = scoreDevices(matchText, devices);
       if (scored.isNotEmpty) {
         final top = scored.first.score;
         candidates = scored
@@ -198,7 +206,7 @@ class CommandNlu {
     // clarification resolver. This never executes anything by itself: a bare
     // name is not permission to act.
     if (intent.isUnknown && !intent.fromCustom) {
-      final scored = scoreDevices(transcript, devices);
+      final scored = scoreDevices(matchText, devices);
       if (scored.isNotEmpty) {
         final best = scored.first;
         final runnerUp = scored.length > 1 ? scored[1].score : 0.0;

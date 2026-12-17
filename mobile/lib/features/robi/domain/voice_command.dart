@@ -388,7 +388,15 @@ VoiceIntent parseVoiceIntent(
   bool latinDeviceTokens = true,
   bool amharic = true,
 }) {
-  final t = norm(transcript);
+  // ASR confusion aliases (capture 2026-12-17): the recogniser writes
+  // "socket" as "it's okay" / "so get" / "okay" when a number follows —
+  // rewritten BEFORE anything else runs, so verb, device and group detection
+  // all see the intended sentence. Latin path only; see
+  // normalizeAsrConfusions for why the rewrites cannot fire on ordinary
+  // speech.
+  final t = latinDeviceTokens
+      ? normalizeAsrConfusions(norm(transcript))
+      : norm(transcript);
   if (t.isEmpty) return const VoiceIntent.unknown();
 
   // ---- 0. User-defined custom commands --------------------------------
