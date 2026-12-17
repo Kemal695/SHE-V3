@@ -44,6 +44,13 @@ Verbs understood (any of these, in any position — matching is on whole words):
 Examples: "switch on socket 1" · "socket 2 off" · "power off light 2" ·
 "start socket 1" · "shut down socket 1" · "fire up the living room"
 
+### Just the name, no verb
+
+Say the device name on its own — "socket 1", "the bedroom light" — and Robi
+answers **"Socket 1 — on or off?"** Reply with one word ("on", "off",
+"open", "close", አብር, አጥፋ) and it runs. A name alone is never executed as a
+command; Robi asks instead of guessing.
+
 ### Multiple devices at once
 
 Separators understood: `and`, `,`, `&`, `plus`, and Amharic `እና`. A bare trailing
@@ -175,6 +182,7 @@ Run or toggle an automation by name:
 | **Correct** | "I meant the bedroom", "change it to the living room", "no, the other room", "the other one" | — |
 | **Answer by position** | "the second one", "2", "number two" | ሁለተኛ |
 | **Answer by name** | "light 1", "socket 1", "the living room", "good morning", "morning routine", "40 percent" | the device / group / scene name |
+| **Answer on / off** | on, off, open, close, start, stop, "just on, please" (answers "X — on or off?") | አብር, አጥፋ, ክፈት, ዝጋ |
 
 A clarification answer fills the missing field; you do **not** need to repeat
 the whole command. "Which one — Light 1, Light 2?" → "the second one" is enough.
@@ -193,6 +201,7 @@ Robi keeps listening for the answer after it asks, so you can answer hands-free.
 | Situation | Robi says |
 |---|---|
 | Two devices match ("Light 1" on two boards) | "Which one — Light 1, Light 1?" |
+| A device name with no action word ("socket 1") | "Socket 1 — on or off?" |
 | Low confidence (0.55–0.80) | "Did you mean Light 1?" |
 | Nothing understood (grammar) | "I did not understand that. I heard '…'. You can control devices …" |
 | Nothing understood (advanced plan) | The semantic fallback gets one bounded attempt to resolve the phrasing before the message above is shown. |
