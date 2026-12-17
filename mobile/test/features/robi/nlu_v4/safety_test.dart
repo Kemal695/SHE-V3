@@ -1,0 +1,82 @@
+/// Safety tests: phrasings NOT in any capture. The new layers must
+/// never turn noise into an execution.
+library;
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:she_mobile/features/robi/nlu_v4/model.dart';
+import 'fixtures.dart';
+import 'package:she_mobile/features/robi/nlu_v4/nlu.dart';
+
+void main() {
+  final robi = RobiNluV4(capture3Home);
+
+  group('everyday speech never executes anything', () {
+    test('the cat sat on the mat', () {
+      expect(robi.parse('the cat sat on the mat').decision,
+          Decision.reject);
+    });
+
+    test('what is the time', () {
+      expect(robi.parse('what is the time').decision, Decision.reject);
+    });
+
+    test('a bare number', () {
+      expect(robi.parse('seventy five').decision, Decision.reject);
+    });
+  });
+
+  group('commands the user will say, phrased naturally', () {
+    test('turn on the bedroom light', () {
+      final r = robi.parse('turn on the bedroom light');
+      expect(r.action, VoiceAction.turnOn);
+      expect(r.devices, ['Bedroom light']);
+    });
+
+    test('turn off all sockets (plural class)', () {
+      final r = robi.parse('turn off all sockets');
+      expect(r.action, VoiceAction.turnOffGroup);
+      expect(r.devices, ['Socket 1', 'Socket 2', 'Socket 3']);
+    });
+
+    test('switch off every socket', () {
+      final r = robi.parse('switch off every socket');
+      expect(r.action, VoiceAction.turnOffGroup);
+    });
+
+    test('can you turn on socket two please', () {
+      final r = robi.parse('can you turn on socket two please');
+      expect(r.action, VoiceAction.turnOn);
+      expect(r.devices, ['Socket 2']);
+    });
+
+    test('socket one status (device-first status question)', () {
+      final r = robi.parse('socket one status');
+      expect(r.action, VoiceAction.queryState);
+      expect(r.devices, ['Socket 1']);
+    });
+
+    test('set socket three to seventy five', () {
+      final r = robi.parse('set socket three to seventy five');
+      expect(r.action, VoiceAction.setBrightness);
+      expect(r.devices, ['Socket 3']);
+    });
+
+    test('dim the bedroom light to fifty', () {
+      final r = robi.parse('dim the bedroom light to fifty');
+      expect(r.action, VoiceAction.setBrightness);
+      expect(r.devices, ['Bedroom light']);
+    });
+
+    test('is the bedroom light on', () {
+      final r = robi.parse('is the bedroom light on');
+      expect(r.action, VoiceAction.queryState);
+      expect(r.devices, ['Bedroom light']);
+    });
+
+    test('a device the home does not have is refused, not guessed', () {
+      final r = robi.parse('kitchen light on');
+      expect(r.decision, Decision.reject);
+      expect(r.devices, isEmpty);
+    });
+  });
+}

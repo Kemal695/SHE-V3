@@ -1,0 +1,162 @@
+/// The NLU v4 pipeline.
+///
+///   1. normalise (fillers, PR #112 alias families)   grammar.dart
+///   2. exact grammar shapes                           grammar.dart
+///   3. whole-home status reports                      status_report.dart
+///   4. conversational (short utterances only)         conversational.dart
+///   5. phonetic device rescue                          phonetics.dart
+///      strong sound match  -> shape logic re-runs on the canonical name
+///      near miss           -> "Did you mean ...?" question
+///      instance not in home-> "I don't have a Socket 5. I have ..." question
+///   6. reject — and HERE the app should call the
+///      semantic fallback (`POST /api/v3/assistant/interpret`,
+///      built in PR #107, still behind SHE_ASSISTANT_LLM_API_KEY)
+///      before ever speaking the failure line.
+///
+/// Order matters: every deterministic layer gets its chance before
+/// anything statistical, and the reject branch is the only place a
+/// network call belongs. The hook is [RobiNluV4.onUnknown] — inject
+/// the app's fallback client there; the tests inject a stub to prove
+/// the seam works.
+library;
+
+import 'model.dart';
+import 'grammar.dart';
+import 'status_report.dart' as status;
+import 'conversational.dart' as chat;
+import 'phonetics.dart';
+
+typedef SemanticFallback = Future<ParsedCommand?> Function(String heard);
+
+class RobiNluV4 {
+  final List<Device> home;
+  final SemanticFallback? onUnknown;
+
+  RobiNluV4(this.home, {this.onUnknown});
+
+  /// Synchronous parse of one recogniser transcript.
+  ParsedCommand parse(String utterance) {
+    if (utterance.trim().isEmpty) {
+      return ParsedCommand.reject(utterance);
+    }
+
+    // 1-2. normalisation + exact grammar
+    final tokens = normalise(utterance);
+    if (tokens.isNotEmpty) {
+      final r = parseShapes(home, tokens);
+      if (r.decision != Decision.reject) return r;
+    }
+
+    // 3. whole-home status reports
+    final report = status.parseStatusReport(utterance, home);
+    if (report != null) return report;
+
+    // 4. conversational fallback (guarded to short utterances)
+    final chatResult = chat.parseConversational(utterance);
+    if (chatResult != null) return chatResult;
+
+    // 5. phonetic rescue: resolve the device by sound, then re-run
+    //    the shape logic with the canonical name injected. Filler
+    //    words are KEPT here — `also get` hides the `s` of `socket`
+    //    inside the filler `also`.
+    final rawTokens = normalise(utterance, stripFillers: false);
+    if (rawTokens.isNotEmpty) {
+      final m = matchDevices(home, rawTokens);
+      if (m != null) {
+        if (m.coverage < 0.99) {
+          // Near miss: never execute on a 2/3 sound match — ask. But
+          // only for SHORT, command-shaped utterances: a rambling
+          // sentence that happens to contain device-like sounds is
+          // noise, not a request (`the cat sat on the mat`).
+          if (rawTokens.length <= 4) {
+            return ParsedCommand(
+              action: VoiceAction.unknown,
+              devices: const [],
+              decision: Decision.clarify,
+              confidence: 0.50,
+              spoken: _didYouMean(m),
+              layer: 'phonetic',
+              viaPhoneticRescue: true,
+            );
+          }
+        } else if (m.device != null) {
+          final r = parseShapes(
+              home,
+              _rewriteWith(
+                  rawTokens, m.device!.nameTokens, m.tokenStart, m.tokenEnd),
+              viaPhonetic: true);
+          if (r.decision != Decision.reject) return r;
+        } else if (m.instance != null) {
+          // The user named a device the home does not have.
+          return ParsedCommand(
+            action: VoiceAction.unknown,
+            devices: const [],
+            decision: Decision.clarify,
+            confidence: 0.60,
+            spoken: "I don't have a ${m.classDisplay} ${m.instance}. "
+                "I have ${m.candidates.join(', ')}.",
+            layer: 'phonetic',
+            viaPhoneticRescue: true,
+          );
+        } else {
+          // Class heard, instance not: e.g. `also get` -> which socket?
+          final r = parseShapes(
+              home,
+              _rewriteWith(
+                  rawTokens, [m.classDisplay], m.tokenStart, m.tokenEnd),
+              viaPhonetic: true);
+          if (r.decision != Decision.reject) return r;
+          return ParsedCommand(
+            action: VoiceAction.unknown,
+            devices: m.candidates,
+            decision: Decision.clarify,
+            confidence: 0.60,
+            spoken: _didYouMean(m),
+            layer: 'phonetic',
+            viaPhoneticRescue: true,
+          );
+        }
+      }
+    }
+
+    // 6. reject — in the app, the semantic fallback goes here.
+    return ParsedCommand.reject(utterance);
+  }
+
+  /// The async entry point the app actually calls: parse, and on
+  /// reject give the semantic fallback its one chance.
+  Future<ParsedCommand> parseWithFallback(String utterance) async {
+    final direct = parse(utterance);
+    if (direct.decision != Decision.reject) return direct;
+    if (onUnknown != null) {
+      final rescued = await onUnknown!(utterance);
+      if (rescued != null && rescued.decision != Decision.reject) {
+        return ParsedCommand(
+          action: rescued.action,
+          devices: rescued.devices,
+          decision: rescued.decision,
+          confidence: rescued.confidence,
+          spoken: rescued.spoken,
+          reportFilter: rescued.reportFilter,
+          reportCount: rescued.reportCount,
+          layer: 'semantic',
+        );
+      }
+    }
+    return direct;
+  }
+
+  String _didYouMean(DeviceMatch m) => m.candidates.length == 1
+      ? 'Did you mean ${m.candidates.first}?'
+      : 'Did you mean the ${m.classDisplay}? '
+          'Which one — ${m.candidates.join(', ')}?';
+
+  List<String> _rewriteWith(
+      List<String> tokens, List<String> replacement, int start, int end) {
+    return [
+      ...tokens.sublist(0, start),
+      ...replacement,
+      ...tokens.sublist(end),
+    ];
+  }
+}

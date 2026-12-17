@@ -26,6 +26,8 @@
     "clarification_completed": { "type": "boolean", "default": false },
     "repeat_needed": { "type": "boolean", "default": false },
     "executed": { "type": "boolean", "description": "The intended action actually ran." },
+    "layer": { "type": "string", "enum": ["grammar", "status", "phonetic", "semantic", "conversational", "reject"], "description": "Which NLU layer produced the outcome; v4 phonetic rescues must be tagged so their accuracy is measured apart." },
+    "viaPhoneticRescue": { "type": "boolean", "default": false },
     "notes": { "type": "string", "description": "Optional, must not contain transcript text." }
   },
   "additionalProperties": false
