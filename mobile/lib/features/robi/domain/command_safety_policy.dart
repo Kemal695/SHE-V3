@@ -95,6 +95,21 @@ class CommandSafetyPolicy {
   PolicyDecision decide(NluResult result) {
     final risk = riskOf(result);
 
+    // ---- A named device without an action ---------------------------------
+    // "socket three" heard perfectly (capture 2026-12-17) is not a rejection:
+    // Robi knows WHAT the user is talking about and is missing one word. Ask
+    // for the action — the one-word answer is slot-filled by the clarification
+    // resolver, so this branch can never execute anything on its own. A bare
+    // name is not permission to act.
+    if (result.isUnknown && result.devices.isNotEmpty && !result.isAmbiguous) {
+      return PolicyDecision(
+        decision: Decision.clarify,
+        risk: risk,
+        reason: 'device named, action missing',
+        question: '${_targetLabel(result)} — on or off?',
+      );
+    }
+
     // ---- Nothing understood ----------------------------------------------
     if (result.isUnknown) {
       return PolicyDecision(

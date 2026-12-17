@@ -503,6 +503,14 @@ class HandleUtterance {
             ClarifyField.device,
             decision.question ?? 'Which one?',
           );
+        } else if (result.isUnknown && result.devices.isNotEmpty) {
+          // A bare device name: the question is "on or off?" — a VALUE
+          // answer, not a yes/no confirmation, so "on" fills the action slot
+          // instead of authorising a pending one.
+          session.askClarification(
+            ClarifyField.action,
+            decision.question ?? 'On or off?',
+          );
         } else {
           session.askConfirmation(
             decision.question ?? 'Did you mean that?',

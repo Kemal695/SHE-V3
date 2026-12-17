@@ -95,6 +95,25 @@ ClarificationResolution resolveClarificationAnswer({
     );
   }
 
+  // ---- 0. A bare action word fills a MISSING action ----------------------
+  // "Socket three — on or off?" is answered with "on" (or "off", "open",
+  // "close", አብር, አጥፋ …). The pending parse named the device but carried no
+  // action, so this word IS the missing slot (capture 2026-12-17: users retry
+  // "socket three on" by saying just the name, and the follow-up answer is a
+  // single polarity word). Only applies while the action is genuinely
+  // missing — an "on" answered to "which device?" must fall through to the
+  // name-matching steps below, not execute.
+  if (pending.isUnknown) {
+    final action = _bareActionWord(t);
+    if (action != null) {
+      return ClarificationResolution(
+        result: _copyWith(pending, action: action),
+        namedTarget: true,
+        source: 'action(${action.name})',
+      );
+    }
+  }
+
   // ---- 1. An ordinal picks from the candidates Robi just listed ------------
   final ordinal = _ordinalIndex(t);
   if (ordinal != null && candidates.length > ordinal) {
@@ -260,6 +279,7 @@ bool _namesAnyTarget(NluResult r) =>
 
 NluResult _copyWith(
   NluResult r, {
+  VoiceAction? action,
   List<VoiceDevice>? devices,
   String? group,
   bool clearGroup = false,
@@ -273,7 +293,7 @@ NluResult _copyWith(
     transcript: r.transcript,
     normalized: r.normalized,
     language: r.language,
-    action: r.action,
+    action: action ?? r.action,
     devices: devices ?? r.devices,
     group: clearGroup ? null : (group ?? r.group),
     sceneId: clearScene ? null : (sceneId ?? r.sceneId),
@@ -330,6 +350,46 @@ bool _isOtherAnswer(String text) {
   // "other" alone, or "the other one/room". A longer sentence that merely
   // contains "other" is not an ordinal answer.
   return toks.length <= 4;
+}
+
+/// Words that may surround a bare polarity answer ("just on, please").
+const Set<String> _actionAnswerFillers = {
+  'please', 'just', 'it', 'the', 'turn', 'make', 'do', 'go', 'want', 'like',
+};
+
+/// Single words that mean ON when they are the whole answer.
+const Set<String> _answerOnWords = {
+  'on', 'open', 'start', 'begin', 'activate', 'resume',
+  // Amharic imperatives (same families as the parser's verb tables)
+  'አብር', 'አብሪ', 'አብሩ', 'አብሪው', 'አብራ', 'ክፈት', 'ክፈቱ', 'አስጀምር',
+};
+
+/// Single words that mean OFF when they are the whole answer.
+const Set<String> _answerOffWords = {
+  'off', 'close', 'stop', 'shut', 'kill', 'disable',
+  'አጥፋ', 'አጥፊ', 'አጥፉ', 'አጥፊው', 'ዝጋ', 'ዝጉ', 'አቁም',
+};
+
+/// The action a bare [t] conveys, or null when [t] is anything else.
+///
+/// "on", "just on please", "አብር" -> turnOn; "off", "shut" -> turnOff. Any
+/// other word (a device name, a number, a sentence fragment) returns null so
+/// the caller falls through to the name/ordinal/level steps — an answer that
+/// does not slot-fill is re-asked, never guessed.
+VoiceAction? _bareActionWord(String t) {
+  final toks = tokens(t);
+  if (toks.isEmpty) return null;
+  VoiceAction? found;
+  for (final tok in toks) {
+    if (_actionAnswerFillers.contains(tok)) continue;
+    final isOn = _answerOnWords.contains(tok);
+    final isOff = _answerOffWords.contains(tok);
+    if (!isOn && !isOff) return null; // some other word: not an action answer
+    if (isOn && found == VoiceAction.turnOff) return null; // contradictory
+    if (isOff && found == VoiceAction.turnOn) return null; // contradictory
+    found = isOn ? VoiceAction.turnOn : VoiceAction.turnOff;
+  }
+  return found;
 }
 
 VoiceGroup? _bestGroupName(String text, List<VoiceGroup> groups) {

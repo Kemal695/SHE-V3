@@ -190,6 +190,36 @@ class CommandNlu {
       }
     }
 
+    // ---- A bare device name: a target WAS named, no action was ----------
+    // Capture 2026-12-17: "socket three" and "bedroom light" were heard
+    // perfectly and still rejected, because a bare name carries no verb.
+    // Surface the confident, unambiguous match so the safety policy can ask
+    // "on or off?" — a one-word answer then fills the action through the
+    // clarification resolver. This never executes anything by itself: a bare
+    // name is not permission to act.
+    if (intent.isUnknown && !intent.fromCustom) {
+      final scored = scoreDevices(transcript, devices);
+      if (scored.isNotEmpty) {
+        final best = scored.first;
+        final runnerUp = scored.length > 1 ? scored[1].score : 0.0;
+        if (best.score >= 0.8 && best.score - runnerUp > 0.05) {
+          final named = [
+            for (final m in scored)
+              if (m.score >= 0.8) m.device,
+          ];
+          return NluResult(
+            transcript: transcript,
+            normalized: normalized,
+            language: language,
+            action: VoiceAction.unknown,
+            devices: named,
+            deviceType: _deviceTypeOfName(named.first),
+            confidence: best.score,
+          );
+        }
+      }
+    }
+
     return NluResult(
       transcript: transcript,
       normalized: normalized,
@@ -224,6 +254,11 @@ class CommandNlu {
     }
     final device = intent.device;
     if (device == null) return null;
+    return _deviceTypeOfName(device);
+  }
+
+  /// The device-type prefix of a stored channel name ("Socket 3" -> socket).
+  String? _deviceTypeOfName(VoiceDevice device) {
     final name = device.deviceName.toLowerCase();
     if (name.startsWith('light')) return 'light';
     if (name.startsWith('socket')) return 'socket';
