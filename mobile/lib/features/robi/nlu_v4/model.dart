@@ -37,8 +37,10 @@ class Device {
       name.toLowerCase().split(RegExp(r'\s+'));
 }
 
-// The live-capture fixture lives in test/features/robi/nlu_v4/fixtures.dart —
-// test data must not ship in the app.
+// The live-capture fixtures live in test/features/robi/nlu_v4/fixtures.dart —
+// test data must not ship in the app (v5 package carried them in lib; removed
+// here to keep the repo convention).
+
 /// The result of parsing one recogniser transcript.
 class ParsedCommand {
   final VoiceAction action;

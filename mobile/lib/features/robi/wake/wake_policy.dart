@@ -178,12 +178,19 @@ class WakePolicy {
     this.missPromptAfter = 3,
     this.asrErrorPromptAfter = 2,
     this.historyLimit = 500,
+    WakeStatsLog? statsLog,
     DateTime Function()? now,
   })  : assert(baseSensitivity > 0 && baseSensitivity <= 1),
         assert(maxSensitivity >= baseSensitivity && maxSensitivity <= 1),
         assert(step > 0),
+        _statsLog = statsLog,
         _now = now ?? DateTime.now,
         sensitivity = baseSensitivity;
+
+  /// Session-scoped log that outlives the voice screen. Capture #7 lost the
+  /// aggregate because `VoiceScreen.dispose()` cleared the policy history —
+  /// the final `wake_stats` row covered only the last 12 attempts.
+  final WakeStatsLog? _statsLog;
 
   /// Starting sensitivity. 0.55 is a normal "cautious" default; the ladder
   /// does the work from here.
@@ -236,7 +243,7 @@ class WakePolicy {
     final now = at ?? _now();
     switch (outcome) {
       case WakeOutcome.detected:
-        _history.add(WakeAttempt(
+        _record(WakeAttempt(
           at: now,
           outcome: outcome,
           sensitivity: sensitivity,
@@ -262,7 +269,7 @@ class WakePolicy {
         _episodeAttempt++;
         final raised = sensitivity < maxSensitivity;
         sensitivity = _clamp(sensitivity + step);
-        _history.add(WakeAttempt(
+        _record(WakeAttempt(
           at: now,
           outcome: outcome,
           sensitivity: sensitivity,
@@ -280,7 +287,7 @@ class WakePolicy {
       case WakeOutcome.asrError:
         consecutiveAsrErrors++;
         _episodeAttempt++;
-        _history.add(WakeAttempt(
+        _record(WakeAttempt(
           at: now,
           outcome: outcome,
           sensitivity: sensitivity,
@@ -295,7 +302,7 @@ class WakePolicy {
         );
 
       case WakeOutcome.falseWake:
-        _history.add(WakeAttempt(
+        _record(WakeAttempt(
           at: now,
           outcome: outcome,
           sensitivity: sensitivity,
@@ -328,4 +335,93 @@ class WakePolicy {
     if (value > maxSensitivity) return maxSensitivity;
     return value;
   }
+
+  void _record(WakeAttempt attempt) {
+    _history.add(attempt);
+    if (_history.length > historyLimit) _history.removeAt(0);
+    _statsLog?.add(attempt);
+  }
+}
+
+/// Session-scoped attempt log that outlives the voice screen.
+///
+/// Capture #7: `VoiceScreen.dispose()` called `endSession()`, which cleared
+/// the policy history, so the final `wake_stats` row described only the last
+/// 12 attempts (0.714) while the raw rows said 5/8 (0.625). The app owns one
+/// of these for the life of the process and passes it to [WakePolicy]; the
+/// screen may come and go, the numbers do not.
+class WakeStatsLog {
+  WakeStatsLog({this.limit = 5000});
+
+  final int limit;
+  final List<WakeAttempt> _attempts = [];
+
+  void add(WakeAttempt attempt) {
+    _attempts.add(attempt);
+    if (_attempts.length > limit) _attempts.removeAt(0);
+  }
+
+  int get length => _attempts.length;
+
+  List<WakeAttempt> get attempts => List.unmodifiable(_attempts);
+
+  WakeStats get stats => WakeStats.of(_attempts);
+
+  /// The aggregate row the capture report reads. Kept as a map so the app can
+  /// write it straight into its JSONL.
+  Map<String, Object?> toJson() => {
+        'attempts': stats.attempts,
+        'detected': stats.detected,
+        'misses': stats.misses,
+        'asr_errors': stats.asrErrors,
+        'false_wakes': stats.falseWakes,
+        'episodes': stats.episodes,
+        'first_attempt_wakes': stats.firstAttemptWakes,
+        'first_attempt_wake_rate': double.parse(
+            stats.firstAttemptWakeRate.toStringAsFixed(3)),
+        'attempts_per_wake': stats.detected == 0
+            ? null
+            : double.parse(stats.attemptsPerWake.toStringAsFixed(3)),
+      };
+
+  void reset() => _attempts.clear();
+}
+
+/// The wake-outcome rule, written once so the app cannot get it wrong.
+///
+/// Capture #7: 3 of 19 `wake` rows were logged as `falseWake`, and all three
+/// were **correct status reports** (`tell me my device status` -> `You have
+/// 24 devices...`). The app's rule was "the assistant said something that is
+/// not the honest fallback line", which turned every real answer into a false
+/// wake and pushed the measured false-wake rate to 18/hour. The correct rule
+/// is narrower: a false wake is a detector firing followed by the fallback
+/// line — the sentence that means "I heard a wake word but I did not
+/// understand a command".
+class WakeClassifier {
+  const WakeClassifier({required this.fallbackLine});
+
+  /// The exact line the assistant speaks when a wake produced no command.
+  final String fallbackLine;
+
+  WakeOutcome classify({
+    required bool detectorFired,
+    String? spokenAnswer,
+    bool recognizerError = false,
+  }) {
+    if (recognizerError) return WakeOutcome.asrError;
+    if (!detectorFired) return WakeOutcome.miss;
+    if (spokenAnswer == null) return WakeOutcome.detected;
+    return _sameLine(spokenAnswer, fallbackLine)
+        ? WakeOutcome.falseWake
+        : WakeOutcome.detected;
+  }
+
+  /// Punctuation, case and spacing do not make a different sentence.
+  static bool _sameLine(String a, String b) =>
+      _squash(a) == _squash(b);
+
+  static String _squash(String s) => s
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^a-z0-9]'), '')
+      .trim();
 }

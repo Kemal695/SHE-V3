@@ -1,0 +1,372 @@
+/// The assistant session — the layer that makes Robi feel like one assistant
+/// rather than a parser.
+///
+/// Capture #7 listed four failures the customer hit in ten minutes. Two were
+/// grammar (fixed in `nlu/`), one was telemetry (fixed in `wake/`), and the
+/// rest were conversation: a clarification that did not survive its answer, a
+/// report repeated verbatim, a command executed when the device was already in
+/// that state. This file owns that conversation state.
+///
+/// What it adds on top of [RobiNluV4.parse]:
+///
+/// 1. **The clarification round** ([ClarificationSession]): `socket` ->
+///    `which socket?` -> `socket two` -> `on or off?` -> `on` executes.
+/// 2. **Pronouns**: `turn it off` refers to the device the customer just
+///    named. No more "I heard 'turn it off' but didn't understand it".
+/// 3. **Idempotent commands**: `turn on socket two` when Socket 2 is already
+///    on answers "Socket 2 is already on" instead of queueing a no-op.
+/// 4. **No verbatim repeat**: the same whole-home report twice in 30 seconds
+///    gets "Nothing has changed since I last checked", not 24 device names.
+/// 5. **Short confirmations**: an execution speaks one short line
+///    (`Socket 2 on.`), which is what makes an assistant feel responsive
+///    instead of silent.
+library;
+
+import '../nlu_v4/clarification.dart';
+import '../nlu_v4/model.dart';
+import '../nlu_v4/nlu.dart';
+
+/// What the app should do with one user turn.
+class AssistantTurn {
+  const AssistantTurn({
+    required this.command,
+    required this.spoken,
+    required this.layer,
+    this.rewritten = false,
+  });
+
+  /// The final command: speak [spoken], and execute when
+  /// `command.decision == Decision.execute`.
+  final ParsedCommand command;
+
+  /// The line to speak. Null means stay silent.
+  final String? spoken;
+
+  /// Which layer produced the answer (`grammar`, `status`, `clarification`,
+  /// `assistant`, ...).
+  final String layer;
+
+  /// True when the assistant rewrote the utterance (pronoun or clarification)
+  /// before parsing — the JSONL row should say so.
+  final bool rewritten;
+
+  bool get execute => command.decision == Decision.execute;
+
+  @override
+  String toString() => 'AssistantTurn(${command.action.name}, '
+      '${command.decision.name}, layer=$layer, speak=${spoken ?? '-'})';
+}
+
+class RobiAssistant {
+  RobiAssistant({
+    required List<Device> home,
+    RobiNluV4? nlu,
+    ClarificationSession? clarifications,
+    this.repeatWindow = const Duration(seconds: 30),
+    DateTime Function()? now,
+  }) {
+    // The assistant owns its copy: an executed command is applied to it at
+    // once, so the report that follows a turn-on is truthful even before
+    // the backend round-trip lands (capture #5/#6: "None is on" 24 s after
+    // Socket 2 was switched on).
+    _home = List.of(home);
+    this.nlu = nlu ?? RobiNluV4(_home);
+    this.clarifications =
+        clarifications ?? ClarificationSession(home: _home);
+    _now = now ?? DateTime.now;
+  }
+
+  late final List<Device> _home;
+
+  /// The assistant's view of the home. Refresh it from the live providers
+  /// with [syncHome] whenever the app has fresher state.
+  List<Device> get home => List.unmodifiable(_home);
+
+  late final RobiNluV4 nlu;
+  late final ClarificationSession clarifications;
+
+  /// How long an identical whole-home report stays "already answered".
+  final Duration repeatWindow;
+  late final DateTime Function() _now;
+
+  List<String> lastDevices = const [];
+  String? _lastReport;
+  DateTime? _lastReportAt;
+  bool _hintSpoken = false;
+
+  /// True while a question is waiting for its answer.
+  bool get awaitingAnswer => clarifications.isOpen;
+
+  /// Handles one utterance and returns what to do.
+  AssistantTurn handle(String utterance, {bool fromWake = false}) {
+    final trimmed = utterance.trim();
+    if (trimmed.isEmpty) {
+      return AssistantTurn(
+        command: ParsedCommand.reject(trimmed),
+        spoken: null,
+        layer: 'assistant',
+      );
+    }
+
+    var text = _resolvePronouns(trimmed);
+    final rewritten = text != trimmed;
+
+    // 1. An open clarification gets the first chance to answer.
+    if (clarifications.isOpen) {
+      final answered = clarifications.answer(text);
+      if (answered != null) {
+        if (answered.decision == Decision.execute) {
+          lastDevices = List<String>.from(answered.devices);
+          // A clarification answer is still an executed command: apply it to
+          // the assistant's home so the next idempotency check and report are
+          // truthful (the reference package missed this branch).
+          if (_isPowerAction(answered.action)) _applyLocally(answered);
+          clarifications.clear();
+        }
+        return AssistantTurn(
+          command: answered,
+          spoken: answered.spoken ??
+              (answered.decision == Decision.execute
+                  ? _confirmation(answered)
+                  : null),
+          layer: 'clarification',
+          rewritten: true,
+        );
+      }
+    }
+
+    // 2. Normal parse.
+    final command = nlu.parse(text);
+
+    // 2a. A status report is not read twice in half a minute. This runs
+    //     before the execute branch because v4 models a report as
+    //     `execute` (the app refreshes state and speaks) — the repeat
+    //     short-circuits the second reading only.
+    if (command.layer == 'status' && command.spoken != null) {
+      final now = _now();
+      final repeat = _lastReport == command.spoken &&
+          _lastReportAt != null &&
+          now.difference(_lastReportAt!) < repeatWindow;
+      _lastReport = command.spoken;
+      _lastReportAt = now;
+      if (repeat) {
+        const short = 'Nothing has changed since I last checked.';
+        return AssistantTurn(
+          command: ParsedCommand(
+            action: command.action,
+            devices: command.devices,
+            decision: Decision.respond,
+            confidence: command.confidence,
+            spoken: short,
+            layer: 'assistant',
+          ),
+          spoken: short,
+          layer: 'assistant',
+          rewritten: rewritten,
+        );
+      }
+    }
+
+    if (command.decision == Decision.clarify) {
+      _ask(command);
+      return AssistantTurn(
+        command: command,
+        spoken: command.spoken,
+        layer: command.layer,
+        rewritten: rewritten,
+      );
+    }
+
+    if (command.decision == Decision.execute) {
+      clarifications.clear();
+      final already = _alreadyInState(command);
+      if (already != null) {
+        return AssistantTurn(
+          command: ParsedCommand(
+            action: command.action,
+            devices: command.devices,
+            decision: Decision.respond,
+            confidence: command.confidence,
+            spoken: already,
+            layer: 'assistant',
+          ),
+          spoken: already,
+          layer: 'assistant',
+          rewritten: rewritten,
+        );
+      }
+      // Only a power action remembers its targets: a status report names
+      // every device, and "turn it off" must not mean all 24.
+      if (_isPowerAction(command.action)) {
+        _applyLocally(command);
+        lastDevices = List<String>.from(command.devices);
+      }
+      return AssistantTurn(
+        command: command,
+        spoken: command.spoken ?? _confirmation(command),
+        layer: command.layer,
+        rewritten: rewritten,
+      );
+    }
+
+    if (command.decision == Decision.execute ||
+        command.decision == Decision.respond) {
+      clarifications.clear();
+    }
+
+    // A rejected utterance gets one helpful hint per session: a premium
+    // assistant says what it CAN do, not only that it failed.
+    if (command.decision == Decision.reject && !_hintSpoken) {
+      _hintSpoken = true;
+      const hint = " I can switch lights and sockets, or tell you what's on. "
+          "Try 'turn on socket two'.";
+      return AssistantTurn(
+        command: ParsedCommand(
+          action: command.action,
+          devices: command.devices,
+          decision: Decision.reject,
+          confidence: command.confidence,
+          spoken: '${command.spoken}$hint',
+          layer: command.layer,
+        ),
+        spoken: '${command.spoken}$hint',
+        layer: 'assistant',
+        rewritten: rewritten,
+      );
+    }
+
+    return AssistantTurn(
+      command: command,
+      spoken: command.spoken,
+      layer: command.layer,
+      rewritten: rewritten,
+    );
+  }
+
+  /// Ends the conversation (app backgrounded, screen closed). Keeps
+  /// [lastDevices] — "turn it off" after reopening still refers to something —
+  /// but drops an unanswered question.
+  void endSession() {
+    clarifications.clear();
+    _lastReport = null;
+    _lastReportAt = null;
+  }
+
+  // --- helpers ----------------------------------------------------------
+
+  void _ask(ParsedCommand command) {
+    final devices = command.devices;
+    String? classWord;
+    if (devices.length > 1) {
+      final firstTokens = devices
+          .map((d) => d.toLowerCase().split(RegExp(r'\s+')).first)
+          .toSet();
+      if (firstTokens.length == 1) classWord = firstTokens.first;
+    }
+    clarifications.ask(PendingClarification(
+      devices: devices,
+      action: command.action,
+      question: command.spoken ?? 'Which one?',
+      classWord: classWord,
+    ));
+  }
+
+  /// Replaces `it` / `that` / `them` with the devices the customer just named.
+  String _resolvePronouns(String utterance) {
+    if (lastDevices.isEmpty) return utterance;
+    final target = lastDevices.join(' and ');
+    var text = utterance;
+
+    // `turn it off` -> `turn off <device>` (the grammar's verb-first shape).
+    text = text.replaceAllMapped(
+      RegExp(r'\b(turn|switch|put)\s+it\s+(on|off)\b', caseSensitive: false),
+      (m) => '${m[1]} ${m[2]} $target',
+    );
+    // `it on` / `that off` -> `<device> on` / `<device> off`.
+    text = text.replaceAllMapped(
+      RegExp(r'\b(it|that)\s+(on|off)\b', caseSensitive: false),
+      (m) => '$target ${m[2]}',
+    );
+    // A bare `it` / `that` / `them` in a short utterance.
+    if (RegExp(r'\b(it|that|them)\b', caseSensitive: false).hasMatch(text)) {
+      text = text.replaceAllMapped(
+        RegExp(r'\b(it|that|them)\b', caseSensitive: false),
+        (_) => target,
+      );
+    }
+    return text;
+  }
+
+  /// "Socket 2 is already on." — or null when the command should execute.
+  String? _alreadyInState(ParsedCommand command) {
+    final want = command.action == VoiceAction.turnOn ||
+        command.action == VoiceAction.turnOnGroup;
+    final isOffCommand = command.action == VoiceAction.turnOff ||
+        command.action == VoiceAction.turnOffGroup;
+    if (!want && !isOffCommand) return null;
+
+    final targets = <Device>[];
+    for (final name in command.devices) {
+      final matches = _home.where((d) => d.name == name);
+      if (matches.isEmpty) return null;
+      targets.add(matches.first);
+    }
+
+    final allThere = targets.every((d) => d.isOn == want);
+    if (!allThere) return null;
+
+    if (targets.length == 1) {
+      return '${targets.first.name} is already ${want ? 'on' : 'off'}.';
+    }
+    return 'All ${targets.length} are already ${want ? 'on' : 'off'}.';
+  }
+
+  /// Applies an executed command to the assistant's copy of the home, so the
+  /// next report and the next idempotency check see the change immediately.
+  void _applyLocally(ParsedCommand command) {
+    final on = command.action == VoiceAction.turnOn ||
+        command.action == VoiceAction.turnOnGroup;
+    final off = command.action == VoiceAction.turnOff ||
+        command.action == VoiceAction.turnOffGroup;
+    if (!on && !off) return;
+    for (var i = 0; i < _home.length; i++) {
+      final d = _home[i];
+      if (!command.devices.contains(d.name)) continue;
+      _home[i] = Device(d.name, isOn: on, brightness: d.brightness);
+    }
+  }
+
+  /// Replaces the assistant's home with fresher state from the app's live
+  /// providers. Call it after a backend refresh, not before every utterance.
+  void syncHome(List<Device> fresh) {
+    _home
+      ..clear()
+      ..addAll(fresh);
+  }
+
+  static bool _isPowerAction(VoiceAction action) =>
+      action == VoiceAction.turnOn ||
+      action == VoiceAction.turnOff ||
+      action == VoiceAction.turnOnGroup ||
+      action == VoiceAction.turnOffGroup ||
+      action == VoiceAction.setBrightness;
+
+  String _confirmation(ParsedCommand command) {
+    switch (command.action) {
+      case VoiceAction.turnOn:
+        return '${command.devices.first} on.';
+      case VoiceAction.turnOff:
+        return '${command.devices.first} off.';
+      case VoiceAction.turnOnGroup:
+      case VoiceAction.turnOffGroup:
+        final on = command.action == VoiceAction.turnOnGroup;
+        return command.devices.length == 1
+            ? '${command.devices.first} ${on ? 'on' : 'off'}.'
+            : '${on ? 'On' : 'Off'}: ${command.devices.length} devices.';
+      case VoiceAction.setBrightness:
+        return '${command.devices.first} set.';
+      default:
+        return 'Done.';
+    }
+  }
+}

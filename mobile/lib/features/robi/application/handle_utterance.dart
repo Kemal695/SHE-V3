@@ -27,6 +27,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../assistant/robi_assistant.dart';
 import '../data/semantic_intent_resolver.dart';
 import '../data/voice_diagnostics.dart';
 import '../data/amharic_normalizer.dart';
@@ -83,6 +84,11 @@ class HandleUtterance {
   /// "turn on the bedroom light". See AssistantMemory.
   // ignore: prefer_final_fields
   AssistantMemory _memory = const AssistantMemory();
+
+  /// Robi Assistant v5: ONE session for the process. Owns the clarification
+  /// round, pronouns, idempotency and short confirmations (PORT-SPEC §1).
+  /// Recreating it per utterance is how the `soket 2` → `on` answer was lost.
+  final RobiAssistant _assistant = RobiAssistant(home: const []);
 
   /// The last executed, invertible action — what "undo" reverses. One slot,
   /// short TTL, cleared after use: undo is a convenience, not a history.
@@ -418,6 +424,56 @@ class HandleUtterance {
     final quick = await _v4QuickResponse(
         transcript, ctx, homeId, latinDeviceTokens);
     if (quick != null) return quick;
+
+    // Robi Assistant v5: one session owns the clarification round and the
+    // last devices. Refresh its home only from the context we already loaded;
+    // between refreshes it applies executed commands locally so a report is
+    // truthful (PORT-SPEC §1).
+    if (latinDeviceTokens) {
+      _assistant.syncHome(_v4Home(ctx, homeId));
+      final turn = _assistant.handle(transcript);
+      VoiceLog.log('assistant: layer=${turn.layer} rewritten=${turn.rewritten} '
+          'decision=${turn.command.decision}');
+      if (turn.command.decision == v4model.Decision.clarify ||
+          (turn.command.decision == v4model.Decision.respond &&
+              turn.spoken != null &&
+              turn.spoken!.isNotEmpty)) {
+        return _outcome(
+          intent: VoiceIntent(
+            action: VoiceAction.unknown,
+            confidence: turn.command.confidence,
+          ),
+          message: turn.spoken ?? 'Did you mean that?',
+          suggestions: turn.command.decision == v4model.Decision.clarify
+              ? turn.command.devices
+              : const [],
+          awaitingAnswer:
+              turn.command.decision == v4model.Decision.clarify,
+          candidates: turn.command.devices,
+        );
+      }
+      if (turn.execute) {
+        final outcome = await _v4Rescue(
+          transcript,
+          ctx,
+          homeId,
+          latinDeviceTokens,
+          parsed: turn.command,
+        );
+        if (outcome != null) {
+          final spoken = turn.spoken;
+          if (spoken == null || spoken.isEmpty) return outcome;
+          return (
+            intent: outcome.intent,
+            message: spoken,
+            suggestions: outcome.suggestions,
+            awaitingAnswer: false,
+            candidates: outcome.candidates,
+          );
+        }
+      }
+    }
+
     final t0 = DateTime.now();
     var result = commandNlu.interpret(
       transcript,
@@ -529,7 +585,7 @@ class HandleUtterance {
     // and every device defaulted to off: capture #6 kept answering "None is
     // on" after Socket 2 was switched on. Read the same live provider the UI
     // watches, bounded, and fall back to the snapshot if it is slow/offline.
-    if (reply.layer == 'status') {
+    if (reply.layer == 'status' || reply.layer == 'complaint') {
       final live = await _liveV4Home(ctx, home);
       if (live != null) {
         reply = v4.RobiNluV4(live).parseSpeakOnly(transcript) ?? reply;
@@ -628,12 +684,13 @@ class HandleUtterance {
     String transcript,
     VoiceContext ctx,
     String homeId,
-    bool latinDeviceTokens,
-  ) async {
+    bool latinDeviceTokens, {
+    v4model.ParsedCommand? parsed,
+  }) async {
     if (!latinDeviceTokens) return null;
 
     final home = _v4Home(ctx, homeId);
-    final parsed = v4.RobiNluV4(home).parse(transcript);
+    parsed ??= v4.RobiNluV4(home).parse(transcript);
     if (parsed.decision == v4model.Decision.reject) return null;
     VoiceLog.log('v4: layer=${parsed.layer} '
         'phonetic=${parsed.viaPhoneticRescue} action=${parsed.action}');

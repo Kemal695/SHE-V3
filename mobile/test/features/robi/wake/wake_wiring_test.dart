@@ -5,7 +5,7 @@ import 'package:she_mobile/features/robi/wake/wake_policy.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  group('headless transcript confirmation (PORT-SPEC §1.4)', () {
+  group('wake word and transcript confirmation (PORT-SPEC §1.4)', () {
     late RobiWakeController controller;
     setUp(() => controller = RobiWakeController());
 
@@ -15,65 +15,57 @@ void main() {
         'Ruby turn off socket two',
         'Robi',
       ]) {
-        expect(
-          controller.classifyTranscript(t, handledCommand: false),
-          WakeOutcome.detected,
-          reason: t,
-        );
+        expect(controller.matcher.match(t), isNotNull, reason: t);
       }
     });
 
     test('a command after the detector fired is a confirmed wake', () {
       expect(
-        controller.classifyTranscript('turn on the light', handledCommand: true),
+        controller.classify(detectorFired: true, spokenAnswer: null),
         WakeOutcome.detected,
       );
       expect(
-        controller.classifyTranscript('is socket five on', handledCommand: true),
+        controller.classify(
+            detectorFired: true, spokenAnswer: 'You have 24 devices.'),
         WakeOutcome.detected,
       );
-    });
-
-    test('speech that is neither the wake word nor a command is a false wake',
-        () {
-      for (final t in [
-        'hey siri',
-        'socket two',
-        'tell me my home status',
-        'ISO 5 device on',
-      ]) {
-        expect(
-          controller.classifyTranscript(t, handledCommand: false),
-          WakeOutcome.falseWake,
-          reason: t,
-        );
-      }
     });
   });
 
-  group('a v4 quick reply is handled even though its intent is unknown', () {
+  group('v5 classifier: only the fallback line is a false wake', () {
     test('a status report counts as a confirmed wake, not a false wake', () {
       final controller = RobiWakeController();
-      final handled = controller.isHandledOutcome(
-        intentKnown: false,
-        message: 'You have 24 devices. 1 is on: Socket 4.',
+      final outcome = controller.classify(
+        detectorFired: true,
+        spokenAnswer: 'You have 24 devices. 1 is on: Socket 4.',
       );
-      expect(handled, isTrue);
+      expect(outcome, WakeOutcome.detected);
+    });
+
+    test('the honest fallback line is the only false wake', () {
+      final controller = RobiWakeController();
       expect(
-        controller.classifyTranscript('tell me my home status',
-            handledCommand: handled),
-        WakeOutcome.detected,
+        controller.classify(
+            detectorFired: true, spokenAnswer: WakePolicy.asrErrorPrompt),
+        WakeOutcome.falseWake,
+      );
+      expect(
+        controller.classify(
+            detectorFired: true,
+            spokenAnswer: '${WakePolicy.asrErrorPrompt}!'),
+        WakeOutcome.falseWake,
       );
     });
 
-    test('the honest fallback line is still unhandled', () {
+    test('a recogniser error wins over the other signals', () {
       final controller = RobiWakeController();
       expect(
-        controller.isHandledOutcome(
-          intentKnown: false,
-          message: 'I did not understand that. I heard "socket two".',
+        controller.classify(
+          detectorFired: true,
+          spokenAnswer: 'You have 24 devices.',
+          recognizerError: true,
         ),
-        isFalse,
+        WakeOutcome.asrError,
       );
     });
   });

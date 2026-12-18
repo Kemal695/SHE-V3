@@ -34,15 +34,14 @@ ParsedCommand? parseStatusReport(String utterance, List<Device> home) {
   if (t.isEmpty) return null;
   final words = t.split(' ');
 
-  // A complaint ABOUT a previous report is not a report request. Capture #6:
-  // `you telling me my home status is incorrect` contains "home" and
-  // "status" and was answered with the same report again. Veto meta
-  // statements so they reach the honest fallback instead.
-  // Capture #7 added `update my home status correctly` (a meta complaint
-  // about a previous report) — "correctly" is the same complaint family.
-  if (RegExp(r'\b(incorrect|wrong|correctly)\b|you\s+(told|telling|said)\b')
-      .hasMatch(t)) {
-    return null;
+  // -- complaint veto FIRST (capture #6 row 10, capture #7 item 3).
+  //    `you telling me my home status is incorrect` contains the words
+  //    `home status`, so every shape below would answer a complaint with
+  //    the very answer being complained about. A statement ABOUT the
+  //    report is not a request for the report: acknowledge, re-read, and
+  //    say the data is fresh.
+  if (_complaint.hasMatch(t) && _statusWord.hasMatch(t)) {
+    return _acknowledgedReport(home);
   }
 
   // -- shape: <ask> ... which/all/every ... device[s] [is/are] [on/off]
@@ -162,6 +161,35 @@ ParsedCommand _report(List<Device> home, String? filter,
 
 String _join(List<String> names) =>
     names.length == 1 ? names.first : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
+
+/// Words that mark a statement ABOUT the report rather than a request for it.
+/// `correctly` is here because capture #7 heard `update my home status
+/// correctly` — a complaint, not a report request.
+final _complaint = RegExp(
+  r'\b(incorrect|wrong|not right|not correct|correctly|lying|lie|lied|'
+  r'mistake|stale|outdated|fix it|fix that|fix your)\b',
+);
+
+/// The status family, so `the weather is wrong` stays out of scope.
+final _statusWord = RegExp(r'\b(status|stats|state|report)\b');
+
+/// A complaint is answered with an apology and a report the assistant has
+/// just re-read — never with the same sentence the customer is complaining
+/// about. `Decision.respond` keeps it speak-only: a complaint never toggles.
+ParsedCommand _acknowledgedReport(List<Device> home) {
+  final report = _report(home, null);
+  return ParsedCommand(
+    action: VoiceAction.queryState,
+    devices: report.devices,
+    decision: Decision.respond,
+    confidence: 0.90,
+    spoken: "Sorry about that. I've re-read your devices just now. "
+        '${report.spoken}',
+    reportFilter: report.reportFilter,
+    reportCount: report.reportCount,
+    layer: 'complaint',
+  );
+}
 
 String _normalise(String utterance) => utterance
     .toLowerCase()

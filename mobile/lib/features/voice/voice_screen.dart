@@ -845,12 +845,9 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
       // too. Recorded once per capture.
       if (_wakeSession && !_attemptRecorded) {
         _attemptRecorded = true;
-        final outcome = RobiWakeController.instance.classifyTranscript(
-          transcript,
-          handledCommand: RobiWakeController.instance.isHandledOutcome(
-            intentKnown: !result.intent.isUnknown,
-            message: result.message,
-          ),
+        final outcome = RobiWakeController.instance.classify(
+          detectorFired: true,
+          spokenAnswer: result.message,
         );
         await RobiWakeController.instance.record(outcome, transcript: transcript);
       }

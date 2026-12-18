@@ -17,6 +17,7 @@
 // =============================================================================
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -30,6 +31,7 @@ import '../device_detail/node_service.dart';
 import '../robi/data/robi_tts.dart';
 import '../robi/data/voice_diagnostics.dart';
 import '../robi/domain/assistant_intelligence.dart';
+import '../robi/wake/mic_session.dart';
 import 'voice_service.dart';
 
 /// Routes where the dock must not float: the voice screen already owns the
@@ -253,49 +255,64 @@ class _DockLayerState extends ConsumerState<_DockLayer> {
       return;
     }
 
-    await robiWake.pause();
+    // Capture #7 had zero push-to-talk sessions and no log of where the path
+    // stopped. Run the real chain through MicSessionProbe and write one
+    // `mic_probe` JSONL row naming the step that failed (PORT-SPEC §5).
+    final service = ref.read(voiceServiceProvider);
+    final firstResult = Completer<Object?>();
+    _sessionActive = true;
+    final probe = MicSessionProbe(
+      entitled: () async => ents == null || ents.allows('voice.manual_control'),
+      permissionGranted: () async => availability.available,
+      recognizerReady: () async => !service.isListening,
+      pauseWake: () => robiWake.pause(),
+      startRecognizer: () => service.startListening(
+        pushToTalk: true,
+        onResult: (text, isFinal, _) {
+          if (!firstResult.isCompleted) firstResult.complete(text);
+          if (isFinal) {
+            _gotFinal = true;
+            _sessionActive = false;
+            _run(text);
+          }
+        },
+        onError: (message, code) {
+          if (!firstResult.isCompleted) {
+            firstResult.completeError(StateError('$message (${code ?? '?'})'));
+          }
+          _lastAsrError = '$message (${code ?? '?'})';
+          VoiceLog.log('asr_error: $_lastAsrError');
+          VoiceDiagnostics.traceError('asr_error', _lastAsrError!);
+        },
+        onDone: () {
+          if (!mounted) return;
+          final wasActive = _sessionActive;
+          _sessionActive = false;
+          if (_listening) setState(() => _listening = false);
+          unawaited(robiWake.resume());
+          if (wasActive && !_gotFinal && !_cancelRequested) {
+            if (_lastAsrError != null) {
+              VoiceLog.log('asr_error: capture ended with nothing heard '
+                  '($_lastAsrError)');
+            }
+            _say(_asrFallbackLine, error: true);
+            unawaited(RobiTts.instance.speak(_asrFallbackLine));
+          }
+        },
+      ),
+      awaitFirstResult: (timeout) => firstResult.future.timeout(
+        timeout,
+        onTimeout: () => null,
+      ),
+    );
+    final report = await probe.run();
+    VoiceLog.log(jsonEncode(report.toJson()));
     if (!mounted) return;
     if (!_held) {
       setState(() => _listening = false);
       unawaited(robiWake.resume());
       return;
     }
-
-    _sessionActive = true;
-    await ref.read(voiceServiceProvider).startListening(
-          pushToTalk: true,
-          onResult: (text, isFinal, _) {
-            if (isFinal) {
-              _gotFinal = true;
-              _sessionActive = false;
-              _run(text);
-            }
-          },
-          onError: (message, code) {
-            _lastAsrError = '$message (${code ?? '?'})';
-            VoiceLog.log('asr_error: $_lastAsrError');
-            VoiceDiagnostics.traceError('asr_error', _lastAsrError!);
-          },
-          onDone: () {
-            if (!mounted) return;
-            final wasActive = _sessionActive;
-            _sessionActive = false;
-            if (_listening) setState(() => _listening = false);
-            unawaited(robiWake.resume());
-            // Capture #5 row 1 showed the silent dead end: the recognizer
-            // errored and the user was told nothing. Speak the recovery line
-            // when a capture ends with no transcript (a drag-cancel or an
-            // already-delivered final stays quiet).
-            if (wasActive && !_gotFinal && !_cancelRequested) {
-              if (_lastAsrError != null) {
-                VoiceLog.log('asr_error: capture ended with nothing heard '
-                    '($_lastAsrError)');
-              }
-              _say(_asrFallbackLine, error: true);
-              unawaited(RobiTts.instance.speak(_asrFallbackLine));
-            }
-          },
-        );
   }
 
   Future<void> _endRecording() async {

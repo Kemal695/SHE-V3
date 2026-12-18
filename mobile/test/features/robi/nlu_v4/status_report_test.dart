@@ -155,17 +155,20 @@ void main() {
         'survives the PR #116 widening)', () {
       expect(parseStatusReport('socket one stats', home), isNull);
     });
-    test('a complaint about the report is not a report (capture #6)', () {
-      expect(
-          parseStatusReport(
-              'you telling me my home status is incorrect', home),
-          isNull);
-    });
-    test('a "correctly" complaint is not a report either (capture #7)', () {
-      expect(
-        parseStatusReport('update my home status correctly', home),
-        isNull,
-      );
-    });
+  });
+
+  group('a complaint about a report is acknowledged, not repeated', () {
+    for (final phrase in [
+      'you telling me my home status is incorrect',
+      'update my home status correctly',
+    ]) {
+      test(phrase, () {
+        final r = parseStatusReport(phrase, home);
+        expect(r, isNotNull);
+        expect(r!.decision, Decision.respond);
+        expect(r.spoken, contains("I've re-read your devices"));
+        expect(r.spoken, isNot(startsWith('You have')));
+      });
+    }
   });
 }
