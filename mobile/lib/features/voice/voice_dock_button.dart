@@ -28,6 +28,7 @@ import '../../core/voice/robi_wake.dart';
 import '../../l10n/app_localizations.dart';
 import '../device_detail/node_service.dart';
 import '../robi/data/robi_tts.dart';
+import '../robi/data/voice_diagnostics.dart';
 import '../robi/domain/assistant_intelligence.dart';
 import 'voice_service.dart';
 
@@ -121,6 +122,23 @@ class _DockLayerState extends ConsumerState<_DockLayer> {
 
   String? _homeId;
 
+  /// Spoken recovery line when a push-to-talk capture ends with nothing heard.
+  static const String _asrFallbackLine =
+      "I didn't hear you — hold the mic and try again.";
+
+  /// True once the current capture delivered a final transcript.
+  bool _gotFinal = false;
+
+  /// True from startListening until the session's onDone fires. Kept separate
+  /// from `_listening`, which the release handler clears immediately.
+  bool _sessionActive = false;
+
+  /// True when the capture was cancelled by dragging instead of released.
+  bool _cancelRequested = false;
+
+  /// Last recogniser error for the current capture, for the `asr_error` log.
+  String? _lastAsrError;
+
   @override
   void dispose() {
     _holdTimer?.cancel();
@@ -151,7 +169,10 @@ class _DockLayerState extends ConsumerState<_DockLayer> {
       _holdTimer?.cancel();
       _dragging = true;
       // Holding the button still while dragging would pin the mic open.
-      if (_listening) _endRecording();
+      if (_listening) {
+        _cancelRequested = true;
+        _endRecording();
+      }
     }
     if (_dragging) {
       setState(() {
@@ -195,6 +216,10 @@ class _DockLayerState extends ConsumerState<_DockLayer> {
   // ── the push-to-talk pipeline (same steps as the embedded hold button) ────
 
   Future<void> _beginRecording() async {
+    _gotFinal = false;
+    _cancelRequested = false;
+    _lastAsrError = null;
+    _sessionActive = false;
     setState(() => _listening = true);
 
     final availability = await ref.read(voiceAvailabilityProvider.future);
@@ -236,15 +261,39 @@ class _DockLayerState extends ConsumerState<_DockLayer> {
       return;
     }
 
+    _sessionActive = true;
     await ref.read(voiceServiceProvider).startListening(
           pushToTalk: true,
           onResult: (text, isFinal, _) {
-            if (isFinal) _run(text);
+            if (isFinal) {
+              _gotFinal = true;
+              _sessionActive = false;
+              _run(text);
+            }
+          },
+          onError: (message, code) {
+            _lastAsrError = '$message (${code ?? '?'})';
+            VoiceLog.log('asr_error: $_lastAsrError');
+            VoiceDiagnostics.traceError('asr_error', _lastAsrError!);
           },
           onDone: () {
             if (!mounted) return;
+            final wasActive = _sessionActive;
+            _sessionActive = false;
             if (_listening) setState(() => _listening = false);
             unawaited(robiWake.resume());
+            // Capture #5 row 1 showed the silent dead end: the recognizer
+            // errored and the user was told nothing. Speak the recovery line
+            // when a capture ends with no transcript (a drag-cancel or an
+            // already-delivered final stays quiet).
+            if (wasActive && !_gotFinal && !_cancelRequested) {
+              if (_lastAsrError != null) {
+                VoiceLog.log('asr_error: capture ended with nothing heard '
+                    '($_lastAsrError)');
+              }
+              _say(_asrFallbackLine, error: true);
+              unawaited(RobiTts.instance.speak(_asrFallbackLine));
+            }
           },
         );
   }

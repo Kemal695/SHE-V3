@@ -256,6 +256,7 @@ class CommandExecutor {
     );
     return _executeIntent(
       intent,
+      homeId: homeId,
       transcript: transcript,
       ctx: ctx,
       latinDeviceTokens: latinDeviceTokens,
@@ -275,6 +276,7 @@ class CommandExecutor {
     final ctx = await loadContext(homeId);
     return _executeIntent(
       intent,
+      homeId: homeId,
       transcript: '',
       ctx: ctx,
       latinDeviceTokens: true,
@@ -283,6 +285,7 @@ class CommandExecutor {
 
   Future<CommandResult> _executeIntent(
     VoiceIntent intent, {
+    required String homeId,
     required String transcript,
     required VoiceContext ctx,
     required bool latinDeviceTokens,
@@ -326,6 +329,12 @@ class CommandExecutor {
                 '${device.nodeId}|${device.deviceId}'));
           }
         }
+        // Keep the cached snapshot truthful for the next status report: the
+        // v4 report reads device states from it, and capture #5 showed the
+        // snapshot stayed all-off after a voice turn-on.
+        await patchDeviceSnapshotPower(homeId, {
+          for (final device in targets) '${device.nodeId}|${device.deviceId}': on,
+        });
         // The log is the only place a "only two of three switched" report can be
         // told apart from a parse that only found two.
         VoiceLog.log('exec: ${on ? 'On' : 'Off'} '
@@ -357,6 +366,7 @@ class CommandExecutor {
           // Offline: no group endpoint. Command each matching device.
           var sent = 0;
           var queued = 0;
+          final powerKeys = <String, bool>{};
           for (final d in ctx.devices) {
             if (!_inGroup(d, group)) continue;
             final outcome = await ref
@@ -368,12 +378,14 @@ class CommandExecutor {
                   label: '${d.label} · ${on ? 'On' : 'Off'}',
                   deviceName: d.deviceName,
                 );
+            powerKeys['${d.nodeId}|${d.deviceId}'] = on;
             if (outcome == SendOutcome.queued) {
               queued++;
             } else {
               sent++;
             }
           }
+          await patchDeviceSnapshotPower(homeId, powerKeys);
           return CommandResult(
             status: sent > 0 ? CommandStatus.sent : CommandStatus.queued,
             intent: intent,
@@ -387,6 +399,10 @@ class CommandExecutor {
           final res = await nodeService.setGroup(nodeId, group, on);
           total += res.drivenCount;
         }
+        await patchDeviceSnapshotPower(homeId, {
+          for (final d in ctx.devices)
+            if (_inGroup(d, group)) '${d.nodeId}|${d.deviceId}': on,
+        });
         return CommandResult(
           status: CommandStatus.sent,
           intent: intent,
@@ -461,6 +477,9 @@ class CommandExecutor {
             groupSent++;
           }
         }
+        await patchDeviceSnapshotPower(homeId, {
+          for (final d in members) '${d.nodeId}|${d.deviceId}': groupOn,
+        });
         return CommandResult(
           status: groupSent > 0 ? CommandStatus.sent : CommandStatus.queued,
           intent: intent,

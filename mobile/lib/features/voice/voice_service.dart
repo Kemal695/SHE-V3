@@ -98,12 +98,14 @@ class VoiceService {
       List<String> hypotheses,
     ) onResult,
     required void Function() onDone,
+    void Function(String message, int? code)? onError,
     bool pushToTalk = false,
     bool fromWake = false,
   }) =>
       _recognizer.listen(
         onResult: onResult,
         onDone: onDone,
+        onError: onError,
         pushToTalk: pushToTalk,
         fromWake: fromWake,
       );

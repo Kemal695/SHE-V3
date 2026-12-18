@@ -56,6 +56,7 @@ class NativeSpeechProvider implements SpeechRecognitionProvider {
   void Function(String transcript, bool isFinal, List<String> hypotheses)?
       _onResult;
   void Function()? _onDone;
+  void Function(String message, int? code)? _onError;
   bool _doneFired = false;
 
   bool get usingFallback => _usingFallback;
@@ -137,6 +138,7 @@ class NativeSpeechProvider implements SpeechRecognitionProvider {
       List<String> hypotheses,
     ) onResult,
     required void Function() onDone,
+    void Function(String message, int? code)? onError,
     bool pushToTalk = false,
     bool fromWake = false,
   }) async {
@@ -144,6 +146,7 @@ class NativeSpeechProvider implements SpeechRecognitionProvider {
       return _fallback.listen(
         onResult: onResult,
         onDone: onDone,
+        onError: onError,
         pushToTalk: pushToTalk,
         fromWake: fromWake,
       );
@@ -151,6 +154,7 @@ class NativeSpeechProvider implements SpeechRecognitionProvider {
 
     _onResult = onResult;
     _onDone = onDone;
+    _onError = onError;
     _doneFired = false;
     _listening = true;
 
@@ -190,6 +194,7 @@ class NativeSpeechProvider implements SpeechRecognitionProvider {
     _listening = false;
     _onResult = null;
     _onDone = null;
+    _onError = null;
     try {
       await _channel.invokeMethod('cancel');
     } catch (_) {
@@ -222,6 +227,11 @@ class NativeSpeechProvider implements SpeechRecognitionProvider {
       case 'error':
         VoiceLog.log('native speech: error ${args['message']} (${args['code']})');
         _listening = false;
+        final code = args['code'];
+        _onError?.call(
+          '${args['message'] ?? 'error'}',
+          code is int ? code : null,
+        );
         _fireDone();
         break;
 
@@ -238,6 +248,7 @@ class NativeSpeechProvider implements SpeechRecognitionProvider {
     _doneFired = true;
     final done = _onDone;
     _onDone = null;
+    _onError = null;
     done?.call();
   }
 }

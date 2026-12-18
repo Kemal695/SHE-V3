@@ -45,12 +45,18 @@ class AndroidSpeechProvider implements SpeechRecognitionProvider {
   /// "didn't hear anything", no watchdog. Measured on the LE6 at 11:45: the
   /// recognizer held the mic for 3.8 s, stopped, and the app was never told.
   void Function()? _sessionDone;
+  void Function(String message, int? code)? _sessionError;
   bool _sessionEnded = true;
 
-  void _endSession(String why) {
+  void _endSession(String why, {String? error}) {
     if (_sessionEnded) return;
     _sessionEnded = true;
     VoiceLog.log('recognizer ended: $why');
+    if (error != null) {
+      final onError = _sessionError;
+      _sessionError = null;
+      onError?.call(error, null);
+    }
     final done = _sessionDone;
     _sessionDone = null;
     done?.call();
@@ -60,7 +66,7 @@ class AndroidSpeechProvider implements SpeechRecognitionProvider {
   Future<bool> init() async {
     if (_initialized) return true;
     _initialized = await _speech.initialize(
-      onError: (e) => _endSession('error ${e.errorMsg}'),
+      onError: (e) => _endSession('error ${e.errorMsg}', error: e.errorMsg),
       onStatus: (s) {
         if (s == 'done' || s == 'notListening') _endSession('status "$s"');
       },
@@ -189,6 +195,7 @@ class AndroidSpeechProvider implements SpeechRecognitionProvider {
       List<String> hypotheses,
     ) onResult,
     required void Function() onDone,
+    void Function(String message, int? code)? onError,
     bool pushToTalk = false,
     bool fromWake = false,
   }) async {
@@ -246,6 +253,7 @@ class AndroidSpeechProvider implements SpeechRecognitionProvider {
       // Remember the session's done callback BEFORE starting, so an error that
       // arrives immediately still ends the session instead of hanging.
       _sessionDone = onDone;
+      _sessionError = onError;
       _sessionEnded = false;
       await listenIn(_localeId);
     } catch (e) {

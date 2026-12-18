@@ -682,3 +682,19 @@ logged as a budget violation.
 - NOT VERIFIED — on-device recognition accuracy, Amharic voice availability and
   end-to-end latency. These require the device matrix and corpus in the research
   blueprint (§5) and must not be claimed until measured.
+
+### 17.8 Report freshness and recognizer-error recovery (PR #116)
+
+- The v4 status report reads device states from the cached device snapshot.
+  Voice executions (single device, all devices, group) now patch that
+  snapshot's `isOn` rows through `patchDeviceSnapshotPower`, so the next
+  report names the devices that were just switched. Capture #5 showed the
+  gap: Socket 2 was turned on at 21:45:04 and the 21:46:03 report still said
+  "None is on" because only the Devices tab ever wrote the snapshot.
+- A recognizer error or the 12 s hard stop with no transcript is no longer a
+  silent dead end: a wake capture is retried once, then the app speaks
+  "I didn't hear you — please try again." and logs an `asr_error` event
+  (`RobiVoice` logcat; trial JSONL `asr_error: true`).
+- `stats` and `state` join `status` in the whole-home report grammar
+  (capture #5 row 3: the recognizer dropped the "us"); the companion guard
+  keeps `socket one stats` a single-device question.
