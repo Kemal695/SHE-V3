@@ -103,6 +103,27 @@ class SettingsStore {
   static Future<void> setLocalHost(String value) =>
       _box.put(_localHostKey, value);
 
+  // ---- Robi assistant voice (PR #118) ----
+  // The chosen TTS voice id; empty string = automatic (male-preferred
+  // selection in VoiceSelector). The user's pick is honoured even when it is
+  // female — the choice is theirs (PORT-SPEC §3.2).
+  static const String _robiVoiceIdKey = 'robi_voice_id';
+
+  static String get robiVoiceId =>
+      (_box.get(_robiVoiceIdKey) as String?) ?? '';
+
+  static Future<void> setRobiVoiceId(String value) =>
+      _box.put(_robiVoiceIdKey, value);
+
+  // One-time "install a male voice pack" hint flag (PORT-SPEC §3.3).
+  static const String _robiVoiceHintShownKey = 'robi_voice_hint_shown';
+
+  static bool get robiVoiceHintShown =>
+      (_box.get(_robiVoiceHintShownKey) as bool?) ?? false;
+
+  static Future<void> setRobiVoiceHintShown(bool value) =>
+      _box.put(_robiVoiceHintShownKey, value);
+
   /// Drop only values tied to a signed-in session (MOB-07).
   /// Preferences such as theme and API overrides deliberately survive logout.
   static Future<void> clearSessionData() async {

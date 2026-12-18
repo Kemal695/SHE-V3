@@ -65,7 +65,19 @@ object RobiKws {
     fun ensureInstalled(context: Context): String? =
         if (isInstalled(context)) null else "bundled model missing from assets"
 
-    fun create(context: Context): KeywordSpotter {
+    /**
+     * Maps the Dart WakePolicy's 0..1 sensitivity onto sherpa-onnx's keyword
+     * threshold. 0.55 is the shipped baseline (threshold 0.25); the ladder's
+     * 0.85 ceiling lowers the trigger threshold to ~0.15, making the detector
+     * more eager for a speaker the default missed. Higher sensitivity =
+     * lower threshold.
+     */
+    fun thresholdFor(sensitivity: Float): Float {
+        val s = sensitivity.coerceIn(0f, 1f)
+        return (0.25f - (s - 0.55f) * 0.33f).coerceIn(0.10f, 0.35f)
+    }
+
+    fun create(context: Context, keywordsThreshold: Float = 0.25f): KeywordSpotter {
         val config = KeywordSpotterConfig(
             featConfig = FeatureConfig(sampleRate = 16000, featureDim = 80),
             modelConfig = OnlineModelConfig(
@@ -85,7 +97,7 @@ object RobiKws {
             // Defaults from the upstream KWS examples: raising the score makes
             // detection stricter, lowering the threshold makes it more eager.
             keywordsScore = 1.5f,
-            keywordsThreshold = 0.25f,
+            keywordsThreshold = keywordsThreshold,
         )
 
         return KeywordSpotter(context.assets, config)

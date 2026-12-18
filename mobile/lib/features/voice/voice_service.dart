@@ -114,6 +114,10 @@ class VoiceService {
 
   Future<void> cancel() => _recognizer.cancel();
 
+  /// WakePolicy `restartAudioSession` (PR #118): drop and re-create the
+  /// recogniser's audio session before the next listen.
+  Future<void> restartAudioSession() => _recognizer.restartSession();
+
   bool get isListening => _recognizer.isListening;
 
   /// True when the current recognizer produces Ethiopic script.
