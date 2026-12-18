@@ -302,7 +302,7 @@ class _DockLayerState extends ConsumerState<_DockLayer> {
       ),
       awaitFirstResult: (timeout) => firstResult.future.timeout(
         timeout,
-        onTimeout: (_) => null,
+        onTimeout: () => null,
       ),
     );
     final report = await probe.run();
