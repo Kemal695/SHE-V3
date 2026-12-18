@@ -218,8 +218,7 @@ class RobiAssistant {
     // assistant says what it CAN do, not only that it failed.
     if (command.decision == Decision.reject && !_hintSpoken) {
       _hintSpoken = true;
-      const hint = " I can switch lights and sockets, or tell you what's on. "
-          "Try 'turn on socket two'.";
+      const hint = " Try 'turn on socket two'.";
       return AssistantTurn(
         command: ParsedCommand(
           action: command.action,

@@ -120,11 +120,11 @@ void main() {
   });
 
   group('assistantFallback', () {
-    test('names the three command families with examples', () {
+    test('is short and gives one concrete next command', () {
       final msg = assistantFallback();
-      expect(msg, contains('turn on the bedroom light'));
-      expect(msg, contains('which lights are on?'));
-      expect(msg, contains('good night'));
+      expect(msg, contains('turn on socket two'));
+      expect(msg, contains("what's on?"));
+      expect(msg.length, lessThan(120));
     });
 
     test('echoes what was heard when a transcript is given', () {

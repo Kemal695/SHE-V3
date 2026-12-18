@@ -445,8 +445,7 @@ ParsedCommand _clarifyGroup(List<Device> home, List<String> tokens) {
     devices: members,
     decision: Decision.clarify,
     confidence: 0.80,
-    spoken: 'Which $cls? Say "all ${cls}s" for every one, '
-        'or one of ${_preview(members)}.',
+    spoken: 'Which $cls? Say "all" or a number.',
     layer: 'grammar',
   );
 }
@@ -455,11 +454,6 @@ String _classWord(List<Device> home, List<String> tokens) => tokens
     .map(_singularize)
     .where((w) => w != 'all' && w != 'every')
     .first;
-
-String _preview(List<String> members, {int max = 5}) {
-  if (members.length <= max) return members.join(', ');
-  return '${members.take(max).join(', ')}, and ${members.length - max} more';
-}
 
 List<String> _classMembers(List<Device> home, List<String> tokens) {
   final cls = tokens

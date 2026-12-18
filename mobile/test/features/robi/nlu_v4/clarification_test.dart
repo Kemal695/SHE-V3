@@ -32,6 +32,21 @@ void main() {
       expect(s.isOpen, isFalse);
     });
 
+    test('an echoed `on on I said on` still answers the on/off question '
+        '(capture #8)', () {
+      final s = newSession();
+      s.ask(const PendingClarification(
+        devices: ['Light 4'],
+        action: VoiceAction.unknown,
+        question: 'Light 4 — on or off?',
+      ));
+      final r = s.answer('on on I said on');
+      expect(r!.decision, Decision.execute);
+      expect(r.action, VoiceAction.turnOn);
+      expect(r.devices, ['Light 4']);
+      expect(s.isOpen, isFalse);
+    });
+
     test('a bare `off` after the on/off question executes off', () {
       final s = newSession();
       s.ask(const PendingClarification(

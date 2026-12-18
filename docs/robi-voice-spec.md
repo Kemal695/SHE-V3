@@ -799,3 +799,14 @@ answered with a spoken recovery line in all four error bursts.
   movable dock and writes one `mic_probe` JSONL row naming the failing step
   (entitlement, permission, recogniser ready, wake paused, recogniser started,
   first result).
+
+### 17.12 Snappy answers (capture #8 feedback)
+
+- A clarification answer whose only meaningful tokens are `on`, `off`, `yes`
+  or `no` now resolves the pending command even when the recogniser echoes the
+  user (`on on I said on` in capture #8). Fillers `i`, `said`, `please`, `the`
+  are ignored; a full command still starts a new topic.
+- Clarification questions are short (`Which light? Say "all" or a number.`)
+  instead of listing 15 candidate device names.
+- The one-time reject hint and the generic fallback are one line each, so a
+  failed command does not read a paragraph back to the customer.

@@ -148,16 +148,14 @@ List<String> followUpSuggestions(VoiceIntent intent) {
 
 /// What Robi answers when it understood nothing.
 ///
-/// The old answer was a flat "I didn't understand it", which tells the user
-/// nothing about what to try. This one names the three command families and
-/// gives one concrete example each, in the same breath.
+/// Short and actionable: echo what was heard only when it helps, then give
+/// one concrete example. The earlier three-family paragraph was too long to
+/// hear after a failed command and made the assistant feel slower than it is.
 String assistantFallback({String? transcript}) {
   final heard = transcript?.trim() ?? '';
   final echo = heard.isEmpty ? '' : ' I heard "$heard".';
   return 'I did not understand that.$echo '
-      'You can control devices ("turn on the bedroom light"), '
-      'ask about them ("which lights are on?"), '
-      'or run routines ("good night").';
+      'Try "turn on socket two" or "what\'s on?".';
 }
 
 /// A short, time-aware greeting for the assistant card.

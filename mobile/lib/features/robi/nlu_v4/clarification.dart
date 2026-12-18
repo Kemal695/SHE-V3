@@ -192,14 +192,26 @@ class ClarificationSession {
       p.isSingleDevice ? p.devices.first : null;
 
   /// `on`, `off`, `yes`, `no`, `turn it on`, `switch it off`.
+  ///
+  /// Capture #8 heard the customer's "on" as `on on I said on`. The recogniser
+  /// echoes words and adds fillers; a short answer whose only meaningful
+  /// tokens are on/off must still resolve the pending command. Requiring an
+  /// exact string was how a correct answer got dropped.
   VoiceAction? _bareAction(List<String> tokens) {
     final joined = tokens.join(' ');
-    if (joined == 'on' || joined == 'on please' || joined == 'yes' ||
-        joined == 'yeah' || joined == 'yep') {
+    const fillers = {'i', 'said', 'please', 'the'};
+    final words = tokens.where((t) => !fillers.contains(t)).toList();
+    if (words.isNotEmpty && words.every((w) => w == 'on')) {
       return VoiceAction.turnOn;
     }
-    if (joined == 'off' || joined == 'off please' || joined == 'no' ||
-        joined == 'nope') {
+    if (words.isNotEmpty && words.every((w) => w == 'off')) {
+      return VoiceAction.turnOff;
+    }
+    if (words.length == 1 &&
+        const {'yes', 'yeah', 'yep', 'okay', 'ok'}.contains(words.first)) {
+      return VoiceAction.turnOn;
+    }
+    if (words.length == 1 && const {'no', 'nope'}.contains(words.first)) {
       return VoiceAction.turnOff;
     }
     if (RegExp(r'^(turn|switch|put)\s+it\s+(on|off)$').hasMatch(joined) ||
