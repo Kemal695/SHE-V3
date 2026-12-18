@@ -28,6 +28,7 @@
     "executed": { "type": "boolean", "description": "The intended action actually ran." },
     "layer": { "type": "string", "enum": ["grammar", "status", "phonetic", "semantic", "conversational", "reject"], "description": "Which NLU layer produced the outcome; v4 phonetic rescues must be tagged so their accuracy is measured apart." },
     "viaPhoneticRescue": { "type": "boolean", "default": false },
+    "asr_error": { "type": "boolean", "default": false, "description": "True when the recogniser reported an error (e.g. client (5)) or the 12 s hard stop fired before any transcript; record executed=false and layer=reject for that row." },
     "notes": { "type": "string", "description": "Optional, must not contain transcript text." }
   },
   "additionalProperties": false

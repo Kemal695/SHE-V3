@@ -98,6 +98,39 @@ void main() {
     });
   });
 
+  group('capture #5 (PR #116): the stats/state family', () {
+    // Capture #5 row 3: the recogniser dropped the "us" from
+    // "status" — "tell me my home stats" was REJECTED by v4.1 with a
+    // perfect hearing on the log. `stats` and `state` now join the
+    // status shape; the companion guard is unchanged.
+    test('"tell me my home stats" -> full report (was v4.1 reject)',
+        () {
+      final r = status('tell me my home stats');
+      expect(r.reportFilter, isNull);
+      expect(r.spoken, contains('5 devices'));
+    });
+
+    test('"tell me my device stats" -> full report', () {
+      final r = status('tell me my device stats');
+      expect(r.reportFilter, isNull);
+    });
+
+    test('"all device stats" -> full report', () {
+      final r = status('all device stats');
+      expect(r.reportFilter, isNull);
+    });
+
+    test('"tell me my home state" -> full report', () {
+      final r = status('tell me my home state');
+      expect(r.reportFilter, isNull);
+    });
+
+    test('"give me a stats report" -> full report', () {
+      final r = status('give me a stats report');
+      expect(r.reportFilter, isNull);
+    });
+  });
+
   group('must NOT parse as a status report', () {
     test("what's on the TV is a device question, not a report", () {
       expect(parseStatusReport("what's on the TV", home), isNull);
@@ -117,6 +150,10 @@ void main() {
     });
     test('socket one status is a device question, not a report', () {
       expect(parseStatusReport('socket one status', home), isNull);
+    });
+    test('socket one stats is a device question too (companion guard '
+        'survives the PR #116 widening)', () {
+      expect(parseStatusReport('socket one stats', home), isNull);
     });
   });
 }

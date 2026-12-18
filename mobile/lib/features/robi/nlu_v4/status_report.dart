@@ -13,6 +13,8 @@
 ///   (tell me | give me | show me | what's) ... (which | all | every)
 ///   ... device[s] [is|are] [on|off]      -> filtered report
 ///   status report / device status        -> full report
+///   (also stats / state — capture #5 row 3: the recogniser dropped
+///   the "us" from "status" and v4.1 rejected a perfect hearing)
 ///   what's on / what is off              -> filtered report
 ///   how many devices are on              -> count
 ///   is anything on / is everything off   -> boolean report
@@ -58,7 +60,15 @@ ParsedCommand? parseStatusReport(String utterance, List<Device> home) {
   //    word was HOME, not DEVICE; the pre-#114 grammar only knew
   //    `device`/`report`, so these fell through to the legacy parser,
   //    which answered about Socket 2 alone at 0.60)
-  if (RegExp(r'\bstatus\b').hasMatch(t) &&
+  //
+  //    PR #116 (capture #5 row 3): `stats` and `state` join `status`.
+  //    The recogniser DROPPED the "us" from "status" — the user
+  //    asked `tell me my home stats` (heard perfectly by the app's
+  //    own log) and v4.1 rejected it because the shape matched
+  //    `\bstatus\b` only. The companion guard (report/device/home/
+  //    house) is unchanged, so `socket one stats` stays a
+  //    single-device question and never becomes a whole-home report.
+  if (RegExp(r'\b(status|stats|state)\b').hasMatch(t) &&
       RegExp(r'\breport\b|\bdevices?\b|\bhome\b|\bhouse\b').hasMatch(t)) {
     final off = RegExp(r'\boff\b').hasMatch(t);
     final on = RegExp(r'\bon\b').hasMatch(t);

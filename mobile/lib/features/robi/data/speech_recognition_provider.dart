@@ -74,8 +74,11 @@ abstract class SpeechRecognitionProvider {
   Future<VoiceAvailability> probe({bool? wantsAmharic});
 
   /// Begin listening. [onResult] fires for partial and final results; [onDone]
-  /// when the session ends. Timing follows the current behaviour: tap (default)
-  /// = 12 s cap / 3 s silence, wake = 15 s / 6 s, push-to-talk = 30 s / 30 s.
+  /// when the session ends. [onError] fires BEFORE [onDone] when the recogniser
+  /// itself reports an error (e.g. `client (5)`), so the caller can log an
+  /// `asr_error` event and offer the recovery line instead of a silent stop.
+  /// Timing follows the current behaviour: tap (default) = 12 s cap / 3 s
+  /// silence, wake = 15 s / 6 s, push-to-talk = 30 s / 30 s.
   Future<void> listen({
     required void Function(
       String transcript,
@@ -83,6 +86,7 @@ abstract class SpeechRecognitionProvider {
       List<String> hypotheses,
     ) onResult,
     required void Function() onDone,
+    void Function(String message, int? code)? onError,
     bool pushToTalk = false,
     bool fromWake = false,
   });

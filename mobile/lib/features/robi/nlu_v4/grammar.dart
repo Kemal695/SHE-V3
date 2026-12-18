@@ -306,11 +306,15 @@ ParsedCommand parseShapes(
   }
 
   // --- `<device> status` / `what about <device>`: a status question
-  //     phrased device-first (`socket one status`).
+  //     phrased device-first (`socket one status`). `stats` joins the
+  //     family in PR #116 (capture #5 row 3 — the recogniser drops
+  //     the "us"); `state` was already here.
   final dStatus = _findDeviceFrom(home, tokens, 0);
   if (dStatus != null) {
     final rest = tokens.sublist(dStatus.at + dStatus.consumed);
-    if (rest.contains('status') || rest.contains('state')) {
+    if (rest.contains('status') ||
+        rest.contains('stats') ||
+        rest.contains('state')) {
       return ParsedCommand(
         action: VoiceAction.queryState,
         devices: [dStatus.device.name],

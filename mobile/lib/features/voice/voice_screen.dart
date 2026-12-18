@@ -140,6 +140,18 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
   /// honoured (measured: 17-minute sessions that never released the mic).
   Timer? _hardStop;
 
+  /// Last recogniser error reported for the current capture (e.g. `client (5)`).
+  ///
+  /// Capture #5 row 1 (`error client (5)`, hard stop after 12 s) produced a
+  /// silent dead end. The provider now reports the error before onDone so the
+  /// screen can log an `asr_error` event and speak the fallback line instead
+  /// of leaving the user with nothing.
+  String? _lastAsrError;
+
+  /// Spoken recovery line when a capture ends without a transcript.
+  static const String _asrFallbackLine =
+      "I didn't hear you — please try again.";
+
   /// Last few pipeline events, shown on screen (see the diagnostics block).
   final List<String> _diag = [];
 
@@ -283,6 +295,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
         _awaitingAnswer = false;
       }
       _releasePending = false;
+      _lastAsrError = null;
       _wakeSession = !pushToTalk;
       // A finger on the mic is a fresh intent to speak: the echo allowance from
       // a previous wake session must not carry over.
@@ -321,15 +334,26 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
     _hardStop = Timer(const Duration(seconds: 12), () {
       if (!mounted || _phase != VoicePhase.listening) return;
       _stage('capture: hard stop — recognizer never reported back');
+      VoiceLog.log('asr_error: hard-stop (recognizer silent for 12s)');
+      VoiceDiagnostics.traceError('asr_error', 'hard-stop');
       ref.read(voiceServiceProvider).cancel();
-      unawaited(robiWake.resume());
       _pulseController.stop();
+      // Capture #5 row 1: the recognizer never reported back and the user was
+      // left in a 12 s silent dead end. Re-open once (the same single retry
+      // the wake-echo path uses) before speaking the fallback line.
+      if (_wakeSession && !_userStopped && _wakeRetries < _maxWakeRetries) {
+        unawaited(_relisten('asr error: hard stop'));
+        return;
+      }
+      unawaited(robiWake.resume());
+      final line = _userStopped
+          ? 'Stopped. Tap the mic when you are ready.'
+          : _asrFallbackLine;
       setState(() {
         _phase = VoicePhase.idle;
-        _message = _userStopped
-            ? 'Stopped. Tap the mic when you are ready.'
-            : "I didn't catch that — tap the mic and try again.";
+        _message = line;
       });
+      if (!_userStopped) unawaited(RobiTts.instance.speak(line));
       _userStopped = false;
     });
     try {
@@ -404,6 +428,12 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
             _finish(text, hypotheses: hypotheses);
           }
         },
+        onError: (message, code) {
+          if (!mounted) return;
+          _lastAsrError = '$message (${code ?? '?'})';
+          VoiceLog.log('asr_error: $_lastAsrError');
+          VoiceDiagnostics.traceError('asr_error', _lastAsrError!);
+        },
         onDone: () {
           // Distinguishes "the session ended with no transcript" from "the
           // session never ended" — the two look identical in the UI.
@@ -440,18 +470,26 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
             // the user released before speaking. In a wake session, re-open the
             // mic once instead of leaving them with the 12 s "Listening…" hang
             // that reads as "stuck".
+            if (_lastAsrError != null) {
+              VoiceLog.log('asr_error: capture ended with nothing heard '
+                  '($_lastAsrError)');
+            }
             if (_wakeSession &&
                 !_userStopped &&
                 _wakeRetries < _maxWakeRetries) {
-              unawaited(_relisten('nothing heard'));
+              unawaited(_relisten(_lastAsrError == null
+                  ? 'nothing heard'
+                  : 'asr error: $_lastAsrError'));
               return;
             }
+            final line = _userStopped
+                ? 'Stopped. Tap the mic when you are ready.'
+                : _asrFallbackLine;
             setState(() {
               _phase = VoicePhase.idle;
-              _message = _userStopped
-                  ? 'Stopped. Tap the mic when you are ready.'
-                  : "I didn't hear anything — tap the mic and try again.";
+              _message = line;
             });
+            if (!_userStopped) unawaited(RobiTts.instance.speak(line));
             _userStopped = false;
             _pulseController.stop();
           }

@@ -1,4 +1,4 @@
-# Robi first-attempt trial — English corpus (58 commands)
+# Robi first-attempt trial — English corpus (64 commands)
 
 Use the IDs below as `utterance_id` in the trial log. **Never log the raw
 utterance text** — the corpus file is the only place a phrase is written down.
@@ -106,3 +106,19 @@ the legacy parser used to answer about one device at 0.60 confidence;
 - `en-056` — socket two  *(bare; after "on or off?" say `en-046` — slot-filling completes)*
 - `en-057` — no it's okay three it's okay  *(heavy distortion: "Socket 3 — on or off?" question)*
 - `en-058` — hey siri  *(noise probe: greeting/no action — NEVER a toggle)*
+
+## Capture #5 additions (en-059 .. en-064)
+
+From the NLU v4.1 capture (2026-12-17 21:42-21:47, 15 parsed results + 1
+recognizer error) and the PR #116 fixes. `en-059` and `en-064` are the
+recogniser-dropped-"us" variants; `en-060`..`en-062` were NOT exercised in
+capture #5 and stay unverified on-device; `en-063` is the regression pair for
+the stale-snapshot report bug (turn on, then ask — the report must name the
+device that was just turned on).
+
+- `en-059` — tell me my home stats  *(full report; ASR dropped "us" from "status")*
+- `en-060` — is socket three on  *(answer: Socket 3 is on/off — never a toggle)*
+- `en-061` — socket two  *(bare; after "on or off?" say `en-046` — slot-filling completes)*
+- `en-062` — hey siri  *(noise probe: greeting/no action — NEVER a toggle)*
+- `en-063` — turn on socket 2, then tell me my home status  *(freshness pair: the report MUST name Socket 2 as on)*
+- `en-064` — all device stats  *(full report; stats variant)*

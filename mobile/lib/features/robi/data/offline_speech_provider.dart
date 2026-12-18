@@ -38,6 +38,7 @@ class OfflineSpeechProvider implements SpeechRecognitionProvider {
       List<String> hypotheses,
     ) onResult,
     required void Function() onDone,
+    void Function(String message, int? code)? onError,
     bool pushToTalk = false,
     bool fromWake = false,
   }) async {

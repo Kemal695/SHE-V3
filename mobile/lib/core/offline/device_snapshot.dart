@@ -58,3 +58,40 @@ Future<void> writeDeviceSnapshot(
   await box.put(deviceSnapshotKey(homeId), rows);
   await box.put(deviceSnapshotLatestKey, rows);
 }
+
+/// Update the cached `isOn` state of the devices a voice command just drove.
+///
+/// Capture #5 (2026-12-17) exposed the staleness: the v4 status report reads
+/// its device states from this snapshot, and voice commands never wrote it.
+/// Socket 2 was turned on at 21:45:04 and the 21:46:03 `tell me my home
+/// status` still answered "None is on". Patching the rows the command actually
+/// drove keeps the next report truthful — offline and online — without waiting
+/// for the Devices tab to refresh (which is the only other writer).
+///
+/// [powerByKey] maps `'nodeId|deviceId'` to the new power state. Keys absent
+/// from the snapshot are ignored, and a missing snapshot is left missing: the
+/// helper never fabricates a device list.
+Future<void> patchDeviceSnapshotPower(
+  String homeId,
+  Map<String, bool> powerByKey,
+) async {
+  if (powerByKey.isEmpty) return;
+  final rows = readDeviceSnapshot(homeId);
+  if (rows == null) return;
+  var changed = false;
+  final updated = <Map<String, dynamic>>[];
+  for (final row in rows) {
+    final key = '${row['nodeId']}|${row['deviceId']}';
+    final next = powerByKey[key];
+    if (next != null && row['isOn'] != next) {
+      updated.add({...row, 'isOn': next});
+      changed = true;
+    } else {
+      updated.add(row);
+    }
+  }
+  if (!changed) return;
+  final box = Hive.box(deviceSnapshotBox);
+  await box.put(deviceSnapshotKey(homeId), updated);
+  await box.put(deviceSnapshotLatestKey, updated);
+}
