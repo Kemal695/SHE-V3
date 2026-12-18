@@ -705,3 +705,49 @@ logged as a budget violation.
   spoken, so "turn on socket 2" then "tell me my home status" names Socket 2
   as on. Meta complaints (`... status is incorrect` / `wrong` / `you told
   me`) are vetoed by the status shape instead of being answered as a report.
+
+### 17.9 Wake reliability and the male assistant voice (PR #118)
+
+Capture #6 surfaced two problems outside the NLU: "Robi can't wake at once —
+he wakes after 3 or 4 attempts sometimes", and a boy's name answering in a
+woman's voice. Both are wired through `WakePolicy` / `WakeWordMatcher` /
+`VoiceSelector` (ported from the `robi-wake-voice` reference package) and
+`RobiWakeController`, one app-session owner shared by the headless path and
+`VoiceScreen`.
+
+- **Sensitivity ladder.** The native keyword spotter starts at sensitivity
+  0.55 (threshold 0.25, the shipped value); every miss raises it by 0.10 to a
+  0.85 ceiling (`RobiKws.thresholdFor` maps 0.85 to ~0.15), a success after a
+  two-minute cooldown resets it, and a false wake lowers it. Dart pushes the
+  value through `she/robi` `setSensitivity` before every detector start/resume;
+  the service rebuilds the spotter when the threshold moved.
+- **Dead session recovery.** A recogniser error (`client (5)`, `no-match (7)`,
+  hard stop, headless watchdog) is classified `asrError` and restarts the
+  audio session immediately (`RobiSpeech.reset` → destroy/recreate the shared
+  recognizer); two consecutive misses also restart it. Follow-up answer rounds
+  are not counted as wake attempts.
+- **Audible failure.** After three consecutive misses the assistant says
+  "I'm here. Say Robi again."; after two recogniser errors, "I heard you, but
+  the audio dropped. Please say it again." — spoken in the assistant voice.
+- **Transcript confirmation.** The headless path confirms the wake with
+  `WakeWordMatcher` (alias family, one edit, same consonant frame, first
+  content token only), so `Robie`, `Ruby`, `robby`, `rowbee` and
+  `Robi, turn on the light` are accepted while `turn on robi`, `is robi on`,
+  `hey siri` and `socket two` never wake. Speech that is neither the wake word
+  nor a handled command is a `falseWake` and lowers the ladder.
+- **Male voice.** `RobiTts` selects a voice once at init from
+  `flutter_tts.getVoices` via `VoiceSelector` (male inferred from the voice
+  name; installed/offline preferred; exact locale next). No male voice on the
+  phone → best available at pitch 0.85, flagged as a stopgap, with a one-time
+  install hint. Settings → More → **Assistant voice** shows the current
+  profile, a **Play sample** button, the full voice list with locales, and
+  persists the user's pick (`SettingsStore.robiVoiceId`); the tuned speech
+  rate 0.55 is kept.
+- **Capture #7 telemetry.** Each attempt logs one `wake` JSONL row on the
+  `RobiVoice` tag (`outcome`, `sensitivity`, `episode_attempt`, `restart`,
+  `prompt`, `reason`, matched alias — never the raw utterance), a
+  `wake_stats` row (`first_attempt_wake_rate`, `attempts_per_wake`) after each
+  detected wake and on leaving the voice screen, and one `voice` row at TTS
+  init. Acceptance: first-attempt wake rate >= 0.90, attempts per wake <= 1.15,
+  false wakes <= 1/hour, recogniser errors ending in a spoken line 100%, male
+  voice confirmed by ear.
