@@ -698,3 +698,10 @@ logged as a budget violation.
 - `stats` and `state` join `status` in the whole-home report grammar
   (capture #5 row 3: the recognizer dropped the "us"); the companion guard
   keeps `socket one stats` a single-device question.
+- Capture #6 proved the snapshot patch alone was not enough: the snapshot is
+  absent on a fresh install and its `isOn` is never populated from the
+  params-less device list. A status report now refreshes device states from
+  `nodeDeviceParamsProvider` (bounded 1.2 s, snapshot fallback) before it is
+  spoken, so "turn on socket 2" then "tell me my home status" names Socket 2
+  as on. Meta complaints (`... status is incorrect` / `wrong` / `you told
+  me`) are vetoed by the status shape instead of being answered as a report.

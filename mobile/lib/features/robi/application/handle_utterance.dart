@@ -40,6 +40,9 @@ import '../domain/command_result.dart';
 import '../nlu_v4/model.dart' as v4model;
 import '../nlu_v4/nlu.dart' as v4;
 import '../../../core/offline/device_snapshot.dart' show readDeviceSnapshot;
+import '../../device_detail/device_detail_screen.dart'
+    show nodeDeviceParamsProvider;
+import '../../device_detail/node_models.dart' show NodeDeviceParamsX;
 import 'voice_session.dart';
 import 'command_executor.dart';
 import '../../../core/logging/app_logger.dart';
@@ -412,7 +415,8 @@ class HandleUtterance {
     // The old parser answers "all device status" about the last-mentioned
     // device even when it is not unknown, so those two layers must run BEFORE
     // it rather than only after an unknown result.
-    final quick = _v4QuickResponse(transcript, ctx, homeId, latinDeviceTokens);
+    final quick = await _v4QuickResponse(
+        transcript, ctx, homeId, latinDeviceTokens);
     if (quick != null) return quick;
     final t0 = DateTime.now();
     var result = commandNlu.interpret(
@@ -508,16 +512,29 @@ class HandleUtterance {
   /// replies). These run BEFORE the old parser: "all device status" is not
   /// an unknown result there — it silently becomes a query about the
   /// last-mentioned device.
-  UtteranceOutcome? _v4QuickResponse(
+  Future<UtteranceOutcome?> _v4QuickResponse(
     String transcript,
     VoiceContext ctx,
     String homeId,
     bool latinDeviceTokens,
-  ) {
+  ) async {
     if (!latinDeviceTokens) return null;
     final home = _v4Home(ctx, homeId);
-    final reply = v4.RobiNluV4(home).parseSpeakOnly(transcript);
-    if (reply?.spoken == null || reply!.spoken!.isEmpty) return null;
+    final first = v4.RobiNluV4(home).parseSpeakOnly(transcript);
+    if (first?.spoken == null || first!.spoken!.isEmpty) return null;
+    var reply = first;
+    // A status report must describe the devices' CURRENT state. The Hive
+    // snapshot is written only by the Devices tab (and its `isOn` comes from a
+    // list payload that carries no params), so on a fresh install it is absent
+    // and every device defaulted to off: capture #6 kept answering "None is
+    // on" after Socket 2 was switched on. Read the same live provider the UI
+    // watches, bounded, and fall back to the snapshot if it is slow/offline.
+    if (reply.layer == 'status') {
+      final live = await _liveV4Home(ctx, home);
+      if (live != null) {
+        reply = v4.RobiNluV4(live).parseSpeakOnly(transcript) ?? reply;
+      }
+    }
     VoiceLog.log('v4: layer=${reply.layer} respond="${reply.spoken}"');
     return _outcome(
       intent: VoiceIntent(
@@ -529,6 +546,63 @@ class HandleUtterance {
           ? const ['What can you do?', 'Tell me all my device status']
           : const [],
     );
+  }
+
+  /// Live device states for the status report, read from the provider the UI
+  /// watches (`nodeDeviceParamsProvider`, invalidated on writes and on WS
+  /// param reports). Returns null when nothing could be read — the caller then
+  /// keeps the snapshot-based home. Bounded so a slow network never stalls the
+  /// spoken answer.
+  Future<List<v4model.Device>?> _liveV4Home(
+    VoiceContext ctx,
+    List<v4model.Device> fallback,
+  ) async {
+    if (ctx.devices.isEmpty) return null;
+
+    bool? stateOf(Object? v) {
+      if (v is bool) return v;
+      if (v is num) return v != 0;
+      if (v is String) {
+        final s = v.toLowerCase();
+        return s == 'true' || s == '1';
+      }
+      return null;
+    }
+
+    final reads = ctx.devices.map((d) async {
+      try {
+        final params = await ref
+            .read(nodeDeviceParamsProvider('${d.nodeId}|${d.deviceId}').future)
+            .timeout(const Duration(milliseconds: 800));
+        final p = params.firstByName('Power');
+        if (p == null) return null;
+        // Device-reported is the truth (V38); lastValue covers a device that
+        // has not reported since the command.
+        return stateOf(p.reportedValue) ?? stateOf(p.lastValue);
+      } catch (_) {
+        return null;
+      }
+    }).toList(growable: false);
+
+    List<bool?> states;
+    try {
+      states = await Future.wait(reads)
+          .timeout(const Duration(milliseconds: 1200));
+    } catch (_) {
+      return null;
+    }
+
+    var any = false;
+    final out = <v4model.Device>[];
+    for (var i = 0; i < ctx.devices.length; i++) {
+      final live = i < states.length ? states[i] : null;
+      if (live != null) any = true;
+      out.add(v4model.Device(
+        fallback[i].name,
+        isOn: live ?? fallback[i].isOn,
+      ));
+    }
+    return any ? out : null;
   }
 
   List<v4model.Device> _v4Home(VoiceContext ctx, String homeId) {

@@ -155,5 +155,11 @@ void main() {
         'survives the PR #116 widening)', () {
       expect(parseStatusReport('socket one stats', home), isNull);
     });
+    test('a complaint about the report is not a report (capture #6)', () {
+      expect(
+          parseStatusReport(
+              'you telling me my home status is incorrect', home),
+          isNull);
+    });
   });
 }
