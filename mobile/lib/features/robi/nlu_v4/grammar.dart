@@ -445,7 +445,7 @@ ParsedCommand _clarifyGroup(List<Device> home, List<String> tokens) {
     devices: members,
     decision: Decision.clarify,
     confidence: 0.80,
-    spoken: 'Which $cls? Say "all" or a number.',
+    spoken: 'Which $cls? Say "all ${cls}s" or a number.',
     layer: 'grammar',
   );
 }
