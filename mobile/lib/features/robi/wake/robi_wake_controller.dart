@@ -37,6 +37,19 @@ class RobiWakeController {
   /// startup and after every decision (PORT-SPEC §1.2).
   Future<void> applySensitivity() => robiWake.setSensitivity(policy.sensitivity);
 
+  /// Whether a command brain outcome actually answered the user.
+  ///
+  /// A v4 status/conversational quick reply deliberately carries
+  /// `intent: unknown` with a real spoken answer (see `_v4QuickResponse`).
+  /// Capture #7 showed three correct status reports logged as `falseWake`
+  /// because the caller used `intent.isUnknown` alone. The fallback line is
+  /// the honest "nothing was understood" marker — everything else is handled.
+  bool isHandledOutcome({required bool intentKnown, required String message}) {
+    if (intentKnown) return true;
+    final m = message.trim();
+    return m.isNotEmpty && !m.startsWith('I did not understand that.');
+  }
+
   /// Confirm a wake from the recogniser transcript (PORT-SPEC §1.4).
   ///
   /// The keyword detector fired acoustically BEFORE the recogniser opened, so

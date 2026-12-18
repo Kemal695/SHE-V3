@@ -38,7 +38,9 @@ ParsedCommand? parseStatusReport(String utterance, List<Device> home) {
   // `you telling me my home status is incorrect` contains "home" and
   // "status" and was answered with the same report again. Veto meta
   // statements so they reach the honest fallback instead.
-  if (RegExp(r'\b(incorrect|wrong)\b|you\s+(told|telling|said)\b')
+  // Capture #7 added `update my home status correctly` (a meta complaint
+  // about a previous report) — "correctly" is the same complaint family.
+  if (RegExp(r'\b(incorrect|wrong|correctly)\b|you\s+(told|telling|said)\b')
       .hasMatch(t)) {
     return null;
   }

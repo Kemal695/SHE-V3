@@ -847,7 +847,10 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
         _attemptRecorded = true;
         final outcome = RobiWakeController.instance.classifyTranscript(
           transcript,
-          handledCommand: !result.intent.isUnknown || result.awaitingAnswer,
+          handledCommand: RobiWakeController.instance.isHandledOutcome(
+            intentKnown: !result.intent.isUnknown,
+            message: result.message,
+          ),
         );
         await RobiWakeController.instance.record(outcome, transcript: transcript);
       }

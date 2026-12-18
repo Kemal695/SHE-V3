@@ -161,5 +161,11 @@ void main() {
               'you telling me my home status is incorrect', home),
           isNull);
     });
+    test('a "correctly" complaint is not a report either (capture #7)', () {
+      expect(
+        parseStatusReport('update my home status correctly', home),
+        isNull,
+      );
+    });
   });
 }

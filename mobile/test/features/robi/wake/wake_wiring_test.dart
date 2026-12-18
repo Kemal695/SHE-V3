@@ -51,6 +51,33 @@ void main() {
     });
   });
 
+  group('a v4 quick reply is handled even though its intent is unknown', () {
+    test('a status report counts as a confirmed wake, not a false wake', () {
+      final controller = RobiWakeController();
+      final handled = controller.isHandledOutcome(
+        intentKnown: false,
+        message: 'You have 24 devices. 1 is on: Socket 4.',
+      );
+      expect(handled, isTrue);
+      expect(
+        controller.classifyTranscript('tell me my home status',
+            handledCommand: handled),
+        WakeOutcome.detected,
+      );
+    });
+
+    test('the honest fallback line is still unhandled', () {
+      final controller = RobiWakeController();
+      expect(
+        controller.isHandledOutcome(
+          intentKnown: false,
+          message: 'I did not understand that. I heard "socket two".',
+        ),
+        isFalse,
+      );
+    });
+  });
+
   group('the session ladder is shared across attempts', () {
     test('misses raise sensitivity, asr errors restart, detected completes', () async {
       final controller = RobiWakeController();
