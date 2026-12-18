@@ -25,6 +25,49 @@ library;
 
 enum VoiceGender { male, female, unspecified }
 
+/// Where the sound comes from, best first.
+///
+/// The customer asked for a voice that sounds premium. A phone's bundled TTS
+/// voice does not; a cloud neural voice does, at the cost of internet and a
+/// key. The router therefore prefers the cloud and falls back to the device
+/// voice when the network is down — the assistant must still speak during an
+/// internet outage, because a smart home is local.
+enum VoiceTier {
+  /// Cloud neural voice. Premium sound; needs internet and credentials.
+  cloudNeural,
+
+  /// An installed on-device male voice. Good, works offline.
+  localMale,
+
+  /// A male voice the device has but cannot use offline (cloud pack).
+  localStandard,
+
+  /// No male voice anywhere. A lowered voice, flagged — not a male voice.
+  pitchShifted,
+}
+
+/// A cloud TTS voice the app is configured to use.
+class CloudVoice {
+  const CloudVoice({
+    required this.name,
+    required this.locale,
+    required this.provider,
+  });
+
+  /// The provider's voice id, e.g. a Neural2/Wavenet style name. Verify the
+  /// exact id in the provider's console — they change and they are not
+  /// guessable.
+  final String name;
+
+  final String locale;
+
+  /// `google`, `azure`, or `custom` — the app implements the client.
+  final String provider;
+
+  @override
+  String toString() => 'CloudVoice($name, $provider)';
+}
+
 /// One voice as the platform reports it. [gender] is optional: Android gives
 /// no gender metadata, so the selector infers it from [name] when it is left
 /// as [VoiceGender.unspecified].
@@ -62,12 +105,24 @@ class VoiceProfile {
     required this.needsVoiceInstall,
     required this.pitchShifted,
     required this.reason,
+    required this.tier,
+    this.cloud,
   });
 
   final VoiceInfo voice;
   final double pitch;
   final double rate;
   final double volume;
+
+  /// Where the sound comes from. [VoiceTier.cloudNeural] is the premium path.
+  final VoiceTier tier;
+
+  /// The configured cloud voice, when the premium path is available.
+  final CloudVoice? cloud;
+
+  /// True for the premium cloud voice — the setting the customer asked for
+  /// when they said "premium".
+  bool get isPremium => tier == VoiceTier.cloudNeural;
 
   /// True when the device has a male voice that is not installed/offline, or
   /// no male voice at all. The settings screen shows the install hint then.
@@ -164,7 +219,38 @@ class VoiceSelector {
   /// Picks the best voice. [preferredVoiceId] honours an explicit user choice
   /// from settings (the user is allowed to pick any voice, including a
   /// female one); otherwise the male-preferred ranking decides.
-  VoiceProfile select(List<VoiceInfo> voices, {String? preferredVoiceId}) {
+  ///
+  /// [cloud] is the premium path: when the app has a cloud voice configured,
+  /// the profile is that voice and the local ranking becomes its fallback
+  /// (see [TtsRouter]). The device ranking still runs, so the settings screen
+  /// can show both.
+  VoiceProfile select(
+    List<VoiceInfo> voices, {
+    String? preferredVoiceId,
+    CloudVoice? cloud,
+  }) {
+    if (cloud != null) {
+      return VoiceProfile(
+        voice: VoiceInfo(
+          id: 'cloud:${cloud.provider}:${cloud.name}',
+          name: cloud.name,
+          locale: cloud.locale,
+          gender: VoiceGender.male,
+          installed: false,
+          networkRequired: true,
+        ),
+        pitch: malePitch,
+        rate: rate,
+        volume: volume,
+        needsVoiceInstall: false,
+        pitchShifted: false,
+        tier: VoiceTier.cloudNeural,
+        cloud: cloud,
+        reason: 'premium cloud voice — needs internet, '
+            'falls back to the device voice offline',
+      );
+    }
+
     if (voices.isEmpty) {
       return VoiceProfile(
         voice: VoiceInfo(id: '', name: 'Platform default', locale: locale),
@@ -173,6 +259,7 @@ class VoiceSelector {
         volume: volume,
         needsVoiceInstall: true,
         pitchShifted: true,
+        tier: VoiceTier.pitchShifted,
         reason: 'the device reported no voices',
       );
     }
@@ -188,6 +275,7 @@ class VoiceSelector {
             volume: volume,
             needsVoiceInstall: !male,
             pitchShifted: !male,
+            tier: male ? VoiceTier.localMale : VoiceTier.pitchShifted,
             reason: male
                 ? 'user-selected male voice'
                 : 'user-selected voice (not male)',
@@ -210,6 +298,11 @@ class VoiceSelector {
       volume: volume,
       needsVoiceInstall: !male || !usableOffline,
       pitchShifted: !male,
+      tier: !male
+          ? VoiceTier.pitchShifted
+          : usableOffline
+              ? VoiceTier.localMale
+              : VoiceTier.localStandard,
       reason: !male
           ? 'no male voice on this device — install a male voice pack'
           : !usableOffline

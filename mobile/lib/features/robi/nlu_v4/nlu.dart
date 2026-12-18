@@ -6,7 +6,7 @@
 ///   4. conversational (short utterances only)         conversational.dart
 ///   5. phonetic device rescue                          phonetics.dart
 ///      strong sound match  -> shape logic re-runs on the canonical name
-///      near miss           -> "Did you mean ...?" question
+///      near miss            -> "Did you mean ...?" question
 ///      instance not in home-> "I don't have a Socket 5. I have ..." question
 ///   6. reject — and HERE the app should call the
 ///      semantic fallback (`POST /api/v3/assistant/interpret`,

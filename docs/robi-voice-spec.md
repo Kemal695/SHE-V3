@@ -772,3 +772,30 @@ The detector itself fired on the first try for all 15 KWS events in this
 capture (`HEY ROBY` / `HEY ROBBIE`); the remaining failures were recogniser
 errors (`client (5)`/hard stop/`no-match (7)`), which the policy restarted and
 answered with a spoken recovery line in all four error bursts.
+
+### 17.11 Assistant v5 — one session, honest wake stats, voice tiers (PR #120)
+
+- **One `RobiAssistant` per process** (`features/robi/assistant/robi_assistant.dart`)
+  owns the clarification round, pronoun resolution, idempotent answers, short
+  confirmations and report-repeat suppression. `HandleUtterance` syncs its home
+  from the loaded context, then runs the assistant before the legacy parser;
+  executed power actions are applied to the assistant's local copy so the next
+  report is truthful. This fixes capture #7's `turn on light` ambiguity gate
+  (15 lights → `Which light?`, while 7 sockets still execute) and the
+  `soket 2` → `on` clarification chain.
+- **Wake telemetry corrected.** `WakeClassifier` makes the false-wake rule
+  narrow: only the honest fallback line is a false wake — a status report
+  after detection is a detection. `WakeStatsLog` is process-scope, so a voice
+  screen dispose no longer truncates the aggregate. `noteNativeMiss()` is the
+  single entry point for a future native KWS miss event.
+- **Voice tiers.** `VoiceSelector` now returns a `VoiceTier` and can rank a
+  configured cloud neural voice above the device voice; `TtsRouter` tries the
+  cloud with a 1.2 s deadline and falls back locally. `RobiTts` logs one `tts`
+  row per utterance with the tier that actually spoke. The cloud path is
+  ported and unit-tested but NOT enabled in the app yet: it needs the backend
+  `POST /api/v3/assistant/tts` endpoint (provider key stays server-side) and
+  an audio sink plugin. Until then the device tier is used and logged honestly.
+- **Push-to-talk probe.** `MicSessionProbe` runs on every press-and-hold of the
+  movable dock and writes one `mic_probe` JSONL row naming the failing step
+  (entitlement, permission, recogniser ready, wake paused, recogniser started,
+  first result).

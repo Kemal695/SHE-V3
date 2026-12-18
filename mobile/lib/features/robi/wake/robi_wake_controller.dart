@@ -23,12 +23,19 @@ import 'wake_word.dart';
 
 class RobiWakeController {
   RobiWakeController({WakePolicy? policy, WakeWordMatcher? matcher})
-      : policy = policy ?? WakePolicy(),
+      : policy = policy ?? WakePolicy(statsLog: statsLog),
         matcher = matcher ?? WakeWordMatcher();
 
   /// The app-session instance (PORT-SPEC §1.1: NOT per attempt, or the
   /// ladder never climbs).
   static final RobiWakeController instance = RobiWakeController();
+
+  /// Process-scope aggregate: a voice screen can come and go without wiping
+  /// the capture's numbers (capture #7 lost 7 of 19 attempts on dispose).
+  static final WakeStatsLog statsLog = WakeStatsLog();
+
+  static const WakeClassifier _classifier =
+      WakeClassifier(fallbackLine: WakePolicy.asrErrorPrompt);
 
   final WakePolicy policy;
   final WakeWordMatcher matcher;
@@ -37,37 +44,36 @@ class RobiWakeController {
   /// startup and after every decision (PORT-SPEC §1.2).
   Future<void> applySensitivity() => robiWake.setSensitivity(policy.sensitivity);
 
-  /// Whether a command brain outcome actually answered the user.
-  ///
-  /// A v4 status/conversational quick reply deliberately carries
-  /// `intent: unknown` with a real spoken answer (see `_v4QuickResponse`).
-  /// Capture #7 showed three correct status reports logged as `falseWake`
-  /// because the caller used `intent.isUnknown` alone. The fallback line is
-  /// the honest "nothing was understood" marker — everything else is handled.
-  bool isHandledOutcome({required bool intentKnown, required String message}) {
-    if (intentKnown) return true;
-    final m = message.trim();
-    return m.isNotEmpty && !m.startsWith('I did not understand that.');
-  }
+  /// v5 wake rule: a false wake is the fallback line and ONLY the fallback
+  /// line. A status report after a detection is a detection (capture #7's
+  /// three "false wakes" were correct reports).
+  WakeOutcome classify({
+    required bool detectorFired,
+    String? spokenAnswer,
+    bool recognizerError = false,
+  }) =>
+      _classifier.classify(
+        detectorFired: detectorFired,
+        spokenAnswer: spokenAnswer,
+        recognizerError: recognizerError,
+      );
 
-  /// Confirm a wake from the recogniser transcript (PORT-SPEC §1.4).
-  ///
-  /// The keyword detector fired acoustically BEFORE the recogniser opened, so
-  /// in the headless path the transcript is normally the COMMAND ("turn on the
-  /// light"), not the wake word. It is a confirmed wake when:
-  ///   * the wake word is at the start, accent variants accepted
-  ///     ("Robie, turn on the light" — `WakeWordMatcher` handles it), OR
-  ///   * the utterance was handled as a command.
-  /// Speech that is neither — "hey siri", "socket two" — is a false wake and
-  /// lowers the ladder. `requireAtStart` stays true, so "turn on robi" never
-  /// wakes.
+  /// Legacy wrapper kept for the app's wiring tests: an unhandled transcript
+  /// is represented by the fallback line, so the classifier rejects it.
   WakeOutcome classifyTranscript(
     String transcript, {
     required bool handledCommand,
-  }) {
-    if (matcher.match(transcript) != null) return WakeOutcome.detected;
-    return handledCommand ? WakeOutcome.detected : WakeOutcome.falseWake;
-  }
+  }) =>
+      classify(
+        detectorFired: true,
+        spokenAnswer:
+            handledCommand ? null : WakePolicy.asrErrorPrompt,
+      );
+
+  /// Feed a native "listening window closed with no firing" event into the
+  /// ladder. The shipped sherpa-onnx service does not emit it yet; when it
+  /// does, this is the single entry point (PORT-SPEC §3).
+  Future<WakeDecision> noteNativeMiss() => record(WakeOutcome.miss);
 
   /// Record one attempt outcome, log the `wake` JSONL row, push the new
   /// sensitivity to the detector, and return the decision the caller applies
@@ -106,24 +112,13 @@ class RobiWakeController {
     return decision;
   }
 
-  /// One `wake_stats` row: the two acceptance numbers of PORT-SPEC §6.
+  /// One `wake_stats` row from the process-scope log — the two acceptance
+  /// numbers of PORT-SPEC §6, covering the WHOLE session.
   void _logStats() {
-    final s = policy.stats;
     final row = <String, Object?>{
       'ts': DateTime.now().toUtc().toIso8601String(),
       'event': 'wake_stats',
-      'attempts': s.attempts,
-      'detected': s.detected,
-      'misses': s.misses,
-      'asr_errors': s.asrErrors,
-      'false_wakes': s.falseWakes,
-      'episodes': s.episodes,
-      'first_attempt_wakes': s.firstAttemptWakes,
-      'first_attempt_wake_rate':
-          double.parse(s.firstAttemptWakeRate.toStringAsFixed(3)),
-      'attempts_per_wake': s.attemptsPerWake.isFinite
-          ? double.parse(s.attemptsPerWake.toStringAsFixed(3))
-          : null,
+      ...statsLog.toJson(),
     };
     VoiceLog.log(jsonEncode(row));
   }
@@ -144,10 +139,11 @@ class RobiWakeController {
     await Future<void>.delayed(const Duration(milliseconds: 900));
   }
 
-  /// Called when the user leaves the voice screen: log the session stats, drop
-  /// the history, KEEP the learned sensitivity (PORT-SPEC §1.1).
+  /// Called when the user leaves the voice screen: log the whole-session
+  /// aggregate, drop only the policy's short history, KEEP the process-scope
+  /// [statsLog] and the learned sensitivity.
   void endSession() {
-    if (policy.history.isNotEmpty) _logStats();
+    if (statsLog.length > 0) _logStats();
     policy.clearHistory();
   }
 }
