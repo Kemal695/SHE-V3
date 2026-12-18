@@ -751,3 +751,24 @@ woman's voice. Both are wired through `WakePolicy` / `WakeWordMatcher` /
   init. Acceptance: first-attempt wake rate >= 0.90, attempts per wake <= 1.15,
   false wakes <= 1/hour, recogniser errors ending in a spoken line 100%, male
   voice confirmed by ear.
+
+### 17.10 Capture #7 feedback — handled replies are not false wakes
+
+Capture #7 (PR #118 build, 13:26–13:36) showed two faults in the new wake
+telemetry and one in the v4 status shape:
+
+- The first classification used `intent.isUnknown` to decide whether a wake
+  had been handled, but `_v4QuickResponse` deliberately returns
+  `intent: unknown` together with a real spoken status report. Three correct
+  reports (`tell me my device status`, `tell me my home status`, `update my
+  home status correctly`) were therefore logged as `falseWake` and lowered
+  the ladder. `RobiWakeController.isHandledOutcome` now treats any answer that
+  is not the honest fallback line as handled.
+- The complaint veto missed `correctly`, so `update my home status correctly`
+  was answered with the same report again. The veto now covers
+  `incorrect|wrong|correctly` and the `you told/telling/said` family.
+
+The detector itself fired on the first try for all 15 KWS events in this
+capture (`HEY ROBY` / `HEY ROBBIE`); the remaining failures were recogniser
+errors (`client (5)`/hard stop/`no-match (7)`), which the policy restarted and
+answered with a spoken recovery line in all four error bursts.

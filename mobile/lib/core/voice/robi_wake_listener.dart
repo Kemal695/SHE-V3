@@ -328,7 +328,10 @@ class _RobiWakeListenerState extends ConsumerState<RobiWakeListener> {
           if (!forAnswer) {
             final outcome = RobiWakeController.instance.classifyTranscript(
               text,
-              handledCommand: !result.intent.isUnknown || result.awaitingAnswer,
+              handledCommand: RobiWakeController.instance.isHandledOutcome(
+                intentKnown: !result.intent.isUnknown,
+                message: result.message,
+              ),
             );
             await RobiWakeController.instance.record(outcome, transcript: text);
           }
