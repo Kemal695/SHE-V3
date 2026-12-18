@@ -34,6 +34,15 @@ ParsedCommand? parseStatusReport(String utterance, List<Device> home) {
   if (t.isEmpty) return null;
   final words = t.split(' ');
 
+  // A complaint ABOUT a previous report is not a report request. Capture #6:
+  // `you telling me my home status is incorrect` contains "home" and
+  // "status" and was answered with the same report again. Veto meta
+  // statements so they reach the honest fallback instead.
+  if (RegExp(r'\b(incorrect|wrong)\b|you\s+(told|telling|said)\b')
+      .hasMatch(t)) {
+    return null;
+  }
+
   // -- shape: <ask> ... which/all/every ... device[s] [is/are] [on/off]
   final ask =
       RegExp(r'^(tell|give|show)\s+me\b|^what(?: i?s| are)?\b|^how\b');
