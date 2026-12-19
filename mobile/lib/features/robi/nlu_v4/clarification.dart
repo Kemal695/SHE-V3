@@ -95,22 +95,15 @@ class ClarificationSession {
       return null;
     }
 
-    // 1. A bare action answers an on/off question.
-    final bare = _bareAction(tokens);
-    if (bare != null) {
-      final target = _singleTarget(p);
-      if (target == null) {
-        _misses++;
-        if (_misses >= maxMisses) {
-          clear();
-          return null;
-        }
-        return _reask(p);
-      }
-      return _execute(target, bare, layer: 'clarification');
+    // A question is also a new topic: `what's on` or `is socket two on`
+    // while a question is pending is the customer changing the subject,
+    // not answering it.
+    if (_newTopicWords.contains(tokens.first)) {
+      clear();
+      return null;
     }
 
-    // 2. `all` / `all lights` / `every light` -> the whole class.
+    // 1. `all` / `all lights` / `every light` -> the whole class.
     final all = _allTarget(tokens, p);
     if (all != null) {
       final action = p.action == VoiceAction.turnOffGroup
@@ -129,30 +122,64 @@ class ClarificationSession {
       );
     }
 
-    // 3. An ordinal or a device name picks a member: `the second one`,
-    //    `light five`, `socket two`. The action is only known when the
-    //    pending question had one; otherwise this is the `which socket?`
-    //    round and the answer still needs on/off.
+    // 2. A named target answers the round: an ordinal (`the second one`,
+    //    `light five`) or a device name (`socket two`). The ordinal now
+    //    searches the WHOLE home, not just the pending candidates — capture
+    //    #8: with `Light 4 — on or off?` pending, the customer answered
+    //    `light one` and got the Light 4 question again, because 1 was not
+    //    a pending member. A named target that the home does not have is
+    //    step 3.
     final picked = _ordinalTarget(tokens, p) ?? _deviceTarget(tokens);
+    final explicitAction = _bareAction(tokens);
     if (picked != null) {
-      if (p.action == VoiceAction.unknown) {
-        // `which socket?` -> `socket two` -> still needs on/off.
-        pending = PendingClarification(
-          devices: [picked],
-          action: VoiceAction.unknown,
-          question: '$picked — on or off?',
-        );
-        _misses = 0;
-        return ParsedCommand(
-          action: VoiceAction.unknown,
-          devices: [picked],
-          decision: Decision.clarify,
-          confidence: 0.82,
-          spoken: '$picked — on or off?',
-          layer: 'clarification',
-        );
+      // An on/off word in the same breath resolves the action directly:
+      // `light five on` is one step, not two.
+      final action = p.action != VoiceAction.unknown
+          ? _single(p.action)
+          : explicitAction;
+      if (action != null) {
+        return _execute(picked, action, layer: 'clarification');
       }
-      return _execute(picked, _single(p.action), layer: 'clarification');
+      // `which socket?` -> `socket two` -> still needs on/off.
+      pending = PendingClarification(
+        devices: [picked],
+        action: VoiceAction.unknown,
+        question: '$picked — on or off?',
+      );
+      _misses = 0;
+      return ParsedCommand(
+        action: VoiceAction.unknown,
+        devices: [picked],
+        decision: Decision.clarify,
+        confidence: 0.82,
+        spoken: '$picked — on or off?',
+        layer: 'clarification',
+      );
+    }
+
+    // 3. A class + a number the home does not have. Capture #8: the
+    //    customer chose `light one` twice; this home's lights start at
+    //    Light 2. The honest answer names the gap, and the round goes back
+    //    to the class question — it does NOT re-ask about the device they
+    //    just rejected.
+    final missing = _missingInstance(tokens, p);
+    if (missing != null) return missing;
+
+    // 4. A bare action answers an on/off question — including a
+    //    frustrated one. Capture #8, 15:14:35: the customer answered
+    //    `on on I said on` and the round rejected it with "I did not
+    //    understand that", exactly when they were most explicit.
+    if (explicitAction != null) {
+      final target = _singleTarget(p);
+      if (target == null) {
+        _misses++;
+        if (_misses >= maxMisses) {
+          clear();
+          return null;
+        }
+        return _reask(p);
+      }
+      return _execute(target, explicitAction, layer: 'clarification');
     }
 
     // 5. Not an answer: a new topic, or noise. Keep the round open for
@@ -191,7 +218,10 @@ class ClarificationSession {
   String? _singleTarget(PendingClarification p) =>
       p.isSingleDevice ? p.devices.first : null;
 
-  /// `on`, `off`, `yes`, `no`, `turn it on`, `switch it off`.
+  /// `on`, `off`, `yes`, `no`, `turn it on`, `switch it off` — and the
+  /// frustrated real-world forms capture #8 heard: `on on I said on`,
+  /// `I said on`, `just on`. Any SHORT utterance containing exactly one of
+  /// on/off is that word's answer.
   VoiceAction? _bareAction(List<String> tokens) {
     final joined = tokens.join(' ');
     if (joined == 'on' || joined == 'on please' || joined == 'yes' ||
@@ -205,6 +235,65 @@ class ClarificationSession {
     if (RegExp(r'^(turn|switch|put)\s+it\s+(on|off)$').hasMatch(joined) ||
         RegExp(r'^(turn|switch|put)\s+(on|off)\s+it$').hasMatch(joined)) {
       return joined.endsWith('on') ? VoiceAction.turnOn : VoiceAction.turnOff;
+    }
+    if (tokens.length <= 6) {
+      final on = tokens.contains('on');
+      final off = tokens.contains('off');
+      if (on != off) return on ? VoiceAction.turnOn : VoiceAction.turnOff;
+    }
+    return null;
+  }
+
+  /// An utterance that opens with one of these is a new topic, not an
+  /// answer — `what's on` must never be heard as "turn on".
+  static const Set<String> _newTopicWords = {
+    'what',
+    'whats',
+    'how',
+    'which',
+    'tell',
+    'show',
+    'give',
+    'is',
+    'are',
+  };
+
+  /// A class word + a number the home does not have (`light one` when the
+  /// lights start at Light 2). Names the gap and re-opens the class
+  /// question.
+  ParsedCommand? _missingInstance(List<String> tokens, PendingClarification p) {
+    for (var i = 0; i + 1 < tokens.length; i++) {
+      final n = _ordinal(tokens[i + 1]) ?? numberFor(tokens[i + 1]);
+      if (n == null) continue;
+      final cls = singularizeWord(tokens[i]);
+      final members = home
+          .where((d) => d.nameTokens.first == cls)
+          .map((d) => d.name)
+          .toList();
+      if (members.isEmpty) continue;
+      final exists = home.any((d) =>
+          d.nameTokens.length == 2 && int.tryParse(d.nameTokens[1]) == n);
+      if (exists) continue;
+
+      final display = cls[0].toUpperCase() + cls.substring(1);
+      final question =
+          'Which $cls? Say "all ${cls}s" for every one, or one of '
+          '${naturalPreview(members)}.';
+      pending = PendingClarification(
+        devices: members,
+        action: VoiceAction.unknown,
+        question: question,
+        classWord: cls,
+      );
+      _misses = 0;
+      return ParsedCommand(
+        action: VoiceAction.unknown,
+        devices: const [],
+        decision: Decision.clarify,
+        confidence: 0.60,
+        spoken: "I don't have a $display $n. I have ${naturalPreview(members)}.",
+        layer: 'clarification',
+      );
     }
     return null;
   }
@@ -234,17 +323,39 @@ class ClarificationSession {
   /// `the second one`, `number three`, `light five`, `socket two`.
   String? _ordinalTarget(List<String> tokens, PendingClarification p) {
     int? n;
-    for (final token in tokens) {
-      final parsed = _ordinal(token) ?? numberFor(token);
+    String? cls;
+    for (var i = 0; i < tokens.length; i++) {
+      final parsed = _ordinal(tokens[i]) ?? numberFor(tokens[i]);
       if (parsed != null) {
         n = parsed;
+        if (i > 0) cls = singularizeWord(tokens[i - 1]);
         break;
       }
     }
     if (n == null) return null;
+    // The pending members first; then the whole home, preferring the
+    // class the customer named. The customer may change the target
+    // mid-answer (`light three` while a Light 4 question is open) —
+    // refusing a device because it was not the one the assistant asked
+    // about is how a round gets stuck. Without the class preference,
+    // `socket three` would land on Light 3 (first device ending in 3).
     for (final name in p.devices) {
       final words = name.toLowerCase().split(RegExp(r'\s+'));
       if (words.isNotEmpty && int.tryParse(words.last) == n) return name;
+    }
+    if (cls != null) {
+      for (final d in home) {
+        final words = d.nameTokens;
+        if (words.length >= 2 &&
+            words.first == cls &&
+            int.tryParse(words.last) == n) {
+          return d.name;
+        }
+      }
+    }
+    for (final d in home) {
+      final words = d.nameTokens;
+      if (words.length >= 2 && int.tryParse(words.last) == n) return d.name;
     }
     return null;
   }

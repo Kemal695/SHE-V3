@@ -94,7 +94,9 @@ void main() {
       final r = parseStatusReport('tell me all my device status', home);
       expect(r!.spoken,
           'You have 5 devices. 1 is on: Socket 3. '
-          '4 are off: Socket 1, Socket 2, Tv soket and Bedroom light.');
+          // Capture #8: spoken lists are in natural order, not the
+          // provider's alphabetical order.
+          '4 are off: Bedroom light, Socket 1, Socket 2 and Tv soket.');
     });
   });
 

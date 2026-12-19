@@ -349,12 +349,13 @@ ParsedCommand parseShapes(
 
   // --- class word alone: `socket` -> which one?
   if (tokens.length <= 2 && _classOnly(home, tokens)) {
+    final members = _classMembers(home, tokens);
     return ParsedCommand(
       action: VoiceAction.unknown,
-      devices: _classMembers(home, tokens),
+      devices: members,
       decision: Decision.clarify,
       confidence: 0.70,
-      spoken: 'Which one — ${_classMembers(home, tokens).join(", ")}?',
+      spoken: 'Which one — ${naturalPreview(members)}?',
       layer: 'grammar',
     );
   }
@@ -374,7 +375,7 @@ ParsedCommand parseShapes(
         decision: Decision.clarify,
         confidence: 0.60,
         spoken:
-            "I don't have a $display $n. I have ${members.join(', ')}.",
+            "I don't have a $display $n. I have ${naturalPreview(members)}.",
         layer: 'grammar',
       );
     }
@@ -404,6 +405,10 @@ DeviceAt? _findDeviceFrom(
 
 String _singularize(String w) =>
     w.length >= 4 && w.endsWith('s') ? w.substring(0, w.length - 1) : w;
+
+/// Public wrapper so the clarification round can singularize class words
+/// the same way the grammar does (`sockets` -> `socket`).
+String singularizeWord(String w) => _singularize(w);
 
 bool _isClass(List<Device> home, String word) =>
     home.map((d) => d.nameTokens.first).contains(_singularize(word));
@@ -446,7 +451,7 @@ ParsedCommand _clarifyGroup(List<Device> home, List<String> tokens) {
     decision: Decision.clarify,
     confidence: 0.80,
     spoken: 'Which $cls? Say "all ${cls}s" for every one, '
-        'or one of ${_preview(members)}.',
+        'or one of ${naturalPreview(members)}.',
     layer: 'grammar',
   );
 }
@@ -455,11 +460,6 @@ String _classWord(List<Device> home, List<String> tokens) => tokens
     .map(_singularize)
     .where((w) => w != 'all' && w != 'every')
     .first;
-
-String _preview(List<String> members, {int max = 5}) {
-  if (members.length <= max) return members.join(', ');
-  return '${members.take(max).join(', ')}, and ${members.length - max} more';
-}
 
 List<String> _classMembers(List<Device> home, List<String> tokens) {
   final cls = tokens
