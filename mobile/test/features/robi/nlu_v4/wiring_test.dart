@@ -27,10 +27,10 @@
 /// answers, actions, or questions. Port this function into the app's
 /// recogniser callback; the stub is the part you delete.
 library;
+import '../nlu_v4/fixtures.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:she_mobile/features/robi/nlu_v4/model.dart';
-import 'fixtures.dart';
 import 'package:she_mobile/features/robi/nlu_v4/nlu.dart';
 
 /// What the shipped (pre-#114) app's legacy parser did with each
@@ -68,14 +68,12 @@ ParsedCommand? legacyParser(String heard) {
         confidence: 0.60,
         layer: 'legacy',
       );
+    // Capture #13: the bare class is no longer a group command —
+    // "when I say turn on light/socket I want it to ask me which
+    // socket/light". The legacy stub no longer claims it; v4's
+    // question wins.
     case 'turn on socket':
-      return const ParsedCommand(
-        action: VoiceAction.turnOnGroup,
-        devices: [],
-        decision: Decision.execute,
-        confidence: 0.82,
-        layer: 'legacy',
-      );
+      return null;
     case 'turn on socket 2':
       return const ParsedCommand(
         action: VoiceAction.turnOn,
@@ -207,10 +205,11 @@ void main() {
       expect(r.spoken, contains('Which one'));
     });
 
-    test('4-14 "turn on socket" -> legacy group kept (no regression)',
-        () {
+    test('4-14 "turn on socket" -> v4 asks which socket (capture #13 '
+        'contract — the legacy group execution is gone)', () {
       final r = run('turn on socket');
-      expect(r.action, VoiceAction.turnOnGroup);
+      expect(r.decision, Decision.clarify);
+      expect(r.spoken, contains('Which socket'));
     });
 
     test('4-15 heavy distortion -> Socket 3 question', () {

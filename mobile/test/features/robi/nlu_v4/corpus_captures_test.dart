@@ -6,10 +6,10 @@
 /// what the shipped app actually did (where it worked). The failure
 /// rows assert the NEW v4 behaviour.
 library;
+import '../nlu_v4/fixtures.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:she_mobile/features/robi/nlu_v4/model.dart';
-import 'fixtures.dart';
 import 'package:she_mobile/features/robi/nlu_v4/nlu.dart';
 
 void main() {
@@ -58,7 +58,10 @@ void main() {
     // Row 5: recogniser emitted no match at all — correctly refused.
     row('2-5', '(no match)', VoiceAction.unknown, Decision.reject, []);
     row('2-6', '81', VoiceAction.unknown, Decision.reject, []);
-    row('2-7', 'turn on socket', VoiceAction.turnOnGroup, Decision.execute,
+    // Capture #13: the customer asked for the bare class to be a
+    // question — "when I say turn on light/socket I want it to ask me
+    // which socket/light". Three sockets > one member, so v7 asks.
+    row('2-7', 'turn on socket', VoiceAction.unknown, Decision.clarify,
         ['Socket 1', 'Socket 2', 'Socket 3']);
     // Row 8: "socket five" — the home has no Socket 5. v4 names the
     // real candidates instead of rejecting.
@@ -72,13 +75,14 @@ void main() {
         ['Socket 3']);
     row('3-2', 'also get three', VoiceAction.unknown, Decision.clarify,
         ['Socket 3']);
-    row('3-3', 'on socket', VoiceAction.turnOnGroup, Decision.execute,
+    // Capture #13 (see 2-7): the bare class asks, even short form.
+    row('3-3', 'on socket', VoiceAction.unknown, Decision.clarify,
         ['Socket 1', 'Socket 2', 'Socket 3']);
     // Row 4: "socket" again — v4 asks WHICH socket (candidates in
     // the devices field for the clarify dialogue).
     row('3-4', 'also cat', VoiceAction.unknown, Decision.clarify,
         ['Socket 1', 'Socket 2', 'Socket 3']);
-    row('3-5', 'on socket', VoiceAction.turnOnGroup, Decision.execute,
+    row('3-5', 'on socket', VoiceAction.unknown, Decision.clarify,
         ['Socket 1', 'Socket 2', 'Socket 3']);
     row('3-6', 'also get', VoiceAction.unknown, Decision.clarify,
         ['Socket 1', 'Socket 2', 'Socket 3']);

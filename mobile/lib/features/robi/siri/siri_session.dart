@@ -54,6 +54,19 @@ import '../wake/wake_word.dart';
 import 'persona.dart';
 import 'sound_cues.dart';
 
+/// Who owns the microphone. The wake spotter and the speech recogniser
+/// cannot both hold it: capture #13 logged the KWS running straight
+/// through live recogniser sessions, and the MTK audio HAL answered with
+/// `createCaptureHandler(), ptr is NULL!!` (37x) and the recognition
+/// service with `AudioRecord-JNI: Error -38` (3x). One owner at a time.
+enum MicOwner {
+  /// The session is over — the wake spotter may listen again.
+  wake,
+
+  /// A recogniser session is live — the wake spotter must be paused.
+  recognizer,
+}
+
 /// What the app should do after one event: which phase to show, which
 /// sounds to play, what to speak, and whether a command executes.
 class SiriReaction {
@@ -101,6 +114,16 @@ class SiriReaction {
   /// an open mic.
   bool get listen => phase != SiriPhase.idle;
 
+  /// Who owns the microphone while this reaction is applied. Capture #13
+  /// logged the wake spotter's `kws level` rows running straight through
+  /// live recogniser sessions — two clients fighting over one mic, which
+  /// the MTK audio HAL answered with `createCaptureHandler(), ptr is
+  /// NULL!!` (37x) and the recognition service with `AudioRecord-JNI:
+  /// Error -38` (3x). The app binds its wake spotter to this field:
+  /// pause it on [MicOwner.recognizer], resume it on [MicOwner.wake].
+  MicOwner get micOwner =>
+      phase == SiriPhase.idle ? MicOwner.wake : MicOwner.recognizer;
+
   Map<String, Object?> toJson() => {
         'event': 'siri',
         'phase': phase.name,
@@ -110,6 +133,7 @@ class SiriReaction {
         'heard': heard,
         'layer': layer,
         'endAfterSpeech': endAfterSpeech,
+        'mic': micOwner.name,
       };
 
   @override
@@ -387,7 +411,8 @@ class SiriSession {
     }
     _consecutiveRejects = 0;
     cues.add(SiriCue.listenEnd);
-    if (turn.command.action == VoiceAction.queryState) {
+    if (turn.command.action == VoiceAction.queryState ||
+        turn.command.action == VoiceAction.refreshHome) {
       _reportContext = true;
     }
     return SiriReaction(

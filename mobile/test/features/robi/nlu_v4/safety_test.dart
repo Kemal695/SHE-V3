@@ -1,10 +1,10 @@
 /// Safety tests: phrasings NOT in any capture. The new layers must
 /// never turn noise into an execution.
 library;
+import '../nlu_v4/fixtures.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:she_mobile/features/robi/nlu_v4/model.dart';
-import 'fixtures.dart';
 import 'package:she_mobile/features/robi/nlu_v4/nlu.dart';
 
 void main() {

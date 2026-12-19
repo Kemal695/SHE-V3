@@ -6,10 +6,10 @@
 /// handle them WITHOUT a new alias entry — that is the whole point of
 /// replacing the closed alias table with sound matching.
 library;
+import '../nlu_v4/fixtures.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:she_mobile/features/robi/nlu_v4/model.dart';
-import 'fixtures.dart';
 import 'package:she_mobile/features/robi/nlu_v4/nlu.dart';
 
 void main() {

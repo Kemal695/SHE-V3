@@ -1,10 +1,10 @@
 /// Status-report intent tests — capture #3 rows 11-18 and the shapes
 /// the user will plausibly say next.
 library;
+import '../nlu_v4/fixtures.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:she_mobile/features/robi/nlu_v4/model.dart';
-import 'fixtures.dart';
 import 'package:she_mobile/features/robi/nlu_v4/status_report.dart';
 
 void main() {
@@ -159,6 +159,8 @@ void main() {
     });
   });
 
+  // Kept from the repo's v5.1 suite: the complaint veto must survive the
+  // v7 refresh intent (capture #7's "update my home status correctly").
   group('a complaint about a report is acknowledged, not repeated', () {
     for (final phrase in [
       'you telling me my home status is incorrect',

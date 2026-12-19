@@ -103,6 +103,37 @@ class ClarificationSession {
       return null;
     }
 
+    // 0. A pending GROUP confirmation answers with yes / no — capture
+    //    #13: `turn on all device` asks "Turn on all 24 devices — are
+    //    you sure?" and `yes` executes, `no` cancels. This rule runs
+    //    BEFORE the bare on/off words on purpose: `yes` must never be
+    //    read as `on`, and `no` must never be read as `off`.
+    if (p.action == VoiceAction.turnOnGroup ||
+        p.action == VoiceAction.turnOffGroup) {
+      final affirmed = _affirmative(tokens);
+      if (affirmed != null) {
+        if (affirmed) {
+          clear();
+          return ParsedCommand(
+            action: p.action,
+            devices: p.devices,
+            decision: Decision.execute,
+            confidence: 0.85,
+            layer: 'clarification',
+          );
+        }
+        clear();
+        return ParsedCommand(
+          action: VoiceAction.unknown,
+          devices: const [],
+          decision: Decision.respond,
+          confidence: 0.90,
+          spoken: 'Cancelled.',
+          layer: 'clarification',
+        );
+      }
+    }
+
     // 1. `all` / `all lights` / `every light` -> the whole class.
     final all = _allTarget(tokens, p);
     if (all != null) {
@@ -257,6 +288,29 @@ class ClarificationSession {
     'is',
     'are',
   };
+
+  /// `yes`-family -> true, `no`-family -> false, anything else -> null.
+  /// Used ONLY for pending group confirmations, where the answer is a
+  /// decision, not a state.
+  bool? _affirmative(List<String> tokens) {
+    final joined = tokens.join(' ');
+    if (tokens.length > 4) return null;
+    if (const [
+      'yes', 'yeah', 'yep', 'sure', 'ok', 'okay', 'confirm',
+      'do it', 'go ahead', 'please do', 'yes do', 'yes do it',
+      'yes turn them on', 'yes turn them off', 'yes please',
+    ].contains(joined)) {
+      return true;
+    }
+    if (const [
+      'no', 'nope', 'no thanks', 'cancel', 'stop', 'stop it',
+      'dont', 'do not', 'never mind', 'nevermind', 'no do not',
+      'dont do it',
+    ].contains(joined)) {
+      return false;
+    }
+    return null;
+  }
 
   /// A class word + a number the home does not have (`light one` when the
   /// lights start at Light 2). Names the gap and re-opens the class

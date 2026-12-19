@@ -20,6 +20,9 @@
 // recognizer rather than being truly offline on the device.
 // =============================================================================
 
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'voice_intent.dart';
@@ -28,7 +31,9 @@ import '../robi/application/command_executor.dart';
 import '../robi/assistant/robi_assistant.dart' show AssistantTurn;
 import '../robi/siri/siri_runtime.dart';
 import '../robi/siri/sound_cues.dart' show SiriPhase;
+import '../robi/asr/asr_session.dart';
 import '../robi/data/speech_recognition_provider.dart';
+import '../robi/data/voice_diagnostics.dart';
 import '../robi/data/native_speech_provider.dart';
 
 /// Where the voice interaction currently is. Drives the UI honestly: the mic
@@ -60,6 +65,11 @@ class VoiceService {
   final CommandExecutor _commandExecutor;
   final HandleUtterance _brain;
   final SpeechRecognitionProvider _recognizer;
+
+  /// Capture #13: one guard per recogniser object. Every platform call is
+  /// gated and every refusal is logged as an `asr_guard` row, so a stray
+  /// stop or a call on a destroyed recogniser cannot reach the platform.
+  final AsrSessionGuard _asrGuard = AsrSessionGuard();
 
   VoiceService(
     this.ref, {
@@ -104,22 +114,75 @@ class VoiceService {
     void Function(String message, int? code)? onError,
     bool pushToTalk = false,
     bool fromWake = false,
-  }) =>
-      _recognizer.listen(
-        onResult: onResult,
-        onDone: onDone,
-        onError: onError,
-        pushToTalk: pushToTalk,
-        fromWake: fromWake,
-      );
+  }) async {
+    final decision = _asrGuard.start();
+    VoiceLog.log(jsonEncode(decision.toJson()));
+    if (decision.call != AsrCall.start) {
+      final wait = _asrGuard.settleRemaining;
+      if (wait > Duration.zero) {
+        // Deferred, not lost: the capture's 230 ms restart raced the
+        // recognition service's teardown (PORT-SPEC §8).
+        Timer(wait, () {
+          unawaited(startListening(
+            onResult: onResult,
+            onDone: onDone,
+            onError: onError,
+            pushToTalk: pushToTalk,
+            fromWake: fromWake,
+          ));
+        });
+      } else {
+        onDone();
+      }
+      return;
+    }
+    await _recognizer.listen(
+      onResult: (text, isFinal, hypotheses) {
+        _asrGuard.onResult();
+        onResult(text, isFinal, hypotheses);
+      },
+      onDone: onDone,
+      onError: (message, code) {
+        if (code != null) {
+          final error = _asrGuard.onError(code);
+          VoiceLog.log(jsonEncode({
+            'event': 'asr_guard_error',
+            'code': error.code,
+            'name': error.name,
+            'restart_recommended': error.restartRecommended,
+            'guidance': error.guidance,
+          }));
+        }
+        onError?.call(message, code);
+      },
+      pushToTalk: pushToTalk,
+      fromWake: fromWake,
+    );
+  }
 
-  Future<void> stopListening() => _recognizer.stop();
+  Future<void> stopListening() async {
+    final decision = _asrGuard.stop();
+    VoiceLog.log(jsonEncode(decision.toJson()));
+    if (decision.call == AsrCall.stop) await _recognizer.stop();
+  }
 
-  Future<void> cancel() => _recognizer.cancel();
+  Future<void> cancel() async {
+    final decision = _asrGuard.cancel();
+    VoiceLog.log(jsonEncode(decision.toJson()));
+    if (decision.call == AsrCall.cancel) await _recognizer.cancel();
+  }
 
   /// WakePolicy `restartAudioSession` (PR #118): drop and re-create the
-  /// recogniser's audio session before the next listen.
-  Future<void> restartAudioSession() => _recognizer.restartSession();
+  /// recogniser's audio session before the next listen. v7: destroy is
+  /// logged, then the settle window is awaited BEFORE the reset — no more
+  /// "not connected to the recognition service" from the same frame.
+  Future<void> restartAudioSession() async {
+    final decision = _asrGuard.destroy();
+    VoiceLog.log(jsonEncode(decision.toJson()));
+    final wait = _asrGuard.settleRemaining;
+    if (wait > Duration.zero) await Future<void>.delayed(wait);
+    await _recognizer.restartSession();
+  }
 
   bool get isListening => _recognizer.isListening;
 

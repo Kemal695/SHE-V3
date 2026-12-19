@@ -26,10 +26,10 @@
 ///   speech: error client (5)). Not an NLU failure; nothing to
 ///   replay. The app-side recovery is in README-APPLY-AND-PR.md §2C.
 library;
+import '../nlu_v4/fixtures.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:she_mobile/features/robi/nlu_v4/model.dart';
-import 'fixtures.dart';
 import 'package:she_mobile/features/robi/nlu_v4/nlu.dart';
 
 /// What the shipped (PR #115) app's legacy parser did with each
@@ -171,17 +171,15 @@ void main() {
       });
     }
 
-    test('5-7 "turn on socket" -> the socket group (no Socket 1 in '
-        'this home)', () {
-      final r = run('turn on socket');
-      expect(r.action, VoiceAction.turnOnGroup);
-      expect(r.decision, Decision.execute);
-      // The app's legacy group scope resolved `socket` to the user's
-      // group at exec time; the v4 grammar enumerates the members.
+    test('5-7 "turn on socket" -> asks which socket (capture #13: the '
+        'bare class is a question, always)', () {
       final v4 = robi.parse('turn on socket');
-      expect(v4.action, VoiceAction.turnOnGroup);
-      expect(v4.devices, sockets2to8,
-          reason: 'Socket 1 does not exist in the capture-5 home');
+      expect(v4.decision, Decision.clarify);
+      // The candidates are the capture-5 socket class — Socket 1 does
+      // not exist in this home.
+      expect(v4.devices, sockets2to8);
+      expect(v4.spoken, contains('Which socket'));
+      expect(v4.spoken, contains('all sockets'));
     });
 
     test('5-8 "it\'s okay too on" -> turn on Socket 2', () {
@@ -190,8 +188,8 @@ void main() {
       expect(r.devices, ['Socket 2']);
     });
 
-    test('5-9 "turn on socket" -> group again (kept)', () {
-      expect(run('turn on socket').action, VoiceAction.turnOnGroup);
+    test('5-9 "turn on socket" -> the question again (kept)', () {
+      expect(robi.parse('turn on socket').decision, Decision.clarify);
     });
 
     test('5-10/5-11 reports after the 21:45:04 turn-on — what the app '

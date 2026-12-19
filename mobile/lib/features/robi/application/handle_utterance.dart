@@ -480,6 +480,23 @@ class HandleUtterance {
       }();
       VoiceLog.log('assistant: layer=${turn.layer} rewritten=${turn.rewritten} '
           'decision=${turn.command.decision}');
+      // Capture #13: "update my home status" is a COMMAND to re-read the
+      // live providers. The turn's own `spoken` is the pre-refresh line;
+      // speak the FRESH report instead (PORT-SPEC §9).
+      if (turn.command.action == v4model.VoiceAction.refreshHome) {
+        VoiceLog.log('refresh: re-reading live device providers');
+        final freshCtx = await executor.loadContext(homeId, force: true);
+        final fresh = await _liveV4Home(
+          freshCtx,
+          _v4Home(freshCtx, homeId),
+          refresh: true,
+        );
+        if (fresh != null) _assistant.syncHome(fresh);
+        return _outcome(
+          intent: VoiceAction.queryState,
+          message: _assistant.statusReport(),
+        );
+      }
       if (turn.command.decision == v4model.Decision.clarify ||
           (turn.command.decision == v4model.Decision.respond &&
               turn.spoken != null &&
@@ -513,6 +530,12 @@ class HandleUtterance {
         if (outcome != null) {
           final spoken = turn.spoken;
           if (spoken == null || spoken.isEmpty) return outcome;
+          // A state question already has a truthful answer from the executor.
+          // Never replace it with the assistant's generic "Done." default.
+          if (spoken == 'Done.' &&
+              turn.command.action == v4model.VoiceAction.queryState) {
+            return outcome;
+          }
           return (
             intent: outcome.intent,
             message: spoken,
@@ -636,6 +659,9 @@ class HandleUtterance {
     if (!latinDeviceTokens) return null;
     final home = _v4Home(ctx, homeId);
     final first = v4.RobiNluV4(home).parseSpeakOnly(transcript);
+    // A refresh is an EXECUTE decision, not a speak-only answer: the app must
+    // re-read the live providers and speak the FRESH line (capture #13).
+    if (first?.action == v4model.VoiceAction.refreshHome) return null;
     if (first?.spoken == null || first!.spoken!.isEmpty) return null;
     var reply = first;
     // A status report must describe the devices' CURRENT state. The Hive
@@ -652,12 +678,14 @@ class HandleUtterance {
     }
     VoiceLog.log('v4: layer=${reply.layer} respond="${reply.spoken}"');
     return _outcome(
-      intent: VoiceIntent(
-        action: VoiceAction.unknown,
-        confidence: reply.confidence,
-      ),
-      message: reply.spoken!,
-      suggestions: reply.action == v4model.VoiceAction.help
+        intent: VoiceIntent(
+          // A speak-only answer is DONE, not a parse failure. The dock keeps
+          // its microphone quiet only for `unknown` intents.
+          action: VoiceAction.queryState,
+          confidence: reply.confidence,
+        ),
+        message: reply.spoken!,
+        suggestions: reply.action == v4model.VoiceAction.help
           ? const ['What can you do?', 'Tell me all my device status']
           : const [],
     );
@@ -670,8 +698,9 @@ class HandleUtterance {
   /// spoken answer.
   Future<List<v4model.Device>?> _liveV4Home(
     VoiceContext ctx,
-    List<v4model.Device> fallback,
-  ) async {
+    List<v4model.Device> fallback, {
+    bool refresh = false,
+  }) async {
     if (ctx.devices.isEmpty) return null;
 
     bool? stateOf(Object? v) {
@@ -686,8 +715,12 @@ class HandleUtterance {
 
     final reads = ctx.devices.map((d) async {
       try {
+        final key = '${d.nodeId}|${d.deviceId}';
+        // A voice-triggered refresh must not answer from Riverpod's cached
+        // future — that is exactly the stale snapshot the customer called out.
+        if (refresh) ref.invalidate(nodeDeviceParamsProvider(key));
         final params = await ref
-            .read(nodeDeviceParamsProvider('${d.nodeId}|${d.deviceId}').future)
+            .read(nodeDeviceParamsProvider(key).future)
             .timeout(const Duration(milliseconds: 800));
         final p = params.firstByName('Power');
         if (p == null) return null;
@@ -762,7 +795,9 @@ class HandleUtterance {
         parsed.spoken!.isNotEmpty) {
       return _outcome(
         intent: VoiceIntent(
-          action: VoiceAction.unknown,
+          // A report/answer is DONE, not a parse failure — the dock speaks
+          // every non-unknown outcome through the Siri runtime.
+          action: VoiceAction.queryState,
           confidence: parsed.confidence,
         ),
         message: parsed.spoken!,
@@ -824,6 +859,7 @@ class HandleUtterance {
       // leave both to the existing parser rather than guessing.
       case v4model.VoiceAction.setBrightness:
       case v4model.VoiceAction.help:
+      case v4model.VoiceAction.refreshHome:
       case v4model.VoiceAction.unknown:
         return null;
     }

@@ -1,7 +1,7 @@
 import 'package:she_mobile/features/robi/nlu_v4/clarification.dart';
 import 'package:she_mobile/features/robi/nlu_v4/model.dart';
-import 'fixtures.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../nlu_v4/fixtures.dart';
 
 /// The clarification round, replayed as the customer experienced it in
 /// capture #7 (13:33:04 -> 13:33:18): `socket` -> `which socket?` ->

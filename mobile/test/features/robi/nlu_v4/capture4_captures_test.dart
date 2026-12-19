@@ -12,10 +12,10 @@
 ///
 /// Row 16 emitted no transcript (`(no match)`) — nothing to parse.
 library;
+import '../nlu_v4/fixtures.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:she_mobile/features/robi/nlu_v4/model.dart';
-import 'fixtures.dart';
 import 'package:she_mobile/features/robi/nlu_v4/nlu.dart';
 
 void main() {
@@ -96,7 +96,11 @@ void main() {
       expect(r.spoken, contains('Which one'));
     });
 
-    row('4-14', 'turn on socket', VoiceAction.turnOnGroup, Decision.execute,
+    // Capture #13: the customer asked for the bare class to be a
+    // question ("when I say turn on light/socket I want it to ask me
+    // which socket/light") — the group execution the row used to pin
+    // is the behaviour the customer reported as an error.
+    row('4-14', 'turn on socket', VoiceAction.unknown, Decision.clarify,
         ['Socket 1', 'Socket 2', 'Socket 3', 'Socket 4']);
 
     // "no it's okay three it's okay" = "no — socket three ... socket
