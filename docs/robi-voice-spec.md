@@ -799,3 +799,37 @@ answered with a spoken recovery line in all four error bursts.
   movable dock and writes one `mic_probe` JSONL row naming the failing step
   (entitlement, permission, recogniser ready, wake paused, recogniser started,
   first result).
+
+### 17.12 Assistant v5.1 — clarification hardening and natural ordering (PR #122)
+
+Ported from `robi-assistant-v5 (1)` after capture #8; NLU/clarification only
+(no change to the assistant session, wake or voice code).
+
+- **New-topic guard** (`nlu_v4/clarification.dart`): an utterance that opens
+  with a question word (`what`, `what's`, `how`, `which`, `tell`, `show`,
+  `give`, `is`, `are`) clears the pending round and is parsed as a new topic,
+  so `what's on` can never be consumed as a bare `on` answer.
+- **Frustrated / echoed bare actions**: any short utterance (≤ 6 tokens) with
+  exactly one of `on`/`off` is that answer — `on on I said on`, `I said on`,
+  `just off` now execute the pending device instead of being rejected.
+- **Ordinals and device names search the whole home** (preferring the class the
+  customer named), so `light three` while `Light 4 — on or off?` is pending
+  retargets to Light 3 instead of re-asking about Light 4.
+- **Missing instance names the gap**: `light one` when the home starts at
+  Light 2 says `I don't have a Light 1. I have Light 2, Light 3, …` and
+  re-opens the class question (`Which light? …`) instead of sticking on the
+  rejected device.
+- **Class + action in one breath**: `light five on` executes in one step.
+- **Natural ordering** (`nlu_v4/model.dart`, used by `grammar.dart` and
+  `status_report.dart`): `naturalCompare`, `sortedNatural`, `naturalPreview`.
+  Spoken status lists read in number order (`Light 2 … Light 16`, not
+  alphabetical `Light 10, Light 11 … Light 2`) and previews read
+  `Light 2, Light 3, Light 4, Light 5, Light 6, and 10 more`.
+- **Tests**: `mobile/test/features/robi/nlu_v4/capture8_captures_test.dart`
+  replays capture #8 through `RobiNluV4`, `ClarificationSession` and
+  `RobiAssistant`; the complaint-acknowledgement tests remain in
+  `status_report_test.dart`.
+- **Still open** (not code): native KWS misses emit no Dart event, so the
+  sensitivity ladder cannot adapt yet; the cloud TTS tier still needs the
+  backend endpoint and an audio sink; the in-app recorder failure reported in
+  capture #8 is a native/plugin issue, not addressed by this port.
