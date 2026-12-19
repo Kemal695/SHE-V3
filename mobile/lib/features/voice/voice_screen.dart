@@ -27,7 +27,10 @@ import '../robi/application/command_executor.dart';
 import '../robi/application/handle_utterance.dart' show UtteranceOutcome;
 import '../robi/data/robi_tts.dart';
 import '../robi/domain/command_nlu.dart';
+import '../robi/siri/siri_runtime.dart';
 import '../robi/data/voice_diagnostics.dart';
+import '../robi/wake/robi_wake_controller.dart';
+import '../robi/wake/wake_policy.dart';
 import '../../core/voice/wake_phrase.dart';
 import '../device_detail/node_service.dart';
 import 'voice_intent.dart';
@@ -152,6 +155,14 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
   static const String _asrFallbackLine =
       "I didn't hear you — please try again.";
 
+  /// True once the current wake capture has recorded its outcome with the
+  /// shared WakePolicy (PR #118) — so one capture counts as one attempt.
+  bool _attemptRecorded = false;
+
+  /// The follow-up listener installed in the Siri runtime while this screen
+  /// owns the microphone (PORT-SPEC §7).
+  void Function()? _followUpListen;
+
   /// Last few pipeline events, shown on screen (see the diagnostics block).
   final List<String> _diag = [];
 
@@ -172,17 +183,34 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
       duration: const Duration(milliseconds: 1200),
       vsync: this,
     );
+    // The Siri follow-up window re-opens the mic through this surface, not
+    // through a timer inside the pure-Dart session (PORT-SPEC §7).
+    _followUpListen = () {
+      if (mounted && !_listening) {
+        unawaited(_startListening(pushToTalk: false));
+      }
+    };
+    ref.read(siriRuntimeProvider).onFollowUpListen = _followUpListen;
     WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrap());
   }
 
   @override
   void dispose() {
+    final siri = ref.read(siriRuntimeProvider);
+    if (identical(siri.onFollowUpListen, _followUpListen)) {
+      siri.onFollowUpListen = null;
+    }
+    _followUpListen = null;
+    siri.end();
     _sessionWatchdog?.cancel();
     _hardStop?.cancel();
     _answerTimer?.cancel();
     _previewDebounce?.cancel();
     // Hand the mic back so the wake word works again after this screen closes.
     unawaited(robiWake.resume());
+    // Log the session's wake stats and drop the history; the learned
+    // sensitivity survives (PORT-SPEC §1.1).
+    RobiWakeController.instance.endSession();
     _pulseController.dispose();
     // Leaving the screen must release the mic — a recognizer left running keeps
     // the Android mic indicator on and burns battery.
@@ -283,6 +311,11 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
 
     final service = ref.read(voiceServiceProvider);
 
+    // Wake event (PORT-SPEC §7): a fresh capture opens the Siri session. The
+    // native keyword spotter may already have done this — onWake() while
+    // listening/followUp is a no-op, so no double chime.
+    if (!keepQuestion) ref.read(siriRuntimeProvider).wake();
+
     setState(() {
       _phase = VoicePhase.listening;
       _transcript = null;
@@ -300,6 +333,9 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
       // A finger on the mic is a fresh intent to speak: the echo allowance from
       // a previous wake session must not carry over.
       if (pushToTalk) _wakeRetries = 0;
+      // A new wake capture is a new attempt for the WakePolicy; an answer to a
+      // clarification question is part of the same capture.
+      if (!keepQuestion) _attemptRecorded = false;
     });
     _pulseController.repeat(reverse: true);
 
@@ -331,7 +367,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
     // Backstop: force the recognizer shut if it never reports back. The plugin's
     // own listenFor is NOT honoured on this device, so this is the real cap.
     _hardStop?.cancel();
-    _hardStop = Timer(const Duration(seconds: 12), () {
+    _hardStop = Timer(const Duration(seconds: 12), () async {
       if (!mounted || _phase != VoicePhase.listening) return;
       _stage('capture: hard stop — recognizer never reported back');
       VoiceLog.log('asr_error: hard-stop (recognizer silent for 12s)');
@@ -339,8 +375,22 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
       ref.read(voiceServiceProvider).cancel();
       _pulseController.stop();
       // Capture #5 row 1: the recognizer never reported back and the user was
-      // left in a 12 s silent dead end. Re-open once (the same single retry
-      // the wake-echo path uses) before speaking the fallback line.
+      // left in a 12 s silent dead end. The wake policy decides what to do
+      // next: restart the audio session, speak a prompt when the fault has
+      // repeated, or retry once (PR #118).
+      final decision = _userStopped
+          ? null
+          : await _recordWakeFailure(WakeOutcome.asrError);
+      if (!mounted) return;
+      if (decision?.spokenPrompt != null) {
+        unawaited(robiWake.resume());
+        setState(() {
+          _phase = VoicePhase.idle;
+          _message = decision!.spokenPrompt;
+        });
+        await RobiWakeController.instance.speakPrompt(decision!);
+        return;
+      }
       if (_wakeSession && !_userStopped && _wakeRetries < _maxWakeRetries) {
         unawaited(_relisten('asr error: hard stop'));
         return;
@@ -361,6 +411,11 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
       // recognizer. Awaiting matters: the detector releases AudioRecord
       // asynchronously, and starting the recognizer first lost the mic. Bounded,
       // because a wedged native service must never be able to block the mic.
+      if (!pushToTalk) {
+        // Apply the wake policy's current sensitivity before the detector
+        // resumes (PORT-SPEC §1.2).
+        await RobiWakeController.instance.applySensitivity();
+      }
       await robiWake.pause().timeout(
         const Duration(seconds: 2),
         onTimeout: () =>
@@ -434,7 +489,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
           VoiceLog.log('asr_error: $_lastAsrError');
           VoiceDiagnostics.traceError('asr_error', _lastAsrError!);
         },
-        onDone: () {
+        onDone: () async {
           // Distinguishes "the session ended with no transcript" from "the
           // session never ended" — the two look identical in the UI.
           _hardStop?.cancel();
@@ -473,6 +528,29 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
             if (_lastAsrError != null) {
               VoiceLog.log('asr_error: capture ended with nothing heard '
                   '($_lastAsrError)');
+            }
+            // Siri silence ladder (PORT-SPEC §7): one "Yes?" prompt, then a
+            // graceful end — no nagging into an empty room.
+            ref.read(siriRuntimeProvider).silence();
+            // Classify the failure for the wake policy: a recogniser error is
+            // asrError (restart the audio session at once), a silent window is
+            // a miss (ladder climbs). A policy prompt ends the retry loop and
+            // tells the user to say the wake word again.
+            if (_wakeSession && !_userStopped) {
+              final outcome = _lastAsrError != null
+                  ? WakeOutcome.asrError
+                  : WakeOutcome.miss;
+              final decision = await _recordWakeFailure(outcome);
+              if (!mounted) return;
+              if (decision?.spokenPrompt != null) {
+                unawaited(robiWake.resume());
+                setState(() {
+                  _phase = VoicePhase.idle;
+                  _message = decision!.spokenPrompt;
+                });
+                await RobiWakeController.instance.speakPrompt(decision!);
+                return;
+              }
             }
             if (_wakeSession &&
                 !_userStopped &&
@@ -577,6 +655,9 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
     if (_bargingIn || !_listening) return;
     _bargingIn = true;
     _stage('barge-in: restarting');
+    // A new wake phrase during an answer is barge-in: SiriSession emits
+    // `speechCancelled` first, and the runtime cuts TTS before we restart.
+    ref.read(siriRuntimeProvider).wake();
     ref.read(voiceServiceProvider).cancel();
     _sessionWatchdog?.cancel();
     setState(() {
@@ -604,7 +685,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
     });
     final service = ref.read(voiceServiceProvider);
     try {
-      final result = await service.handleUtterance(
+      final result = await service.handleSiri(
         text,
         homeId: _homeId,
         latinDeviceTokens: !service.transcriptIsAmharic,
@@ -635,7 +716,18 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
           : VoicePhase.done;
       _awaitingAnswer = awaiting;
     });
-    unawaited(RobiTts.instance.speak(result.message));
+    // Siri owns the follow-up window after EVERY answer, not only after a
+    // question. speak() reports completion to the session, which opens the
+    // window and calls the mic callback installed in initState.
+    if (result.message.isNotEmpty) {
+      if (awaiting) {
+        // The open clarification keeps its existing answer timer; the Siri
+        // session is still in `speaking`, so no follow-up window competes.
+        unawaited(RobiTts.instance.speak(result.message));
+      } else {
+        unawaited(ref.read(siriRuntimeProvider).speak(result.message));
+      }
+    }
     if (awaiting) _listenForAnswer();
   }
 
@@ -721,6 +813,21 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
     await _startListening(pushToTalk: false);
   }
 
+  /// Record a failed wake capture with the shared WakePolicy and apply its
+  /// `restartAudioSession` decision. Returns the decision (or null when this is
+  /// not a wake capture / already recorded).
+  Future<WakeDecision?> _recordWakeFailure(WakeOutcome outcome) async {
+    if (!_wakeSession || _attemptRecorded) return null;
+    _attemptRecorded = true;
+    final decision = await RobiWakeController.instance.record(outcome);
+    if (!mounted) return decision;
+    if (decision.restartAudioSession) {
+      VoiceLog.log('wake: restarting audio session');
+      await ref.read(voiceServiceProvider).restartAudioSession();
+    }
+    return decision;
+  }
+
   Future<void> _finish(String transcript,
       {List<String> hypotheses = const []}) async {
     _sessionWatchdog?.cancel();
@@ -758,21 +865,36 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
     try {
       // Several hypotheses: let the brain pick the one that parses. The top
       // hypothesis is often mangled while a lower-ranked one names real devices.
-      final result = hypotheses.length > 1
-          ? await service.handleUtterances(
+      // Only trust Latin device tokens when the recognizer is actually Latin;
+      // see voice_intent.dart's header for why this is a guard. Pick the best
+      // hypothesis first so the Siri layer sees ONE clean transcript.
+      final latin = !service.transcriptIsAmharic;
+      final heard = hypotheses.length > 1
+          ? await service.chooseTranscript(
               hypotheses,
               homeId: _homeId,
-              latinDeviceTokens: !service.transcriptIsAmharic,
+              latinDeviceTokens: latin,
             )
-          : await service.handleUtterance(
-              transcript,
-              homeId: _homeId,
-              // Only trust Latin device tokens when the recognizer is actually
-              // Latin; see voice_intent.dart's header for why this is a guard.
-              latinDeviceTokens: !service.transcriptIsAmharic,
-            );
+          : transcript;
+      final result = await service.handleSiri(
+        heard,
+        homeId: _homeId,
+        latinDeviceTokens: latin,
+      );
       if (!mounted) return;
       _applyOutcome(result);
+      // A wake capture that produced a usable result is a confirmed wake
+      // (PORT-SPEC §1.4) — the accent-tolerant matcher decides whether the
+      // transcript starts with the wake word, and a handled command counts
+      // too. Recorded once per capture.
+      if (_wakeSession && !_attemptRecorded) {
+        _attemptRecorded = true;
+        final outcome = RobiWakeController.instance.classify(
+          detectorFired: true,
+          spokenAnswer: result.message,
+        );
+        await RobiWakeController.instance.record(outcome, transcript: transcript);
+      }
       // The whole point of the latency budget: a command that takes longer than
       // a breath reads as "it didn't hear me". Log the end-to-end time so a
       // regression is visible before a customer reports it.
@@ -788,7 +910,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
         _phase = VoicePhase.error;
         _message = 'Command failed: $e';
       });
-      unawaited(RobiTts.instance.speak('Sorry, that failed.'));
+      unawaited(ref.read(siriRuntimeProvider).speak('Sorry, that failed.'));
     } finally {
       // The command is finished, so the microphone is free again — UNLESS Robi
       // just asked a question, in which case the recognizer is about to reopen

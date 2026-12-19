@@ -25,6 +25,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'voice_intent.dart';
 import '../robi/application/handle_utterance.dart';
 import '../robi/application/command_executor.dart';
+import '../robi/assistant/robi_assistant.dart' show AssistantTurn;
+import '../robi/siri/siri_runtime.dart';
+import '../robi/siri/sound_cues.dart' show SiriPhase;
 import '../robi/data/speech_recognition_provider.dart';
 import '../robi/data/native_speech_provider.dart';
 
@@ -114,6 +117,10 @@ class VoiceService {
 
   Future<void> cancel() => _recognizer.cancel();
 
+  /// WakePolicy `restartAudioSession` (PR #118): drop and re-create the
+  /// recogniser's audio session before the next listen.
+  Future<void> restartAudioSession() => _recognizer.restartSession();
+
   bool get isListening => _recognizer.isListening;
 
   /// True when the current recognizer produces Ethiopic script.
@@ -158,6 +165,83 @@ class VoiceService {
         latinDeviceTokens: latinDeviceTokens,
         amharic: _recognizer.isAmharic,
       );
+
+  /// Pick the best recogniser hypothesis WITHOUT handling it, so the Siri
+  /// layer sees one clean transcript instead of a mangled top guess.
+  Future<String> chooseTranscript(
+    List<String> hypotheses, {
+    required String homeId,
+    required bool latinDeviceTokens,
+  }) async {
+    if (hypotheses.length <= 1) {
+      return hypotheses.isEmpty ? '' : hypotheses.first;
+    }
+    return _brain.bestHypothesis(
+      hypotheses,
+      homeId: homeId,
+      latinDeviceTokens: latinDeviceTokens,
+      amharic: _recognizer.isAmharic,
+    );
+  }
+
+  /// PORT-SPEC §7: every recogniser transcript goes through the ONE
+  /// [SiriRuntime] first. Persona / ender / follow-up / wake-only turns are
+  /// answered entirely in that layer; assistant turns are handed to the
+  /// shared brain WITH the already-decided [AssistantTurn], so the assistant
+  /// is never called twice for the same utterance.
+  Future<UtteranceOutcome> handleSiri(
+    String transcript, {
+    required String homeId,
+    required bool latinDeviceTokens,
+  }) async {
+    final runtime = ref.read(siriRuntimeProvider);
+    // Amharic has no v6 grammar: keep the existing pipeline untouched.
+    if (!latinDeviceTokens) {
+      return handleUtterance(
+        transcript,
+        homeId: homeId,
+        latinDeviceTokens: latinDeviceTokens,
+      );
+    }
+
+    // The Siri session composes the shared assistant; give it the real home
+    // first, otherwise device names cannot resolve at all.
+    await _brain.syncAssistantHome(homeId, live: true);
+    final reaction = runtime.react(runtime.session.onUtterance(transcript));
+    const assistantLayers = {
+      'grammar',
+      'status',
+      'clarification',
+      'assistant',
+    };
+    if (reaction.command == null ||
+        !assistantLayers.contains(reaction.layer)) {
+      // "stop" / "never mind" ends the legacy confirmation dialogue too.
+      if (reaction.phase == SiriPhase.idle) _brain.clearDialogue();
+      return (
+        intent: VoiceIntent(
+          action: VoiceAction.queryState,
+          confidence: reaction.command?.confidence ?? 1.0,
+        ),
+        message: reaction.spoken ?? '',
+        suggestions: const <String>[],
+        awaitingAnswer: false,
+        candidates: const <String>[],
+      );
+    }
+
+    return _brain.handleUtterance(
+      transcript,
+      homeId: homeId,
+      latinDeviceTokens: true,
+      amharic: false,
+      siriTurn: AssistantTurn(
+        command: reaction.command!,
+        spoken: reaction.spoken,
+        layer: reaction.layer,
+      ),
+    );
+  }
 
   /// Like [handleUtterance], but first picks the best of the recognizer's
   /// alternative transcripts.

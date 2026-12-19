@@ -705,3 +705,164 @@ logged as a budget violation.
   spoken, so "turn on socket 2" then "tell me my home status" names Socket 2
   as on. Meta complaints (`... status is incorrect` / `wrong` / `you told
   me`) are vetoed by the status shape instead of being answered as a report.
+
+### 17.9 Wake reliability and the male assistant voice (PR #118)
+
+Capture #6 surfaced two problems outside the NLU: "Robi can't wake at once —
+he wakes after 3 or 4 attempts sometimes", and a boy's name answering in a
+woman's voice. Both are wired through `WakePolicy` / `WakeWordMatcher` /
+`VoiceSelector` (ported from the `robi-wake-voice` reference package) and
+`RobiWakeController`, one app-session owner shared by the headless path and
+`VoiceScreen`.
+
+- **Sensitivity ladder.** The native keyword spotter starts at sensitivity
+  0.55 (threshold 0.25, the shipped value); every miss raises it by 0.10 to a
+  0.85 ceiling (`RobiKws.thresholdFor` maps 0.85 to ~0.15), a success after a
+  two-minute cooldown resets it, and a false wake lowers it. Dart pushes the
+  value through `she/robi` `setSensitivity` before every detector start/resume;
+  the service rebuilds the spotter when the threshold moved.
+- **Dead session recovery.** A recogniser error (`client (5)`, `no-match (7)`,
+  hard stop, headless watchdog) is classified `asrError` and restarts the
+  audio session immediately (`RobiSpeech.reset` → destroy/recreate the shared
+  recognizer); two consecutive misses also restart it. Follow-up answer rounds
+  are not counted as wake attempts.
+- **Audible failure.** After three consecutive misses the assistant says
+  "I'm here. Say Robi again."; after two recogniser errors, "I heard you, but
+  the audio dropped. Please say it again." — spoken in the assistant voice.
+- **Transcript confirmation.** The headless path confirms the wake with
+  `WakeWordMatcher` (alias family, one edit, same consonant frame, first
+  content token only), so `Robie`, `Ruby`, `robby`, `rowbee` and
+  `Robi, turn on the light` are accepted while `turn on robi`, `is robi on`,
+  `hey siri` and `socket two` never wake. Speech that is neither the wake word
+  nor a handled command is a `falseWake` and lowers the ladder.
+- **Male voice.** `RobiTts` selects a voice once at init from
+  `flutter_tts.getVoices` via `VoiceSelector` (male inferred from the voice
+  name; installed/offline preferred; exact locale next). No male voice on the
+  phone → best available at pitch 0.85, flagged as a stopgap, with a one-time
+  install hint. Settings → More → **Assistant voice** shows the current
+  profile, a **Play sample** button, the full voice list with locales, and
+  persists the user's pick (`SettingsStore.robiVoiceId`); the tuned speech
+  rate 0.55 is kept.
+- **Capture #7 telemetry.** Each attempt logs one `wake` JSONL row on the
+  `RobiVoice` tag (`outcome`, `sensitivity`, `episode_attempt`, `restart`,
+  `prompt`, `reason`, matched alias — never the raw utterance), a
+  `wake_stats` row (`first_attempt_wake_rate`, `attempts_per_wake`) after each
+  detected wake and on leaving the voice screen, and one `voice` row at TTS
+  init. Acceptance: first-attempt wake rate >= 0.90, attempts per wake <= 1.15,
+  false wakes <= 1/hour, recogniser errors ending in a spoken line 100%, male
+  voice confirmed by ear.
+
+### 17.10 Capture #7 feedback — handled replies are not false wakes
+
+Capture #7 (PR #118 build, 13:26–13:36) showed two faults in the new wake
+telemetry and one in the v4 status shape:
+
+- The first classification used `intent.isUnknown` to decide whether a wake
+  had been handled, but `_v4QuickResponse` deliberately returns
+  `intent: unknown` together with a real spoken status report. Three correct
+  reports (`tell me my device status`, `tell me my home status`, `update my
+  home status correctly`) were therefore logged as `falseWake` and lowered
+  the ladder. `RobiWakeController.isHandledOutcome` now treats any answer that
+  is not the honest fallback line as handled.
+- The complaint veto missed `correctly`, so `update my home status correctly`
+  was answered with the same report again. The veto now covers
+  `incorrect|wrong|correctly` and the `you told/telling/said` family.
+
+The detector itself fired on the first try for all 15 KWS events in this
+capture (`HEY ROBY` / `HEY ROBBIE`); the remaining failures were recogniser
+errors (`client (5)`/hard stop/`no-match (7)`), which the policy restarted and
+answered with a spoken recovery line in all four error bursts.
+
+### 17.11 Assistant v5 — one session, honest wake stats, voice tiers (PR #120)
+
+- **One `RobiAssistant` per process** (`features/robi/assistant/robi_assistant.dart`)
+  owns the clarification round, pronoun resolution, idempotent answers, short
+  confirmations and report-repeat suppression. `HandleUtterance` syncs its home
+  from the loaded context, then runs the assistant before the legacy parser;
+  executed power actions are applied to the assistant's local copy so the next
+  report is truthful. This fixes capture #7's `turn on light` ambiguity gate
+  (15 lights → `Which light?`, while 7 sockets still execute) and the
+  `soket 2` → `on` clarification chain.
+- **Wake telemetry corrected.** `WakeClassifier` makes the false-wake rule
+  narrow: only the honest fallback line is a false wake — a status report
+  after detection is a detection. `WakeStatsLog` is process-scope, so a voice
+  screen dispose no longer truncates the aggregate. `noteNativeMiss()` is the
+  single entry point for a future native KWS miss event.
+- **Voice tiers.** `VoiceSelector` now returns a `VoiceTier` and can rank a
+  configured cloud neural voice above the device voice; `TtsRouter` tries the
+  cloud with a 1.2 s deadline and falls back locally. `RobiTts` logs one `tts`
+  row per utterance with the tier that actually spoke. The cloud path is
+  ported and unit-tested but NOT enabled in the app yet: it needs the backend
+  `POST /api/v3/assistant/tts` endpoint (provider key stays server-side) and
+  an audio sink plugin. Until then the device tier is used and logged honestly.
+- **Push-to-talk probe.** `MicSessionProbe` runs on every press-and-hold of the
+  movable dock and writes one `mic_probe` JSONL row naming the failing step
+  (entitlement, permission, recogniser ready, wake paused, recogniser started,
+  first result).
+
+### 17.12 Assistant v5.1 — clarification hardening and natural ordering (PR #122)
+
+Ported from `robi-assistant-v5 (1)` after capture #8; NLU/clarification only
+(no change to the assistant session, wake or voice code).
+
+- **New-topic guard** (`nlu_v4/clarification.dart`): an utterance that opens
+  with a question word (`what`, `what's`, `how`, `which`, `tell`, `show`,
+  `give`, `is`, `are`) clears the pending round and is parsed as a new topic,
+  so `what's on` can never be consumed as a bare `on` answer.
+- **Frustrated / echoed bare actions**: any short utterance (≤ 6 tokens) with
+  exactly one of `on`/`off` is that answer — `on on I said on`, `I said on`,
+  `just off` now execute the pending device instead of being rejected.
+- **Ordinals and device names search the whole home** (preferring the class the
+  customer named), so `light three` while `Light 4 — on or off?` is pending
+  retargets to Light 3 instead of re-asking about Light 4.
+- **Missing instance names the gap**: `light one` when the home starts at
+  Light 2 says `I don't have a Light 1. I have Light 2, Light 3, …` and
+  re-opens the class question (`Which light? …`) instead of sticking on the
+  rejected device.
+- **Class + action in one breath**: `light five on` executes in one step.
+- **Natural ordering** (`nlu_v4/model.dart`, used by `grammar.dart` and
+  `status_report.dart`): `naturalCompare`, `sortedNatural`, `naturalPreview`.
+  Spoken status lists read in number order (`Light 2 … Light 16`, not
+  alphabetical `Light 10, Light 11 … Light 2`) and previews read
+  `Light 2, Light 3, Light 4, Light 5, Light 6, and 10 more`.
+- **Tests**: `mobile/test/features/robi/nlu_v4/capture8_captures_test.dart`
+  replays capture #8 through `RobiNluV4`, `ClarificationSession` and
+  `RobiAssistant`; the complaint-acknowledgement tests remain in
+  `status_report_test.dart`.
+
+### 17.13 Assistant v6 — the Siri layer (PORT-SPEC §7)
+
+`features/robi/siri/` composes the v5.1 assistant; it does not replace the
+recogniser, the TTS or the command pipeline. One process-scope `SiriSession`
+(`siri_runtime.dart`) wraps the SAME `RobiAssistant` used by `HandleUtterance`
+(`robiAssistantProvider`), so a clarification opened by the layer is answered
+by the next utterance instead of a second, empty brain.
+
+- **Six events, six cues.** `wake`, `utterance`, `silence`, `speechFinished`,
+  `followUpTimeout`, `end` are forwarded by the voice screen, the draggable
+  dock and the headless wake listener via `SiriRuntime.react()`. Every reaction
+  writes one `siri` JSONL row and every cue one `siri_cue` row, so a capture can
+  prove what the customer heard. `speechCancelled` is an ORDER: TTS is cut
+  before the interrupting utterance is handled.
+- **Platform sounds, no assets.** PORT-SPEC §7 allows platform sounds; the six
+  cues map to `SystemSound` + haptics (`wakeChime`/`sessionEnd` → alert,
+  `listenStart`/`listenEnd` → click, `error` → alert + heavy impact). No audio
+  player dependency or `assets/sounds/` files were added.
+- **Wake ladder, give-up ladder, enders, persona, follow-up queries.** Wake-only
+  utterance prompts once then ends silently; two consecutive rejects end after
+  the apology; `stop`/`never mind` end without toggling anything; `good night`
+  never mass-toggles; greetings/jokes get varied persona lines. After a report,
+  `and the lights?` is answered from the assistant's last report context.
+- **The one timer.** `SiriRuntime` arms `windowExpiresAt` when a reaction enters
+  `followUp`; the surface owning the mic re-opens it for one answer round
+  (voice screen + headless). The pure-Dart `SiriSession` still owns no timer.
+- **No double handling.** `VoiceService.handleSiri()` hands an assistant-layer
+  reaction to `HandleUtterance` with the already-decided `AssistantTurn`;
+  `handleUtterance(siriTurn:)` skips its own `assistant.handle()` call. Persona
+  and ender turns stay in the Siri layer. Amharic input keeps the old pipeline.
+- **Verification.** 339 reference tests in the source package, plus 96 repo
+  tests (Siri state machine 54, persona 7, sound cues 3, wake strip 12,
+  assistant 20, safety 16) pass in a pure-Dart harness; the repo's Flutter
+  tests are validated by CI on this host (`flutter test` cannot start here:
+  Windows `ERROR_PIPE_BUSY`). Sound quality and the follow-up mic window need
+  a device capture — no audio was listened to on this host.

@@ -190,6 +190,18 @@ class RobiSpeech(
         }
     }
 
+    /**
+     * Tear the shared recognizer down so the next start() creates a fresh one.
+     *
+     * Used ONLY by the wake policy's `restartAudioSession` decision (PR #118):
+     * after `error client (5)` / `error no-match (7)` the instance can be left
+     * with a dead audio session. Normal session ends still only cancel().
+     */
+    fun reset() = main.post {
+        active = false
+        destroyRecognizer()
+    }
+
     /** Flush the utterance: the engine returns a final result for what it heard. */
     fun stop() {
         main.post {

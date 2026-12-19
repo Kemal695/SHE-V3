@@ -26,9 +26,15 @@
 // back to the device default rather than staying mute.
 // =============================================================================
 
+import 'dart:convert';
+
 import 'package:flutter_tts/flutter_tts.dart';
 import '../../../core/logging/app_logger.dart';
+import '../../../core/storage/settings_store.dart';
+import '../voice/tts_router.dart';
+import '../voice/voice_profile.dart';
 import 'amharic_normalizer.dart';
+import 'voice_diagnostics.dart';
 
 class RobiTts {
   RobiTts._();
@@ -36,6 +42,28 @@ class RobiTts {
   static final RobiTts instance = RobiTts._();
 
   final FlutterTts _tts = FlutterTts();
+
+  /// Voice selection (PR #118). `rate` stays at the tuned 0.55 the customer
+  /// asked for ("a little bit slower"); the selector's default 0.95 is the
+  /// reference package's baseline, not this app's measured pace.
+  static const VoiceSelector _voiceSelector =
+      VoiceSelector(locale: 'en-US', rate: 0.55);
+
+  /// Sample spoken by the "Play sample" button in Settings (PORT-SPEC §3.2).
+  static const String sampleLine =
+      "Hi, I'm Robi. I can switch your lights and sockets.";
+
+  /// One-time hint when the phone has no male voice (PORT-SPEC §3.3).
+  static const String installHint =
+      "Robi's male voice isn't installed on this phone. Install a male voice "
+      'pack (Settings > Accessibility > Text-to-speech > Speech Services by '
+      'Google > Install voice data) and Robi will sound right.';
+
+  /// The chosen voice profile, once TTS has been initialised.
+  VoiceProfile? _profile;
+
+  /// Voices the platform reported at the last selection.
+  List<VoiceInfo> _voices = const [];
 
   /// Ensures the (async) engine setup runs exactly once.
   Future<void>? _initFuture;
@@ -97,9 +125,157 @@ class RobiTts {
       await _tts.setSpeechRate(0.55);
       await _tts.setPitch(1.0);
       await _tts.setVolume(1.0);
+      // Pick a male voice from what this device reports (PORT-SPEC §3.1).
+      // Android exposes name + locale, not gender, so VoiceSelector infers it
+      // and states what it got.
+      await _applyVoiceSelection();
     } catch (e) {
       // No TTS engine / unsupported language: stay silent, never throw.
       appLogger.d('RobiTts: init failed — $e');
+    }
+  }
+
+  // ---- Voice selection (PR #118) -------------------------------------------
+
+  /// The voice currently applied, or null before initialisation.
+  VoiceProfile? get voiceProfile => _profile;
+
+  /// Voices reported by the platform at the last selection.
+  List<VoiceInfo> get availableVoices => List.unmodifiable(_voices);
+
+  /// Make sure the engine is initialised and a voice is selected, then return
+  /// the profile. Used by Settings so it never shows an empty row.
+  Future<VoiceProfile?> ensureVoice() async {
+    await _init();
+    return _profile ?? await _applyVoiceSelection();
+  }
+
+  /// Persist and apply the user's explicit choice. An empty [voiceId] returns
+  /// to automatic (male-preferred) selection.
+  Future<VoiceProfile?> chooseVoice(String voiceId) async {
+    await _init();
+    try {
+      await SettingsStore.setRobiVoiceId(voiceId);
+    } catch (e) {
+      appLogger.d('RobiTts: could not persist voice choice — $e');
+    }
+    return _applyVoiceSelection(preferredVoiceId: voiceId);
+  }
+
+  /// Speak the Settings sample line in the current assistant voice.
+  Future<void> speakSample() => speak(sampleLine);
+
+  /// True exactly once per install when the phone has no male voice: the
+  /// settings screen shows the install hint, the caller may surface it.
+  Future<bool> consumeInstallHintOnce() async {
+    final profile = _profile;
+    if (profile == null || !profile.needsVoiceInstall) return false;
+    try {
+      if (SettingsStore.robiVoiceHintShown) return false;
+      await SettingsStore.setRobiVoiceHintShown(true);
+      return true;
+    } catch (_) {
+      // Hive not open (tests/desktop): never block voice on the hint flag.
+      return false;
+    }
+  }
+
+  Future<VoiceProfile?> _applyVoiceSelection({String? preferredVoiceId}) async {
+    try {
+      var preferred = preferredVoiceId;
+      if (preferred == null) {
+        try {
+          preferred = SettingsStore.robiVoiceId;
+        } catch (_) {
+          preferred = '';
+        }
+      }
+
+      final raw = await _tts.getVoices;
+      final voices = <VoiceInfo>[];
+      if (raw is List) {
+        for (final v in raw) {
+          if (v is! Map) continue;
+          final name = '${v['name'] ?? ''}'.trim();
+          final locale = '${v['locale'] ?? ''}'.trim();
+          if (name.isEmpty && locale.isEmpty) continue;
+          voices.add(VoiceInfo(
+            // Android's name is the stable id used by setVoice.
+            id: name.isNotEmpty ? name : locale,
+            name: name,
+            locale: locale,
+            // Gender is not reported by Android; VoiceSelector infers it from
+            // the name. `installed`/`network_required` appear on some engines.
+            installed: v['installed'] != false,
+            networkRequired:
+                v['network_required'] == true || v['networkRequired'] == true,
+          ));
+        }
+      }
+      _voices = voices;
+
+      final profile = _voiceSelector.select(
+        voices,
+        preferredVoiceId: preferred,
+      );
+      _profile = profile;
+
+      if (profile.voiceId.isNotEmpty) {
+        await _tts.setVoice({
+          'name': profile.voice.name,
+          'locale': profile.voice.locale,
+        });
+      }
+      await _tts.setPitch(profile.pitch);
+      await _tts.setSpeechRate(profile.rate);
+      await _tts.setVolume(profile.volume);
+
+      _logVoice(profile);
+      appLogger.d('RobiTts: voice ${profile.label} — ${profile.reason}');
+      return profile;
+    } catch (e) {
+      appLogger.d('RobiTts: voice selection failed — $e');
+      return _profile;
+    }
+  }
+
+  /// One `voice` JSONL row at startup (PORT-SPEC §3.4), so the next capture can
+  /// prove which voice spoke.
+  void _logVoice(VoiceProfile profile) {
+    final row = <String, Object?>{
+      'ts': DateTime.now().toUtc().toIso8601String(),
+      'event': 'voice',
+      'tier': profile.tier.name,
+      'name': profile.voice.name,
+      'locale': profile.voice.locale,
+      'pitch': profile.pitch,
+      'rate': profile.rate,
+      'needs_voice_install': profile.needsVoiceInstall,
+      'pitch_shifted': profile.pitchShifted,
+      'reason': profile.reason,
+    };
+    VoiceLog.log(jsonEncode(row));
+  }
+
+  /// Re-apply the selected voice after the engine switched language, so an
+  /// Amharic sentence cannot silently reset English speech to the default
+  /// female voice.
+  Future<void> _reapplyVoiceForLanguage(String target) async {
+    final profile = _profile;
+    if (profile == null) return;
+    if (!target.toLowerCase().startsWith('en')) return;
+    try {
+      if (profile.voiceId.isNotEmpty) {
+        await _tts.setVoice({
+          'name': profile.voice.name,
+          'locale': profile.voice.locale,
+        });
+      }
+      await _tts.setPitch(profile.pitch);
+      await _tts.setSpeechRate(profile.rate);
+      await _tts.setVolume(profile.volume);
+    } catch (e) {
+      appLogger.d('RobiTts: could not re-apply voice — $e');
     }
   }
 
@@ -114,6 +290,7 @@ class RobiTts {
     if (t.isEmpty) return;
 
     final myGen = ++_gen;
+    final watch = Stopwatch()..start();
     try {
       await _init();
       // A newer message arrived while we were initialising — let it win.
@@ -132,9 +309,28 @@ class RobiTts {
       // call never ran, a line with no audio means the engine dropped it.
       appLogger.d('RobiTts: speak "$t"');
       await _tts.speak(t).timeout(Duration(milliseconds: ms));
+      _logTtsSpeech(watch.elapsed);
     } catch (e) {
       appLogger.d('RobiTts: speak failed — $e');
+      _logTtsSpeech(watch.elapsed, error: '$e');
     }
+  }
+
+  /// One `tts` row per utterance: which tier actually spoke. The cloud neural
+  /// tier is only available once the backend TTS endpoint and an audio sink
+  /// are wired (PORT-SPEC §4); today this is the device tier.
+  void _logTtsSpeech(Duration latency, {String? error}) {
+    final tier = _profile?.tier ?? VoiceTier.pitchShifted;
+    final row = <String, Object?>{
+      'ts': DateTime.now().toUtc().toIso8601String(),
+      'event': 'tts',
+      'tier': tier.name,
+      'premium': tier == VoiceTier.cloudNeural,
+      'used_fallback': false,
+      'latency_ms': latency.inMilliseconds,
+      'error': error,
+    };
+    VoiceLog.log(jsonEncode(row));
   }
 
   /// Stop speaking and cancel any in-flight utterance.
@@ -159,12 +355,14 @@ class RobiTts {
       final ok = await _tts.setLanguage(target);
       if (ok == 1) {
         _language = target;
+        await _reapplyVoiceForLanguage(target);
         return;
       }
       if (target != 'en-US') {
         final fallback = await _tts.setLanguage('en-US');
         if (fallback == 1) {
           _language = 'en-US';
+          await _reapplyVoiceForLanguage('en-US');
           appLogger.d('RobiTts: $target unavailable — using en-US');
         }
       }
