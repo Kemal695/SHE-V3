@@ -493,7 +493,7 @@ class HandleUtterance {
         );
         if (fresh != null) _assistant.syncHome(fresh);
         return _outcome(
-          intent: VoiceAction.queryState,
+          intent: const VoiceIntent(action: VoiceAction.queryState),
           message: _assistant.statusReport(),
         );
       }
