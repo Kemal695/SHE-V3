@@ -326,9 +326,9 @@ class _RobiWakeListenerState extends ConsumerState<RobiWakeListener> {
           // neither the wake word nor a handled command is a false wake.
           // Follow-up answer rounds are not wake attempts.
           if (!forAnswer) {
-            final outcome = RobiWakeController.instance.classify(
-              detectorFired: true,
-              spokenAnswer: result.message,
+            final outcome = RobiWakeController.instance.classifyTranscript(
+              text,
+              handledCommand: !result.intent.isUnknown || result.awaitingAnswer,
             );
             await RobiWakeController.instance.record(outcome, transcript: text);
           }

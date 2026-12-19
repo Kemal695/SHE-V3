@@ -31,7 +31,6 @@ import 'dart:convert';
 import 'package:flutter_tts/flutter_tts.dart';
 import '../../../core/logging/app_logger.dart';
 import '../../../core/storage/settings_store.dart';
-import '../voice/tts_router.dart';
 import '../voice/voice_profile.dart';
 import 'amharic_normalizer.dart';
 import 'voice_diagnostics.dart';
@@ -245,7 +244,6 @@ class RobiTts {
     final row = <String, Object?>{
       'ts': DateTime.now().toUtc().toIso8601String(),
       'event': 'voice',
-      'tier': profile.tier.name,
       'name': profile.voice.name,
       'locale': profile.voice.locale,
       'pitch': profile.pitch,
@@ -290,7 +288,6 @@ class RobiTts {
     if (t.isEmpty) return;
 
     final myGen = ++_gen;
-    final watch = Stopwatch()..start();
     try {
       await _init();
       // A newer message arrived while we were initialising — let it win.
@@ -309,28 +306,9 @@ class RobiTts {
       // call never ran, a line with no audio means the engine dropped it.
       appLogger.d('RobiTts: speak "$t"');
       await _tts.speak(t).timeout(Duration(milliseconds: ms));
-      _logTtsSpeech(watch.elapsed);
     } catch (e) {
       appLogger.d('RobiTts: speak failed — $e');
-      _logTtsSpeech(watch.elapsed, error: '$e');
     }
-  }
-
-  /// One `tts` row per utterance: which tier actually spoke. The cloud neural
-  /// tier is only available once the backend TTS endpoint and an audio sink
-  /// are wired (PORT-SPEC §4); today this is the device tier.
-  void _logTtsSpeech(Duration latency, {String? error}) {
-    final tier = _profile?.tier ?? VoiceTier.pitchShifted;
-    final row = <String, Object?>{
-      'ts': DateTime.now().toUtc().toIso8601String(),
-      'event': 'tts',
-      'tier': tier.name,
-      'premium': tier == VoiceTier.cloudNeural,
-      'used_fallback': false,
-      'latency_ms': latency.inMilliseconds,
-      'error': error,
-    };
-    VoiceLog.log(jsonEncode(row));
   }
 
   /// Stop speaking and cancel any in-flight utterance.

@@ -94,9 +94,7 @@ void main() {
       final r = parseStatusReport('tell me all my device status', home);
       expect(r!.spoken,
           'You have 5 devices. 1 is on: Socket 3. '
-          // Capture #8: spoken lists are in natural order, not the
-          // provider's alphabetical order.
-          '4 are off: Bedroom light, Socket 1, Socket 2 and Tv soket.');
+          '4 are off: Socket 1, Socket 2, Tv soket and Bedroom light.');
     });
   });
 
@@ -157,20 +155,11 @@ void main() {
         'survives the PR #116 widening)', () {
       expect(parseStatusReport('socket one stats', home), isNull);
     });
-  });
-
-  group('a complaint about a report is acknowledged, not repeated', () {
-    for (final phrase in [
-      'you telling me my home status is incorrect',
-      'update my home status correctly',
-    ]) {
-      test(phrase, () {
-        final r = parseStatusReport(phrase, home);
-        expect(r, isNotNull);
-        expect(r!.decision, Decision.respond);
-        expect(r.spoken, contains("I've re-read your devices"));
-        expect(r.spoken, isNot(startsWith('You have')));
-      });
-    }
+    test('a complaint about the report is not a report (capture #6)', () {
+      expect(
+          parseStatusReport(
+              'you telling me my home status is incorrect', home),
+          isNull);
+    });
   });
 }
