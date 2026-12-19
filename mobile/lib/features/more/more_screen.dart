@@ -17,8 +17,6 @@
 // first board; if none resolve yet it falls back to the device list.
 // =============================================================================
 
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -33,8 +31,6 @@ import '../../core/widgets/she_kit.dart';
 import '../../l10n/app_localizations.dart';
 import '../../core/network/active_home.dart';
 import '../../features/device_detail/node_service.dart';
-import '../../features/robi/data/robi_tts.dart';
-import '../../features/robi/voice/voice_profile.dart';
 import '../../features/settings/robi_wake_tile.dart';
 import '../../features/settings/plan_card.dart';
 import '../../features/settings/server_settings_dialog.dart';
@@ -454,39 +450,6 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
                   ),
               onTap: () => _showVoiceLanguageDialog(context, ref),
             ),
-            // Male assistant voice (PR #118): shows which voice speaks, lets
-            // the user hear a sample and pick any voice by ear (PORT-SPEC §3.2).
-            _tile(
-              icon: Icons.graphic_eq,
-              title: 'Assistant voice',
-              subtitleWidget: FutureBuilder<VoiceProfile?>(
-                future: RobiTts.instance.ensureVoice(),
-                builder: (context, snap) {
-                  final p = snap.data;
-                  if (p == null) {
-                    return Text(
-                      '…',
-                      style: TextStyle(
-                        color: V3Colors.textSecondary,
-                        fontSize: V3Typography.meta,
-                      ),
-                    );
-                  }
-                  final stopgap =
-                      p.pitchShifted ? ' · stopgap (install a male voice pack)' : '';
-                  return Text(
-                    '${p.label}$stopgap',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: V3Colors.textSecondary,
-                      fontSize: V3Typography.meta,
-                    ),
-                  );
-                },
-              ),
-              onTap: () => _showAssistantVoiceDialog(context),
-            ),
             _tile(
               icon: Icons.mic_none,
               title: 'Voice control',
@@ -602,105 +565,6 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
             Icon(Icons.chevron_right, color: V3Colors.textSecondary),
         onTap: onTap,
       );
-
-  Future<void> _showAssistantVoiceDialog(BuildContext context) async {
-    var profile = await RobiTts.instance.ensureVoice();
-    if (!context.mounted) return;
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (dialogContext, setDialogState) {
-            final voices = RobiTts.instance.availableVoices;
-            final p = profile;
-            Future<void> pick(String voiceId) async {
-              final next = await RobiTts.instance.chooseVoice(voiceId);
-              if (!dialogContext.mounted) return;
-              setDialogState(() => profile = next);
-            }
-
-            return AlertDialog(
-              title: const Text('Assistant voice'),
-              content: SizedBox(
-                width: 320,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      p?.label ?? 'Automatic',
-                      style: TextStyle(
-                        color: V3Colors.ink,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    if (p != null && p.pitchShifted) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        'Stopgap: no male voice on this phone — using a '
-                        'lowered voice, not a male one.',
-                        style: TextStyle(
-                          color: V3Colors.warning,
-                          fontSize: V3Typography.captionSize,
-                        ),
-                      ),
-                    ],
-                    if (p != null && p.needsVoiceInstall) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        RobiTts.installHint,
-                        style: TextStyle(
-                          color: V3Colors.textSecondary,
-                          fontSize: V3Typography.captionSize,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      onPressed: () =>
-                          unawaited(RobiTts.instance.speakSample()),
-                      icon: const Icon(Icons.play_arrow, size: 18),
-                      label: const Text('Play sample'),
-                    ),
-                    const SizedBox(height: 8),
-                    Flexible(
-                      child: SingleChildScrollView(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            ListTile(
-                              dense: true,
-                              title: const Text('Automatic (best male voice)'),
-                              leading: (p?.voiceId ?? '').isEmpty
-                                  ? Icon(Icons.check, color: V3Colors.primary)
-                                  : null,
-                              onTap: () => pick(''),
-                            ),
-                            for (final v in voices)
-                              ListTile(
-                                dense: true,
-                                title: Text(v.name.isEmpty
-                                    ? 'Platform default'
-                                    : v.name),
-                                subtitle: Text(v.locale),
-                                leading: p?.voiceId == v.id
-                                    ? Icon(Icons.check, color: V3Colors.primary)
-                                    : null,
-                                onTap: () => pick(v.id),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
 
   void _showVoiceLanguageDialog(BuildContext context, WidgetRef ref) {
     final current = ref.read(_voiceLocaleProvider).valueOrNull;

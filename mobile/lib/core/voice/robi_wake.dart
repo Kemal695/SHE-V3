@@ -55,30 +55,6 @@ class RobiWake {
   static const _method = MethodChannel('she/robi');
   static const _events = EventChannel('she/robi/events');
 
-  /// Detector sensitivity (0..1) from the app's WakePolicy. 0.55 is the
-  /// shipped baseline; the policy's ladder moves it after misses and false
-  /// wakes (PR #118). Kept here so every `start`/`resume` re-applies the
-  /// current value before the detector opens the microphone.
-  static double _sensitivity = 0.55;
-
-  /// Push the policy's current sensitivity to the native detector.
-  Future<void> setSensitivity(double value) async {
-    _sensitivity = value.clamp(0.0, 1.0).toDouble();
-    await _pushSensitivity();
-  }
-
-  Future<void> _pushSensitivity() async {
-    try {
-      await _method.invokeMethod<void>(
-        'setSensitivity',
-        {'sensitivity': _sensitivity},
-      );
-    } catch (_) {
-      // Expected on platforms without the native service; the detector keeps
-      // its shipped default.
-    }
-  }
-
   /// Start Robi.
   ///
   /// [continuous] = false (default) shows the notification and takes NO
@@ -98,7 +74,6 @@ class RobiWake {
     final notifications = await Permission.notification.request();
     if (notifications.isPermanentlyDenied) return false;
 
-    await _pushSensitivity();
     try {
       await _method.invokeMethod<String>('start', {'continuous': continuous});
       return true;
@@ -145,9 +120,6 @@ class RobiWake {
 
   /// Give the microphone back to the detector after the session closes.
   Future<void> resume() async {
-    // Apply the wake policy's current sensitivity before the detector starts
-    // (PORT-SPEC §1.2) — the native side rebuilds its spotter when it moved.
-    await _pushSensitivity();
     try {
       await _method.invokeMethod<void>('resume');
     } catch (_) {

@@ -202,24 +202,6 @@ class NativeSpeechProvider implements SpeechRecognitionProvider {
     }
   }
 
-  /// WakePolicy `restartAudioSession`: tear down and re-create the shared
-  /// platform recognizer (RobiSpeech.reset → destroyRecognizer). Unlike
-  /// cancel(), this forces a fresh audio session, which is what recovers from
-  /// `error client (5)` / `error no-match (7)` on the target device.
-  @override
-  Future<void> restartSession() async {
-    if (_usingFallback) return _fallback.restartSession();
-    _listening = false;
-    _onResult = null;
-    _onDone = null;
-    _onError = null;
-    try {
-      await _channel.invokeMethod('reset');
-    } catch (_) {
-      // Expected off-Android / channel gone — the next listen recreates anyway.
-    }
-  }
-
   Future<dynamic> _handleEvent(MethodCall call) async {
     if (call.method != 'event') return null;
     final args = (call.arguments as Map?)?.cast<String, dynamic>();
