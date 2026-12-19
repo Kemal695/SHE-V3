@@ -130,15 +130,6 @@ class MainActivity : FlutterActivity() {
 
                     "modelInstalled" -> result.success(RobiKws.isInstalled(this))
 
-                    // WakePolicy sensitivity (0..1) from Dart — see
-                    // RobiWakeService.setSensitivity / RobiKws.thresholdFor.
-                    "setSensitivity" -> {
-                        val s = (call.argument<Any>("sensitivity") as? Number)
-                            ?.toFloat() ?: 0.55f
-                        RobiWakeService.setSensitivity(s)
-                        result.success(null)
-                    }
-
                     // Voice diagnostics. Log.e because Log.d/i/v are removed
                     // from release builds by this project's R8 config, and
                     // Dart's debugPrint does not reliably reach logcat.
@@ -180,14 +171,6 @@ class MainActivity : FlutterActivity() {
 
                 "cancel" -> {
                     robiSpeech.cancel()
-                    result.success(null)
-                }
-
-                // WakePolicy restartAudioSession (PR #118): drop and re-create
-                // the shared recognizer so a dead audio session (error client
-                // (5)) is rebuilt before the next listen.
-                "reset" -> {
-                    robiSpeech.reset()
                     result.success(null)
                 }
 

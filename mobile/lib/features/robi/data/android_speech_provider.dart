@@ -274,8 +274,4 @@ class AndroidSpeechProvider implements SpeechRecognitionProvider {
 
   @override
   Future<void> cancel() => _speech.cancel();
-
-  /// The plugin builds its session per listen; cancel is the closest reset.
-  @override
-  Future<void> restartSession() => _speech.cancel();
 }

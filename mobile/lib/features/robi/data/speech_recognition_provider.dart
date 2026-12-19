@@ -94,14 +94,6 @@ abstract class SpeechRecognitionProvider {
   Future<void> stop();
   Future<void> cancel();
 
-  /// Tear down and re-create the recogniser / audio session.
-  ///
-  /// Called when the wake policy decides the current audio session is dead
-  /// (`error client (5)` / `error no-match (7)` / consecutive misses) — see
-  /// WakePolicy.restartAudioSession (PR #118). Implementations whose session
-  /// is created fresh on every listen may do nothing.
-  Future<void> restartSession() async {}
-
   bool get isListening;
 
   /// True when the current session transcribes Ethiopic script.

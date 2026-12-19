@@ -120,20 +120,6 @@ class RobiWakeService : Service() {
         private var continuousMode = false
 
         /**
-         * Detector sensitivity (0..1) from the Dart WakePolicy (PR #118).
-         * 0.55 is the shipped baseline; the policy raises it after misses and
-         * lowers it after false wakes. The threshold mapping lives in
-         * RobiKws.thresholdFor().
-         */
-        @Volatile
-        var sensitivity: Float = 0.55f
-            private set
-
-        fun setSensitivity(value: Float) {
-            sensitivity = value.coerceIn(0f, 1f)
-        }
-
-        /**
          * True when the detector is (or was last started) holding the
          * microphone. The Settings tile reads this so its switch reflects the
          * SERVICE, not a widget-local flag that resets to false whenever the
@@ -157,10 +143,6 @@ class RobiWakeService : Service() {
     }
 
     private var spotter: KeywordSpotter? = null
-
-    /** Threshold the cached [spotter] was built with; a changed sensitivity
-     *  (WakePolicy ladder, PR #118) rebuilds it on the next start. */
-    private var spotterThreshold: Float? = null
     private var stream: OnlineStream? = null
     private var recorder: AudioRecord? = null
     private var worker: Thread? = null
@@ -273,7 +255,6 @@ class RobiWakeService : Service() {
         } catch (_: Throwable) {
         }
         spotter = null
-        spotterThreshold = null
         try {
             tone?.release()
         } catch (_: Throwable) {
@@ -292,24 +273,8 @@ class RobiWakeService : Service() {
         try {
             // Reuse the loaded KeywordSpotter across wake cycles (Plan §D.11 step
             // 2) so the ~5 MB model is not reloaded and re-initialised on every
-            // wake — UNLESS the WakePolicy ladder moved the sensitivity, in
-            // which case the spotter is rebuilt with the new threshold.
-            val threshold = RobiKws.thresholdFor(sensitivity)
-            val s = spotter?.takeIf { spotterThreshold == threshold } ?: run {
-                try {
-                    spotter?.release()
-                } catch (_: Throwable) {
-                }
-                spotter = null
-                RobiKws.create(this, keywordsThreshold = threshold).also {
-                    spotter = it
-                    spotterThreshold = threshold
-                    Log.e(
-                        TAG,
-                        "kws spotter sensitivity=$sensitivity threshold=$threshold",
-                    )
-                }
-            }
+            // wake. Only the per-session stream is recreated.
+            val s = spotter ?: RobiKws.create(this).also { spotter = it }
             val st = s.createStream() // keywords come from keywords.txt
             stream = st
 
