@@ -25,6 +25,7 @@ library;
 import '../nlu_v4/clarification.dart';
 import '../nlu_v4/model.dart';
 import '../nlu_v4/nlu.dart';
+import '../nlu_v4/status_report.dart' as status;
 
 /// What the app should do with one user turn.
 class AssistantTurn {
@@ -116,11 +117,16 @@ class RobiAssistant {
       final answered = clarifications.answer(text);
       if (answered != null) {
         if (answered.decision == Decision.execute) {
+          // Same contract as the direct path below: an executed command
+          // is applied to the assistant's copy of the home at once, so
+          // the report that follows the round is truthful (capture
+          // #5/#6 class: `socket` -> `socket two` -> `on` said
+          // "Socket 2 on." and the next `what is on` answered
+          // "Nothing is on.").
+          if (_isPowerAction(answered.action)) {
+            _applyLocally(answered);
+          }
           lastDevices = List<String>.from(answered.devices);
-          // A clarification answer is still an executed command: apply it to
-          // the assistant's home so the next idempotency check and report are
-          // truthful (the reference package missed this branch).
-          if (_isPowerAction(answered.action)) _applyLocally(answered);
           clarifications.clear();
         }
         return AssistantTurn(
@@ -141,8 +147,13 @@ class RobiAssistant {
     // 2a. A status report is not read twice in half a minute. This runs
     //     before the execute branch because v4 models a report as
     //     `execute` (the app refreshes state and speaks) — the repeat
-    //     short-circuits the second reading only.
-    if (command.layer == 'status' && command.spoken != null) {
+    //     short-circuits the second reading only. A REFRESH
+    //     (`update my home status`, capture #13) is exempt: the customer
+    //     explicitly asked for the state again, so the fresh line is
+    //     always spoken.
+    if (command.layer == 'status' &&
+        command.action != VoiceAction.refreshHome &&
+        command.spoken != null) {
       final now = _now();
       final repeat = _lastReport == command.spoken &&
           _lastReportAt != null &&
@@ -343,6 +354,14 @@ class RobiAssistant {
       ..clear()
       ..addAll(fresh);
   }
+
+  /// The whole-home status line for the CURRENT home. The app speaks
+  /// this after executing a `refreshHome` turn: refresh the device
+  /// providers, `syncHome(fresh)`, then say THIS line instead of the
+  /// turn's `spoken` (which was built before the refresh). Capture #13:
+  /// `update my home status` must read the LIVE state, not the snapshot
+  /// the assistant had when the sentence started.
+  String statusReport() => status.homeStatusReport(_home);
 
   static bool _isPowerAction(VoiceAction action) =>
       action == VoiceAction.turnOn ||

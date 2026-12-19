@@ -62,10 +62,11 @@ class CommandExecutor {
 
   /// Load the home's devices and scenes as parser/executor inputs. Done fresh
   /// per utterance so a device renamed a moment ago is sayable immediately.
-  Future<VoiceContext> loadContext(String homeId) async {
+  Future<VoiceContext> loadContext(String homeId, {bool force = false}) async {
     final now = DateTime.now();
     final cached = _ctxCache;
-    if (cached != null &&
+    if (!force &&
+        cached != null &&
         _ctxHomeId == homeId &&
         _ctxAt != null &&
         now.difference(_ctxAt!) < const Duration(seconds: 30)) {

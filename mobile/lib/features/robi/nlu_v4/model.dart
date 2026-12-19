@@ -6,7 +6,10 @@
 /// [VoiceAction.help] and [Decision.respond] — see PORT-SPEC.md §4.
 library;
 
-/// The actions the grammar can produce. Same names the app logs today.
+/// The actions the grammar can produce. Same names the app logs today,
+/// plus `refreshHome` (capture #13: "update my home status") — the app
+/// re-reads its live device providers, syncs the assistant, then speaks
+/// the FRESH report line.
 enum VoiceAction {
   turnOn,
   turnOff,
@@ -14,6 +17,7 @@ enum VoiceAction {
   turnOffGroup,
   setBrightness,
   queryState,
+  refreshHome,
   help,
   unknown,
 }

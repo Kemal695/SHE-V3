@@ -222,6 +222,16 @@ ParsedCommand parseShapes(
     }
   }
 
+  // --- whole-home FIRST: `turn on all devices` / `turn everything
+  //     off`. Capture #13: the customer said `turn on all device` and
+  //     `turn off all device` twice; both fell through to phonetic
+  //     noise because `device` is not a class word. A whole-home mass
+  //     toggle is a QUESTION first — 24 devices switching on one
+  //     misheard word is not a premium experience. `yes` executes,
+  //     `no` cancels (see ClarificationSession rule 0).
+  final wholeHome = _wholeHomeCommand(home, tokens);
+  if (wholeHome != null) return wholeHome;
+
   // --- question FIRST: `is <device> (on)?` — capture #3 rows 9, 19,
   //     20, 22 prove the is-question must win over device-first
   //     (`is TV socket on` is a question, never a turn-on).
@@ -384,6 +394,43 @@ ParsedCommand parseShapes(
   return ParsedCommand.reject(tokens.join(' '), layer: viaPhonetic ? 'phonetic' : 'grammar');
 }
 
+/// `turn on all devices`, `turn everything off`, `switch all the
+/// devices on` — a power verb, an on/off word, and a whole-home phrase
+/// (`everything`, or `all`/`every` + `device[s]`), with no device class
+/// named. Returns the confirmation QUESTION (clarify), never an
+/// execution: the group answer round in clarification.dart turns `yes`
+/// into the execution and `no` into a cancel.
+ParsedCommand? _wholeHomeCommand(List<Device> home, List<String> tokens) {
+  if (tokens.isEmpty) return null;
+  final joined = tokens.join(' ');
+  if (!RegExp(r'\b(turn|switch|put)\b').hasMatch(joined)) return null;
+  final onOff = RegExp(r'\b(on|off)\b');
+  if (!onOff.hasMatch(joined)) return null;
+
+  // A status request is not a toggle: `tell me all device status`,
+  // `what's on all devices` must reach the status layer.
+  if (RegExp(r'\b(tell|show|give|what|how|status|stats|state|report)\b')
+      .hasMatch(joined)) {
+    return null;
+  }
+  // A class word means `all sockets` — the class group, not the home.
+  final allDevices = RegExp(r'\b(all|every)\s+devices?\b').hasMatch(joined) ||
+      RegExp(r'\beverything\b').hasMatch(joined);
+  if (!allDevices) return null;
+
+  final on = onOff.firstMatch(joined)!.group(1) == 'on';
+  final devices = home.map((d) => d.name).toList();
+  return ParsedCommand(
+    action: on ? VoiceAction.turnOnGroup : VoiceAction.turnOffGroup,
+    devices: devices,
+    decision: Decision.clarify,
+    confidence: 0.85,
+    spoken: 'Turn ${on ? 'on' : 'off'} all ${home.length} devices — '
+        'are you sure?',
+    layer: 'grammar',
+  );
+}
+
 /// Where a device name starts in [tokens], how many tokens it ate, and
 /// the device. [at] lets callers compute the *rest* correctly when
 /// the device is not at position 0 (e.g. `so socket three on`).
@@ -425,21 +472,19 @@ bool _classOnly(List<Device> home, List<String> tokens) {
   return t.length == 1 && classes.contains(t.first);
 }
 
-/// Capture #7: a class is an implicit group target only when it is small or
-/// the user said `all`/`every`. `turn on light` in a home with 15 lights is
-/// a question (`Which light?`), not a command that switches all 15.
+/// Capture #13: the customer asked for the bare class to be a QUESTION,
+/// always — "when I say turn on light/socket I want it to ask me which
+/// socket/light". The old size threshold (a class of <= 8 executed the
+/// whole group) made `turn on socket` switch all 7 sockets silently,
+/// which the customer experienced as an error, not a shortcut.
 ///
-/// The threshold is set by the two captures that disagree: capture #5's home
-/// has 7 sockets and the customer used `turn on socket` as a group command
-/// (rows 7 and 12 — it must keep working); capture #7's home has 15 lights
-/// and `turn on light` switching all of them was reported as a bug. Between
-/// 7 and 15, 8 is the smallest honest cut. Raise it if a home with 9+ sockets
-/// should still accept the bare class as a group.
-const int maxImplicitGroupSize = 8;
-
+/// A bare class executes only when it CANNOT be ambiguous:
+///  * the customer said `all`/`every` (`turn on all sockets`), or
+///  * the class has exactly one member (`turn on tv` with one TV —
+///    asking "which one?" would be noise).
 bool _groupIsUnambiguous(List<Device> home, List<String> tokens) {
   if (tokens.any((t) => t == 'all' || t == 'every')) return true;
-  return _classMembers(home, tokens).length <= maxImplicitGroupSize;
+  return _classMembers(home, tokens).length == 1;
 }
 
 ParsedCommand _clarifyGroup(List<Device> home, List<String> tokens) {

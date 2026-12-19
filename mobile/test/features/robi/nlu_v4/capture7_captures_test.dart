@@ -1,7 +1,7 @@
 import 'package:she_mobile/features/robi/nlu_v4/model.dart';
-import 'fixtures.dart';
 import 'package:she_mobile/features/robi/nlu_v4/nlu.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../nlu_v4/fixtures.dart';
 
 /// Capture #7 (2026-12-18, PR #118 build `f6bed96`): 19 recognised
 /// utterances on the 24-device home (Bedroom light, Light 2..16, Tv soket,
@@ -47,12 +47,15 @@ void main() {
     });
   });
 
-  group('2. `turn on socket` is still a group command', () {
-    test('7 sockets execute as a group (capture #5 rows 7 and 12)', () {
+  group('2. `turn on socket` asks which socket (capture #13)', () {
+    test('7 sockets ask instead of executing — the customer\'s words: '
+        '"when I say turn on light/socket I want it to ask me which '
+        'socket/light"', () {
       final r = parse('turn on socket');
-      expect(r.decision, Decision.execute);
-      expect(r.action, VoiceAction.turnOnGroup);
+      expect(r.decision, Decision.clarify);
+      expect(r.action, VoiceAction.unknown);
       expect(r.devices, hasLength(7));
+      expect(r.spoken, contains('Which socket'));
     });
 
     test('`turn on socket two` still executes one socket', () {
@@ -62,10 +65,16 @@ void main() {
       expect(r.devices, ['Socket 2']);
     });
 
-    test('`turn off socket` still executes the group', () {
+    test('`turn off socket` asks too', () {
       final r = parse('turn off socket');
+      expect(r.decision, Decision.clarify);
+      expect(r.spoken, contains('Which socket'));
+    });
+
+    test('`turn on all sockets` still executes the group', () {
+      final r = parse('turn on all sockets');
       expect(r.decision, Decision.execute);
-      expect(r.action, VoiceAction.turnOffGroup);
+      expect(r.action, VoiceAction.turnOnGroup);
     });
   });
 
@@ -131,11 +140,11 @@ void main() {
   });
 
   group('5. capture #7 commands that worked keep working', () {
-    test('turn on socket (group)', () {
-      expect(parse('turn on socket').action, VoiceAction.turnOnGroup);
+    test('turn on socket asks (capture #13 contract)', () {
+      expect(parse('turn on socket').decision, Decision.clarify);
     });
-    test('turn off socket (group)', () {
-      expect(parse('turn off socket').action, VoiceAction.turnOffGroup);
+    test('turn off socket asks (capture #13 contract)', () {
+      expect(parse('turn off socket').decision, Decision.clarify);
     });
     test("`it's okay one on` names the missing Socket 1 (this home has none)", () {
       // Capture #7 executed this on a home that had a Socket 1; on the

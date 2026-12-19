@@ -44,6 +44,27 @@ ParsedCommand? parseStatusReport(String utterance, List<Device> home) {
     return _acknowledgedReport(home);
   }
 
+  // -- capture #13: the REFRESH intent — `update my home status`,
+  //    `update my devices`, `refresh my home`, `sync my devices`.
+  //    The customer wants the home state re-read from the live
+  //    providers, not the assistant's local copy. Layer contract: the
+  //    command EXECUTES on the app side (refresh providers ->
+  //    `RobiAssistant.syncHome(fresh)`), and the app then speaks
+  //    `RobiAssistant.statusReport()` — the fresh line — instead of
+  //    this command's `spoken`, which is the pre-refresh line the
+  //    assistant could build without the network.
+  final refresh = _refreshRequest(t);
+  if (refresh) {
+    return ParsedCommand(
+      action: VoiceAction.refreshHome,
+      devices: home.map((d) => d.name).toList(),
+      decision: Decision.execute,
+      confidence: 0.90,
+      spoken: homeStatusReport(home),
+      layer: 'status',
+    );
+  }
+
   // -- shape: <ask> ... which/all/every ... device[s] [is/are] [on/off]
   final ask =
       RegExp(r'^(tell|give|show)\s+me\b|^what(?: i?s| are)?\b|^how\b');
@@ -164,6 +185,28 @@ ParsedCommand _report(List<Device> home, String? filter,
 
 String _join(List<String> names) =>
     names.length == 1 ? names.first : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
+
+/// The capture #13 refresh verbs and their object. `update my home
+/// status`, `update my devices`, `update device status`, `refresh my
+/// home`, `sync devices`, `reload my devices` — the customer re-reads
+/// the home on demand.
+///
+/// The complaint veto has already run by the time this is checked, so
+/// `update my home status correctly` never reaches here (it is a
+/// complaint, not a refresh). A bare `update` is not a refresh — the
+/// object must name the home, the devices, or the status.
+bool _refreshRequest(String t) =>
+    RegExp(r'\b(update|refresh|sync|re-?read|reload)\b').hasMatch(t) &&
+    RegExp(r'\b(home|house|devices?|status|states?)\b').hasMatch(t) &&
+    // `what can you update` and other capability questions stay
+    // questions; polite forms (`can you update my devices`) pass.
+    !RegExp(r'^(what|how|who|when|where|why)\b').hasMatch(t);
+
+/// The whole-home report line the app speaks after a refresh — the same
+/// text the status layer builds for `tell me my home status`, exposed so
+/// `RobiAssistant.statusReport()` can reuse it after `syncHome(fresh)`.
+String homeStatusReport(List<Device> home) =>
+    _report(home, null).spoken!;
 
 /// Words that mark a statement ABOUT the report rather than a request for it.
 /// `correctly` is here because capture #7 heard `update my home status

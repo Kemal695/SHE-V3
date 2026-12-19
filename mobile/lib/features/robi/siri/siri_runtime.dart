@@ -18,6 +18,7 @@ import 'package:flutter/services.dart'
     show HapticFeedback, SystemSound, SystemSoundType;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/voice/robi_wake.dart';
 import '../assistant/robi_assistant.dart';
 import '../data/robi_tts.dart';
 import '../data/voice_diagnostics.dart';
@@ -61,6 +62,15 @@ class SiriRuntime {
         SiriCueEvent(cue: cue, phase: reaction.phase.name).toJson(),
       ));
       _playCue(cue);
+    }
+
+    // Capture #13: one mic owner at a time. The wake spotter must be paused
+    // while the recogniser owns the mic (including `speaking`, so barge-in
+    // works) and resumed only when the session is idle (PORT-SPEC §9).
+    if (reaction.micOwner == MicOwner.recognizer) {
+      unawaited(robiWake.pause());
+    } else {
+      unawaited(robiWake.resume());
     }
 
     _followUpTimer?.cancel();

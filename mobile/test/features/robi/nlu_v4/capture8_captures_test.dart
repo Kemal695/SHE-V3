@@ -1,9 +1,9 @@
 import 'package:she_mobile/features/robi/assistant/robi_assistant.dart';
 import 'package:she_mobile/features/robi/nlu_v4/clarification.dart';
 import 'package:she_mobile/features/robi/nlu_v4/model.dart';
-import 'fixtures.dart';
 import 'package:she_mobile/features/robi/nlu_v4/nlu.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../nlu_v4/fixtures.dart';
 
 /// Capture #8 (2026-12-18 15:05–15:16, the PR #119 build): the answer
 /// round the customer actually gave, the lists read alphabetically, and the
@@ -14,15 +14,22 @@ void main() {
   final robi = RobiNluV4(capture5Home);
 
   group('1. `turn on sockets` (15:08:38) — the parse is correct', () {
-    test('the package resolves the 7-socket group', () {
+    test('the package asks which socket (capture #13 contract)', () {
+      // Capture #8: this row executed the 7-socket group (and the app
+      // then dropped the executor call — the original bug). Capture #13
+      // changed the contract: the customer asked for the bare class to
+      // be a question — "when I say turn on light/socket I want it to
+      // ask me which socket/light". `turn on all sockets` still
+      // executes the group.
       final r = robi.parse('turn on sockets');
-      expect(r.decision, Decision.execute);
-      expect(r.action, VoiceAction.turnOnGroup);
+      expect(r.decision, Decision.clarify);
       expect(r.devices, hasLength(7));
-      // The app logged `stage: execute 0ms` with NO `exec:` line for this
-      // row and still spoke "On: 7 devices." — an executor bug, not a
-      // parse bug. This row pins the parse so the port can be audited
-      // against it.
+      expect(r.spoken, contains('Which socket'));
+
+      final all = robi.parse('turn on all sockets');
+      expect(all.decision, Decision.execute);
+      expect(all.action, VoiceAction.turnOnGroup);
+      expect(all.devices, hasLength(7));
     });
   });
 

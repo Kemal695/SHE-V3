@@ -866,3 +866,41 @@ by the next utterance instead of a second, empty brain.
   tests are validated by CI on this host (`flutter test` cannot start here:
   Windows `ERROR_PIPE_BUSY`). Sound quality and the follow-up mic window need
   a device capture — no audio was listened to on this host.
+
+### 17.14 Assistant v7 — capture #13 fixes (PORT-SPEC §§8–9)
+
+Ported from `robi-assistant-v7` after the first v6 device capture. The v6
+interaction layer is unchanged; the changes are the customer's three asks and
+the errors the capture itself recorded.
+
+- **Bare class is a question, always.** `turn on socket` in a 7-socket home
+  now asks `Which socket? …` instead of switching all 7. The old
+  `maxImplicitGroupSize = 8` threshold is gone; `all`/`every` and a
+  one-member class still execute. Whole-home toggles (`turn on all device`)
+  ask `Turn on all 24 devices — are you sure?`; `yes` executes and `no`
+  cancels (never read as `off`).
+- **Voice-triggered refresh.** `update my home status` / `update my devices`
+  produce `VoiceAction.refreshHome`. `CommandExecutor.loadContext(force: true)`
+  and invalidated `nodeDeviceParamsProvider` reads give the LIVE state;
+  `RobiAssistant.syncHome(fresh)` then speaks `statusReport()` — the fresh
+  line, never the pre-refresh snapshot. Refreshes are exempt from the 30 s
+  repeat window. The complaint veto still runs first.
+- **Recogniser lifecycle guard.** `features/robi/asr/asr_session.dart` wraps
+  every platform call: a stop after an error/natural end is a logged no-op,
+  calls after `destroy()` are refused, and a restart inside the 400 ms settle
+  window is deferred. All 14 Android error codes are classified; `client (5)`
+  and `languageSwitching (13)` restart, `noMatch (7)` does not. One
+  `asr_guard` JSONL row per decision (no-ops included).
+- **One mic owner.** `SiriReaction.micOwner` is bound in `SiriRuntime.react()`:
+  the wake spotter is paused in every active phase (including `speaking`, so
+  barge-in works) and resumed only on idle. Every `siri` row now carries
+  `"mic": "recognizer" | "wake"`, so the next capture can prove the MTK HAL
+  contention (`createCaptureHandler NULL`, `AudioRecord -38`) is gone.
+- **Two wiring bugs from the capture also fixed:** speak-only answers no
+  longer carry `VoiceIntent.unknown` (the dock skipped TTS and showed the
+  "didn't understand" snackbar over a correct status report, so the follow-up
+  window never opened), and a state question no longer answers `Done.` — the
+  executor's real answer is kept.
+- **Verification.** 393 package tests plus repo-specific tests: 434 tests in
+  27 pure-Dart files pass; one repo-only wiring test needs Flutter and is left
+  to CI. The mic-contention fix and the fresh refresh need a device capture.

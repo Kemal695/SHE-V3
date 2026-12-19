@@ -1,7 +1,7 @@
 import 'package:she_mobile/features/robi/assistant/robi_assistant.dart';
 import 'package:she_mobile/features/robi/nlu_v4/model.dart';
-import '../nlu_v4/fixtures.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../nlu_v4/fixtures.dart';
 
 /// The assistant session on top of the parser: pronouns, idempotency,
 /// repeat reports and the clarification round.
