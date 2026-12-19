@@ -55,6 +55,9 @@ class OfflineSpeechProvider implements SpeechRecognitionProvider {
   Future<void> cancel() async {}
 
   @override
+  Future<void> restartSession() async {}
+
+  @override
   bool get isListening => false;
 
   @override

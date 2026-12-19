@@ -248,13 +248,18 @@ ParsedCommand parseShapes(
         final after = tokens.sublist(i + 2);
         final group = _classOnly(home, after);
         if (group) {
-          return ParsedCommand(
-            action: on ? VoiceAction.turnOnGroup : VoiceAction.turnOffGroup,
-            devices: _classMembers(home, after),
-            decision: Decision.execute,
-            confidence: 0.85,
-            layer: 'grammar',
-          );
+          if (_groupIsUnambiguous(home, after)) {
+            return ParsedCommand(
+              action: on ? VoiceAction.turnOnGroup : VoiceAction.turnOffGroup,
+              devices: _classMembers(home, after),
+              decision: Decision.execute,
+              confidence: 0.85,
+              layer: 'grammar',
+            );
+          }
+          // Capture #7: `turn on light` executed all 15 lights. A big
+          // class with no `all` is a question, not a command.
+          return _clarifyGroup(home, after);
         }
         final d = _findDeviceFrom(home, after, 0);
         if (d != null) {
@@ -293,14 +298,17 @@ ParsedCommand parseShapes(
     if (tokens[i] == 'on' || tokens[i] == 'off') {
       final after = tokens.sublist(i + 1);
       if (_classOnly(home, after)) {
-        return ParsedCommand(
-          action:
-              tokens[i] == 'on' ? VoiceAction.turnOnGroup : VoiceAction.turnOffGroup,
-          devices: _classMembers(home, after),
-          decision: Decision.execute,
-          confidence: 0.85,
-          layer: 'grammar',
-        );
+        if (_groupIsUnambiguous(home, after)) {
+          return ParsedCommand(
+            action:
+                tokens[i] == 'on' ? VoiceAction.turnOnGroup : VoiceAction.turnOffGroup,
+            devices: _classMembers(home, after),
+            decision: Decision.execute,
+            confidence: 0.85,
+            layer: 'grammar',
+          );
+        }
+        return _clarifyGroup(home, after);
       }
     }
   }
@@ -341,12 +349,13 @@ ParsedCommand parseShapes(
 
   // --- class word alone: `socket` -> which one?
   if (tokens.length <= 2 && _classOnly(home, tokens)) {
+    final members = _classMembers(home, tokens);
     return ParsedCommand(
       action: VoiceAction.unknown,
-      devices: _classMembers(home, tokens),
+      devices: members,
       decision: Decision.clarify,
       confidence: 0.70,
-      spoken: 'Which one — ${_classMembers(home, tokens).join(", ")}?',
+      spoken: 'Which one — ${naturalPreview(members)}?',
       layer: 'grammar',
     );
   }
@@ -366,7 +375,7 @@ ParsedCommand parseShapes(
         decision: Decision.clarify,
         confidence: 0.60,
         spoken:
-            "I don't have a $display $n. I have ${members.join(', ')}.",
+            "I don't have a $display $n. I have ${naturalPreview(members)}.",
         layer: 'grammar',
       );
     }
@@ -397,6 +406,10 @@ DeviceAt? _findDeviceFrom(
 String _singularize(String w) =>
     w.length >= 4 && w.endsWith('s') ? w.substring(0, w.length - 1) : w;
 
+/// Public wrapper so the clarification round can singularize class words
+/// the same way the grammar does (`sockets` -> `socket`).
+String singularizeWord(String w) => _singularize(w);
+
 bool _isClass(List<Device> home, String word) =>
     home.map((d) => d.nameTokens.first).contains(_singularize(word));
 
@@ -411,6 +424,42 @@ bool _classOnly(List<Device> home, List<String> tokens) {
   final classes = home.map((d) => d.nameTokens.first).toSet();
   return t.length == 1 && classes.contains(t.first);
 }
+
+/// Capture #7: a class is an implicit group target only when it is small or
+/// the user said `all`/`every`. `turn on light` in a home with 15 lights is
+/// a question (`Which light?`), not a command that switches all 15.
+///
+/// The threshold is set by the two captures that disagree: capture #5's home
+/// has 7 sockets and the customer used `turn on socket` as a group command
+/// (rows 7 and 12 — it must keep working); capture #7's home has 15 lights
+/// and `turn on light` switching all of them was reported as a bug. Between
+/// 7 and 15, 8 is the smallest honest cut. Raise it if a home with 9+ sockets
+/// should still accept the bare class as a group.
+const int maxImplicitGroupSize = 8;
+
+bool _groupIsUnambiguous(List<Device> home, List<String> tokens) {
+  if (tokens.any((t) => t == 'all' || t == 'every')) return true;
+  return _classMembers(home, tokens).length <= maxImplicitGroupSize;
+}
+
+ParsedCommand _clarifyGroup(List<Device> home, List<String> tokens) {
+  final members = _classMembers(home, tokens);
+  final cls = _classWord(home, tokens);
+  return ParsedCommand(
+    action: VoiceAction.unknown,
+    devices: members,
+    decision: Decision.clarify,
+    confidence: 0.80,
+    spoken: 'Which $cls? Say "all ${cls}s" for every one, '
+        'or one of ${naturalPreview(members)}.',
+    layer: 'grammar',
+  );
+}
+
+String _classWord(List<Device> home, List<String> tokens) => tokens
+    .map(_singularize)
+    .where((w) => w != 'all' && w != 'every')
+    .first;
 
 List<String> _classMembers(List<Device> home, List<String> tokens) {
   final cls = tokens
