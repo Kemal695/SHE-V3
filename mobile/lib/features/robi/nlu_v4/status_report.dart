@@ -121,8 +121,11 @@ ParsedCommand? parseStatusReport(String utterance, List<Device> home) {
 
 ParsedCommand _report(List<Device> home, String? filter,
     {bool count = false}) {
-  final on = home.where((d) => d.isOn).map((d) => d.name).toList();
-  final off = home.where((d) => !d.isOn).map((d) => d.name).toList();
+  // Capture #8: the report read its lists alphabetically ("Light 10,
+  // Light 11, ... Light 2") because the device provider sorts that way.
+  // A person hears numbers; speak them in number order.
+  final on = sortedNatural(home.where((d) => d.isOn).map((d) => d.name));
+  final off = sortedNatural(home.where((d) => !d.isOn).map((d) => d.name));
 
   String spoken;
   if (count) {

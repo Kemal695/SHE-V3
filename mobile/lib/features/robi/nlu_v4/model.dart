@@ -38,8 +38,60 @@ class Device {
 }
 
 // The live-capture fixtures live in test/features/robi/nlu_v4/fixtures.dart —
-// test data must not ship in the app (v5 package carried them in lib; removed
-// here to keep the repo convention).
+// test data must not ship in the app (v5.1 package carried them in lib).
+/// Orders device names the way a person reads them: `Light 2` before
+/// `Light 10`.
+///
+/// Capture #8 spoke its lists alphabetically — the customer asked "which
+/// light?" and Robi answered "Light 10, Light 11, Light 12, Light 13,
+/// Light 14, and 10 more", hiding the light they were looking for (Light 2)
+/// behind ten others. The device provider sorts alphabetically; everything
+/// the assistant SPEAKS must be sorted [naturalCompare] instead.
+int naturalCompare(String a, String b) {
+  var i = 0;
+  var j = 0;
+  while (i < a.length && j < b.length) {
+    final da = _digitAt(a, i);
+    final db = _digitAt(b, j);
+    if (da != null && db != null) {
+      var ea = i;
+      var eb = j;
+      while (ea < a.length && _digitAt(a, ea) != null) {
+        ea++;
+      }
+      while (eb < b.length && _digitAt(b, eb) != null) {
+        eb++;
+      }
+      final na = int.parse(a.substring(i, ea));
+      final nb = int.parse(b.substring(j, eb));
+      if (na != nb) return na.compareTo(nb);
+      i = ea;
+      j = eb;
+    } else {
+      final cmp = a[i].toLowerCase().compareTo(b[j].toLowerCase());
+      if (cmp != 0) return cmp;
+      i++;
+      j++;
+    }
+  }
+  return (a.length - i).compareTo(b.length - j);
+}
+
+int? _digitAt(String s, int i) =>
+    i < s.length && RegExp(r'\d').hasMatch(s[i]) ? int.parse(s[i]) : null;
+
+/// [names] sorted for speech: `Light 2, Light 3, ... Light 16`.
+List<String> sortedNatural(Iterable<String> names) =>
+    List<String>.from(names)..sort(naturalCompare);
+
+/// A spoken preview of a long list: the first [max] entries, then
+/// `and N more`. Use it anywhere more than a handful of names would be
+/// read out — a 16-name list is not an answer, it is a wall.
+String naturalPreview(List<String> names, {int max = 5}) {
+  final sorted = sortedNatural(names);
+  if (sorted.length <= max) return sorted.join(', ');
+  return '${sorted.take(max).join(', ')}, and ${sorted.length - max} more';
+}
 
 /// The result of parsing one recogniser transcript.
 class ParsedCommand {
