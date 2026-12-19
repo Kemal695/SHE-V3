@@ -799,3 +799,70 @@ answered with a spoken recovery line in all four error bursts.
   movable dock and writes one `mic_probe` JSONL row naming the failing step
   (entitlement, permission, recogniser ready, wake paused, recogniser started,
   first result).
+
+### 17.12 Assistant v5.1 — clarification hardening and natural ordering (PR #122)
+
+Ported from `robi-assistant-v5 (1)` after capture #8; NLU/clarification only
+(no change to the assistant session, wake or voice code).
+
+- **New-topic guard** (`nlu_v4/clarification.dart`): an utterance that opens
+  with a question word (`what`, `what's`, `how`, `which`, `tell`, `show`,
+  `give`, `is`, `are`) clears the pending round and is parsed as a new topic,
+  so `what's on` can never be consumed as a bare `on` answer.
+- **Frustrated / echoed bare actions**: any short utterance (≤ 6 tokens) with
+  exactly one of `on`/`off` is that answer — `on on I said on`, `I said on`,
+  `just off` now execute the pending device instead of being rejected.
+- **Ordinals and device names search the whole home** (preferring the class the
+  customer named), so `light three` while `Light 4 — on or off?` is pending
+  retargets to Light 3 instead of re-asking about Light 4.
+- **Missing instance names the gap**: `light one` when the home starts at
+  Light 2 says `I don't have a Light 1. I have Light 2, Light 3, …` and
+  re-opens the class question (`Which light? …`) instead of sticking on the
+  rejected device.
+- **Class + action in one breath**: `light five on` executes in one step.
+- **Natural ordering** (`nlu_v4/model.dart`, used by `grammar.dart` and
+  `status_report.dart`): `naturalCompare`, `sortedNatural`, `naturalPreview`.
+  Spoken status lists read in number order (`Light 2 … Light 16`, not
+  alphabetical `Light 10, Light 11 … Light 2`) and previews read
+  `Light 2, Light 3, Light 4, Light 5, Light 6, and 10 more`.
+- **Tests**: `mobile/test/features/robi/nlu_v4/capture8_captures_test.dart`
+  replays capture #8 through `RobiNluV4`, `ClarificationSession` and
+  `RobiAssistant`; the complaint-acknowledgement tests remain in
+  `status_report_test.dart`.
+
+### 17.13 Assistant v6 — the Siri layer (PORT-SPEC §7)
+
+`features/robi/siri/` composes the v5.1 assistant; it does not replace the
+recogniser, the TTS or the command pipeline. One process-scope `SiriSession`
+(`siri_runtime.dart`) wraps the SAME `RobiAssistant` used by `HandleUtterance`
+(`robiAssistantProvider`), so a clarification opened by the layer is answered
+by the next utterance instead of a second, empty brain.
+
+- **Six events, six cues.** `wake`, `utterance`, `silence`, `speechFinished`,
+  `followUpTimeout`, `end` are forwarded by the voice screen, the draggable
+  dock and the headless wake listener via `SiriRuntime.react()`. Every reaction
+  writes one `siri` JSONL row and every cue one `siri_cue` row, so a capture can
+  prove what the customer heard. `speechCancelled` is an ORDER: TTS is cut
+  before the interrupting utterance is handled.
+- **Platform sounds, no assets.** PORT-SPEC §7 allows platform sounds; the six
+  cues map to `SystemSound` + haptics (`wakeChime`/`sessionEnd` → alert,
+  `listenStart`/`listenEnd` → click, `error` → alert + heavy impact). No audio
+  player dependency or `assets/sounds/` files were added.
+- **Wake ladder, give-up ladder, enders, persona, follow-up queries.** Wake-only
+  utterance prompts once then ends silently; two consecutive rejects end after
+  the apology; `stop`/`never mind` end without toggling anything; `good night`
+  never mass-toggles; greetings/jokes get varied persona lines. After a report,
+  `and the lights?` is answered from the assistant's last report context.
+- **The one timer.** `SiriRuntime` arms `windowExpiresAt` when a reaction enters
+  `followUp`; the surface owning the mic re-opens it for one answer round
+  (voice screen + headless). The pure-Dart `SiriSession` still owns no timer.
+- **No double handling.** `VoiceService.handleSiri()` hands an assistant-layer
+  reaction to `HandleUtterance` with the already-decided `AssistantTurn`;
+  `handleUtterance(siriTurn:)` skips its own `assistant.handle()` call. Persona
+  and ender turns stay in the Siri layer. Amharic input keeps the old pipeline.
+- **Verification.** 339 reference tests in the source package, plus 96 repo
+  tests (Siri state machine 54, persona 7, sound cues 3, wake strip 12,
+  assistant 20, safety 16) pass in a pure-Dart harness; the repo's Flutter
+  tests are validated by CI on this host (`flutter test` cannot start here:
+  Windows `ERROR_PIPE_BUSY`). Sound quality and the follow-up mic window need
+  a device capture — no audio was listened to on this host.

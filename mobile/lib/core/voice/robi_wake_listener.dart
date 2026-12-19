@@ -34,6 +34,7 @@ import '../../features/robi/data/robi_tts.dart';
 import '../../features/robi/data/voice_diagnostics.dart';
 import '../../features/robi/wake/robi_wake_controller.dart';
 import '../../features/robi/wake/wake_policy.dart';
+import '../../features/robi/siri/siri_runtime.dart';
 import 'wake_phrase.dart';
 
 class RobiWakeListener extends ConsumerStatefulWidget {
@@ -70,6 +71,10 @@ class _RobiWakeListenerState extends ConsumerState<RobiWakeListener> {
   /// hard stop.
   DateTime? _lastWakeAt;
 
+  /// The Siri follow-up window opened while a headless session was speaking.
+  /// The next answer round starts after the current one releases `_headlessBusy`.
+  bool _followUpPending = false;
+
   static const Duration _duplicateWakeWindow = Duration(seconds: 2);
 
   @override
@@ -98,6 +103,8 @@ class _RobiWakeListenerState extends ConsumerState<RobiWakeListener> {
           return;
         }
         _lastWakeAt = now;
+        // Wake event (PORT-SPEC §7): chime + listening phase before the UI.
+        ref.read(siriRuntimeProvider).wake();
         _openVoice();
         return;
       }
@@ -111,6 +118,8 @@ class _RobiWakeListenerState extends ConsumerState<RobiWakeListener> {
         VoiceLog.log('wake: native says background — running headless');
         _lastWakeAt = now;
         _headlessRetries = 0;
+        _followUpPending = false;
+        ref.read(siriRuntimeProvider).wake();
         unawaited(_runHeadless());
         return;
       }
@@ -171,6 +180,8 @@ class _RobiWakeListenerState extends ConsumerState<RobiWakeListener> {
       // makes "turn on the light" work with the phone in your pocket.
       VoiceLog.log('wake: app is $state — running headless');
       _headlessRetries = 0;
+      _followUpPending = false;
+      ref.read(siriRuntimeProvider).wake();
       unawaited(_runHeadless());
       return;
     }
@@ -207,6 +218,15 @@ class _RobiWakeListenerState extends ConsumerState<RobiWakeListener> {
     String? asrError;
 
     final service = ref.read(voiceServiceProvider);
+    final siri = ref.read(siriRuntimeProvider);
+    if (!forAnswer) {
+      // One follow-up window after each spoken answer, without a second wake
+      // word (PORT-SPEC §7). The mic reopens only after this session releases
+      // `_headlessBusy`, so two recognisers never race for the microphone.
+      siri.onFollowUpListen = () {
+        if (mounted) _followUpPending = true;
+      };
+    }
     try {
       // Resolve the home CONCURRENTLY, never before the microphone opens.
       // Awaiting it here delayed the recognizer by a full API round-trip, and by
@@ -267,6 +287,7 @@ class _RobiWakeListenerState extends ConsumerState<RobiWakeListener> {
           await RobiTts.instance.speak(msg);
         }
         await robiWake.resume();
+        siri.end();
         _headlessBusy = false;
       });
 
@@ -309,17 +330,18 @@ class _RobiWakeListenerState extends ConsumerState<RobiWakeListener> {
           finished = true;
           VoiceLog.log('headless: heard "$text"');
           final homeId = await homeFuture ?? placeholderHome;
-          final result = hypotheses.length > 1
-              ? await service.handleUtterances(
+          final heard = hypotheses.length > 1
+              ? await service.chooseTranscript(
                   hypotheses,
                   homeId: homeId,
                   latinDeviceTokens: true,
                 )
-              : await service.handleUtterance(
-                  text,
-                  homeId: homeId,
-                  latinDeviceTokens: true,
-                );
+              : text;
+          final result = await service.handleSiri(
+            heard,
+            homeId: homeId,
+            latinDeviceTokens: true,
+          );
           // Confirm the wake from the transcript with the accent-tolerant
           // matcher (PORT-SPEC §1.4): `Robie, turn on the light` and plain
           // commands after the detector fired are detected; speech that is
@@ -357,7 +379,9 @@ class _RobiWakeListenerState extends ConsumerState<RobiWakeListener> {
           // notification sit briefly before resume() replaces it with the armed
           // text.
           await robiWake.notify(result.message);
-          await RobiTts.instance.speak(result.message);
+          // Speak through the Siri runtime so `onSpeechFinished` opens the
+          // follow-up window (and its one timer) after the answer is heard.
+          await siri.speak(result.message);
           await Future<void>.delayed(const Duration(seconds: 2));
           await robiWake.resume();
         },
@@ -372,6 +396,8 @@ class _RobiWakeListenerState extends ConsumerState<RobiWakeListener> {
           finished = true;
           _headlessWatchdog?.cancel();
           if (handled) return;
+          // Siri silence ladder (PORT-SPEC §7): one prompt, then a quiet end.
+          siri.silence();
           // Nothing usable arrived. Classify the outcome for the wake policy:
           // a recogniser error is a session fault (asrError — restart at once),
           // a silent window is a miss. Follow-up answer rounds are not wake
@@ -425,8 +451,17 @@ class _RobiWakeListenerState extends ConsumerState<RobiWakeListener> {
       // runtimeType only: the exception may quote speech input, which must
       // never reach the app log (MOB-03).
       appLogger.w('robi headless voice session failed (${e.runtimeType})');
+      siri.end();
     } finally {
       _headlessBusy = false;
+      if (_followUpPending) {
+        // The Siri follow-up window opened: listen once more without a wake
+        // word, now that the microphone is free (PORT-SPEC §7).
+        _followUpPending = false;
+        if (mounted) unawaited(_runHeadless(forAnswer: true));
+      } else if (forAnswer) {
+        siri.end();
+      }
     }
   }
 
@@ -434,6 +469,7 @@ class _RobiWakeListenerState extends ConsumerState<RobiWakeListener> {
   void dispose() {
     _headlessWatchdog?.cancel();
     _sub?.cancel();
+    ref.read(siriRuntimeProvider).end();
     super.dispose();
   }
 

@@ -31,6 +31,30 @@ class WakeWordMatch {
   String toString() => 'WakeWordMatch($alias, $confidence)';
 }
 
+/// An accepted wake-word PREFIX, with how many leading tokens it covers
+/// (fillers included). Used by the Siri layer to strip `Hey Robi` off a
+/// one-shot utterance and parse the rest.
+class WakeWordPrefix {
+  const WakeWordPrefix({
+    required this.alias,
+    required this.confidence,
+    required this.tokensConsumed,
+  });
+
+  /// The alias that matched, in the matcher's canonical spelling.
+  final String alias;
+
+  /// 1.0 exact, 0.95 joined form, 0.9 one edit, 0.8 consonant frame.
+  final double confidence;
+
+  /// Tokens to strip: leading fillers plus the wake word itself.
+  final int tokensConsumed;
+
+  @override
+  String toString() =>
+      'WakeWordPrefix($alias, $confidence, tokens=$tokensConsumed)';
+}
+
 class WakeWordMatcher {
   WakeWordMatcher({
     List<String> phrases = const ['robi'],
@@ -143,6 +167,52 @@ class WakeWordMatcher {
                 (best == null || confidence > best.confidence)) {
               best = WakeWordMatch(alias: alias, confidence: confidence);
             }
+          }
+        }
+      }
+    }
+    return best;
+  }
+
+  /// The wake-word PREFIX of [transcript], or null when the transcript
+  /// does not start with one. The walk mirrors [match]: leading fillers
+  /// (`hey`, `okay`, ...) are skipped, then 1-3 tokens are scored against
+  /// every alias with the same confidence rules. The returned
+  /// [WakeWordPrefix.tokensConsumed] counts the fillers, so the caller
+  /// strips exactly that many tokens off the front.
+  ///
+  /// This is what makes the one-shot utterance work — `Hey Robi, turn
+  /// on socket two` becomes `turn on socket two` — without changing any
+  /// behaviour of [match].
+  WakeWordPrefix? matchPrefix(String transcript) {
+    final normalised = normalize(transcript);
+    if (normalised.isEmpty) return null;
+    final tokens = normalised.split(' ');
+
+    var start = 0;
+    while (start < tokens.length && fillers.contains(tokens[start])) {
+      start++;
+    }
+    if (start >= tokens.length) return null;
+
+    final maxTake = math.min(
+        math.max(2, _maxAliasTokens), tokens.length - start);
+    WakeWordPrefix? best;
+    for (var take = 1; take <= maxTake; take++) {
+      final parts = tokens.sublist(start, start + take);
+      final candidate = parts.join(' ');
+      for (final phrase in _aliases.keys) {
+        for (final alias in _aliases[phrase]!) {
+          final confidence = take == 1
+              ? _confidence(candidate, alias)
+              : _joinedConfidence(parts, alias);
+          if (confidence >= confidenceThreshold &&
+              (best == null || confidence > best.confidence)) {
+            best = WakeWordPrefix(
+              alias: alias,
+              confidence: confidence,
+              tokensConsumed: start + take,
+            );
           }
         }
       }

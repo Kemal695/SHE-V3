@@ -32,6 +32,7 @@ import '../robi/data/robi_tts.dart';
 import '../robi/data/voice_diagnostics.dart';
 import '../robi/domain/assistant_intelligence.dart';
 import '../robi/wake/mic_session.dart';
+import '../robi/siri/siri_runtime.dart';
 import 'voice_service.dart';
 
 /// Routes where the dock must not float: the voice screen already owns the
@@ -144,6 +145,7 @@ class _DockLayerState extends ConsumerState<_DockLayer> {
   @override
   void dispose() {
     _holdTimer?.cancel();
+    ref.read(siriRuntimeProvider).end();
     ref.read(voiceServiceProvider).cancel();
     super.dispose();
   }
@@ -259,6 +261,10 @@ class _DockLayerState extends ConsumerState<_DockLayer> {
     // stopped. Run the real chain through MicSessionProbe and write one
     // `mic_probe` JSONL row naming the step that failed (PORT-SPEC §5).
     final service = ref.read(voiceServiceProvider);
+    // Wake event (PORT-SPEC §7): a hold-to-talk capture opens the session.
+    // No follow-up listener is installed here — the dock has no persistent
+    // orb, so the window is logged but the mic is not silently re-opened.
+    ref.read(siriRuntimeProvider).wake();
     final firstResult = Completer<Object?>();
     _sessionActive = true;
     final probe = MicSessionProbe(
@@ -295,6 +301,7 @@ class _DockLayerState extends ConsumerState<_DockLayer> {
               VoiceLog.log('asr_error: capture ended with nothing heard '
                   '($_lastAsrError)');
             }
+            ref.read(siriRuntimeProvider).silence();
             _say(_asrFallbackLine, error: true);
             unawaited(RobiTts.instance.speak(_asrFallbackLine));
           }
@@ -327,7 +334,7 @@ class _DockLayerState extends ConsumerState<_DockLayer> {
     final homeId = await _resolveHomeId();
     final service = ref.read(voiceServiceProvider);
     try {
-      final result = await service.handleUtterance(
+      final result = await service.handleSiri(
         transcript,
         homeId: homeId,
         latinDeviceTokens: !service.transcriptIsAmharic,
@@ -335,8 +342,8 @@ class _DockLayerState extends ConsumerState<_DockLayer> {
       _say(result.intent.isUnknown
           ? assistantFallback(transcript: transcript)
           : result.message);
-      if (!result.intent.isUnknown) {
-        unawaited(RobiTts.instance.speak(result.message));
+      if (!result.intent.isUnknown && result.message.isNotEmpty) {
+        unawaited(ref.read(siriRuntimeProvider).speak(result.message));
       }
     } catch (e) {
       _say('Command failed: $e', error: true);

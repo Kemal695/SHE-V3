@@ -38,6 +38,32 @@ void main() {
       expect(done.command.action, VoiceAction.turnOn);
       expect(done.command.devices, ['Light 2']);
     });
+
+    test('an executed clarification answer is applied to the local home', () {
+      final a = newAssistant();
+      a.handle('socket');
+      a.handle('socket two');
+      final done = a.handle('on');
+      expect(done.execute, isTrue);
+      expect(
+        a.home.firstWhere((d) => d.name == 'Socket 2').isOn,
+        isTrue,
+        reason: 'the report after the round must be truthful',
+      );
+      final report = a.handle('tell me my home status');
+      expect(report.spoken, contains('1 is on'));
+      expect(report.spoken, contains('Socket 2'));
+    });
+
+    test('the idempotency check sees a clarification-executed turn-on', () {
+      final a = newAssistant();
+      a.handle('socket');
+      a.handle('socket two');
+      a.handle('on');
+      final r = a.handle('turn on socket two');
+      expect(r.execute, isFalse);
+      expect(r.spoken, 'Socket 2 is already on.');
+    });
   });
 
   group('pronouns', () {

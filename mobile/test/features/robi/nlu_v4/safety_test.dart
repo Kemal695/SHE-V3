@@ -38,6 +38,23 @@ void main() {
       expect(r.action, isNot(VoiceAction.turnOn));
       expect(r.action, isNot(VoiceAction.turnOff));
     });
+
+    test('a rambling wish never executes (`like to` frames to `light 2`)', () {
+      // `like to` -> consonant skeleton `lkt`, which covers `light`
+      // plus the number 2. The phonetic layer may ASK about Light 2,
+      // but a sentence that is not about the home must never EXECUTE.
+      final r = robi.parse('i would like to order a pizza');
+      expect(r.decision, isNot(Decision.execute));
+      expect(r.action, isNot(VoiceAction.turnOn));
+      expect(r.action, isNot(VoiceAction.turnOff));
+    });
+
+    test('music chatter never executes (`some music` frames to `tv soket`)', () {
+      final r = robi.parse('play some music');
+      expect(r.decision, isNot(Decision.execute));
+      expect(r.action, isNot(VoiceAction.turnOn));
+      expect(r.action, isNot(VoiceAction.turnOff));
+    });
   });
 
   group('commands the user will say, phrased naturally', () {

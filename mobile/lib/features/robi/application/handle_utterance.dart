@@ -28,6 +28,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../assistant/robi_assistant.dart';
+import '../siri/siri_runtime.dart';
 import '../data/semantic_intent_resolver.dart';
 import '../data/voice_diagnostics.dart';
 import '../data/amharic_normalizer.dart';
@@ -85,10 +86,11 @@ class HandleUtterance {
   // ignore: prefer_final_fields
   AssistantMemory _memory = const AssistantMemory();
 
-  /// Robi Assistant v5: ONE session for the process. Owns the clarification
-  /// round, pronouns, idempotency and short confirmations (PORT-SPEC §1).
-  /// Recreating it per utterance is how the `soket 2` → `on` answer was lost.
-  final RobiAssistant _assistant = RobiAssistant(home: const []);
+  /// Robi Assistant v5/v6: ONE session for the process. The Siri layer
+  /// ([siriRuntimeProvider]) composes the SAME instance, so a clarification
+  /// opened by `onUtterance` is answered by the next turn here instead of a
+  /// second, empty brain (PORT-SPEC §7).
+  RobiAssistant get _assistant => ref.read(robiAssistantProvider);
 
   /// The last executed, invertible action — what "undo" reverses. One slot,
   /// short TTL, cleared after use: undo is a convenience, not a history.
@@ -106,6 +108,21 @@ class HandleUtterance {
     _session = null;
     _pendingTranscript = null;
     _pendingResult = null;
+  }
+
+  /// The Siri layer owns the dialogue now: an ender ("stop", "never mind")
+  /// or a new topic closes any legacy confirmation still open here.
+  void clearDialogue() => _clearDialogue();
+
+  /// Refresh the SHARED assistant's home BEFORE the Siri layer parses an
+  /// utterance. SiriSession owns no context provider; without this its
+  /// commands resolve against an empty home and its status repeat check sees
+  /// stale state. Bounded live reads keep the report truthful (PORT-SPEC §7).
+  Future<void> syncAssistantHome(String homeId, {bool live = false}) async {
+    final ctx = await executor.loadContext(homeId);
+    final snapshot = _v4Home(ctx, homeId);
+    final fresh = live ? await _liveV4Home(ctx, snapshot) : null;
+    _assistant.syncHome(fresh ?? snapshot);
   }
 
   VoiceIntent _toIntent(NluResult r) => VoiceIntent(
@@ -146,6 +163,7 @@ class HandleUtterance {
     required String homeId,
     required bool latinDeviceTokens,
     required bool amharic,
+    AssistantTurn? siriTurn,
   }) async {
     _expireIfStale();
 
@@ -170,6 +188,22 @@ class HandleUtterance {
         amharicNormalizer.containsLatin(transcript);
     final effectiveLatin =
         latinDeviceTokens || !speaksEthiopic || hasLatin;
+
+    // PORT-SPEC §7: the Siri layer calls the SHARED assistant once, before
+    // this pipeline. Consume that turn instead of calling handle() a second
+    // time — two calls would eat the clarification answer and the
+    // idempotency check. The legacy confirmation dialogue is closed because
+    // the assistant now owns the round.
+    if (siriTurn != null) {
+      _clearDialogue();
+      return _decideAndAct(
+        transcript,
+        homeId: homeId,
+        latinDeviceTokens: effectiveLatin,
+        amharic: amharic,
+        siriTurn: siriTurn,
+      );
+    }
 
     // ---- 1. Is this a reply to an open question? -------------------------
     final session = _session;
@@ -415,8 +449,18 @@ class HandleUtterance {
     required String homeId,
     required bool latinDeviceTokens,
     required bool amharic,
+    AssistantTurn? siriTurn,
   }) async {
     final ctx = await executor.loadContext(homeId);
+    // v5 repeat suppression is a decision of the SHARED assistant ("Nothing
+    // has changed since I last checked"), not a stale snapshot: never overwrite
+    // it with a fresh status reading from quick response.
+    if (siriTurn?.spoken == 'Nothing has changed since I last checked.') {
+      return _outcome(
+        intent: const VoiceIntent.unknown(),
+        message: siriTurn!.spoken!,
+      );
+    }
     // Whole-home status and conversational replies are v4's clearest wins.
     // The old parser answers "all device status" about the last-mentioned
     // device even when it is not unknown, so those two layers must run BEFORE
@@ -430,8 +474,10 @@ class HandleUtterance {
     // between refreshes it applies executed commands locally so a report is
     // truthful (PORT-SPEC §1).
     if (latinDeviceTokens) {
-      _assistant.syncHome(_v4Home(ctx, homeId));
-      final turn = _assistant.handle(transcript);
+      final turn = siriTurn ?? () {
+        _assistant.syncHome(_v4Home(ctx, homeId));
+        return _assistant.handle(transcript);
+      }();
       VoiceLog.log('assistant: layer=${turn.layer} rewritten=${turn.rewritten} '
           'decision=${turn.command.decision}');
       if (turn.command.decision == v4model.Decision.clarify ||
@@ -440,7 +486,11 @@ class HandleUtterance {
               turn.spoken!.isNotEmpty)) {
         return _outcome(
           intent: VoiceIntent(
-            action: VoiceAction.unknown,
+            // A speak-only answer is DONE, not a parse failure. Only a
+            // clarification (awaitingAnswer=true) may use `unknown` here.
+            action: turn.command.decision == v4model.Decision.clarify
+                ? VoiceAction.unknown
+                : VoiceAction.queryState,
             confidence: turn.command.confidence,
           ),
           message: turn.spoken ?? 'Did you mean that?',
@@ -469,6 +519,15 @@ class HandleUtterance {
             suggestions: outcome.suggestions,
             awaitingAnswer: false,
             candidates: outcome.candidates,
+          );
+        }
+        // A Siri-layer turn is already decided: never fall through to the
+        // legacy parser and accidentally execute something else (e.g. a
+        // brightness proposal is speak-only).
+        if (siriTurn != null) {
+          return _outcome(
+            intent: const VoiceIntent.unknown(),
+            message: turn.spoken ?? 'Done.',
           );
         }
       }
