@@ -22,7 +22,7 @@ void main() {
 
       final two = s.answer('socket two');
       expect(two!.decision, Decision.clarify);
-      expect(two.spoken, 'Socket 2 — on or off?');
+      expect(two.spoken, 'Socket 2 — on, off, or status?');
       expect(s.isOpen, isTrue);
 
       final on = s.answer('on');
@@ -37,7 +37,7 @@ void main() {
       s.ask(const PendingClarification(
         devices: ['Socket 2'],
         action: VoiceAction.unknown,
-        question: 'Socket 2 — on or off?',
+        question: 'Socket 2 — on, off, or status?',
       ));
       final r = s.answer('off');
       expect(r!.action, VoiceAction.turnOff);
@@ -49,13 +49,13 @@ void main() {
       s.ask(const PendingClarification(
         devices: ['Light 5'],
         action: VoiceAction.unknown,
-        question: 'Light 5 — on or off?',
+        question: 'Light 5 — on, off, or status?',
       ));
       expect(s.answer('yes')!.action, VoiceAction.turnOn);
       s.ask(const PendingClarification(
         devices: ['Light 5'],
         action: VoiceAction.unknown,
-        question: 'Light 5 — on or off?',
+        question: 'Light 5 — on, off, or status?',
       ));
       expect(s.answer('no')!.action, VoiceAction.turnOff);
     });
@@ -65,7 +65,7 @@ void main() {
       s.ask(const PendingClarification(
         devices: ['Socket 2'],
         action: VoiceAction.unknown,
-        question: 'Socket 2 — on or off?',
+        question: 'Socket 2 — on, off, or status?',
       ));
       final r = s.answer('turn it off');
       expect(r!.action, VoiceAction.turnOff);
@@ -79,7 +79,7 @@ void main() {
       s.ask(const PendingClarification(
         devices: ['Socket 2'],
         action: VoiceAction.turnOn,
-        question: 'Socket 2 — on or off?',
+        question: 'Socket 2 — on, off, or status?',
       ));
       final r = s.answer('socket three');
       expect(r!.decision, Decision.execute);
@@ -92,7 +92,7 @@ void main() {
       s.ask(const PendingClarification(
         devices: ['Socket 2'],
         action: VoiceAction.turnOff,
-        question: 'Socket 2 — on or off?',
+        question: 'Socket 2 — on, off, or status?',
       ));
       final r = s.answer('socket three');
       expect(r!.action, VoiceAction.turnOff);
@@ -155,7 +155,7 @@ void main() {
       s.ask(const PendingClarification(
         devices: ['Socket 2'],
         action: VoiceAction.turnOn,
-        question: 'Socket 2 — on or off?',
+        question: 'Socket 2 — on, off, or status?',
       ));
       expect(s.answer('turn off socket three'), isNull);
       expect(s.isOpen, isFalse);
@@ -163,16 +163,20 @@ void main() {
   });
 
   group('noise does not lose the round immediately', () {
-    test('one miss re-asks, a second gives up', () {
+    test('one miss re-asks, a second gives up WITH help (never a reject)', () {
+      // c18 (capture #18 18:25:02 `84`): give-up is a respond carrying the
+      // three ways to say it, not null/reject.
       final s = newSession();
       s.ask(const PendingClarification(
         devices: ['Socket 2'],
         action: VoiceAction.unknown,
-        question: 'Socket 2 — on or off?',
+        question: 'Socket 2 — on, off, or status?',
       ));
-      expect(s.answer('nightfall'), isNotNull);
+      expect(s.answer('nightfall')?.decision, Decision.clarify);
       expect(s.isOpen, isTrue);
-      expect(s.answer('nightfall'), isNull);
+      final giveUp = s.answer('nightfall');
+      expect(giveUp?.decision, Decision.respond);
+      expect(giveUp?.spoken, contains("'Socket 2 on'"));
       expect(s.isOpen, isFalse);
     });
   });

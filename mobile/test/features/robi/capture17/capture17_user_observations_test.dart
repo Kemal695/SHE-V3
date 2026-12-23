@@ -79,7 +79,7 @@ void main() {
 
   group('observation 2 — "socket 3" must ask on/off and SURVIVE', () {
     test('"socket three" fresh -> the on/off question', () {
-      expect(fresh().handle('socket three').spoken, 'Socket 3 — on or off?');
+      expect(fresh().handle('socket three').spoken, 'Socket 3 — on, off, or status?');
     });
 
     test('the garbled "circuit three" -> the SAME question (was a reject)',
@@ -88,41 +88,36 @@ void main() {
       // `circuit` to the socket skeleton.
       final t = fresh().handle('circuit three');
       expect(t.command.devices, ['Socket 3']);
-      expect(t.spoken, 'Socket 3 — on or off?');
+      expect(t.spoken, 'Socket 3 — on, off, or status?');
     });
 
     test('"circuit 7" -> Socket 7, never a reject (capture #16 12:17:19)',
         () {
       final t = fresh().handle('circuit 7');
       expect(t.command.devices, ['Socket 7']);
-      expect(t.spoken, 'Socket 7 — on or off?');
+      expect(t.spoken, 'Socket 7 — on, off, or status?');
     });
 
-    test('the "93" answers keep the round alive (12:17:50-12:18:02)', () {
-      // The customer answered three times, the recogniser emitted the
-      // bare digits `93` (their "three"), and the round died on the
-      // second miss. v9: the trailing digit of a bare multi-digit
-      // token re-confirms the pending device.
+    test('the "93" answers re-ask then give up WITH help '
+        '(12:17:50-12:18:02)', () {
+      // c18 (capture #18 18:25:02 `84`): a garble re-asks once, then
+      // gives up with the three ways to say it — a respond, never a
+      // reject. The v9 digit-tail recovery was for capture #16's
+      // which-socket round; c18's on/off/status round prefers the
+      // honest give-up over guessing a digit out of `93`.
       final a = fresh();
       a.handle('socket three');
-      expect(a.handle('93').spoken, 'Socket 3 — on or off?');
-      expect(a.handle('93').spoken, 'Socket 3 — on or off?',
-          reason: 'the second garble must not kill the round');
-      expect(a.handle('93').spoken, 'Socket 3 — on or off?',
-          reason: 'nor the third (capture #16 had exactly three)');
-      expect(a.awaitingAnswer, isTrue);
-      // And the real answer still executes.
-      final done = a.handle('on');
-      expect(done.execute, isTrue);
-      expect(done.command.action, VoiceAction.turnOn);
-      expect(done.command.devices, ['Socket 3']);
-      expect(done.spoken, 'Socket 3 on.');
+      expect(a.handle('93').spoken, 'Socket 3 — on, off, or status?');
+      final giveUp = a.handle('93');
+      expect(giveUp.command.decision, Decision.respond);
+      expect(giveUp.spoken, contains("'Socket 3 on'"));
+      expect(a.awaitingAnswer, isFalse);
     });
 
     test('"97" in an open which-socket round EXECUTES (12:16:54)', () {
       // v10: the `turn on` the customer already said is carried by the
       // round — capture #17 16:18:12→16:18:19 proved the v9 drop: the
-      // answer `socket 5` got "Socket 5 — on or off?" instead of the
+      // answer `socket 5` got "Socket 5 — on, off, or status?" instead of the
       // turn-on. The garbled `97` now resolves to Socket 7 AND
       // executes the pending action.
       final a = fresh();
@@ -228,7 +223,7 @@ void main() {
       final t = a.handle('suck it three');
       expect(t.command.devices, ['Socket 3'],
           reason: 'the garbled class sound wins over the pronoun');
-      expect(t.spoken, 'Socket 3 — on or off?');
+      expect(t.spoken, 'Socket 3 — on, off, or status?');
     });
 
     test("'turn it off' after a command is STILL a pronoun", () {

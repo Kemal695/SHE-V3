@@ -231,7 +231,7 @@ void main() {
 
       final b = s.onUtterance('socket two');
       expect(b.command!.decision, Decision.clarify);
-      expect(b.spoken, 'Socket 2 — on or off?');
+      expect(b.spoken, 'Socket 2 — on, off, or status?');
       s.onSpeechFinished();
 
       final c = s.onUtterance('on');

@@ -135,6 +135,13 @@ const questionFirstWords = <String>{
   'what', 'whats', 'how', 'isnt',
 };
 
+/// The on/off/status question for one device — capture #18's contract,
+/// in the customer's own words: "when I say socket 4 I want it to ask
+/// me turn on/off or do you want to know the status, then must execute
+/// my command either turn on/off or update the real time status."
+/// Every layer that asks this question asks it identically.
+String onOffStatusQuestion(String device) => '$device — on, off, or status?';
+
 /// Normalised utterance: lowercase, punctuation gone, apostrophes
 /// deleted (`it's` -> `its`), PR #112 aliases applied. By default the
 /// filler words are stripped for the GRAMMAR. The phonetic layer calls
@@ -371,8 +378,9 @@ ParsedCommand parseShapes(
           // "not working properly"): the question was asked, the
           // customer answered `socket five`, and the app asked
           // "Socket 5 — on or off?" — the TURN-ON they had already said
-          // was dropped. The clarify now CARRIES the action, so the
-          // answer round executes instead of re-asking.
+          // was dropped. The clarify now CARRIES the action (capture #18:
+          // as the group action), so `seven` executes the turn-on instead
+          // of re-asking.
           return _clarifyGroup(home, after, on: on);
         }
         final d = _findDeviceFrom(home, after, 0);
@@ -411,6 +419,27 @@ ParsedCommand parseShapes(
         viaPhoneticRescue: tag,
       );
     }
+  }
+
+  // --- bare power verb: `turn on` / `turn off` — capture #18
+  //     18:23:55: the customer said `turn on` and got the dead end
+  //     "I heard 'turn on' but didn't understand it." The verb is a
+  //     complete intent; only the target is missing. One short
+  //     question (`lights` or `sockets`) is the accent-proof answer,
+  //     and the clarification round turns it into the class round
+  //     (`Which light? ...`) or a direct execution.
+  if (tokens.length == 2 &&
+      (tokens[0] == 'turn' || tokens[0] == 'switch' || tokens[0] == 'put') &&
+      (tokens[1] == 'on' || tokens[1] == 'off')) {
+    return ParsedCommand(
+      action: tokens[1] == 'on' ? VoiceAction.turnOn : VoiceAction.turnOff,
+      devices: const [],
+      decision: Decision.clarify,
+      confidence: 0.80,
+      spoken: "Turn ${tokens[1]} what? Say 'lights' or 'sockets', "
+          'or a device like socket two.',
+      layer: 'grammar',
+    );
   }
 
   // --- group short form: `on socket` / `off sockets` / `on all sockets`
@@ -453,7 +482,9 @@ ParsedCommand parseShapes(
     }
   }
 
-  // --- bare device -> the on/off question (PR #112 goal 2)
+  // --- bare device -> the on/off/status question (PR #112 goal 2;
+  //     capture #18: the customer asked for the status option IN the
+  //     question — "turn on/off or do you want know the status")
   final d1 = _findDeviceFrom(home, tokens, 0);
   if (d1 != null) {
     // Capture #16 (12:17:29): `it's okay to 7` became `socket to 7`,
@@ -466,7 +497,7 @@ ParsedCommand parseShapes(
       devices: [target.name],
       decision: Decision.clarify,
       confidence: 0.82,
-      spoken: '${target.name} — on or off?',
+      spoken: onOffStatusQuestion(target.name),
       layer: viaPhonetic ? 'phonetic' : 'grammar',
       viaPhoneticRescue: tag,
     );

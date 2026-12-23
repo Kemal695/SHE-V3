@@ -99,7 +99,7 @@ class RobiNluV4 {
               devices: [m.device!.name],
               decision: Decision.clarify,
               confidence: 0.60,
-              spoken: '${m.device!.name} — on or off?',
+              spoken: onOffStatusQuestion(m.device!.name),
               layer: 'phonetic',
               viaPhoneticRescue: true,
             );

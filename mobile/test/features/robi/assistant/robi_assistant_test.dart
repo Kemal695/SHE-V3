@@ -21,7 +21,7 @@ void main() {
 
       final second = a.handle('socket two');
       expect(second.command.decision, Decision.clarify);
-      expect(second.spoken, 'Socket 2 — on or off?');
+      expect(second.spoken, 'Socket 2 — on, off, or status?');
 
       final third = a.handle('on');
       expect(third.execute, isTrue);

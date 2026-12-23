@@ -20,6 +20,7 @@ export 'voice/voice_profile.dart';
 export 'wake/mic_session.dart';
 export 'wake/wake_policy.dart';
 export 'wake/wake_word.dart';
+export 'recorder/voice_entry_policy.dart';
 export 'asr/capture_arbiter.dart';
 export 'wake/kws_feed_guard.dart';
 export 'wake/notification_budget.dart';

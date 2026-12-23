@@ -163,13 +163,16 @@ class NativeSpeechProvider implements SpeechRecognitionProvider {
     // which — unlike the plugin's pauseFor — is actually honoured here.
     final silenceMs = pushToTalk ? 3000 : (fromWake ? 4000 : 2500);
     try {
+      final phrases = biasPhrases();
       await _channel.invokeMethod('start', {
         'locale': _localeId,
-        'phrases': biasPhrases(),
+        'phrases': phrases,
         'silenceMs': silenceMs,
       });
       VoiceLog.log('native speech: listening ($_localeId, '
-          '${biasPhrases().length} bias phrases)');
+          '${phrases.length} bias phrases)');
+      // Capture #19 proof row: the conversational bias list (was 48).
+      VoiceLog.log('{"event":"asr_bias","phrases":${phrases.length}}');
     } catch (e) {
       // _fireDone() ends the session for the caller; log for diagnosis.
       VoiceLog.log('native speech: start failed — $e');

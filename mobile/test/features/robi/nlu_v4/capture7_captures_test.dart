@@ -94,7 +94,7 @@ void main() {
       final r = parse('socket two');
       expect(r.decision, Decision.clarify);
       expect(r.devices, ['Socket 2']);
-      expect(r.spoken, 'Socket 2 — on or off?');
+      expect(r.spoken, 'Socket 2 — on, off, or status?');
     });
 
     test("`it's okay to` resolves to Socket 2 as a QUESTION (capture "

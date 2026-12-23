@@ -7,9 +7,9 @@
 /// its fixed behaviour, row by row:
 ///
 /// * 16:18:12→16:18:19 — `turn on socket` → "Which socket?" →
-///   `socket 5` → the app asked "Socket 5 — on or off?" (the turn-on
+///   `socket 5` → the app asked "Socket 5 — on, off, or status?" (the turn-on
 ///   was dropped). v10: the action is carried; the answer executes.
-/// * 16:17:36→16:17:44 — `so get three` → "Socket 3 — on or off?" →
+/// * 16:17:36→16:17:44 — `so get three` → "Socket 3 — on, off, or status?" →
 ///   the answer round died on the first garble. v10: bare `on` still
 ///   closes it.
 /// * 16:21:38→16:21:46 — "Did you mean the socket?" → `he's like
@@ -49,7 +49,7 @@ void main() {
           'or one of Socket 2 to Socket 8.');
       expect(a.awaitingAnswer, isTrue);
 
-      // v9 answered "Socket 5 — on or off?" here — the action the
+      // v9 answered "Socket 5 — on, off, or status?" here — the action the
       // customer already said was dropped. v10 executes it.
       final done = a.handle('socket 5');
       expect(done.execute, isTrue);
@@ -101,7 +101,7 @@ void main() {
   group('chain 16:17:36 — `socket three` → `on` (obs 2)', () {
     test('the on/off round completes on a bare answer', () {
       final a = fresh();
-      expect(a.handle('so get three').spoken, 'Socket 3 — on or off?');
+      expect(a.handle('so get three').spoken, 'Socket 3 — on, off, or status?');
       final done = a.handle('on');
       expect(done.execute, isTrue);
       expect(done.command.action, VoiceAction.turnOn);
@@ -111,7 +111,7 @@ void main() {
 
     test('`socket for` → Socket 4 → `on` (16:18:31)', () {
       final a = fresh();
-      expect(a.handle('socket for').spoken, 'Socket 4 — on or off?');
+      expect(a.handle('socket for').spoken, 'Socket 4 — on, off, or status?');
       final done = a.handle('on');
       expect(done.command.devices, ['Socket 4']);
       expect(done.command.action, VoiceAction.turnOn);
@@ -149,7 +149,7 @@ void main() {
 
     test('`it\'s okay too on` with a round open — answered (16:18:54)', () {
       final a = fresh();
-      a.handle('socket two'); // -> "Socket 2 — on or off?"
+      a.handle('socket two'); // -> "Socket 2 — on, off, or status?"
       final t = a.handle("it's okay too on");
       expect(t.execute, isFalse,
           reason: 'capture #17 16:18:54 executed turnOn(Socket 2) while '
@@ -157,11 +157,14 @@ void main() {
       expect(t.command.action, VoiceAction.queryState);
       expect(t.command.devices, ['Socket 2']);
       expect(t.spoken, 'Socket 2 is off.');
-      // The round survives ONE interjection; the bare answer still
-      // closes it.
+      // c18 (capture #18): a question about the PENDING device is the
+      // STATUS option of `on, off, or status?` — answering the state
+      // COMPLETES the round (the customer's "either turn on/off or
+      // update the real time status"). A later bare `on` is a new
+      // utterance, not a stale answer — it does not toggle anything.
+      expect(a.awaitingAnswer, isFalse);
       final done = a.handle('on');
-      expect(done.execute, isTrue);
-      expect(done.command.devices, ['Socket 2']);
+      expect(done.execute, isFalse);
     });
 
     test('a second interjection retires the round quietly', () {
@@ -293,7 +296,7 @@ void main() {
     test('"socket 5" fresh still asks on/off (16:18:19 shape)', () {
       final t = fresh().handle('socket 5');
       expect(t.command.decision, Decision.clarify);
-      expect(t.spoken, 'Socket 5 — on or off?');
+      expect(t.spoken, 'Socket 5 — on, off, or status?');
     });
 
     test('"turn on all sockets" still executes without asking', () {

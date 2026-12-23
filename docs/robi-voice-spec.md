@@ -1017,3 +1017,74 @@ capture #17 chain tests); analyzer clean on changed files; `test/bias_phrases_te
 re-pinned to the v10 priority order. Capture #18 must count clean
 `^is (socket|light) \w+ (on|off)$` transcripts (target ≥ 80%, was 0%),
 circles-completed chains, and truthful status immediately after a command.
+
+### 17.17 Assistant v8 (capture #18) — the answer round, conversational bias, recorder gate (PR #132)
+
+The customer tested the v10 build and asked for two conversations to
+COMPLETE: *"when I say 'socket 4' I want it to ask me turn on/off or do
+you want know the status — then must execute my command, either turn
+on/off or update the real time status. And if I say 'turn off
+light/socket' I want it to ask me which device. Both are crucial for
+easy control instead of remembering long commands and also reduce
+accent errors due to long commands."* Plus: *"apply the above feature
+when I use voice recorder inside the mobile app, not only in Robi
+(hands-free mode), and I want also remove the voice recorder from login
+page and onboarding pages."*
+
+This package (`robi-assistant-v8`, capture #18) was authored on the v8
+base, so it reverts v9/v10 wins that capture #18 itself proved working
+(short status report, soft-c `circuit`, range-spoken lists, question
+never executes). Those wins are preserved here; only the capture #18
+contract is ported onto the v10 master.
+
+**Answer round (PORT-SPEC §14).**
+- `nlu_v4/grammar.dart`: `onOffStatusQuestion(device)` =
+  `"$device — on, off, or status?"` — the third option the customer
+  asked for, used by grammar, phonetic near-miss and clarification. Bare
+  `turn on`/`turn off` asks `"Turn on what? Say 'lights' or 'sockets', or
+  a device like socket two."` (was a dead-end reject). `_clarifyGroup`
+  carries the requested action so `seven` executes the turn-on.
+- `nlu_v4/clarification.dart`: rewritten round-in-context resolution.
+  Raw tokens are scanned first (accent-alias-proof), then normalised:
+  `on`/`off`/`turn on`/`own` execute; `status`/`is it on`/an accent
+  question about the pending device answers the live state and closes
+  the round; a question about another device is a new topic; a garble
+  re-asks once, then gives up WITH the three ways to say it — a
+  `Decision.respond`, never a reject (`84` in capture #18 got an error
+  tone). A class round resolves a number/name/`all lights`; a repeated
+  PLURAL (`turn on lights`) means the whole class (ends the 18:26
+  ask-ask loop).
+- v10 wins retained in the rewrite: `spokenList` range lists, digit-tail
+  recovery in `_ordinalTarget`, last-spoken-word-wins on/off override,
+  carried action through gap answers, and the question-never-executes
+  guard for accent questions about another device/class.
+- `assistant/robi_assistant.dart`: `_ask` moves `lastDevices` to the
+  pending device (pronoun answers), and `deviceStateLine(names)` is the
+  live-refresh contract for status answers (syncHome → speak).
+
+**Conversational bias list (PORT-SPEC §15).** `asr/bias_phrases.dart`
+gains `biasPhrasesFor(home)` (~200 phrases for a 24-device home: short
+answers, class rounds, group answers, status requests, plus every
+command/question/bare-name form of every device); `robiBiasPhrases` is
+kept for the v10 parity tests. `data/bias_phrases.dart` delegates to the
+conversational generator, rebuilt from `setBiasDeviceNames` on every
+context load; `native_speech_provider.dart` logs
+`{"event":"asr_bias","phrases":N}`. `test/bias_phrases_test.dart`
+re-pinned to the c18 contract.
+
+**Recorder entry policy (PORT-SPEC §16).** `recorder/voice_entry_policy.dart`
+(`VoiceEntryPolicy.recorderAllowed(route)`) is a pure route gate: no mic
+button, no recogniser, no permission prompt on login/signup/onboarding/
+splash/verify routes (prefix match, any depth). Wired into
+`voice_dock_button.dart` and `robi_wake_listener.dart`'s `open_voice`
+handling (with `voice_entry` blocked log row). The recorder and hands-free
+Robi already share the one process-scope `robiAssistantProvider`, so a
+round opened by one entry point is finished by the other.
+
+**Verification.** 34 pure-Dart repo test files pass (30 new capture #18
+behaviour rows + 7 c18 bias-phrase checks + 30 recorder-policy checks;
+13 legacy "on or off?" wording pins and 3 give-up/interjection pins
+re-pinned with the capture #18 reason); analyzer clean on changed files.
+Capture #19 must show completed answer rounds (`socket four` → `on` /
+`status`; `turn on light` → `seven`), `asr_bias` ~200 phrases, and no
+mic on pre-auth routes.
