@@ -271,14 +271,20 @@ class VoiceService {
     // first, otherwise device names cannot resolve at all.
     await _brain.syncAssistantHome(homeId, live: true);
     final reaction = runtime.react(runtime.session.onUtterance(transcript));
-    const assistantLayers = {
-      'grammar',
-      'status',
-      'clarification',
-      'assistant',
+    // Capture #16: the v5 assistant labels resolved commands with any of its
+    // own layers — `phonetic` ("he's so cute 6 off" -> "Socket 6 off.") and
+    // `semantic` execute commands just like `grammar`. Only the layers that
+    // belong to the Siri session itself are answered here; everything else
+    // with a command MUST reach the shared brain or it is spoken and never
+    // executed (a silent no-op).
+    const siriOnlyLayers = {
+      'wake',
+      'persona',
+      'ender',
+      'followup',
+      'siri',
     };
-    if (reaction.command == null ||
-        !assistantLayers.contains(reaction.layer)) {
+    if (reaction.command == null || siriOnlyLayers.contains(reaction.layer)) {
       // "stop" / "never mind" ends the legacy confirmation dialogue too.
       if (reaction.phase == SiriPhase.idle) _brain.clearDialogue();
       return (
