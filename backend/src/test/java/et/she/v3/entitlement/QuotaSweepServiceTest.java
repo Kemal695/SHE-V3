@@ -146,10 +146,13 @@ class QuotaSweepServiceTest {
                 row(UUID.randomUUID(), false, false, T0.minusSeconds(700))));
         // Call 1 (before the insert): no state row. Call 2 (after): the row
         // the sweep just stamped — the mock cannot see the INSERT itself.
+        // The grace window must still be OPEN against the wall clock the sweep
+        // reads (Instant.now()). Anchoring it to the fixed T0 + 14 days made
+        // this test pass only until 2026-12-20 and then report ENFORCED.
         when(jdbc.query(contains("FROM quota_states"), any(RowMapper.class), any(Object[].class)))
                 .thenReturn(List.of())
                 .thenReturn(List.of(new QuotaSweepService.StateRow(
-                        T0, T0.plusSeconds(14L * 24 * 3600), "GRACE")));
+                        T0, Instant.now().plusSeconds(3600), "GRACE")));
 
         List<QuotaSweepService.SweepOutcome> out = svc().sweepCustomer(CUSTOMER, "GRACE_EXPIRED");
 
