@@ -26,7 +26,6 @@
 ///   speech: error client (5)). Not an NLU failure; nothing to
 ///   replay. The app-side recovery is in README-APPLY-AND-PR.md §2C.
 library;
-import '../nlu_v4/fixtures.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:she_mobile/features/robi/nlu_v4/model.dart';
@@ -130,26 +129,36 @@ void main() {
     // to parse. See README-APPLY-AND-PR.md §2C for the app-side
     // recovery; not an NLU row.
 
-    test('5-2 "it\'s okay to own" -> v4 clarify, Socket 2 (was reject '
-        'in v4.0)', () {
+    test('5-2 "it\'s okay to own" -> v4 ANSWERS the state question, '
+        'Socket 2 (was reject in v4.0, was an on/off ask in v8)', () {
+      // Capture #17 (the customer's words): "is socket 2 on?" comes
+      // back as `its ok two` — the no-verb `it's okay` family is a
+      // QUESTION, so the state is answered instead of asked back.
       final r = run("it's okay to own");
-      expect(r.decision, Decision.clarify);
+      expect(r.action, VoiceAction.queryState);
+      expect(r.decision, Decision.execute);
       expect(r.devices, ['Socket 2']);
       expect(r.layer, 'grammar');
-      expect(r.spoken, 'Socket 2 — on or off?');
+      // The NLU returns the QUESTION; the assistant layer speaks the
+      // state answer ("Socket 2 is off.") — pinned in the
+      // robi_assistant tests.
+      expect(r.spoken, isNull);
     });
 
     test('5-3 "tell me my home stats" -> full report (v4.1 REJECTED '
-        'this — PR #116 fix)', () {
+        'this — PR #116 fix; v8 caps the SPOKEN list, capture #16)', () {
       final r = run('tell me my home stats');
       expect(r.action, VoiceAction.queryState);
       expect(r.decision, Decision.execute);
       expect(r.reportFilter, isNull);
       expect(r.devices, all24);
       expect(r.layer, 'status');
-      for (final name in all24) {
-        expect(r.spoken, contains(name), reason: 'must say $name');
-      }
+      // Capture #17 ("too long, i want short and precise"): the
+      // all-off capture-5 home gets the three-word report. The named
+      // devices are still in `devices`; the names are one question
+      // away (`which are off`).
+      expect(r.spoken, 'All 24 devices are off.');
+      expect(r.spoken, isNot(contains('Light 16')));
     });
 
     // Rows 4-6: the whole-home status cluster, now answered by the
@@ -195,11 +204,11 @@ void main() {
     test('5-10/5-11 reports after the 21:45:04 turn-on — what the app '
         'SAID vs what fresh state says (§2A of the PR)', () {
       // What the app said: the snapshot was still all-off, so the
-      // report (correctly, for the home it was GIVEN) said "None is
-      // on". Pin the bug's surface honestly:
+      // report (correctly, for the home it was GIVEN) said all off.
+      // Pin the bug's surface honestly:
       final stale = RobiNluV4(capture5Home); // snapshot never refreshed
       final lie = stale.parse('tell me my home status');
-      expect(lie.spoken, contains('None is on'),
+      expect(lie.spoken, 'All 24 devices are off.',
           reason: 'the snapshot was all-off — the lie is upstream');
 
       // The same question against LIVE state (Socket 2 was turned on

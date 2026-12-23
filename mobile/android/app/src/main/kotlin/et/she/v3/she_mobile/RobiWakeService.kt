@@ -66,6 +66,9 @@ class RobiWakeService : Service() {
 
         private const val SAMPLE_RATE = 16000
 
+        /** Coalescing window for the foreground-notification text (v8). */
+        private const val NOTIFY_WINDOW_MS = 400L
+
         /**
          * Registered listeners. A LIST, not a single field: the Settings tile and
          * the app-level RobiWakeListener both subscribe to the same EventChannel,
@@ -165,6 +168,32 @@ class RobiWakeService : Service() {
     private var recorder: AudioRecord? = null
     private var worker: Thread? = null
 
+    /**
+     * Guards every native call on the current [stream] (PORT-SPEC §11).
+     *
+     * Capture #16 crashed with SIGSEGV inside `OnlineStream.acceptWaveform`:
+     * the feed worker called it on a stream that stopDetector() had already
+     * released (fourteen feed threads in four minutes, none joined before
+     * release). The worker now takes this lock, re-checks `listening` and that
+     * the stream is still the one it was started with, and only then calls
+     * acceptWaveform/decode/getResult. stopDetector() takes the same lock to
+     * release the stream — park (the worker's check) then release, so a release
+     * under a live feed loop has no path.
+     */
+    private val feedLock = Any()
+
+    /**
+     * Notification coalescing (PORT-SPEC §12, the v8 NotificationBudget rule):
+     * the service re-posted its `robi_wake_v2` notification 2–5 times per
+     * audio event (~1,870 rows in capture #16). The first post of a burst goes
+     * out at once; updates inside [NOTIFY_WINDOW_MS] collapse into ONE trailing
+     * post carrying the last text, and an identical text is not re-posted.
+     */
+    private var lastNotifyAt = 0L
+    private var lastNotifyText: String? = null
+    private var pendingNotifyText: String? = null
+    private var pendingNotifyFlush: Runnable? = null
+
     /** Reused beeper for the "heard you" cue; released in onDestroy(). */
     private var tone: ToneGenerator? = null
 
@@ -185,10 +214,11 @@ class RobiWakeService : Service() {
         when (intent?.getStringExtra(EXTRA_ACTION)) {
             ACTION_PAUSE -> {
                 stopDetector()
-                updateNotification("In a conversation…")
                 // Safety net: if the session never reports back (crash, force
                 // close), re-arm eventually rather than staying dead forever.
                 main.removeCallbacksAndMessages(null)
+                cancelPendingNotification()
+                updateNotification("In a conversation…")
                 main.postDelayed(
                     {
                         if (running && continuousMode && !listening) startDetector()
@@ -200,6 +230,7 @@ class RobiWakeService : Service() {
 
             ACTION_RESUME -> {
                 main.removeCallbacksAndMessages(null)
+                cancelPendingNotification()
                 if (continuousMode && running) {
                     startDetector()
                 } else {
@@ -266,6 +297,7 @@ class RobiWakeService : Service() {
 
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
+        cancelPendingNotification()
         stopDetector()
         // Release the reused KeywordSpotter (Plan §D.11 step 2) on the way out.
         try {
@@ -330,6 +362,13 @@ class RobiWakeService : Service() {
             // EVERY condition — quiet room, noise, or echo.
             val rec = createRawRecorder(bufSize) ?: run {
                 // Another app (a call, another assistant) owns the microphone.
+                synchronized(feedLock) {
+                    try {
+                        stream?.release()
+                    } catch (_: Throwable) {
+                    }
+                    stream = null
+                }
                 emit("error", "microphone_busy")
                 return
             }
@@ -384,12 +423,26 @@ class RobiWakeService : Service() {
                                     " gain=" + String.format("%.2f", agcGain),
                             )
                         }
-                        st.acceptWaveform(samples.copyOf(n), SAMPLE_RATE)
-                        while (s.isReady(st)) {
-                            s.decode(st)
+                        // Park-then-release (PORT-SPEC §11): the JNI calls on the
+                        // OnlineStream happen ONLY under feedLock and only while
+                        // this worker's stream is still the live one. stopDetector()
+                        // releases the stream under the same lock, so acceptWaveform
+                        // can never land on a released handle (capture #16 SIGSEGV).
+                        var matched: String? = null
+                        synchronized(feedLock) {
+                            if (!listening || stream !== st) return@synchronized
+                            st.acceptWaveform(samples.copyOf(n), SAMPLE_RATE)
+                            while (s.isReady(st)) {
+                                s.decode(st)
+                            }
+                            val keyword = s.getResult(st).keyword
+                            if (keyword.isNotBlank()) {
+                                s.reset(st)
+                                matched = keyword
+                            }
                         }
-                        val keyword = s.getResult(st).keyword
-                        if (keyword.isNotBlank()) {
+                        val keyword = matched
+                        if (keyword != null) {
                             // Log.e, not Log.d: R8 deletes Log.v/d/i in release.
                             Log.e(
                                 TAG,
@@ -397,9 +450,9 @@ class RobiWakeService : Service() {
                                     String.format("%.4f", rms) +
                                     " gain=" + String.format("%.2f", agcGain),
                             )
-                            s.reset(st)
                             onWake()
                         }
+                        if (!listening) break
                     }
                 } catch (t: Throwable) {
                     Log.e(TAG, "audio loop stopped", t)
@@ -502,11 +555,14 @@ class RobiWakeService : Service() {
 
     private fun stopDetector() {
         listening = false
-        // 200 ms, not 400: the worker reads in 100 ms chunks and exits on the
-        // next loop, so 200 ms is plenty — and every millisecond here is wake
-        // latency the user feels.
+        // Park first: the worker checks `listening` under feedLock before any
+        // JNI call, so once this flag is false it can no longer enter
+        // acceptWaveform. Join long enough for the current 100 ms chunk to
+        // finish; even if the join times out the feedLock below makes the
+        // release safe — the worker's next check sees `!listening` (or
+        // `stream !== st`) and exits without touching the released stream.
         try {
-            worker?.join(200)
+            worker?.join(500)
         } catch (_: InterruptedException) {
         }
         worker = null
@@ -519,11 +575,13 @@ class RobiWakeService : Service() {
         } catch (_: Exception) {
         }
         recorder = null
-        try {
-            stream?.release()
-        } catch (_: Throwable) {
+        synchronized(feedLock) {
+            try {
+                stream?.release()
+            } catch (_: Throwable) {
+            }
+            stream = null
         }
-        stream = null
         // Do NOT release the KeywordSpotter here: it is reused across detector
         // cycles (Plan §D.11 step 2). It is released once in onDestroy().
     }
@@ -573,15 +631,58 @@ class RobiWakeService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+        // A (re)start must always post at once — the first post of a burst is
+        // free (PORT-SPEC §12).
+        resetNotifyBudget(text)
     }
 
+    /**
+     * Coalesces notification updates (PORT-SPEC §12): the first post of a
+     * burst goes out at once, updates within [NOTIFY_WINDOW_MS] collapse into
+     * one trailing post carrying the last text, and an unchanged text is not
+     * re-posted at all.
+     */
     private fun updateNotification(text: String) {
+        if (text == lastNotifyText && pendingNotifyFlush == null) return
+        val now = android.os.SystemClock.uptimeMillis()
+        if (lastNotifyAt == 0L || now - lastNotifyAt >= NOTIFY_WINDOW_MS) {
+            postNotificationNow(text)
+            return
+        }
+        pendingNotifyText = text
+        if (pendingNotifyFlush == null) {
+            val r = Runnable {
+                pendingNotifyFlush = null
+                val t = pendingNotifyText
+                pendingNotifyText = null
+                if (t != null) postNotificationNow(t)
+            }
+            pendingNotifyFlush = r
+            main.postDelayed(r, NOTIFY_WINDOW_MS - (now - lastNotifyAt))
+        }
+    }
+
+    private fun postNotificationNow(text: String) {
+        lastNotifyAt = android.os.SystemClock.uptimeMillis()
+        lastNotifyText = text
         try {
             getSystemService(NotificationManager::class.java)
                 .notify(NOTIFICATION_ID, buildNotification(text))
         } catch (e: Exception) {
             Log.w(TAG, "could not update notification", e)
         }
+    }
+
+    private fun resetNotifyBudget(text: String) {
+        cancelPendingNotification()
+        lastNotifyAt = android.os.SystemClock.uptimeMillis()
+        lastNotifyText = text
+    }
+
+    private fun cancelPendingNotification() {
+        pendingNotifyFlush?.let { main.removeCallbacks(it) }
+        pendingNotifyFlush = null
+        pendingNotifyText = null
     }
 
     private fun buildNotification(text: String): Notification {

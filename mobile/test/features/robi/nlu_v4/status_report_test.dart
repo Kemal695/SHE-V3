@@ -1,7 +1,6 @@
 /// Status-report intent tests — capture #3 rows 11-18 and the shapes
 /// the user will plausibly say next.
 library;
-import '../nlu_v4/fixtures.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:she_mobile/features/robi/nlu_v4/model.dart';
@@ -44,8 +43,11 @@ void main() {
     test('"tell me all my device status" -> full report', () {
       final r = status('tell me all my device status');
       expect(r.reportFilter, isNull);
+      // Capture #17 ("too long, i want short and precise"): the
+      // default report names only the ON half; the off half is a
+      // count. The off NAMES are one question away (`which are off`).
       expect(r.spoken, contains('Socket 3'));
-      expect(r.spoken, contains('Bedroom light'));
+      expect(r.spoken, isNot(contains('Bedroom light')));
     });
   });
 
@@ -90,13 +92,40 @@ void main() {
       expect(r.reportFilter, 'on');
     });
 
-    test('everything on -> spoken says every on device by name', () {
+    test('the default report is short and precise (capture #17)', () {
+      // The customer's words, 2026-12-23: "updating my home status is
+      // too long, i want update me in short and precise way". The
+      // v7/v8 report read a capped version of BOTH halves; the v9
+      // default names the on half, counts the off half.
       final r = parseStatusReport('tell me all my device status', home);
       expect(r!.spoken,
-          'You have 5 devices. 1 is on: Socket 3. '
-          // Capture #8: spoken lists are in natural order, not the
-          // provider's alphabetical order.
-          '4 are off: Bedroom light, Socket 1, Socket 2 and Tv soket.');
+          'You have 5 devices. 1 is on: Socket 3. The other 4 are off.');
+    });
+
+    test('the off names are one question away: "which are off"', () {
+      final r = status('which are off');
+      expect(r.reportFilter, 'off');
+      expect(r.spoken, contains('Bedroom light'));
+      expect(r.spoken, isNot(contains('Socket 3.')));
+    });
+
+    test('"which are on" mirrors it', () {
+      final r = status('which are on');
+      expect(r.reportFilter, 'on');
+      expect(r.spoken, contains('Socket 3'));
+    });
+
+    test('a uniform home gets the three-word report', () {
+      final allOff = [
+        for (final d in home) Device(d.name, isOn: false),
+      ];
+      final r = parseStatusReport('tell me my home status', allOff);
+      expect(r!.spoken, 'All 5 devices are off.');
+      final allOn = [
+        for (final d in home) Device(d.name, isOn: true),
+      ];
+      expect(parseStatusReport('tell me my home status', allOn)!.spoken,
+          'All 5 devices are on.');
     });
   });
 
@@ -157,22 +186,5 @@ void main() {
         'survives the PR #116 widening)', () {
       expect(parseStatusReport('socket one stats', home), isNull);
     });
-  });
-
-  // Kept from the repo's v5.1 suite: the complaint veto must survive the
-  // v7 refresh intent (capture #7's "update my home status correctly").
-  group('a complaint about a report is acknowledged, not repeated', () {
-    for (final phrase in [
-      'you telling me my home status is incorrect',
-      'update my home status correctly',
-    ]) {
-      test(phrase, () {
-        final r = parseStatusReport(phrase, home);
-        expect(r, isNotNull);
-        expect(r!.decision, Decision.respond);
-        expect(r.spoken, contains("I've re-read your devices"));
-        expect(r.spoken, isNot(startsWith('You have')));
-      });
-    }
   });
 }

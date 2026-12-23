@@ -32,6 +32,7 @@ import '../robi/assistant/robi_assistant.dart' show AssistantTurn;
 import '../robi/siri/siri_runtime.dart';
 import '../robi/siri/sound_cues.dart' show SiriPhase;
 import '../robi/asr/asr_session.dart';
+import '../robi/asr/capture_arbiter.dart';
 import '../robi/data/speech_recognition_provider.dart';
 import '../robi/data/voice_diagnostics.dart';
 import '../robi/data/native_speech_provider.dart';
@@ -71,6 +72,20 @@ class VoiceService {
   /// stop or a call on a destroyed recogniser cannot reach the platform.
   final AsrSessionGuard _asrGuard = AsrSessionGuard();
 
+  /// Capture #16 ownership rule (PORT-SPEC §10): one capture owner at a
+  /// time. A refused start is `attached`/`suppressed` and makes NO platform
+  /// call and ends nothing — the loser's teardown must never kill the live
+  /// capture. Every decision is logged as a `capture_arbiter` row.
+  final CaptureArbiter _arbiter = CaptureArbiter();
+
+  /// True when the app ended the last capture (stop / cancel) rather than
+  /// the recogniser ending by itself. The wake ladder classifies that as
+  /// `WakeOutcome.killed`, not a miss (capture #16's false miss cascade).
+  bool _endedByApp = false;
+  bool get lastCaptureEndedByApp => _endedByApp;
+
+  CaptureArbiter get arbiter => _arbiter;
+
   VoiceService(
     this.ref, {
     SpeechRecognitionProvider? recognizer,
@@ -104,7 +119,11 @@ class VoiceService {
   ///
   /// [fromWake] — a wake-word opened this session, so the silence window is
   /// longer (measured: 3 s ended the session before the user started the command).
-  Future<void> startListening({
+  /// Returns the arbiter's grant: [CaptureGrant.granted] means this call owns
+  /// (or attempted) the capture; [CaptureGrant.attached] / `suppressed` mean
+  /// another owner holds it — no platform call was made, no callback will
+  /// fire, and the caller must NOT run its teardown or count a miss.
+  Future<CaptureGrant> startListening({
     required void Function(
       String transcript,
       bool isFinal,
@@ -114,6 +133,45 @@ class VoiceService {
     void Function(String message, int? code)? onError,
     bool pushToTalk = false,
     bool fromWake = false,
+    CaptureOwner owner = CaptureOwner.screen,
+  }) async {
+    // Capture #16 (PORT-SPEC §10): ownership first. `attached`/`suppressed`
+    // mean another owner holds the capture — make NO platform call, end
+    // nothing, and do not call onDone (the caller must not run its teardown
+    // or count a miss for a capture it never opened).
+    final grant = _arbiter.request(owner);
+    VoiceLog.log(jsonEncode(grant.toJson()));
+    if (!grant.startPlatform) {
+      VoiceLog.log('capture: ${owner.name} ${grant.grant.name} — '
+          '${grant.reason}');
+      return grant.grant;
+    }
+    _endedByApp = false;
+    await _beginCapture(
+      owner: owner,
+      onResult: onResult,
+      onDone: onDone,
+      onError: onError,
+      pushToTalk: pushToTalk,
+      fromWake: fromWake,
+    );
+    return grant.grant;
+  }
+
+  /// Opens the platform recogniser for the capture the arbiter just granted.
+  /// Kept separate from [startListening] so the settle-window retry does not
+  /// ask the arbiter a second time (the retry would be refused as attached).
+  Future<void> _beginCapture({
+    required CaptureOwner owner,
+    required void Function(
+      String transcript,
+      bool isFinal,
+      List<String> hypotheses,
+    ) onResult,
+    required void Function() onDone,
+    void Function(String message, int? code)? onError,
+    required bool pushToTalk,
+    required bool fromWake,
   }) async {
     final decision = _asrGuard.start();
     VoiceLog.log(jsonEncode(decision.toJson()));
@@ -123,7 +181,9 @@ class VoiceService {
         // Deferred, not lost: the capture's 230 ms restart raced the
         // recognition service's teardown (PORT-SPEC §8).
         Timer(wait, () {
-          unawaited(startListening(
+          if (_arbiter.owner != owner) return;
+          unawaited(_beginCapture(
+            owner: owner,
             onResult: onResult,
             onDone: onDone,
             onError: onError,
@@ -132,6 +192,10 @@ class VoiceService {
           ));
         });
       } else {
+        // The guard refused outside the settle window: release ownership so
+        // a later capture can open, and tell the caller its session ended.
+        final end = _arbiter.end(owner);
+        VoiceLog.log(jsonEncode(end.toJson()));
         onDone();
       }
       return;
@@ -141,7 +205,31 @@ class VoiceService {
         _asrGuard.onResult();
         onResult(text, isFinal, hypotheses);
       },
-      onDone: onDone,
+      onDone: () {
+        // Capture #16 (12:19:36 -> 12:20:10): the recogniser ended the
+        // session by itself after a final result, but the guard was never
+        // told — the next `start()` was refused with "already listening" and
+        // the answer round died 2 ms later. Release the guard state WITHOUT
+        // a platform stop: there is no session left to stop.
+        if (_asrGuard.state == AsrState.starting ||
+            _asrGuard.state == AsrState.listening) {
+          _asrGuard.stop();
+          VoiceLog.log(jsonEncode({
+            'event': 'asr_guard',
+            'call': 'none',
+            'reason': 'session ended by the recogniser — released for the '
+                'next start (no platform stop: the session is already gone)',
+          }));
+        }
+        // The recogniser ended by itself (or after an app stop): release the
+        // ownership before the caller's onDone runs, so the next capture can
+        // be granted.
+        if (_arbiter.owner == owner) {
+          final end = _arbiter.end(owner);
+          VoiceLog.log(jsonEncode(end.toJson()));
+        }
+        onDone();
+      },
       onError: (message, code) {
         if (code != null) {
           final error = _asrGuard.onError(code);
@@ -160,16 +248,40 @@ class VoiceService {
     );
   }
 
-  Future<void> stopListening() async {
-    final decision = _asrGuard.stop();
+  /// Ends the open capture. With [owner] the arbiter refuses a junior
+  /// partner's end (the capture survives — capture #16's killer); without it
+  /// the current owner's capture is ended (user stop, screen close).
+  bool _endOwnership(CaptureOwner? owner) {
+    final current = _arbiter.owner;
+    if (current == null) return true;
+    final decision = _arbiter.end(owner ?? current);
     VoiceLog.log(jsonEncode(decision.toJson()));
-    if (decision.call == AsrCall.stop) await _recognizer.stop();
+    if (decision.grant != CaptureGrant.granted) {
+      VoiceLog.log('capture: end REFUSED for ${owner?.name ?? 'force'} — '
+          '${decision.reason}');
+      return false;
+    }
+    return true;
   }
 
-  Future<void> cancel() async {
+  Future<void> stopListening({CaptureOwner? owner}) async {
+    if (!_endOwnership(owner)) return;
+    final decision = _asrGuard.stop();
+    VoiceLog.log(jsonEncode(decision.toJson()));
+    if (decision.call == AsrCall.stop) {
+      _endedByApp = true;
+      await _recognizer.stop();
+    }
+  }
+
+  Future<void> cancel({CaptureOwner? owner}) async {
+    if (!_endOwnership(owner)) return;
     final decision = _asrGuard.cancel();
     VoiceLog.log(jsonEncode(decision.toJson()));
-    if (decision.call == AsrCall.cancel) await _recognizer.cancel();
+    if (decision.call == AsrCall.cancel) {
+      _endedByApp = true;
+      await _recognizer.cancel();
+    }
   }
 
   /// WakePolicy `restartAudioSession` (PR #118): drop and re-create the
@@ -177,6 +289,14 @@ class VoiceService {
   /// logged, then the settle window is awaited BEFORE the reset — no more
   /// "not connected to the recognition service" from the same frame.
   Future<void> restartAudioSession() async {
+    // A restart means the capture state is broken: release any ownership so
+    // the next request can be granted (the destroyed recogniser cannot end
+    // its own capture any more).
+    final current = _arbiter.owner;
+    if (current != null) {
+      final end = _arbiter.end(current);
+      VoiceLog.log(jsonEncode(end.toJson()));
+    }
     final decision = _asrGuard.destroy();
     VoiceLog.log(jsonEncode(decision.toJson()));
     final wait = _asrGuard.settleRemaining;

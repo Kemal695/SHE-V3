@@ -12,7 +12,6 @@
 ///
 /// Row 16 emitted no transcript (`(no match)`) — nothing to parse.
 library;
-import '../nlu_v4/fixtures.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:she_mobile/features/robi/nlu_v4/model.dart';
@@ -41,9 +40,13 @@ void main() {
       expect(r.decision, Decision.execute);
       expect(r.reportFilter, isNull, reason: 'the user asked for ALL');
       expect(r.devices, allSix, reason: 'a report covers every device');
-      for (final name in allSix) {
+      // Capture #17 ("short and precise"): the default report names
+      // the ON devices and COUNTS the off half — the off names are a
+      // `which are off` away, not part of the default line.
+      for (final name in const ['Socket 2', 'Light 2']) {
         expect(r.spoken, contains(name), reason: '$label must say $name');
       }
+      expect(r.spoken, contains('The other 4 are off'));
     });
   }
 
@@ -57,15 +60,21 @@ void main() {
     row('4-2', 'is okay Siri on', VoiceAction.queryState, Decision.execute,
         ['Socket 3']);
 
-    // 20:20 — "socket two" attempts. The bare form asks on/off
-    // (row 4 was rejected by the shipped app: trailing "own" for
-    // "on" blocked its bare rule; v4 treats unmatched trailing
-    // words as no barrier).
-    row("4-3", "it's okay to", VoiceAction.unknown, Decision.clarify,
+    // 20:20 — "socket two" attempts. (Row 4 was rejected by the
+    // shipped app: trailing "own" for "on" blocked its bare rule; v4
+    // treats unmatched trailing words as no barrier.)
+    //
+    // Capture #17 re-pins these as QUESTIONS — the customer's own
+    // words: "the voice assistant translates 'is socket 2 on?' into
+    // 'its ok two'". A no-verb `it's okay <number>` rewrites to
+    // `is socket <number>` and the state is ANSWERED, not asked back.
+    // (The verb form `it's okay three on` stays a command — corpus
+    // row 1-3; the `he's okay` family keeps the on/off ask — 4-6.)
+    row("4-3", "it's okay to", VoiceAction.queryState, Decision.execute,
         ['Socket 2']);
-    row('4-4', "it's okay to own", VoiceAction.unknown, Decision.clarify,
+    row('4-4', "it's okay to own", VoiceAction.queryState, Decision.execute,
         ['Socket 2']);
-    row('4-5', "it's okay too", VoiceAction.unknown, Decision.clarify,
+    row('4-5', "it's okay too", VoiceAction.queryState, Decision.execute,
         ['Socket 2']);
     // "he's okay for" = "socket four" — `for` -> 4 is the capture-4
     // number confusion. The shipped app already asked this; the

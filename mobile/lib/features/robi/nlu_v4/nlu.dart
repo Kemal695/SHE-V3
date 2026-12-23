@@ -120,10 +120,33 @@ class RobiNluV4 {
             );
           }
         } else if (m.device != null) {
+          // Capture #16 (12:17:29): `it's okay to 7` — the phonetic
+          // alias carried its own number (`to` -> two) and the
+          // rewrite produced `socket two 7`, so the customer's
+          // trailing digit was thrown away and Socket 2 answered for
+          // a question about Socket 7. A trailing digit the customer
+          // actually SAID is stronger evidence than the number inside
+          // a fuzzy alias: if the leftovers name an instance of the
+          // same class, that instance wins.
+          var replacement = m.device!.nameTokens;
+          final leftovers = rawTokens.sublist(m.tokenEnd);
+          for (final t in leftovers) {
+            final n = numberFor(t) ?? int.tryParse(t);
+            if (n == null) continue;
+            final cls = replacement.first;
+            final hasIt = home.any((d) =>
+                d.nameTokens.length == 2 &&
+                d.nameTokens.first == cls &&
+                int.tryParse(d.nameTokens[1]) == n);
+            if (hasIt) {
+              replacement = [cls, '$n'];
+              break;
+            }
+          }
           final r = parseShapes(
               home,
               _rewriteWith(
-                  rawTokens, m.device!.nameTokens, m.tokenStart, m.tokenEnd),
+                  rawTokens, replacement, m.tokenStart, m.tokenEnd),
               viaPhonetic: true);
           if (r.decision != Decision.reject) return r;
         } else if (m.instance != null) {
@@ -134,7 +157,7 @@ class RobiNluV4 {
             decision: Decision.clarify,
             confidence: 0.60,
             spoken: "I don't have a ${m.classDisplay} ${m.instance}. "
-                "I have ${m.candidates.join(', ')}.",
+                "I have ${spokenList(m.candidates)}.",
             layer: 'phonetic',
             viaPhoneticRescue: true,
           );
@@ -189,7 +212,7 @@ class RobiNluV4 {
   String _didYouMean(DeviceMatch m) => m.candidates.length == 1
       ? 'Did you mean ${m.candidates.first}?'
       : 'Did you mean the ${m.classDisplay}? '
-          'Which one — ${m.candidates.join(', ')}?';
+          'Which one — ${spokenList(m.candidates)}?';
 
   List<String> _rewriteWith(
       List<String> tokens, List<String> replacement, int start, int end) {

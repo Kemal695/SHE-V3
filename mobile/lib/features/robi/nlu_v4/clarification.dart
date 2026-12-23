@@ -332,7 +332,7 @@ class ClarificationSession {
       final display = cls[0].toUpperCase() + cls.substring(1);
       final question =
           'Which $cls? Say "all ${cls}s" for every one, or one of '
-          '${naturalPreview(members)}.';
+          '${spokenList(members)}.';
       pending = PendingClarification(
         devices: members,
         action: VoiceAction.unknown,
@@ -345,7 +345,7 @@ class ClarificationSession {
         devices: const [],
         decision: Decision.clarify,
         confidence: 0.60,
-        spoken: "I don't have a $display $n. I have ${naturalPreview(members)}.",
+        spoken: "I don't have a $display $n. I have ${spokenList(members)}.",
         layer: 'clarification',
       );
     }
@@ -376,6 +376,29 @@ class ClarificationSession {
 
   /// `the second one`, `number three`, `light five`, `socket two`.
   String? _ordinalTarget(List<String> tokens, PendingClarification p) {
+    // Capture #16 (12:17:50 – 12:18:02): the customer answered
+    // “Socket 3 — on or off?” and the recogniser emitted the bare
+    // digits `93` — three times. `numberFor("93")` is 93, no device
+    // ends in 93, so the round missed twice and DIED, exactly when
+    // the customer kept answering. A bare multi-digit token in an
+    // answer round is a garbled spoken number (`seven` -> `97`);
+    // its TRAILING digit is the instance the customer meant. The
+    // whole-number scan below stays for everything else.
+    for (var i = tokens.length - 1; i >= 0; i--) {
+      final t = tokens[i];
+      if (t.length >= 2 && RegExp(r'^\d+$').hasMatch(t)) {
+        final n = int.parse(t[t.length - 1]);
+        for (final name in p.devices) {
+          final words = name.toLowerCase().split(RegExp(r'\s+'));
+          if (words.isNotEmpty && int.tryParse(words.last) == n) {
+            return name;
+          }
+        }
+        // Not among the pending members: fall through to the normal
+        // scans rather than guess.
+        break;
+      }
+    }
     int? n;
     String? cls;
     for (var i = 0; i < tokens.length; i++) {

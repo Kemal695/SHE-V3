@@ -387,6 +387,9 @@ class CommandExecutor {
             }
           }
           await patchDeviceSnapshotPower(homeId, powerKeys);
+          // PORT-SPEC §13: every executed command leaves an `exec:` row.
+          VoiceLog.log('exec: ${on ? 'On' : 'Off'} all ${_label(group)} '
+              'target(s) sent=$sent queued=$queued');
           return CommandResult(
             status: sent > 0 ? CommandStatus.sent : CommandStatus.queued,
             intent: intent,
@@ -404,6 +407,8 @@ class CommandExecutor {
           for (final d in ctx.devices)
             if (_inGroup(d, group)) '${d.nodeId}|${d.deviceId}': on,
         });
+        VoiceLog.log('exec: ${on ? 'On' : 'Off'} all ${_label(group)} '
+            'target(s) driven=$total');
         return CommandResult(
           status: CommandStatus.sent,
           intent: intent,
@@ -421,6 +426,8 @@ class CommandExecutor {
           );
         }
         final result = await ref.read(sceneServiceProvider).activate(sceneId);
+        VoiceLog.log('exec: Scene $sceneId '
+            'accepted=${result.acceptedCount} failed=${result.failed.length}');
         return CommandResult(
           status: result.isFullSuccess
               ? CommandStatus.sent
@@ -481,6 +488,8 @@ class CommandExecutor {
         await patchDeviceSnapshotPower(homeId, {
           for (final d in members) '${d.nodeId}|${d.deviceId}': groupOn,
         });
+        VoiceLog.log('exec: ${groupOn ? 'On' : 'Off'} group ${g.name} '
+            'target(s) sent=$groupSent queued=$groupQueued');
         return CommandResult(
           status: groupSent > 0 ? CommandStatus.sent : CommandStatus.queued,
           intent: intent,
@@ -500,6 +509,8 @@ class CommandExecutor {
         }
         final ran =
             await ref.read(automationServiceProvider).trigger(runAuto.id);
+        VoiceLog.log('exec: Automation ${runAuto.name} '
+            'executed=${ran.executed} failed=${ran.failed.length}');
         return CommandResult(
           status: CommandStatus.sent,
           intent: intent,
@@ -522,6 +533,8 @@ class CommandExecutor {
         await ref
             .read(automationServiceProvider)
             .setEnabled(toggleAuto.id, enable);
+        VoiceLog.log('exec: ${enable ? 'Enable' : 'Disable'} automation '
+            '${toggleAuto.name}');
         return CommandResult(
           status: CommandStatus.sent,
           intent: intent,
@@ -544,6 +557,7 @@ class CommandExecutor {
         final queue = ref.read(commandQueueProvider.notifier);
         final wsUp = ref.read(wsConnectedProvider);
         var anyQueued = false;
+        var queuedCount = 0;
         for (final d in targets) {
           final outcome = await queue.sendOrQueue(
             nodeId: d.nodeId,
@@ -552,12 +566,17 @@ class CommandExecutor {
             label: '${d.label} · $level%',
             deviceName: d.deviceName,
           );
-          if (outcome == SendOutcome.queued) anyQueued = true;
+          if (outcome == SendOutcome.queued) {
+            anyQueued = true;
+            queuedCount++;
+          }
           if (wsUp) {
             ref.invalidate(
                 nodeDeviceParamsProvider('${d.nodeId}|${d.deviceId}'));
           }
         }
+        VoiceLog.log('exec: Brightness $level% '
+            '${targets.length} target(s) queued=$queuedCount');
         return CommandResult(
           status: anyQueued ? CommandStatus.queued : CommandStatus.sent,
           intent: intent,

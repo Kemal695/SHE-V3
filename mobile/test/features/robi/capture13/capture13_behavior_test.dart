@@ -11,7 +11,6 @@
 /// phonetic noise) and the recogniser lifecycle races (pinned in
 /// test/asr/asr_session_test.dart, not here).
 library;
-import '../nlu_v4/fixtures.dart';
 
 import 'package:she_mobile/features/robi/assistant/robi_assistant.dart';
 import 'package:she_mobile/features/robi/nlu_v4/clarification.dart';
@@ -19,6 +18,7 @@ import 'package:she_mobile/features/robi/nlu_v4/model.dart';
 import 'package:she_mobile/features/robi/nlu_v4/nlu.dart';
 import 'package:she_mobile/features/robi/siri/siri_session.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../nlu_v4/fixtures.dart';
 
 void main() {
   final robi = RobiNluV4(capture5Home);
@@ -176,8 +176,9 @@ void main() {
       expect(yes.execute, isTrue);
       expect(yes.command.action, VoiceAction.turnOnGroup);
       expect(yes.command.devices, hasLength(24));
-      // Applied locally: the next report is truthful at once.
-      expect(a.statusReport(), contains('24 are on'));
+      // Applied locally: the next report is truthful at once —
+      // capture #17: the uniform home gets the three-word report.
+      expect(a.statusReport(), 'All 24 devices are on.');
     });
 
     test('`no` cancels — never a turn-off (the on/off words must not '
@@ -188,7 +189,7 @@ void main() {
       expect(no.execute, isFalse);
       expect(no.command.decision, Decision.respond);
       expect(no.spoken, 'Cancelled.');
-      expect(a.statusReport(), contains('None is on'));
+      expect(a.statusReport(), 'All 24 devices are off.');
     });
 
     test('the pending group confirmation survives `yes please`', () {
@@ -213,12 +214,16 @@ void main() {
       expect(r.devices, ['Light 3']);
     });
 
-    // 16:03:45 — "socket four" heard as "it's okay for".
-    test('"it\'s okay for" -> Socket 4 — on or off?', () {
+    // 16:03:45 — "socket four" heard as "it's okay for". Capture
+    // #17 reclassifies the no-verb `it's okay` family as the
+    // question "is socket four on?" — the state is answered.
+    test('"it\'s okay for" -> the Socket 4 state question', () {
       final r = robi.parse("it's okay for");
-      expect(r.decision, Decision.clarify);
+      expect(r.action, VoiceAction.queryState);
+      expect(r.decision, Decision.execute);
       expect(r.devices, ['Socket 4']);
-      expect(r.spoken, 'Socket 4 — on or off?');
+      // The assistant layer speaks: "Socket 4 is off." (capture5Home)
+      expect(r.spoken, isNull);
     });
 
     // 16:05:00 — "is socket two on" heard as "is it okay to on".

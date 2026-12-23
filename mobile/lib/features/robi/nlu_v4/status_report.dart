@@ -27,6 +27,30 @@ library;
 
 import 'model.dart';
 
+/// Capture #16: the report SPOKE 21 off device names, every time —
+/// a ~15-second list for a question the answer to which is "21 are
+/// off". The clarify questions already cap their lists (`Light 2, ...,
+/// and 10 more`); the report now does the same: counts stay exact,
+/// spoken lists stop at 5 names plus "and N more".
+///
+/// Capture #17 (the customer's words, 2026-12-23): "updating my home
+/// status is too long, i want update me in short and precise way".
+/// The v8 cap still read a 21-name teaser. The DEFAULT report is now
+/// one breath — total, the ON half by name (the actionable half,
+/// capped), and the OFF half as a COUNT only:
+///
+///   You have 24 devices. 3 are on: Socket 4, Socket 6 and Socket 7.
+///   The other 21 are off.
+///
+/// The off names are still available the moment the customer asks
+/// for them (`which are off?` — the shape below), capped the same way.
+/// Explicit filters (`which devices are off`) are unchanged: an
+/// explicit request earns the list.
+String _capList(List<String> names) {
+  if (names.length <= 5) return _join(names);
+  return naturalPreview(names);
+}
+
 /// Returns a status-report [ParsedCommand] when [utterance] matches,
 /// else null. [home] supplies the device states for the spoken answer.
 ParsedCommand? parseStatusReport(String utterance, List<Device> home) {
@@ -116,6 +140,19 @@ ParsedCommand? parseStatusReport(String utterance, List<Device> home) {
     if (m != null) return _report(home, m.group(1));
   }
 
+  // -- capture #17: `which are on?` / `which are off?` / `which ones
+  //    are on` — the follow-up to the short default report, which no
+  //    longer speaks the off names. Short utterance, a `which`, an
+  //    on/off word, and NO device-class word (so `which socket is on`
+  //    stays a device question, not a whole-home half).
+  if (words.length <= 4 &&
+      RegExp(r'^which\b').hasMatch(t) &&
+      bareState.hasMatch(t) &&
+      !_mentionsDeviceClass(home, t)) {
+    final m = bareState.allMatches(t).lastOrNull;
+    if (m != null) return _report(home, m.group(1));
+  }
+
   // -- shape: is anything on / is everything off
   if (RegExp(r'^is\s+(anything|everything|any)\b').hasMatch(t) &&
       bareState.hasMatch(t)) {
@@ -159,16 +196,27 @@ ParsedCommand _report(List<Device> home, String? filter,
     spoken = on.isEmpty
         ? 'Nothing is on.'
         : '${on.length} ${on.length == 1 ? 'device is' : 'devices are'} '
-            'on: ${_join(on)}.';
+            'on: ${_capList(on)}.';
   } else if (filter == 'off') {
     spoken = off.isEmpty
         ? 'Everything is off.'
         : '${off.length} ${off.length == 1 ? 'device is' : 'devices are'} '
-            'off: ${_join(off)}.';
+            'off: ${_capList(off)}.';
   } else {
-    spoken = 'You have ${home.length} devices. '
-        '${on.isEmpty ? 'None is on' : '${on.length} ${on.length == 1 ? 'is' : 'are'} on: ${_join(on)}'}. '
-        '${off.isEmpty ? 'None is off' : '${off.length} ${off.length == 1 ? 'is' : 'are'} off: ${_join(off)}'}.';
+    // The capture #17 default: short and precise. One sentence for
+    // the on half (by name, capped), one COUNT for the off half —
+    // never the 21-name wall. `All N devices are off/on.` covers the
+    // uniform homes in three words.
+    if (on.isEmpty) {
+      spoken = 'All ${home.length} devices are off.';
+    } else if (off.isEmpty) {
+      spoken = 'All ${home.length} devices are on.';
+    } else {
+      spoken = 'You have ${home.length} devices. '
+          '${on.length} ${on.length == 1 ? 'is' : 'are'} on: '
+          '${_capList(on)}. '
+          'The other ${off.length} ${off.length == 1 ? 'is' : 'are'} off.';
+    }
   }
 
   return ParsedCommand(

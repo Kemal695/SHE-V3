@@ -27,7 +27,6 @@
 /// answers, actions, or questions. Port this function into the app's
 /// recogniser callback; the stub is the part you delete.
 library;
-import '../nlu_v4/fixtures.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:she_mobile/features/robi/nlu_v4/model.dart';
@@ -151,7 +150,11 @@ void main() {
       expect(r.layer, 'grammar');
     });
 
-    test('4-3..4-6 bare socket attempts -> the on/off question', () {
+    test('4-3..4-6 bare socket attempts: its-forms ANSWER, hes-form asks',
+        () {
+      // Capture #17: `it's okay ...` (no verb) = "is socket two on?"
+      // — answered. `he's okay for` keeps the on/off ask (the hes
+      // family is a device pick in the captures, not a question).
       expect(run("it's okay to").devices, ['Socket 2']);
       expect(run("it's okay to own").devices, ['Socket 2']);
       expect(run("it's okay too").devices, ['Socket 2']);
@@ -160,10 +163,11 @@ void main() {
         "it's okay to",
         "it's okay to own",
         "it's okay too",
-        "he's okay for"
       ]) {
-        expect(run(h).decision, Decision.clarify, reason: h);
+        expect(run(h).action, VoiceAction.queryState, reason: h);
+        expect(run(h).decision, Decision.execute, reason: h);
       }
+      expect(run("he's okay for").decision, Decision.clarify);
     });
 
     test('4-7 "is Socket to on" -> legacy answer kept (no regression)',
@@ -185,7 +189,12 @@ void main() {
         expect(r.devices, allSix, reason: h);
         expect(r.reportFilter, isNull, reason: h);
         expect(r.layer, 'status', reason: 'v4 answered, not legacy');
-        expect(r.spoken, contains('Socket 4'), reason: h);
+        // Capture #17: the short default report names the ON half
+        // (Socket 2, Light 2 are on in this fixture) and counts the
+        // off half.
+        expect(r.spoken, contains('Socket 2'), reason: h);
+        expect(r.spoken, contains('Light 2'), reason: h);
+        expect(r.spoken, contains('The other 4 are off'), reason: h);
       }
     });
 

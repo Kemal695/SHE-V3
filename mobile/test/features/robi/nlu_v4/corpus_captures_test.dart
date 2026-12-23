@@ -6,7 +6,6 @@
 /// what the shipped app actually did (where it worked). The failure
 /// rows assert the NEW v4 behaviour.
 library;
-import '../nlu_v4/fixtures.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:she_mobile/features/robi/nlu_v4/model.dart';
@@ -51,7 +50,10 @@ void main() {
         ['Socket 2']);
     row('2-2', 'socket three', VoiceAction.unknown, Decision.clarify,
         ['Socket 3']);
-    row('2-3', "it's okay to", VoiceAction.unknown, Decision.clarify,
+    // Capture #17: the no-verb `it's okay <number>` family is the
+    // customer's "is socket two on?" — a QUESTION now (the verb form
+    // stays a command, row 1-3).
+    row('2-3', "it's okay to", VoiceAction.queryState, Decision.execute,
         ['Socket 2']);
     row('2-4', "it's a good one", VoiceAction.unknown, Decision.clarify,
         ['Socket 1']);
@@ -135,7 +137,8 @@ void main() {
         Decision.clarify, ['Socket 1', 'Socket 2', 'Socket 3']);
     row('3-22', 'is TV socket on', VoiceAction.queryState, Decision.execute,
         ['Tv soket']);
-    row('3-23', "it's okay too", VoiceAction.unknown, Decision.clarify,
+    // Capture #17: same question reclassification as row 2-3.
+    row('3-23', "it's okay too", VoiceAction.queryState, Decision.execute,
         ['Socket 2']);
     // PR #114 behavior change, deliberate: `is okay to off` =
     // "is socket two off?" — a QUESTION. Pre-#114 the destroyed `is`

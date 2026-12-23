@@ -34,17 +34,32 @@ const _fillers = {
 
 /// PR #112 alias families, expressed as token rules (longest first).
 /// Each entry cites the capture row that produced it.
+///
+/// Capture #17 adds two things, both from the customer's own words:
+///
+/// * the recogniser also emits `ok` (not only `okay`) — "is socket 2
+///   on?" came back as `its ok two`;
+/// * the `its/ok` family with NO on/off verb is a QUESTION, not a
+///   command: `its ok two` = "is socket two on?" — so it rewrites to
+///   `is socket two` and the state gets ANSWERED, not asked back.
+///   The verb form stays a command (`it's okay three on` -> `socket
+///   three on` -> turnOn, capture #1 row 3), and the `is`-led form
+///   ALWAYS keeps its question marker (capture #4 rows 1-2 — PR
+///   #114: a question must never execute).
 const _aliasFamilies = <_AliasRule>[
   // `it's okay three on` (1-3), `it's okay too` (3-23),
   // `he's okay to` (3-8), `he's okay for` (4-6)
-  _AliasRule(['its', 'okay'], ['socket']),
+  _AliasRule(['its', 'okay'], ['socket'], questionUnlessVerb: true),
+  _AliasRule(['its', 'ok'], ['socket'], questionUnlessVerb: true),
   // PR #114, capture #4 rows 1-2: `is okay Siri (on)` = "is socket
   // three (on)" — a QUESTION. Rewriting to bare `socket` destroyed
   // the question marker, so `is X on` shapes fell through to the
   // device-first command shapes (in the shipped app that executed a
   // turn-on for a question, 4-2). The `is` is KEPT so the
-  // is-question shape answers instead of acting.
+  // is-question shape answers instead of acting — with or without a
+  // verb (capture #17: `is ok two` = "is socket two on").
   _AliasRule(['is', 'okay'], ['is', 'socket']),
+  _AliasRule(['is', 'ok'], ['is', 'socket']),
   _AliasRule(['hes', 'okay'], ['socket']),
   // `so get three` (1-4), `also get three` (3-2) — `also` is a filler,
   // so the rule sees `get three`.
@@ -57,7 +72,14 @@ const _aliasFamilies = <_AliasRule>[
 class _AliasRule {
   final List<String> pattern; // token sequence (after s-stripping)
   final List<String> rewrite; // tokens to substitute
-  const _AliasRule(this.pattern, this.rewrite);
+
+  /// True for the `it's ok(ay)` family: when the tokens AFTER the
+  /// pattern carry no on/off verb, the rewrite becomes the QUESTION
+  /// form (`is socket`) instead of the bare class word — capture #17:
+  /// `its ok two` is the customer's "is socket two on?" and must be
+  /// answered, not asked back.
+  final bool questionUnlessVerb;
+  const _AliasRule(this.pattern, this.rewrite, {this.questionUnlessVerb = false});
 }
 
 /// Normalised utterance: lowercase, punctuation gone, apostrophes
@@ -101,7 +123,17 @@ List<String> _applyAlias(List<String> tokens, _AliasRule rule) {
       }
     }
     if (hit) {
-      out.addAll(rule.rewrite);
+      var rewrite = rule.rewrite;
+      if (rule.questionUnlessVerb) {
+        // Capture #17: `its ok two` (no on/off anywhere) is the
+        // customer's "is socket two on?" — keep the question marker
+        // so the is-question shape answers the state. With a verb
+        // (`it's okay three on`) it stays the command shape.
+        final rest = tokens.sublist(i + rule.pattern.length);
+        final hasVerb = rest.any((t) => t == 'on' || t == 'off');
+        if (!hasVerb) rewrite = ['is', 'socket'];
+      }
+      out.addAll(rewrite);
       i += rule.pattern.length;
     } else {
       out.add(tokens[i]);
@@ -239,9 +271,15 @@ ParsedCommand parseShapes(
       (tokens[0] == 'is' || tokens[0] == 'whats' || tokens[0] == 'what')) {
     final d = _findDeviceFrom(home, tokens, 1);
     if (d != null) {
+      // Capture #16 (12:17:29): `it's okay to 7` — after the alias the
+      // question shape resolved `socket to` (Socket 2) and threw away
+      // the trailing SEVEN the customer said. A trailing digit beats
+      // a number folded inside an alias, here too.
+      final target = _trailingInstanceAfter(
+          home, d.device, tokens.sublist(d.at + d.consumed));
       return ParsedCommand(
         action: VoiceAction.queryState,
-        devices: [d.device.name],
+        devices: [target.name],
         decision: Decision.execute,
         confidence: viaPhonetic ? 0.75 : 0.90,
         layer: viaPhonetic ? 'phonetic' : 'grammar',
@@ -273,9 +311,12 @@ ParsedCommand parseShapes(
         }
         final d = _findDeviceFrom(home, after, 0);
         if (d != null) {
+          // Capture #16: a trailing digit beats the alias's number.
+          final target = _trailingInstanceAfter(
+              home, d.device, after.sublist(d.at + d.consumed));
           return ParsedCommand(
             action: on ? VoiceAction.turnOn : VoiceAction.turnOff,
-            devices: [d.device.name],
+            devices: [target.name],
             decision: Decision.execute,
             confidence: conf,
             layer: viaPhonetic ? 'phonetic' : 'grammar',
@@ -292,9 +333,12 @@ ParsedCommand parseShapes(
     final rest = tokens.sublist(d0.at + d0.consumed);
     if (rest.contains('on') || rest.contains('off')) {
       final on = rest.contains('on');
+      // Capture #16: a trailing digit beats the alias's number.
+      final target =
+          _trailingInstanceAfter(home, d0.device, rest);
       return ParsedCommand(
         action: on ? VoiceAction.turnOn : VoiceAction.turnOff,
-        devices: [d0.device.name],
+        devices: [target.name],
         decision: Decision.execute,
         confidence: conf,
         layer: viaPhonetic ? 'phonetic' : 'grammar',
@@ -346,12 +390,17 @@ ParsedCommand parseShapes(
   // --- bare device -> the on/off question (PR #112 goal 2)
   final d1 = _findDeviceFrom(home, tokens, 0);
   if (d1 != null) {
+    // Capture #16 (12:17:29): `it's okay to 7` became `socket to 7`,
+    // resolved Socket 2 from the alias's `to`, and asked about the
+    // wrong socket. The trailing digit the customer SAID wins.
+    final target = _trailingInstanceAfter(
+        home, d1.device, tokens.sublist(d1.at + d1.consumed));
     return ParsedCommand(
       action: VoiceAction.unknown,
-      devices: [d1.device.name],
+      devices: [target.name],
       decision: Decision.clarify,
       confidence: 0.82,
-      spoken: '${d1.device.name} — on or off?',
+      spoken: '${target.name} — on or off?',
       layer: viaPhonetic ? 'phonetic' : 'grammar',
       viaPhoneticRescue: tag,
     );
@@ -365,7 +414,7 @@ ParsedCommand parseShapes(
       devices: members,
       decision: Decision.clarify,
       confidence: 0.70,
-      spoken: 'Which one — ${naturalPreview(members)}?',
+      spoken: 'Which one — ${spokenList(members)}?',
       layer: 'grammar',
     );
   }
@@ -385,7 +434,7 @@ ParsedCommand parseShapes(
         decision: Decision.clarify,
         confidence: 0.60,
         spoken:
-            "I don't have a $display $n. I have ${naturalPreview(members)}.",
+            "I don't have a $display $n. I have ${spokenList(members)}.",
         layer: 'grammar',
       );
     }
@@ -450,6 +499,31 @@ DeviceAt? _findDeviceFrom(
   return null;
 }
 
+/// Capture #16 (12:17:29): `it's okay to 7`. The alias family rewrites
+/// `its okay` -> `socket`, `to` reads as the number TWO, and the
+/// grammar resolved `socket to` -> Socket 2 — throwing away the
+/// customer's trailing SEVEN and asking about the wrong socket. A
+/// digit the customer actually said is stronger evidence than the
+/// number folded inside an alias: when the tokens after a resolved
+/// device name an instance of the SAME class, that instance wins.
+Device _trailingInstanceAfter(
+    List<Device> home, Device found, List<String> after) {
+  for (final t in after) {
+    final n = numberFor(t) ?? int.tryParse(t);
+    if (n == null) continue;
+    final cls = found.nameTokens.first;
+    for (final cand in home) {
+      if (cand.nameTokens.length == 2 &&
+          cand.nameTokens.first == cls &&
+          int.tryParse(cand.nameTokens[1]) == n &&
+          cand.name != found.name) {
+        return cand;
+      }
+    }
+  }
+  return found;
+}
+
 String _singularize(String w) =>
     w.length >= 4 && w.endsWith('s') ? w.substring(0, w.length - 1) : w;
 
@@ -496,7 +570,7 @@ ParsedCommand _clarifyGroup(List<Device> home, List<String> tokens) {
     decision: Decision.clarify,
     confidence: 0.80,
     spoken: 'Which $cls? Say "all ${cls}s" for every one, '
-        'or one of ${naturalPreview(members)}.',
+        'or one of ${spokenList(members)}.',
     layer: 'grammar',
   );
 }

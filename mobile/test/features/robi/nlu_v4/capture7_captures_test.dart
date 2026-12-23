@@ -1,7 +1,7 @@
 import 'package:she_mobile/features/robi/nlu_v4/model.dart';
 import 'package:she_mobile/features/robi/nlu_v4/nlu.dart';
 import 'package:flutter_test/flutter_test.dart';
-import '../nlu_v4/fixtures.dart';
+import 'fixtures.dart';
 
 /// Capture #7 (2026-12-18, PR #118 build `f6bed96`): 19 recognised
 /// utterances on the 24-device home (Bedroom light, Light 2..16, Tv soket,
@@ -92,9 +92,11 @@ void main() {
       expect(r.spoken, 'Socket 2 — on or off?');
     });
 
-    test("`it's okay to` resolves to Socket 2 (capture #6 row 13)", () {
+    test("`it's okay to` resolves to Socket 2 as a QUESTION (capture "
+        "#6 row 13; capture #17: it is 'is socket two on?')", () {
       final r = parse("it's okay to");
-      expect(r.decision, Decision.clarify);
+      expect(r.action, VoiceAction.queryState);
+      expect(r.decision, Decision.execute);
       expect(r.devices, ['Socket 2']);
     });
 
