@@ -424,13 +424,16 @@ void main() {
       expect(r.cues, [SiriCue.wakeChime, SiriCue.listenEnd]);
     });
 
-    test('a rejected utterance keeps the v5 one-hint behaviour', () {
+    test('a rejected utterance keeps the v5 one-hint behaviour (SHORT)', () {
       final s = newSession();
       s.onWake();
       final r = s.onUtterance('flurble wozzle');
       expect(r.cues, [SiriCue.error]);
       expect(r.spoken, contains("didn't understand"));
-      expect(r.spoken, contains('I can switch')); // the v5 hint
+      // v10 (capture #17, 16:16:45 — the customer's "short and precise"
+      // ask): the hint is ONE example, not the capabilities pitch.
+      expect(r.spoken, contains("Try 'turn on socket two'"));
+      expect(r.spoken, isNot(contains('I can switch')));
       expect(r.phase, SiriPhase.speaking);
     });
 

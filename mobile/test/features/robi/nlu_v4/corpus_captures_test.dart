@@ -10,6 +10,7 @@ library;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:she_mobile/features/robi/nlu_v4/model.dart';
 import 'package:she_mobile/features/robi/nlu_v4/nlu.dart';
+import 'fixtures.dart';
 
 void main() {
   final robi = RobiNluV4(capture3Home);
@@ -37,8 +38,15 @@ void main() {
     row('1-2', 'bedroom light on', VoiceAction.turnOn, Decision.execute,
         ['Bedroom light']);
     // Row 3: "socket three on" heard as "it's okay three on".
-    row('1-3', "it's okay three on", VoiceAction.turnOn, Decision.execute,
-        ['Socket 3']);
+    // RE-PINNED v10: this is a QUESTION ("is socket three on?").
+    // Capture #17 settled the family: 16:18:54 `it's okay too on`
+    // EXECUTED turnOn(Socket 2) while the customer asked "is socket
+    // 2 on?", and 16:21:46 `he's like three on` executed turnOn for
+    // a question about LIGHT 3. The trailing on/off belongs to the
+    // question; the real command ("socket three on", row 1-2's
+    // shape) transcribes cleanly.
+    row('1-3', "it's okay three on", VoiceAction.queryState,
+        Decision.execute, ['Socket 3']);
     row('1-4', 'so get three', VoiceAction.unknown, Decision.clarify,
         ['Socket 3']);
   });
@@ -50,9 +58,9 @@ void main() {
         ['Socket 2']);
     row('2-2', 'socket three', VoiceAction.unknown, Decision.clarify,
         ['Socket 3']);
-    // Capture #17: the no-verb `it's okay <number>` family is the
-    // customer's "is socket two on?" — a QUESTION now (the verb form
-    // stays a command, row 1-3).
+    // Capture #17: the `it's okay <number>` family is the customer's
+    // "is socket two on?" — a QUESTION, with or without a trailing
+    // verb (row 1-3's re-pin has the evidence).
     row('2-3', "it's okay to", VoiceAction.queryState, Decision.execute,
         ['Socket 2']);
     row('2-4', "it's a good one", VoiceAction.unknown, Decision.clarify,
@@ -63,7 +71,9 @@ void main() {
     // Capture #13: the customer asked for the bare class to be a
     // question — "when I say turn on light/socket I want it to ask me
     // which socket/light". Three sockets > one member, so v7 asks.
-    row('2-7', 'turn on socket', VoiceAction.unknown, Decision.clarify,
+    // v10: the clarify CARRIES the turn-on (capture #17 obs 3) —
+    // action turnOn, decision still clarify.
+    row('2-7', 'turn on socket', VoiceAction.turnOn, Decision.clarify,
         ['Socket 1', 'Socket 2', 'Socket 3']);
     // Row 8: "socket five" — the home has no Socket 5. v4 names the
     // real candidates instead of rejecting.
@@ -77,14 +87,15 @@ void main() {
         ['Socket 3']);
     row('3-2', 'also get three', VoiceAction.unknown, Decision.clarify,
         ['Socket 3']);
-    // Capture #13 (see 2-7): the bare class asks, even short form.
-    row('3-3', 'on socket', VoiceAction.unknown, Decision.clarify,
+    // Capture #13 (see 2-7): the bare class asks, even short form —
+    // v10 carries the on/off into the pending round.
+    row('3-3', 'on socket', VoiceAction.turnOn, Decision.clarify,
         ['Socket 1', 'Socket 2', 'Socket 3']);
     // Row 4: "socket" again — v4 asks WHICH socket (candidates in
     // the devices field for the clarify dialogue).
     row('3-4', 'also cat', VoiceAction.unknown, Decision.clarify,
         ['Socket 1', 'Socket 2', 'Socket 3']);
-    row('3-5', 'on socket', VoiceAction.unknown, Decision.clarify,
+    row('3-5', 'on socket', VoiceAction.turnOn, Decision.clarify,
         ['Socket 1', 'Socket 2', 'Socket 3']);
     row('3-6', 'also get', VoiceAction.unknown, Decision.clarify,
         ['Socket 1', 'Socket 2', 'Socket 3']);
@@ -95,7 +106,10 @@ void main() {
     // myself" was the capture #4 complaint.
     row('3-7', 'is okay sweet', VoiceAction.queryState, Decision.execute,
         ['Socket 3']);
-    row('3-8', "he's okay to", VoiceAction.unknown, Decision.clarify,
+    // v10: the `he's okay <number>` family is a question like the
+    // `it's okay` one (capture #17 16:21:46 executed this shape as a
+    // turn-on — see 1-3's re-pin).
+    row('3-8', "he's okay to", VoiceAction.queryState, Decision.execute,
         ['Socket 2']);
     row('3-9', 'is Socket to', VoiceAction.queryState, Decision.execute,
         ['Socket 2']);

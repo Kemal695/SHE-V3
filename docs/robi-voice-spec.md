@@ -964,3 +964,56 @@ feed-guard suites); analyzer reports no errors on the changed files. The
 device behaviour — soft-c `circuit N`, `its ok two` answers, short report,
 answer rounds outliving 30 ms, no SIGSEGV, notification coalescing — needs
 a rebuild and capture #17 on the phone.
+
+### 17.16 Assistant v10 — capture #17 chains, bias phrases and status freshness (PR #131)
+
+The customer read the capture #17 report and corrected it: *"both 2 and 3 is
+not working properly"* — the asks fired, the CONVERSATIONS did not finish.
+v10 makes the rounds complete, and the app wiring fixes the status report
+that lied right after a command.
+
+**Classification and round lifetime (PORT-SPEC §15 / README-APPLY-AND-PR).**
+- `nlu_v4/grammar.dart`: the whole `its/hes/his/is + ok(ay)/nice/that/like/
+  life/light` family rewrites to the `is`-question shape (verb or no verb),
+  so `it's okay too on` and `he's like three on` ANSWER state instead of
+  executing a turn-on on the wrong device class. `isnt` → `is not`; a
+  leading `no/wait/but/well` before a question starter is a correction
+  marker. Question-first grammar accepts only unambiguous starters
+  (`questionFirstWords`), leaving `he's so cute 6 off` as a rescued command;
+  the wide `questionStarters` set is used by the answer-round guard.
+- `nlu_v4/grammar.dart` `_clarifyGroup` carries the on/off action into the
+  pending round, so `turn on socket` → `socket 5` executes `Socket 5 on.`
+  instead of re-asking on/off; the customer's last on/off word overrides
+  (`socket five off` turns off).
+- `nlu_v4/clarification.dart`: a question-shaped utterance during an open
+  round is an interjection (`misses++`, round stays open), a second spends
+  the last miss; the carried action survives gap answers.
+- `assistant/robi_assistant.dart`: only a command that ACTED (or was
+  idempotently answered as already-in-state) retires an open round; the
+  reject hint is one short example (`" Try 'turn on socket two'."`).
+
+**Bias phrases (PORT-SPEC §15).** Capture #17 produced a clean
+`is socket N on` zero times in 38 sessions while commands transcribed
+perfectly — the app's 48 bias phrases covered imperative shapes only.
+`asr/bias_phrases.dart` (`robiBiasPhrases`) generates the question-first
+list (questions → round answers → status → device-named answers → commands,
+capped at 48), and `data/bias_phrases.dart` delegates to it, rebuilt from
+`addBiasPhrases`'s home vocabulary on every context load. `native_speech_provider.dart`
+passes the same 48-entry list to `EXTRA_BIASING_STRINGS` with no other change.
+
+**Status freshness (capture #17 defect).** `_liveV4Home` in
+`application/handle_utterance.dart` preferred `reportedValue` over
+`lastValue`. The backend's `handleParamsLocal` writes BOTH on every device
+report, while `writeParamsInternal` writes ONLY `lastValue` on a command —
+so after a command the board's next `params/local` can lag ~30 s and the
+older `reportedValue` made `update my home status` answer "All 24 devices
+are off." seconds after Socket 5/6 were switched on (audit_log
+16:16:48.489/.688 vs 16:16:54.258 and 16:17:09.233). `_liveV4Home` now
+reads `stateOf(p.lastValue) ?? stateOf(p.reportedValue)` — the freshest
+value first, reported as fallback.
+
+**Verification.** 525 package tests / 31 pure-Dart repo test files (30 new
+capture #17 chain tests); analyzer clean on changed files; `test/bias_phrases_test.dart`
+re-pinned to the v10 priority order. Capture #18 must count clean
+`^is (socket|light) \w+ (on|off)$` transcripts (target ≥ 80%, was 0%),
+circles-completed chains, and truthful status immediately after a command.

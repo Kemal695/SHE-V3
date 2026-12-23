@@ -724,9 +724,16 @@ class HandleUtterance {
             .timeout(const Duration(milliseconds: 800));
         final p = params.firstByName('Power');
         if (p == null) return null;
-        // Device-reported is the truth (V38); lastValue covers a device that
-        // has not reported since the command.
-        return stateOf(p.reportedValue) ?? stateOf(p.lastValue);
+        // Capture #17: `handleParamsLocal` writes BOTH last_value and
+        // reported_value on every device report, while `writeParamsInternal`
+        // writes ONLY last_value (desired state) on a command. So last_value
+        // is always at least as fresh as reported_value: after a command the
+        // board's next `params/local` can lag ~30 s, and preferring the older
+        // reported_value made "update my home status" answer "All 24 devices
+        // are off." seconds after Socket 5 and 6 were switched on. Read the
+        // freshest value first, falling back to reported_value only if the
+        // desired state was never recorded.
+        return stateOf(p.lastValue) ?? stateOf(p.reportedValue);
       } catch (_) {
         return null;
       }

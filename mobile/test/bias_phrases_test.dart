@@ -1,10 +1,11 @@
 // =============================================================================
 // SHE V3 — Bias phrase selection tests
 // =============================================================================
-// The 2026-12-17 capture post-mortem: the old builder inserted 68 sentences in
-// a fixed order and truncated at 48, so every PERSONALISED name was silently
-// cut — the recogniser never saw "socket three on" and heard "it's okay three
-// on" instead. These tests pin the tier order that must survive the cap.
+// Capture #17 post-mortem: the old verb-first / bare-name tier order produced
+// a clean "is socket N on" ZERO times in 38 sessions while commands transcribed
+// perfectly. v10 (PORT-SPEC §15) regenerates the list question-first, capped at
+// 48: questions -> round answers -> status -> device-named answers -> commands.
+// These tests pin that priority order and the 48 cap.
 // =============================================================================
 
 import 'package:flutter_test/flutter_test.dart';
@@ -14,15 +15,16 @@ void main() {
   tearDown(_resetVocabulary);
 
   group('cold start (no context loaded yet)', () {
-    test('covers sockets 1-8 and lights 1-8 with bare + polarity shapes', () {
+    test('questions come first for the firmware defaults', () {
       final p = biasPhrases();
+      expect(p.first, 'is socket one on');
       expect(p, containsAll(<String>[
-        'socket three',
-        'socket three on',
-        'socket three off',
-        'light five',
-        'light five on',
-        'light five off',
+        'is socket two on',
+        'is socket eight on',
+        'is light five on',
+        'on',
+        'off',
+        'update my home status',
       ]));
     });
 
@@ -32,54 +34,57 @@ void main() {
   });
 
   group('with the home\'s own names loaded (the capture failure)', () {
-    test('every personalised name survives the cap — the capture bug', () {
-      // The capture home: sockets by number plus renamed channels.
+    test('questions for every personalised name survive the cap', () {
       addBiasPhrases([
         'Socket 1', 'Socket 2', 'Socket 3', 'Socket 4', 'Socket 5',
         'Bedroom light', 'Kitchen Socket', 'Living Room', 'good night',
         'Morning Routine',
       ]);
       final p = biasPhrases();
-      // The exact phrase shapes the user said and the recogniser never saw.
+      // The exact question shapes the customer asked and the recogniser
+      // never heard under the old imperative-only bias list.
       expect(p, containsAll(<String>[
+        'is socket three on',
+        'is bedroom light on',
+        'is kitchen socket on',
         'socket three',
-        'socket three on',
-        'socket three off',
-        'bedroom light',
-        'bedroom light on',
-        'bedroom light off',
+        'on',
+        'off',
+        'update my home status',
       ]));
       expect(p.length, lessThanOrEqualTo(48));
     });
 
-    test('group sentences survive alongside the names', () {
+    test('round answers and status outrank commands', () {
       addBiasPhrases(['Bedroom light', 'Socket 3']);
-      expect(biasPhrases(), contains('turn on all the lights'));
+      final p = biasPhrases();
+      expect(p, containsAll(<String>['on', 'off', 'yes', 'no']));
+      expect(p, contains('what\'s on'));
+      expect(p, contains('update my home status'));
     });
 
     test('a digit name also contributes its spoken form', () {
       addBiasPhrases(['Socket 3']);
       final p = biasPhrases();
-      expect(p, containsAll(<String>['socket 3', 'socket three', 'socket three on']));
+      expect(p, containsAll(<String>['is socket three on', 'socket three']));
     });
 
     test('names are lower-cased, so case variants do not waste slots', () {
       addBiasPhrases(['Bedroom Light']);
       addBiasPhrases(['bedroom light']);
       final p = biasPhrases();
-      expect(p.where((s) => s == 'bedroom light').length, 1);
+      expect(p.where((s) => s == 'is bedroom light on').length, 1);
     });
 
-    test('bare names rank above polarity and verb-first shapes', () {
-      addBiasPhrases([
-        for (var i = 1; i <= 20; i++) 'Socket $i',
-      ]);
+    test('questions rank above commands under the cap', () {
+      addBiasPhrases([for (var i = 1; i <= 24; i++) 'Socket $i']);
       final p = biasPhrases();
-      // All 20 names (digit + spoken variants = 40 strings) cannot all fit;
-      // whatever the cap keeps, every kept entry from the first 48 must
-      // include the bare form of the first names before any verb-first shape.
-      expect(p.first, isNot(contains('turn on')));
-      expect(p, isNot(contains('turn on socket 20')));
+      expect(p.length, 48);
+      expect(p.first, 'is socket one on');
+      // Every question fits before any command gets a slot. Numbers above
+      // sixteen stay digits (the package's word table covers 0..16).
+      expect(p, contains('is socket 24 on'));
+      expect(p, isNot(contains('turn on socket one')));
     });
   });
 }

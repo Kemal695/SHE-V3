@@ -95,11 +95,32 @@ class ClarificationSession {
       return null;
     }
 
-    // A question is also a new topic: `what's on` or `is socket two on`
-    // while a question is pending is the customer changing the subject,
-    // not answering it.
-    if (_newTopicWords.contains(tokens.first)) {
-      clear();
+    // A QUESTION is a new topic — but it does not kill the round.
+    // Capture #17 16:21:46: with "Did you mean the socket?" pending,
+    // the customer asked `he's like three on` ("is light 3 on?") and
+    // the answer path ate it as `Socket 3 + on` and EXECUTED a
+    // turn-on — wrong class, wrong intent. Question starters now
+    // include the contraction mishears of `is` (`its`, `hes`, `his` —
+    // the aliases rewrite them to `is` anyway, this is belt and
+    // braces for utterances past the alias length gate). The round
+    // STAYS OPEN (the question is answered by the normal parse, the
+    // customer may come back); a second interjection in a row spends
+    // the last miss and the round retires quietly.
+    if (_isQuestionForm(tokens)) {
+      _misses++;
+      if (_misses >= maxMisses) clear();
+      return null;
+    }
+
+    // A correction opener (`no …`, `wait …`) on a longer utterance is
+    // the customer disputing state, not answering — capture #17
+    // 16:19:41 `no it's okay too isn't on not on` ("no, socket 2
+    // isn't on"). normalise() already strips the marker when a
+    // question follows; the bare `no` STAYS an answer (rule 0 and
+    // _bareAction own it).
+    if (tokens.first == 'no' && tokens.length > 1) {
+      _misses++;
+      if (_misses >= maxMisses) clear();
       return null;
     }
 
@@ -163,19 +184,26 @@ class ClarificationSession {
     final picked = _ordinalTarget(tokens, p) ?? _deviceTarget(tokens);
     final explicitAction = _bareAction(tokens);
     if (picked != null) {
-      // An on/off word in the same breath resolves the action directly:
-      // `light five on` is one step, not two.
-      final action = p.action != VoiceAction.unknown
-          ? _single(p.action)
-          : explicitAction;
+      // The customer's LAST spoken word wins: an on/off word in the
+      // same breath resolves the action directly (`light five on` is
+      // one step, not two), and OVERRIDES the pending action — capture
+      // #17: `turn on socket` -> "Which socket?" -> `socket five off`
+      // must turn OFF, not inherit the earlier turn-on. Without an
+      // on/off word, the pending action (v10: the grammar now carries
+      // it) executes — that is observation 3's fix.
+      final action = explicitAction ??
+          (p.action != VoiceAction.unknown ? _single(p.action) : null);
       if (action != null) {
         return _execute(picked, action, layer: 'clarification');
       }
-      // `which socket?` -> `socket two` -> still needs on/off.
+      // `which socket?` -> `socket two` -> still needs on/off. The
+      // action (there was none to carry) stays unknown; a LATER
+      // on/off answer resolves it.
       pending = PendingClarification(
         devices: [picked],
         action: VoiceAction.unknown,
         question: '$picked — on or off?',
+        classWord: p.classWord,
       );
       _misses = 0;
       return ParsedCommand(
@@ -275,19 +303,17 @@ class ClarificationSession {
     return null;
   }
 
-  /// An utterance that opens with one of these is a new topic, not an
-  /// answer — `what's on` must never be heard as "turn on".
-  static const Set<String> _newTopicWords = {
-    'what',
-    'whats',
-    'how',
-    'which',
-    'tell',
-    'show',
-    'give',
-    'is',
-    'are',
-  };
+  /// True when the utterance is question-shaped: it opens with a
+  /// question starter — [questionStarters] from grammar.dart, which
+  /// supersedes this file's old `_newTopicWords` set by adding the
+  /// contraction mishears of `is` (`its`, `hes`, `his`) that capture
+  /// #17 logged at 16:18:54 and 16:21:46. Aliases rewrite the
+  /// contraction forms to `is` before this runs; the raw-token check
+  /// catches the rest.
+  bool _isQuestionForm(List<String> tokens) {
+    if (tokens.isEmpty) return false;
+    return questionStarters.contains(tokens.first);
+  }
 
   /// `yes`-family -> true, `no`-family -> false, anything else -> null.
   /// Used ONLY for pending group confirmations, where the answer is a
@@ -335,7 +361,10 @@ class ClarificationSession {
           '${spokenList(members)}.';
       pending = PendingClarification(
         devices: members,
-        action: VoiceAction.unknown,
+        // v10: the action the customer already spoke survives the
+        // gap answer — `turn on socket` -> `socket one` (missing) ->
+        // `socket four` executes the original turn-on.
+        action: p.action,
         question: question,
         classWord: cls,
       );
