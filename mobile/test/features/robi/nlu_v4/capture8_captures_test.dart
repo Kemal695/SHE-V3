@@ -3,7 +3,7 @@ import 'package:she_mobile/features/robi/nlu_v4/clarification.dart';
 import 'package:she_mobile/features/robi/nlu_v4/model.dart';
 import 'package:she_mobile/features/robi/nlu_v4/nlu.dart';
 import 'package:flutter_test/flutter_test.dart';
-import '../nlu_v4/fixtures.dart';
+import 'fixtures.dart';
 
 /// Capture #8 (2026-12-18 15:05–15:16, the PR #119 build): the answer
 /// round the customer actually gave, the lists read alphabetically, and the
@@ -63,8 +63,9 @@ void main() {
       final r = s.answer('light one');
       expect(r!.decision, Decision.clarify);
       expect(r.spoken, contains("I don't have a Light 1"));
-      expect(r.spoken,
-          contains('Light 2, Light 3, Light 4, Light 5, Light 6, and 10 more'));
+      // Capture #17: a numbered class is spoken as a range — 15
+      // names in four words.
+      expect(r.spoken, contains('Light 2 to Light 16'));
       // The round is NOT stuck on Light 4 anymore.
       expect(s.isOpen, isTrue);
       expect(s.pending!.devices, hasLength(15));
@@ -122,26 +123,26 @@ void main() {
       final r = robi.parse('turn on light');
       expect(r.spoken,
           'Which light? Say "all lights" for every one, or one of '
-          'Light 2, Light 3, Light 4, Light 5, Light 6, and 10 more.');
+          'Light 2 to Light 16.');
     });
 
     test('the status report lists numbers in number order (15:10:02)', () {
       final r = robi.parse('tell me my home status');
-      expect(r.spoken, contains('24 are off: Bedroom light, Light 2, Light 3, '
-          'Light 4, Light 5, Light 6, Light 7, Light 8, Light 9, Light 10, '
-          'Light 11, Light 12, Light 13, Light 14, Light 15, Light 16, '
-          'Socket 2, Socket 3, Socket 4, Socket 5, Socket 6, Socket 7, '
-          'Socket 8 and Tv soket'));
-      expect(r.spoken, isNot(contains('Light 10, Light 11, Light 12, Light '
-          '13, Light 14, Light 15, Light 16, Light 2')));
+      // Capture #17 ("short and precise"): the all-off capture-5 home
+      // gets the three-word report. The natural ORDER is still
+      // provable: sortedNatural puts 2 before 10 (the test below)
+      // and `devices` carries every name.
+      expect(r.spoken, 'All 24 devices are off.');
+      expect(r.devices, hasLength(24));
+      expect(r.devices.indexOf('Light 2'),
+          lessThan(r.devices.indexOf('Light 10')));
     });
 
     test("the don't-have line previews naturally", () {
       final r = robi.parse('turn on light one');
       expect(r.decision, Decision.clarify);
       expect(r.spoken, contains("I don't have a Light 1"));
-      expect(r.spoken,
-          contains('Light 2, Light 3, Light 4, Light 5, Light 6, and 10 more'));
+      expect(r.spoken, contains('Light 2 to Light 16'));
     });
 
     test('natural ordering puts 2 before 10', () {

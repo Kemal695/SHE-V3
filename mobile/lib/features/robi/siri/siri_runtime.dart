@@ -52,6 +52,9 @@ class SiriRuntime {
   Timer? _followUpTimer;
   Timer? _speechTimer;
 
+  /// Last owner pushed to the wake bridge — see [react].
+  MicOwner? _micOwner;
+
   /// Forward every reaction here — exactly once per event. Logs the whole
   /// reaction, plays its cues in order, and arms/cancels the one follow-up
   /// timer. Always returns the reaction so callers can act on it.
@@ -67,10 +70,19 @@ class SiriRuntime {
     // Capture #13: one mic owner at a time. The wake spotter must be paused
     // while the recogniser owns the mic (including `speaking`, so barge-in
     // works) and resumed only when the session is idle (PORT-SPEC §9).
+    // Capture #16: only call the platform bridge on a CHANGE of owner — the
+    // per-reaction pause/resume fired a notification update on every cue
+    // (~1,870 posts in ten minutes).
     if (reaction.micOwner == MicOwner.recognizer) {
-      unawaited(robiWake.pause());
+      if (_micOwner != MicOwner.recognizer) {
+        _micOwner = MicOwner.recognizer;
+        unawaited(robiWake.pause());
+      }
     } else {
-      unawaited(robiWake.resume());
+      if (_micOwner != MicOwner.wake) {
+        _micOwner = MicOwner.wake;
+        unawaited(robiWake.resume());
+      }
     }
 
     _followUpTimer?.cancel();

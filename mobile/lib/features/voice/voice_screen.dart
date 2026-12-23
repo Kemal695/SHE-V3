@@ -25,6 +25,7 @@ import '../../core/entitlements/entitlement_service.dart';
 import '../../core/voice/robi_wake.dart';
 import '../robi/application/command_executor.dart';
 import '../robi/application/handle_utterance.dart' show UtteranceOutcome;
+import '../robi/asr/capture_arbiter.dart';
 import '../robi/data/robi_tts.dart';
 import '../robi/domain/command_nlu.dart';
 import '../robi/siri/siri_runtime.dart';
@@ -163,6 +164,11 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
   /// owns the microphone (PORT-SPEC §7).
   void Function()? _followUpListen;
 
+  /// Which role owns the current capture (PORT-SPEC §10). Passed to
+  /// stopListening/cancel so a junior teardown is refused instead of killing
+  /// the live capture (capture #16's 12:13:26 killer).
+  CaptureOwner _captureOwner = CaptureOwner.screen;
+
   /// Last few pipeline events, shown on screen (see the diagnostics block).
   final List<String> _diag = [];
 
@@ -187,7 +193,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
     // through a timer inside the pure-Dart session (PORT-SPEC §7).
     _followUpListen = () {
       if (mounted && !_listening) {
-        unawaited(_startListening(pushToTalk: false));
+        unawaited(_startListening(pushToTalk: false, owner: CaptureOwner.followUp));
       }
     };
     ref.read(siriRuntimeProvider).onFollowUpListen = _followUpListen;
@@ -213,8 +219,10 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
     RobiWakeController.instance.endSession();
     _pulseController.dispose();
     // Leaving the screen must release the mic — a recognizer left running keeps
-    // the Android mic indicator on and burns battery.
-    ref.read(voiceServiceProvider).cancel();
+    // the Android mic indicator on and burns battery. Owner-scoped: if another
+    // owner holds the capture, this end is refused and the capture survives
+    // (capture #16: the screen's dispose killed the wake capture 1.1 s in).
+    ref.read(voiceServiceProvider).cancel(owner: _captureOwner);
     super.dispose();
   }
 
@@ -285,9 +293,16 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
   /// Records until the finger lifts (push-to-talk), or until the sentence
   /// finishes when [pushToTalk] is false (wake-word activation).
   ///
+  /// [owner] names the capture role for the arbiter (PORT-SPEC §10):
+  /// push-to-talk is `screen`, a clarification answer is `answer`, a Siri
+  /// follow-up window is `followUp`, everything else (wake tap / KWS) is
+  /// `wake`. When another owner already holds the capture the start is
+  /// `attached`/`suppressed`: NO platform call, NO teardown, the capture
+  /// survives.
   Future<void> _startListening({
     bool pushToTalk = true,
     bool keepQuestion = false,
+    CaptureOwner? owner,
   }) async {
     if (_phase == VoicePhase.unavailable ||
         _phase == VoicePhase.executing ||
@@ -295,6 +310,11 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
         _starting) {
       return;
     }
+    final captureOwner = owner ??
+        (keepQuestion
+            ? CaptureOwner.answer
+            : (pushToTalk ? CaptureOwner.screen : CaptureOwner.wake));
+    _captureOwner = captureOwner;
 
     // The microphone is a plan feature like any other (`voice.manual_control`).
     // This is the only gate for a device-local mic, so it cannot be left to a
@@ -351,7 +371,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
       _sessionWatchdog = Timer(const Duration(seconds: 18), () {
         if (!mounted || !_listening) return;
         _stage('capture: watchdog fired — no result');
-        ref.read(voiceServiceProvider).cancel();
+        ref.read(voiceServiceProvider).cancel(owner: captureOwner);
         unawaited(robiWake.resume());
         _pulseController.stop();
         setState(() {
@@ -372,7 +392,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
       _stage('capture: hard stop — recognizer never reported back');
       VoiceLog.log('asr_error: hard-stop (recognizer silent for 12s)');
       VoiceDiagnostics.traceError('asr_error', 'hard-stop');
-      ref.read(voiceServiceProvider).cancel();
+      ref.read(voiceServiceProvider).cancel(owner: captureOwner);
       _pulseController.stop();
       // Capture #5 row 1: the recognizer never reported back and the user was
       // left in a 12 s silent dead end. The wake policy decides what to do
@@ -444,12 +464,13 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
         unawaited(RobiTts.instance.speak('Yes?'));
         await Future<void>.delayed(const Duration(milliseconds: 900));
       }
-      await service.startListening(
+      final grant = await service.startListening(
         // Push-to-talk: the finger lifting ends the recording, not silence.
         // Wake-word mode passes false so the sentence decides.
         pushToTalk: pushToTalk,
         // The wake word opened this screen: give the user time to speak.
         fromWake: !pushToTalk,
+        owner: captureOwner,
         onResult: (text, isFinal, hypotheses) {
           if (!mounted) return;
           setState(() => _transcript = text);
@@ -537,9 +558,14 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
             // a miss (ladder climbs). A policy prompt ends the retry loop and
             // tells the user to say the wake word again.
             if (_wakeSession && !_userStopped) {
-              final outcome = _lastAsrError != null
-                  ? WakeOutcome.asrError
-                  : WakeOutcome.miss;
+              // Capture #16: a capture the APP ended (stop / cancel) is an
+              // ownership fault, not a hearing fault — the ladder must not
+              // raise sensitivity or count a miss for it.
+              final outcome = service.lastCaptureEndedByApp
+                  ? WakeOutcome.killed
+                  : _lastAsrError != null
+                      ? WakeOutcome.asrError
+                      : WakeOutcome.miss;
               final decision = await _recordWakeFailure(outcome);
               if (!mounted) return;
               if (decision?.spokenPrompt != null) {
@@ -573,6 +599,22 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
           }
         },
       );
+      if (grant != CaptureGrant.granted) {
+        // PORT-SPEC §10: another owner holds the capture — no platform call
+        // was made and nothing was ended. Do not pretend to listen and do
+        // not run any teardown; the live capture belongs to the other owner.
+        VoiceLog.log('capture: screen ${grant.name} — standing by');
+        _sessionWatchdog?.cancel();
+        _hardStop?.cancel();
+        _pulseController.stop();
+        if (mounted) {
+          setState(() {
+            _phase = VoicePhase.idle;
+            _message = 'Robi is listening — go ahead.';
+          });
+        }
+        return;
+      }
       _stage('capture: recognizer is live');
     } finally {
       _starting = false;
@@ -643,7 +685,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
     if (explicit) _userStopped = true;
 
     _pulseController.stop();
-    await ref.read(voiceServiceProvider).stopListening();
+    await ref.read(voiceServiceProvider).stopListening(owner: _captureOwner);
   }
 
   /// Abort the current capture because the user said the wake phrase again.
@@ -658,7 +700,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
     // A new wake phrase during an answer is barge-in: SiriSession emits
     // `speechCancelled` first, and the runtime cuts TTS before we restart.
     ref.read(siriRuntimeProvider).wake();
-    ref.read(voiceServiceProvider).cancel();
+    ref.read(voiceServiceProvider).cancel(owner: _captureOwner);
     _sessionWatchdog?.cancel();
     setState(() {
       _phase = VoicePhase.idle;
@@ -800,7 +842,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
     _stage('$why — listening again ($_wakeRetries/$_maxWakeRetries)');
     _sessionWatchdog?.cancel();
     _hardStop?.cancel();
-    ref.read(voiceServiceProvider).cancel();
+    ref.read(voiceServiceProvider).cancel(owner: _captureOwner);
     // Let the last syllable decay so it is not captured a second time.
     await Future<void>.delayed(const Duration(milliseconds: 200));
     if (!mounted) return;
@@ -846,7 +888,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
     // contains the phrase AND a command, and must be executed, not restarted.
     if (isWakeEcho(transcript)) {
       VoiceLog.log('finish: only the wake echo "$transcript" — not a command');
-      ref.read(voiceServiceProvider).cancel();
+      ref.read(voiceServiceProvider).cancel(owner: _captureOwner);
       if (mounted) {
         setState(() {
           _phase = VoicePhase.idle;

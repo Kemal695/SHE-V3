@@ -184,6 +184,10 @@ class SiriSession {
   int _silencePrompts = 0;
   int _wakeOnlyRetries = 0;
   int _consecutiveRejects = 0;
+
+  /// Capture #16: how many times the follow-up window has been
+  /// extended to keep an open clarification question alive (max 1).
+  int _answerExtensions = 0;
   bool _endAfterSpeech = false;
   /// True once a status report has been spoken this session — it stays
   /// true, because `and the lights?` is a sensible follow-up after a
@@ -215,6 +219,7 @@ class SiriSession {
         _phase = SiriPhase.listening;
         _silencePrompts = 0;
         _wakeOnlyRetries = 0;
+        _answerExtensions = 0;
         return SiriReaction(
           phase: SiriPhase.listening,
           cues: const [SiriCue.wakeChime],
@@ -278,11 +283,19 @@ class SiriSession {
       case SiriPhase.listening:
         // One prompt, then a silent end. Silence means nobody is
         // there; a prompt into the void is noise.
+        //
+        // Capture #16 (12:21:01.607): this prompt carried
+        // `listenStart`, the app answered it with a SECOND
+        // `startListening` on an already-live capture, the refused
+        // start's error path killed the capture — and the wake ladder
+        // logged a `miss` for a microphone that heard everything. The
+        // prompt is SPOKEN into the open capture; it never starts one
+        // (see CaptureArbiter.promptSpeaksOnly).
         if (_silencePrompts == 0) {
           _silencePrompts = 1;
           return SiriReaction(
             phase: SiriPhase.listening,
-            cues: const [SiriCue.listenStart],
+            cues: const [],
             spoken: persona.line(PersonaIntent.yesPrompt),
             layer: 'siri',
           );
@@ -305,9 +318,18 @@ class SiriSession {
     if (_phase == SiriPhase.speaking) {
       _phase = SiriPhase.followUp;
       _windowExpiresAt = _now().add(followUpWindow);
+      // Capture #16 (12:21:23.191–.226): when the line just spoken was
+      // a clarification question, the answer round opens its own
+      // capture; a `listenStart` cue here made the app start a second
+      // one, the refused start killed the answer capture 30 ms in,
+      // and every headless answer round of the session was lost. No
+      // cue while an answer is awaited — the answer round owns the
+      // mic (see CaptureArbiter: followUp is suppressed while the
+      // answer round is open).
+      final awaiting = assistant.awaitingAnswer;
       return SiriReaction(
         phase: SiriPhase.followUp,
-        cues: const [SiriCue.listenStart],
+        cues: awaiting ? const [] : const [SiriCue.listenStart],
         layer: 'siri',
       );
     }
@@ -316,7 +338,23 @@ class SiriSession {
 
   /// The app's follow-up timer fired.
   SiriReaction onFollowUpTimeout() {
-    if (_phase == SiriPhase.followUp) return _end();
+    if (_phase == SiriPhase.followUp) {
+      // Capture #16 (12:16:46 → 12:17:01): `terminal socket` asked
+      // "Which socket?"; eight seconds later the window expired and
+      // ended the session; the pending question was cleared; the
+      // customer's answer — `socket seven`, heard as `flight 7` —
+      // landed as a FRESH parse and resolved to Light 7. An open
+      // question outranks the window: extend once, and only then
+      // give up. (The clarification session itself already gives up
+      // after its own missed answers.)
+      if (assistant.awaitingAnswer && _answerExtensions < 1) {
+        _answerExtensions++;
+        _windowExpiresAt = _now().add(followUpWindow);
+        return SiriReaction(
+            phase: SiriPhase.followUp, layer: 'siri');
+      }
+      return _end();
+    }
     return SiriReaction(phase: _phase, layer: 'siri');
   }
 

@@ -42,6 +42,15 @@ enum WakeOutcome {
 
   /// The detector fired on something that was not the wake word.
   falseWake,
+
+  /// Capture #16: the app itself ended the capture — the wake word WAS
+  /// heard (kws matched 13/13 in the background session), but a second
+  /// `startListening` from another component killed the capture ~30 ms
+  /// or ~1 s in, and the ladder logged a `miss` and raised sensitivity
+  /// at a microphone that had done its job. A killed capture is an
+  /// ownership fault, not a hearing fault: the sensitivity must NOT
+  /// move and the stats must not count it as a miss.
+  killed,
 }
 
 /// One logged attempt. [episodeAttempt] is 1 for the first try of a
@@ -101,6 +110,7 @@ class WakeStats {
     required this.misses,
     required this.asrErrors,
     required this.falseWakes,
+    this.killed = 0,
     required this.episodes,
     required this.firstAttemptWakes,
   });
@@ -110,6 +120,7 @@ class WakeStats {
     var misses = 0;
     var asrErrors = 0;
     var falseWakes = 0;
+    var killed = 0;
     var episodes = 0;
     var firstAttemptWakes = 0;
     for (final a in attempts) {
@@ -126,6 +137,9 @@ class WakeStats {
         case WakeOutcome.falseWake:
           falseWakes++;
           break;
+        case WakeOutcome.killed:
+          killed++;
+          break;
       }
       if (a.episodeAttempt == 1) {
         episodes++;
@@ -138,6 +152,7 @@ class WakeStats {
       misses: misses,
       asrErrors: asrErrors,
       falseWakes: falseWakes,
+      killed: killed,
       episodes: episodes,
       firstAttemptWakes: firstAttemptWakes,
     );
@@ -148,6 +163,11 @@ class WakeStats {
   final int misses;
   final int asrErrors;
   final int falseWakes;
+
+  /// Capture #16: captures the APP ended (ownership races). Reported
+  /// separately from [misses] so a capture full of `killed` rows points
+  /// at the wiring, not the microphone.
+  final int killed;
   final int episodes;
   final int firstAttemptWakes;
 
@@ -320,6 +340,26 @@ class WakePolicy {
               ? 'false wake, sensitivity lowered'
               : 'false wake, at floor',
         );
+      case WakeOutcome.killed:
+        // Capture #16 (12:21:01.607 -> .609): the capture was alive, a
+        // second start was refused, and the loser's teardown ended it
+        // — the ladder called it a miss and raised sensitivity while
+        // the detector had matched every wake word. A killed capture:
+        // no sensitivity move, no miss counters, restart the audio
+        // session (the state IS broken), and keep the episode open.
+        _record(WakeAttempt(
+          at: now,
+          outcome: outcome,
+          sensitivity: sensitivity,
+          episodeAttempt: _episodeAttempt,
+        ));
+        return WakeDecision(
+          sensitivity: sensitivity,
+          restartAudioSession: true,
+          spokenPrompt: null,
+          reason: 'capture killed by the app (ownership race) — audio '
+              'session restarted, sensitivity unchanged',
+        );
     }
   }
 
@@ -375,6 +415,7 @@ class WakeStatsLog {
         'misses': stats.misses,
         'asr_errors': stats.asrErrors,
         'false_wakes': stats.falseWakes,
+        'killed': stats.killed,
         'episodes': stats.episodes,
         'first_attempt_wakes': stats.firstAttemptWakes,
         'first_attempt_wake_rate': double.parse(

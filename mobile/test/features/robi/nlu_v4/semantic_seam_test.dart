@@ -2,7 +2,6 @@
 /// the LLM path may run, and when it answers, the result is tagged
 /// `semantic` so trials measure that layer separately too.
 library;
-import '../nlu_v4/fixtures.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:she_mobile/features/robi/nlu_v4/model.dart';

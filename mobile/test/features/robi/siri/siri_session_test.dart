@@ -40,7 +40,12 @@ void main() {
       s.onWake();
       final first = s.onSilence();
       expect(first.phase, SiriPhase.listening);
-      expect(first.cues, [SiriCue.listenStart]);
+      // v8 (capture #16, 12:21:01.607): the prompt is SPEAK-ONLY. The
+      // v7 cue set carried `listenStart`, the app answered it with a
+      // second `startListening` on the live capture, and the refused
+      // start's teardown killed the capture — every `wake: miss` of
+      // the background session was this, not a hearing fault.
+      expect(first.cues, isEmpty);
       expect(first.spoken, isNotNull); // the yesPrompt pool
       expect(newSession().persona.pools[PersonaIntent.yesPrompt]!
               .contains(first.spoken),
@@ -59,6 +64,7 @@ void main() {
       final r = s.onUtterance('   ');
       expect(r.spoken, isNotNull);
       expect(r.phase, SiriPhase.listening);
+      expect(r.cues, isEmpty); // v8: the prompt never re-starts listening
     });
 
     test('wake-only utterance prompts once, then ends', () {

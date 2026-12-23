@@ -34,6 +34,7 @@ import '../../features/robi/data/robi_tts.dart';
 import '../../features/robi/data/voice_diagnostics.dart';
 import '../../features/robi/wake/robi_wake_controller.dart';
 import '../../features/robi/wake/wake_policy.dart';
+import '../../features/robi/asr/capture_arbiter.dart';
 import '../../features/robi/siri/siri_runtime.dart';
 import 'wake_phrase.dart';
 
@@ -216,6 +217,23 @@ class _RobiWakeListenerState extends ConsumerState<RobiWakeListener> {
     // Last recogniser error reported for this headless capture (e.g. `client (5)`),
     // so onDone can classify the failure as an asrError rather than a miss.
     String? asrError;
+    // Capture #16 ownership (PORT-SPEC §10): the wake handler owns `wake`
+    // captures, the answer round owns `answer`. A refused start (attached /
+    // suppressed) means another owner holds the mic: make no platform call,
+    // end nothing, and never run this session's teardown.
+    final captureOwner = forAnswer ? CaptureOwner.answer : CaptureOwner.wake;
+    var owned = false;
+    // The recogniser's callbacks are what end a session — `startListening`
+    // returns as soon as the platform start call is made. Keeping `_headlessBusy`
+    // until this completes is what stops a second headless round starting
+    // mid-session (capture #16's 12:21:23 double start).
+    final sessionDone = Completer<void>();
+    void completeSession() {
+      if (!sessionDone.isCompleted) sessionDone.complete();
+    }
+
+    var timedOut = false;
+    var relistenAfterSession = false;
 
     final service = ref.read(voiceServiceProvider);
     final siri = ref.read(siriRuntimeProvider);
@@ -262,9 +280,10 @@ class _RobiWakeListenerState extends ConsumerState<RobiWakeListener> {
       _headlessWatchdog = Timer(const Duration(seconds: 18), () async {
         if (finished) return;
         finished = true;
+        timedOut = true;
         handled = true;
         VoiceLog.log('headless: watchdog fired — no result');
-        await service.cancel();
+        await service.cancel(owner: captureOwner);
         // A timeout is a recogniser fault, not a hearing fault (PORT-SPEC
         // §1.3): record asrError, restart the audio session and apply the
         // policy's prompt when it has one.
@@ -287,8 +306,7 @@ class _RobiWakeListenerState extends ConsumerState<RobiWakeListener> {
           await RobiTts.instance.speak(msg);
         }
         await robiWake.resume();
-        siri.end();
-        _headlessBusy = false;
+        completeSession();
       });
 
       // Speak the cue and let it FINISH before the microphone opens.
@@ -309,9 +327,10 @@ class _RobiWakeListenerState extends ConsumerState<RobiWakeListener> {
         await Future<void>.delayed(const Duration(milliseconds: 900));
       }
 
-      await service.startListening(
+      final grant = await service.startListening(
         pushToTalk: false,
         fromWake: true,
+        owner: captureOwner,
         onResult: (text, isFinal, hypotheses) async {
           if (text.trim().isEmpty) return;
 
@@ -329,61 +348,68 @@ class _RobiWakeListenerState extends ConsumerState<RobiWakeListener> {
           handled = true;
           finished = true;
           VoiceLog.log('headless: heard "$text"');
-          final homeId = await homeFuture ?? placeholderHome;
-          final heard = hypotheses.length > 1
-              ? await service.chooseTranscript(
-                  hypotheses,
-                  homeId: homeId,
-                  latinDeviceTokens: true,
-                )
-              : text;
-          final result = await service.handleSiri(
-            heard,
-            homeId: homeId,
-            latinDeviceTokens: true,
-          );
-          // Confirm the wake from the transcript with the accent-tolerant
-          // matcher (PORT-SPEC §1.4): `Robie, turn on the light` and plain
-          // commands after the detector fired are detected; speech that is
-          // neither the wake word nor a handled command is a false wake.
-          // Follow-up answer rounds are not wake attempts.
-          if (!forAnswer) {
-            final outcome = RobiWakeController.instance.classify(
-              detectorFired: true,
-              spokenAnswer: result.message,
+          try {
+            final homeId = await homeFuture ?? placeholderHome;
+            final heard = hypotheses.length > 1
+                ? await service.chooseTranscript(
+                    hypotheses,
+                    homeId: homeId,
+                    latinDeviceTokens: true,
+                  )
+                : text;
+            final result = await service.handleSiri(
+              heard,
+              homeId: homeId,
+              latinDeviceTokens: true,
             );
-            await RobiWakeController.instance.record(outcome, transcript: text);
-          }
-          VoiceLog.log('headless: ${result.message}');
-          // A question keeps the conversation open: speak it, then re-open the
-          // microphone for the answer — hands-free, no second wake word. The
-          // answer round is bounded at one so a noisy room cannot loop.
-          if (result.awaitingAnswer) {
-            await robiWake.notify(result.message);
-            await RobiTts.instance.speak(result.message);
+            // Confirm the wake from the transcript with the accent-tolerant
+            // matcher (PORT-SPEC §1.4): `Robie, turn on the light` and plain
+            // commands after the detector fired are detected; speech that is
+            // neither the wake word nor a handled command is a false wake.
+            // Follow-up answer rounds are not wake attempts.
             if (!forAnswer) {
-              final delayMs =
-                  (1100 + result.message.length * 45).clamp(1400, 4200);
-              await Future<void>.delayed(Duration(milliseconds: delayMs));
-              _headlessRetries = 1;
-              VoiceLog.log('headless: listening for the answer');
-              unawaited(_runHeadless(forAnswer: true));
+              final outcome = RobiWakeController.instance.classify(
+                detectorFired: true,
+                spokenAnswer: result.message,
+              );
+              await RobiWakeController.instance.record(outcome,
+                  transcript: text);
+            }
+            VoiceLog.log('headless: ${result.message}');
+            // A question keeps the conversation open: speak it, then re-open the
+            // microphone for the answer — hands-free, no second wake word. The
+            // answer round is bounded at one so a noisy room cannot loop.
+            if (result.awaitingAnswer) {
+              await robiWake.notify(result.message);
+              await RobiTts.instance.speak(result.message);
+              if (!forAnswer) {
+                final delayMs =
+                    (1100 + result.message.length * 45).clamp(1400, 4200);
+                await Future<void>.delayed(Duration(milliseconds: delayMs));
+                _headlessRetries = 1;
+                VoiceLog.log('headless: listening for the answer');
+                // Opened by the finally once this session releases the mic —
+                // the answer round is an `answer` owner (PORT-SPEC §10).
+                _followUpPending = true;
+                return;
+              }
+              await Future<void>.delayed(const Duration(seconds: 2));
+              await robiWake.resume();
               return;
             }
+            // Show what happened — the user cannot see the card. Speak the outcome
+            // (success, "didn't understand", or a follow-up question), then let the
+            // notification sit briefly before resume() replaces it with the armed
+            // text.
+            await robiWake.notify(result.message);
+            // Speak through the Siri runtime so `onSpeechFinished` opens the
+            // follow-up window (and its one timer) after the answer is heard.
+            await siri.speak(result.message);
             await Future<void>.delayed(const Duration(seconds: 2));
             await robiWake.resume();
-            return;
+          } finally {
+            completeSession();
           }
-          // Show what happened — the user cannot see the card. Speak the outcome
-          // (success, "didn't understand", or a follow-up question), then let the
-          // notification sit briefly before resume() replaces it with the armed
-          // text.
-          await robiWake.notify(result.message);
-          // Speak through the Siri runtime so `onSpeechFinished` opens the
-          // follow-up window (and its one timer) after the answer is heard.
-          await siri.speak(result.message);
-          await Future<void>.delayed(const Duration(seconds: 2));
-          await robiWake.resume();
         },
         onError: (message, code) {
           asrError = '$message (${code ?? '?'})';
@@ -392,74 +418,108 @@ class _RobiWakeListenerState extends ConsumerState<RobiWakeListener> {
         },
         onDone: () async {
           VoiceLog.log('headless: capture ended (handled=$handled)');
+          // A handled result is still speaking/resuming in its own callback;
+          // that callback completes the session when it is done.
           if (finished) return;
           finished = true;
           _headlessWatchdog?.cancel();
-          if (handled) return;
-          // Siri silence ladder (PORT-SPEC §7): one prompt, then a quiet end.
-          siri.silence();
-          // Nothing usable arrived. Classify the outcome for the wake policy:
-          // a recogniser error is a session fault (asrError — restart at once),
-          // a silent window is a miss. Follow-up answer rounds are not wake
-          // attempts.
-          String? prompt;
-          if (!forAnswer) {
-            final outcome =
-                asrError != null ? WakeOutcome.asrError : WakeOutcome.miss;
-            final decision =
-                await RobiWakeController.instance.record(outcome);
-            if (decision.restartAudioSession) {
-              VoiceLog.log('wake: restarting audio session');
-              await service.restartAudioSession();
+          try {
+            if (handled) return;
+            // Siri silence ladder (PORT-SPEC §7): one prompt, then a quiet end.
+            siri.silence();
+            // Nothing usable arrived. Classify the outcome for the wake policy:
+            // a capture the APP ended is an ownership fault (killed — no
+            // sensitivity move), a recogniser error is a session fault
+            // (asrError — restart at once), a silent window is a miss.
+            // Follow-up answer rounds are not wake attempts.
+            String? prompt;
+            if (!forAnswer) {
+              final outcome = service.lastCaptureEndedByApp
+                  ? WakeOutcome.killed
+                  : asrError != null
+                      ? WakeOutcome.asrError
+                      : WakeOutcome.miss;
+              final decision =
+                  await RobiWakeController.instance.record(outcome);
+              if (decision.restartAudioSession) {
+                VoiceLog.log('wake: restarting audio session');
+                await service.restartAudioSession();
+              }
+              prompt = decision.spokenPrompt;
             }
-            prompt = decision.spokenPrompt;
-          }
-          // A policy prompt ("I'm here. Say Robi again." / "I heard you, but
-          // the audio dropped…") means the user should re-engage — speak it in
-          // the assistant voice and hand the mic back to the detector.
-          if (prompt != null) {
-            await robiWake.notify(prompt);
-            await RobiWakeController.instance.speakPromptText(prompt);
+            // A policy prompt ("I'm here. Say Robi again." / "I heard you, but
+            // the audio dropped…") means the user should re-engage — speak it in
+            // the assistant voice and hand the mic back to the detector.
+            if (prompt != null) {
+              await robiWake.notify(prompt);
+              await RobiWakeController.instance.speakPromptText(prompt);
+              await robiWake.resume();
+              return;
+            }
+            // Nothing usable arrived — most often the recognizer ended the session
+            // on the wake-word tail. Re-open the mic before giving up, so the user
+            // does not have to repeat "Hey Robi". The re-listen starts in the
+            // finally, once this session has released `_headlessBusy`.
+            if (!forAnswer && _headlessRetries < _maxHeadlessRetries) {
+              _headlessRetries++;
+              VoiceLog.log('headless: re-listening '
+                  '($_headlessRetries/$_maxHeadlessRetries)');
+              await Future<void>.delayed(const Duration(milliseconds: 200));
+              relistenAfterSession = true;
+              return;
+            }
+            // Covers "the user said nothing": nothing else will resume the
+            // detector, and without this the notification stayed on "listening
+            // for your command" forever.
+            final msg = forAnswer
+                ? "I didn't catch your answer"
+                : "I didn't hear anything";
+            await robiWake.notify(msg);
+            await RobiTts.instance.speak(msg);
             await robiWake.resume();
-            return;
+          } finally {
+            completeSession();
           }
-          // Nothing usable arrived — most often the recognizer ended the session
-          // on the wake-word tail. Re-open the mic before giving up, so the user
-          // does not have to repeat "Hey Robi".
-          if (_headlessRetries < _maxHeadlessRetries) {
-            _headlessRetries++;
-            VoiceLog.log('headless: re-listening '
-                '($_headlessRetries/$_maxHeadlessRetries)');
-            await Future<void>.delayed(const Duration(milliseconds: 200));
-            if (!mounted) return;
-            unawaited(_runHeadless());
-            return;
-          }
-          // Covers "the user said nothing": nothing else will resume the
-          // detector, and without this the notification stayed on "listening
-          // for your command" forever.
-          final msg = forAnswer
-              ? "I didn't catch your answer"
-              : "I didn't hear anything";
-          await robiWake.notify(msg);
-          await RobiTts.instance.speak(msg);
-          await robiWake.resume();
         },
       );
+      if (grant != CaptureGrant.granted) {
+        // PORT-SPEC §10: attached / suppressed — another owner holds the mic.
+        // No platform call was made and nothing was ended; do not run this
+        // session's teardown or end the Siri session that belongs to it.
+        VoiceLog.log('headless: capture ${grant.name} — another owner holds '
+            'it; leaving it alone');
+        finished = true;
+        _headlessWatchdog?.cancel();
+        completeSession();
+        return;
+      }
+      owned = true;
+      // Stay busy until the recogniser callbacks actually end the session.
+      await sessionDone.future;
     } catch (e) {
       VoiceLog.log('headless: failed — $e');
       // runtimeType only: the exception may quote speech input, which must
       // never reach the app log (MOB-03).
       appLogger.w('robi headless voice session failed (${e.runtimeType})');
+      _headlessWatchdog?.cancel();
+      completeSession();
       siri.end();
     } finally {
       _headlessBusy = false;
-      if (_followUpPending) {
-        // The Siri follow-up window opened: listen once more without a wake
-        // word, now that the microphone is free (PORT-SPEC §7).
+      // Not our capture: never touch the Siri session or the follow-up window
+      // of the owner that holds it.
+      if (!owned) return;
+      if (_followUpPending && !forAnswer) {
+        // The Siri follow-up window (or a clarification question) opened:
+        // listen once more without a wake word, now that the microphone is
+        // free (PORT-SPEC §7). Bounded at one answer round per wake.
         _followUpPending = false;
         if (mounted) unawaited(_runHeadless(forAnswer: true));
-      } else if (forAnswer) {
+      } else if (relistenAfterSession) {
+        _followUpPending = false;
+        if (mounted) unawaited(_runHeadless());
+      } else if (forAnswer || timedOut) {
+        _followUpPending = false;
         siri.end();
       }
     }

@@ -35,11 +35,25 @@ import 'model.dart';
 /// Consonant skeleton of one word.
 /// `socket` -> `skt`, `also`+`get` -> `ls`+`kt`, `it's`+`okay` -> `ts`+`k`.
 /// `gh` is silent in light/high/night — dropped before keying.
+///
+/// Capture #17 (the customer's own words): "most of the time the voice
+/// assistant translates 'socket three' into 'circuit three'". `circuit`
+/// is pronounced SUR-kit — a SOFT c — but this function keyed it by
+/// spelling (`c` before `r` read as `k`), producing `krkt`. `krkt`
+/// contains no `s`, so `socket`'s `skt` could never cover it and every
+/// `circuit N` died at the phonetic layer (capture #16 12:17:19
+/// `circuit 7` -> reject, while the customer said `socket seven`).
+/// The soft-c rule (c before e/i/y sounds as `s`) keys `circuit` ->
+/// `srkt`, which covers `skt` fully — and generalises to every
+/// soft-c surface the recogniser has not produced yet.
 String phoneticKey(String word) {
-  final w = word
+  var w = word
       .toLowerCase()
       .replaceAll('gh', '')
-      .replaceAll(RegExp(r"[^a-z]"), '');
+      .replaceAll(RegExp(r"[^a-z0-9]"), '');
+  // Soft c: `circuit` -> `sircuit`, `certain` -> `sertain`. Applied
+  // before keying so the switch below sees an `s` sound, not a `k`.
+  w = w.replaceAll('ci', 'si').replaceAll('ce', 'se').replaceAll('cy', 'sy');
   var prev = '';
   final out = StringBuffer();
   for (final ch in w.split('')) {

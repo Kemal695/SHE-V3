@@ -189,6 +189,35 @@ class RobiAssistant {
     }
 
     if (command.decision == Decision.execute) {
+      // Capture #16, 12:15:04–12:15:35: `is Socket 3` (and four more
+      // state questions) reached the execute branch with NO spoken
+      // line, fell through to `_confirmation`, and the app answered
+      // "Done." — the customer asked a question and was told a
+      // switch happened. A state question with no spoken line is a
+      // question: answer it from the assistant's live copy of the
+      // home. (The status layer sets its own `spoken` and keeps its
+      // execute contract — only the BARE state question is answered
+      // here.)
+      if (command.action == VoiceAction.queryState &&
+          command.spoken == null) {
+        final stateAnswer = _stateAnswer(command);
+        if (stateAnswer != null) {
+          clarifications.clear();
+          return AssistantTurn(
+            command: ParsedCommand(
+              action: command.action,
+              devices: command.devices,
+              decision: Decision.respond,
+              confidence: command.confidence,
+              spoken: stateAnswer,
+              layer: command.layer,
+            ),
+            spoken: stateAnswer,
+            layer: command.layer,
+            rewritten: rewritten,
+          );
+        }
+      }
       clarifications.clear();
       final already = _alreadyInState(command);
       if (already != null) {
@@ -282,6 +311,60 @@ class RobiAssistant {
     ));
   }
 
+  /// The spoken answer for a state question, from the assistant's
+  /// live copy of the home. Capture #16 proof rows (home state at the
+  /// time: Socket 4, Socket 6, Socket 7 on; Socket 2, Socket 3 off):
+  ///
+  /// * `is Socket 3`      -> `Socket 3 is off.`   (was: `Done.`)
+  /// * `is okay too on`   -> `Socket 2 is on.`    (was: `Done.`)
+  /// * `is socket for`    -> `Socket 4 is on.`    (was: `Done.`)
+  /// * `is socket6`       -> `Socket 6 is on.`    (was: `Done.`)
+  ///
+  /// Returns null for non-state commands. A device the home does not
+  /// have gets the honest gap line, never a fabricated state.
+  String? _stateAnswer(ParsedCommand command) {
+    if (command.action != VoiceAction.queryState) return null;
+    final targets = <Device>[];
+    for (final name in command.devices) {
+      final matches = _home.where((d) => d.name == name);
+      if (matches.isEmpty) {
+        return _missingDeviceLine(name);
+      }
+      targets.add(matches.first);
+    }
+    if (targets.isEmpty) return null;
+    if (targets.length == 1) {
+      final d = targets.first;
+      return '${d.name} is ${d.isOn ? 'on' : 'off'}.';
+    }
+    // A class question (`what about the sockets` shape that reached
+    // here with several devices): summarise, do not list 21 names.
+    final on = targets.where((d) => d.isOn).toList();
+    if (on.isEmpty) return 'None of the ${targets.length} is on.';
+    if (on.length == targets.length) {
+      return 'All ${targets.length} are on.';
+    }
+    return '${on.length} of ${targets.length} are on: '
+        '${naturalPreview(on.map((d) => d.name).toList())}. '
+        '${targets.length - on.length} '
+        '${targets.length - on.length == 1 ? 'is' : 'are'} off.';
+  }
+
+  /// `I don't have a Light 1. I have Light 2, Light 3, ...` — the
+  /// honest gap answer, already proven on device in capture #16
+  /// (12:22:46 `is a light one on`).
+  String _missingDeviceLine(String name) {
+    final cls = name.toLowerCase().split(RegExp(r'\s+')).first;
+    final members = _home
+        .where((d) => d.nameTokens.first == cls)
+        .map((d) => d.name)
+        .toList();
+    if (members.isEmpty) {
+      return 'I don\'t have a device called $name.';
+    }
+    return 'I don\'t have a $name. I have ${spokenList(members)}.';
+  }
+
   /// Replaces `it` / `that` / `them` with the devices the customer just named.
   String _resolvePronouns(String utterance) {
     if (lastDevices.isEmpty) return utterance;
@@ -298,10 +381,30 @@ class RobiAssistant {
       RegExp(r'\b(it|that)\s+(on|off)\b', caseSensitive: false),
       (m) => '$target ${m[2]}',
     );
-    // A bare `it` / `that` / `them` in a short utterance.
-    if (RegExp(r'\b(it|that|them)\b', caseSensitive: false).hasMatch(text)) {
+    // A bare `it` / `that` / `them` in a short utterance — but ONLY
+    // in a command shape (a power verb or an on/off word).
+    // Capture #16 probe: `\b(it)\b` also matched the `it` of `it's`
+    // (the apostrophe is a word boundary), so right after a power
+    // command every `it's okay to ...` utterance was rewritten to
+    // `<last device>'s okay to ...` and parsed as the LAST device.
+    // The lookahead refuses the `it` of `it's`/`its`.
+    // Capture #17: `suck it three` (the garbled "socket three") has a
+    // bare `it` that is part of the CLASS SOUND, not a pronoun — the
+    // rewrite turned it into `suck Socket 6 three` and the customer's
+    // "three" was lost to the last device. A verbless, on/off-less
+    // utterance keeps its sounds; `turn it off`, `switch it on`,
+    // `turn them on` keep their pronouns.
+    final commandShaped =
+        RegExp(r'\b(turn|switch|put|set|dim|make)\b|\b(on|off)\b',
+                caseSensitive: false)
+            .hasMatch(text);
+    if (commandShaped &&
+        RegExp(r"\b(it|that|them)\b(?!['\u2019]?s\b)",
+                caseSensitive: false)
+            .hasMatch(text)) {
       text = text.replaceAllMapped(
-        RegExp(r'\b(it|that|them)\b', caseSensitive: false),
+        RegExp(r"\b(it|that|them)\b(?!['\u2019]?s\b)",
+            caseSensitive: false),
         (_) => target,
       );
     }
@@ -376,6 +479,13 @@ class RobiAssistant {
         return '${command.devices.first} on.';
       case VoiceAction.turnOff:
         return '${command.devices.first} off.';
+      // Capture #16: this `default` arm is where `is Socket 3` became
+      // "Done." — a state question must never confirm a switch. The
+      // interception in `handle` answers it earlier; this arm is the
+      // belt-and-braces for any path that still reaches it.
+      case VoiceAction.queryState:
+        return _stateAnswer(command) ??
+            'Which device do you mean?';
       case VoiceAction.turnOnGroup:
       case VoiceAction.turnOffGroup:
         final on = command.action == VoiceAction.turnOnGroup;

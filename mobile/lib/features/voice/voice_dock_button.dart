@@ -28,6 +28,7 @@ import '../../core/theme/v3_design_tokens.dart';
 import '../../core/voice/robi_wake.dart';
 import '../../l10n/app_localizations.dart';
 import '../device_detail/node_service.dart';
+import '../robi/asr/capture_arbiter.dart';
 import '../robi/data/robi_tts.dart';
 import '../robi/data/voice_diagnostics.dart';
 import '../robi/domain/assistant_intelligence.dart';
@@ -146,7 +147,9 @@ class _DockLayerState extends ConsumerState<_DockLayer> {
   void dispose() {
     _holdTimer?.cancel();
     ref.read(siriRuntimeProvider).end();
-    ref.read(voiceServiceProvider).cancel();
+    // Owner-scoped (PORT-SPEC §10): a junior end is refused and the live
+    // capture survives.
+    ref.read(voiceServiceProvider).cancel(owner: CaptureOwner.screen);
     super.dispose();
   }
 
@@ -274,6 +277,7 @@ class _DockLayerState extends ConsumerState<_DockLayer> {
       pauseWake: () => robiWake.pause(),
       startRecognizer: () => service.startListening(
         pushToTalk: true,
+        owner: CaptureOwner.screen,
         onResult: (text, isFinal, _) {
           if (!firstResult.isCompleted) firstResult.complete(text);
           if (isFinal) {
@@ -324,7 +328,7 @@ class _DockLayerState extends ConsumerState<_DockLayer> {
 
   Future<void> _endRecording() async {
     if (mounted && _listening) setState(() => _listening = false);
-    await ref.read(voiceServiceProvider).stopListening();
+    await ref.read(voiceServiceProvider).stopListening(owner: CaptureOwner.screen);
   }
 
   Future<void> _run(String transcript) async {

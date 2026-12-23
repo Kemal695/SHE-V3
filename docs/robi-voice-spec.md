@@ -904,3 +904,63 @@ the errors the capture itself recorded.
 - **Verification.** 393 package tests plus repo-specific tests: 434 tests in
   27 pure-Dart files pass; one repo-only wiring test needs Flutter and is left
   to CI. The mic-contention fix and the fresh refresh need a device capture.
+
+### 17.15 Assistant v8 + v9 — capture #16/#17 fixes and the app-side wiring
+
+Ported from `robi-assistant-v9`, which composes the v8 layer (capture #16)
+and the v9 layer (capture #17, no new wiring). The pure-Dart files were
+overlaid as-is; this section records what was wired in the app.
+
+**Capture ownership (`CaptureArbiter`, PORT-SPEC §10).** `VoiceService`
+owns one arbiter. Every `startListening` call passes its role —
+`RobiWakeListener._runHeadless` uses `wake` / `answer`, `VoiceScreen` uses
+`wake` (KWS / tap), `answer` (clarification round), `followUp` (Siri window)
+or `screen` (push-to-talk), the dock uses `screen`. `startListening` now
+returns the `CaptureGrant`: `attached` / `suppressed` make NO platform call,
+end nothing, and the caller must not run its teardown or count a miss.
+`stopListening` / `cancel` take the caller's owner so a junior partner's
+end is refused and the live capture survives (capture #16's 12:13:26
+killer). `VoiceService.lastCaptureEndedByApp` feeds `WakeOutcome.killed`
+in both the screen and the headless listener.
+
+**The guard's natural end.** Capture #16's `start refused: already
+listening` at 12:20:10 and 12:21:23 was the guard never hearing that the
+recogniser had ended the session by itself after a final result. The
+`onDone` wrapper now releases the guard (`asr_guard` row with `call: none`,
+no platform stop) before the arbiter end, so the next start is granted or
+deferred by the 400 ms settle window instead of refused.
+
+**Headless session lifetime.** `_runHeadless` used to clear `_headlessBusy`
+as soon as `startListening` returned (the platform start call), which let a
+second round start mid-session and ended every `forAnswer` Siri session ~30
+ms in. It now stays busy until the recogniser's callbacks (result handler,
+onDone, or watchdog) complete the session; the clarification answer round
+and the Siri follow-up window start from the `finally` once the mic is
+free, bounded at one answer round per wake.
+
+**KWS feed safety (`RobiWakeService.kt`, PORT-SPEC §11).** Every JNI call on
+the sherpa `OnlineStream` (`acceptWaveform`/`decode`/`getResult`/`reset`)
+runs under `feedLock` after re-checking `listening` and that the worker's
+stream is still the live one; `stopDetector()` sets `listening = false`,
+joins the worker (500 ms), then releases the stream under the same lock.
+The release-under-live-loop ordering that crashed capture #16 has no path.
+
+**Notification budget (`RobiWakeService.kt`, PORT-SPEC §12).**
+`updateNotification` coalesces: the first post of a burst goes out at
+once, updates within 400 ms collapse into one trailing post carrying the
+last text, and an identical text is not re-posted. `startForeground`
+resets the budget; pending flushes are cancelled with `main`'s callbacks.
+`SiriRuntime.react()` also calls `robiWake.pause()/resume()` only on a
+change of `micOwner`, removing the per-cue notification churn.
+
+**Exec evidence (PORT-SPEC §13).** Every mutating branch of
+`CommandExecutor` now logs an `exec:` row (turn on/off, all, group, scene,
+automation run/enable/disable, brightness), not just turn on/off — a
+spoken confirmation without one is a lie the capture can see.
+
+**Verification.** 508 tests in 29 pure-Dart repo files pass in the harness
+(including 31 capture #17 tests, 29 capture #16 tests, the arbiter and
+feed-guard suites); analyzer reports no errors on the changed files. The
+device behaviour — soft-c `circuit N`, `its ok two` answers, short report,
+answer rounds outliving 30 ms, no SIGSEGV, notification coalescing — needs
+a rebuild and capture #17 on the phone.
