@@ -308,7 +308,7 @@ void main() {
       final r = run('socket two');
       expect(r.decision, Decision.clarify);
       expect(r.devices, ['Socket 2']);
-      expect(r.spoken, 'Socket 2 — on or off?');
+      expect(r.spoken, 'Socket 2 — on, off, or status?');
     });
 
     test('en-062 "hey siri" noise probe -> greeting, no device '

@@ -55,24 +55,24 @@ void main() {
   });
 
   group('ask #2 — "light/socket one" asks me turn on or off', () {
-    test('`socket two` -> "Socket 2 — on or off?" (capture 16:01:59)', () {
+    test('`socket two` -> "Socket 2 — on, off, or status?" (capture 16:01:59)', () {
       final r = robi.parse('socket two');
       expect(r.decision, Decision.clarify);
       expect(r.devices, ['Socket 2']);
-      expect(r.spoken, 'Socket 2 — on or off?');
+      expect(r.spoken, 'Socket 2 — on, off, or status?');
     });
 
-    test('`light five` -> "Light 5 — on or off?"', () {
+    test('`light five` -> "Light 5 — on, off, or status?"', () {
       final r = robi.parse('light five');
       expect(r.decision, Decision.clarify);
-      expect(r.spoken, 'Light 5 — on or off?');
+      expect(r.spoken, 'Light 5 — on, off, or status?');
     });
 
     test('the answer `on` executes — the round the capture kept losing',
         () {
       final a = RobiAssistant(home: capture5Home);
       final q = a.handle('socket two');
-      expect(q.spoken, 'Socket 2 — on or off?');
+      expect(q.spoken, 'Socket 2 — on, off, or status?');
       final on = a.handle('on');
       expect(on.execute, isTrue);
       expect(on.command.action, VoiceAction.turnOn);

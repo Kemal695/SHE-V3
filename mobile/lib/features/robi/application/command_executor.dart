@@ -189,6 +189,9 @@ class CommandExecutor {
     // and a renamed device ("Tv soket", "bedroom light") stays unrecognisable.
     // Groups, scenes, automations and custom command phrases are vocabulary
     // too: the recogniser cannot prefer a name it has never been shown.
+    // The home's device names drive the c18 conversational bias generator
+    // (short answers + questions + commands); the rest is extra vocabulary.
+    setBiasDeviceNames([for (final d in devices) d.label]);
     addBiasPhrases([
       for (final d in devices) ...[d.deviceName, d.label],
       for (final g in groups) g.name,

@@ -39,7 +39,7 @@ void main() {
       s.ask(const PendingClarification(
         devices: ['Light 4'],
         action: VoiceAction.unknown,
-        question: 'Light 4 — on or off?',
+        question: 'Light 4 — on, off, or status?',
       ));
       return s;
     }
@@ -76,7 +76,7 @@ void main() {
       final s = withLight4();
       final r = s.answer('light three');
       expect(r!.decision, Decision.clarify);
-      expect(r.spoken, 'Light 3 — on or off?');
+      expect(r.spoken, 'Light 3 — on, off, or status?');
       expect(s.pending!.devices, ['Light 3']);
     });
 
@@ -84,7 +84,7 @@ void main() {
       final s = withLight4();
       final r = s.answer('but I said light for');
       expect(r!.decision, Decision.clarify);
-      expect(r.spoken, 'Light 4 — on or off?');
+      expect(r.spoken, 'Light 4 — on, off, or status?');
     });
 
     test('`light five on` executes in one step', () {
@@ -110,10 +110,16 @@ void main() {
       expect(withLight4().answer('tell me my home status'), isNull);
     });
 
-    test('noise still re-asks once, then gives up', () {
+    test('noise still re-asks once, then gives up WITH help', () {
+      // c18 (capture #18 18:25:02 `84`): a give-up is a respond with the
+      // ways to say it, never a reject — the round does not die to an
+      // error tone.
       final s = withLight4();
-      expect(s.answer('nightfall'), isNotNull);
-      expect(s.answer('nightfall'), isNull);
+      final reask = s.answer('nightfall');
+      expect(reask?.decision, Decision.clarify);
+      expect(s.isOpen, isTrue);
+      final giveUp = s.answer('nightfall');
+      expect(giveUp?.decision, Decision.respond);
       expect(s.isOpen, isFalse);
     });
   });

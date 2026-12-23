@@ -30,6 +30,7 @@ import '../../l10n/app_localizations.dart';
 import '../device_detail/node_service.dart';
 import '../robi/asr/capture_arbiter.dart';
 import '../robi/data/robi_tts.dart';
+import '../robi/recorder/voice_entry_policy.dart';
 import '../robi/data/voice_diagnostics.dart';
 import '../robi/domain/assistant_intelligence.dart';
 import '../robi/wake/mic_session.dart';
@@ -85,7 +86,10 @@ class _VoiceDockHostState extends ConsumerState<VoiceDockHost> {
 
   @override
   Widget build(BuildContext context) {
-    final hidden = _hiddenRoutes.any((r) => _path == r || _path.startsWith('$r/'));
+    final preAuth = VoiceEntryPolicy.recorderAllowed(_path) ==
+        VoiceEntryDecision.blocked;
+    final hidden = preAuth ||
+        _hiddenRoutes.any((r) => _path == r || _path.startsWith('$r/'));
     return Stack(
       children: [
         Positioned.fill(child: widget.child),

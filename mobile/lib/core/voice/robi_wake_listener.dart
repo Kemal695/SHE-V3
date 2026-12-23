@@ -18,6 +18,7 @@
 // =============================================================================
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemSound, SystemSoundType;
@@ -29,6 +30,7 @@ import '../entitlements/entitlement_service.dart';
 import '../logging/app_logger.dart';
 import '../../features/voice/voice_service.dart';
 import '../../features/robi/application/command_executor.dart';
+import '../../features/robi/recorder/voice_entry_policy.dart';
 import 'robi_wake.dart';
 import '../../features/robi/data/robi_tts.dart';
 import '../../features/robi/data/voice_diagnostics.dart';
@@ -96,6 +98,16 @@ class _RobiWakeListenerState extends ConsumerState<RobiWakeListener> {
     _sub = robiWake.events().listen((e) {
       final now = DateTime.now();
       if (e.event == 'open_voice') {
+        // Capture #18 (PORT-SPEC §16): the recorder/voice feature never
+        // runs on a pre-auth route. The dock is gated by VoiceEntryPolicy;
+        // gate the wake-triggered voice screen here too.
+        final route = ref.read(appRouterProvider).routerDelegate
+            .currentConfiguration.uri.path;
+        if (VoiceEntryPolicy.recorderAllowed(route) ==
+            VoiceEntryDecision.blocked) {
+          VoiceLog.log(jsonEncode(VoiceEntryPolicy.blockedBecause(route)));
+          return;
+        }
         // Native saw us in the foreground: show the voice screen.
         final recent = _lastWakeAt != null &&
             now.difference(_lastWakeAt!) < _duplicateWakeWindow;

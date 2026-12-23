@@ -162,7 +162,7 @@ void main() {
     });
 
     test('"socket seven" asks on or off (12:16:05)', () {
-      expect(fresh().handle('socket seven').spoken, 'Socket 7 — on or off?');
+      expect(fresh().handle('socket seven').spoken, 'Socket 7 — on, off, or status?');
     });
 
     test('"is a light one on" gets the honest gap answer (12:22:46)', () {

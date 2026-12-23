@@ -326,6 +326,14 @@ class RobiAssistant {
       question: command.spoken ?? 'Which one?',
       classWord: classWord,
     ));
+    // Capture #18: while `Socket 4 — on, off, or status?` is open, a
+    // pronoun answer (`is it on`, `turn it on`, `what about it`) must
+    // resolve to the device being asked about. lastDevices is the
+    // pronoun target, so it moves to the pending device when the
+    // question names exactly one.
+    if (devices.length == 1) {
+      lastDevices = List<String>.from(devices);
+    }
   }
 
   /// The spoken answer for a state question, from the assistant's
@@ -482,6 +490,33 @@ class RobiAssistant {
   /// `update my home status` must read the LIVE state, not the snapshot
   /// the assistant had when the sentence started.
   String statusReport() => status.homeStatusReport(_home);
+
+  /// The live state line for one device — the STATUS option of the
+  /// clarification round, for the app that refreshes before speaking
+  /// (capture #18's "update the real time status" contract):
+  ///
+  /// ```dart
+  /// final turn = assistant.handle(transcript);   // status answer
+  /// final fresh = await devices.refresh();
+  /// assistant.syncHome(fresh);
+  /// await ttsRouter.speak(assistant.deviceStateLine(turn.command.devices));
+  /// ```
+  ///
+  /// Falls back to the turn's own spoken line when the devices are
+  /// unknown.
+  String deviceStateLine(List<String> names) {
+    final targets = <Device>[];
+    for (final name in names) {
+      final matches = _home.where((d) => d.name == name);
+      if (matches.isEmpty) return "I don't have a $name.";
+      targets.add(matches.first);
+    }
+    if (targets.length == 1) {
+      return '${targets.first.name} is ${targets.first.isOn ? 'on' : 'off'}.';
+    }
+    final on = targets.where((d) => d.isOn).length;
+    return '${names.length} devices, $on on.';
+  }
 
   static bool _isPowerAction(VoiceAction action) =>
       action == VoiceAction.turnOn ||
