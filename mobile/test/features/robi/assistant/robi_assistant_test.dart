@@ -30,11 +30,13 @@ void main() {
       expect(a.awaitingAnswer, isFalse);
     });
 
-    test('`turn on light` asks which light, then `light two` and `on`', () {
+    test('`turn on light` asks which light, then `light two` EXECUTES', () {
       final a = newAssistant();
       expect(a.handle('turn on light').command.decision, Decision.clarify);
-      expect(a.handle('light two').command.decision, Decision.clarify);
-      final done = a.handle('on');
+      // v10 (capture #17 obs 3): the turn-on is carried — the answer
+      // executes directly instead of re-asking on/off.
+      final done = a.handle('light two');
+      expect(done.execute, isTrue);
       expect(done.command.action, VoiceAction.turnOn);
       expect(done.command.devices, ['Light 2']);
     });

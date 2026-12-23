@@ -35,52 +35,105 @@ const _fillers = {
 /// PR #112 alias families, expressed as token rules (longest first).
 /// Each entry cites the capture row that produced it.
 ///
-/// Capture #17 adds two things, both from the customer's own words:
+/// Capture #17 (cap17_voice.txt, 16:15–16:22) settles the contract the
+/// earlier pins were guessing at: EVERY surface form in the
+/// `its/hes/his/is + ok(ay)` family is the recogniser's rendering of a
+/// QUESTION — "is socket N on?" — and the trailing `on`/`own` is part
+/// of the QUESTION, not a command verb:
 ///
-/// * the recogniser also emits `ok` (not only `okay`) — "is socket 2
-///   on?" came back as `its ok two`;
-/// * the `its/ok` family with NO on/off verb is a QUESTION, not a
-///   command: `its ok two` = "is socket two on?" — so it rewrites to
-///   `is socket two` and the state gets ANSWERED, not asked back.
-///   The verb form stays a command (`it's okay three on` -> `socket
-///   three on` -> turnOn, capture #1 row 3), and the `is`-led form
-///   ALWAYS keeps its question marker (capture #4 rows 1-2 — PR
-///   #114: a question must never execute).
+/// * 16:18:54 `it's okay too on` -> the app EXECUTED turnOn(Socket 2)
+///   while the customer was asking "is socket 2 on?";
+/// * 16:21:46 `he's like three on` -> EXECUTED turnOn(Socket 3) for
+///   "is light 3 on?" — wrong device class AND a question acted on.
+///
+/// The question reading is also the safe one (PR #114: a question
+/// must never execute), and the real command ("socket three on")
+/// transcribes cleanly — capture #17 heard `socket 5`, `socket one`,
+/// `turn on socket` without any garbling. So the whole family now
+/// rewrites to the `is`-question shape, verb or no verb; the
+/// v9 `questionUnlessVerb` toggle is gone.
+///
+/// New families, from the capture #17 rows the customer repeated:
+/// `is nice to` (16:20:57, "is socket 2"), `his life too on` (16:21:04,
+/// "is light 2 on"), `he's like to own` (16:21:10), `he's a light City
+/// on` (16:21:58). And `isnt` -> `is not` for the state dispute
+/// 16:19:41 (`no it's okay too isn't on not on`).
 const _aliasFamilies = <_AliasRule>[
-  // `it's okay three on` (1-3), `it's okay too` (3-23),
-  // `he's okay to` (3-8), `he's okay for` (4-6)
-  _AliasRule(['its', 'okay'], ['socket'], questionUnlessVerb: true),
-  _AliasRule(['its', 'ok'], ['socket'], questionUnlessVerb: true),
-  // PR #114, capture #4 rows 1-2: `is okay Siri (on)` = "is socket
-  // three (on)" — a QUESTION. Rewriting to bare `socket` destroyed
-  // the question marker, so `is X on` shapes fell through to the
-  // device-first command shapes (in the shipped app that executed a
-  // turn-on for a question, 4-2). The `is` is KEPT so the
-  // is-question shape answers instead of acting — with or without a
-  // verb (capture #17: `is ok two` = "is socket two on").
-  _AliasRule(['is', 'okay'], ['is', 'socket']),
-  _AliasRule(['is', 'ok'], ['is', 'socket']),
-  _AliasRule(['hes', 'okay'], ['socket']),
+  // --- QUESTION families: rewrite to `is <class>` and let the
+  //     is-question shape answer the state. These run on utterances
+  //     up to 8 tokens (a garbled question is long); the bare command
+  //     families below stay at 5 — prose protection.
+  _AliasRule(['its', 'okay'], ['is', 'socket'], maxTokens: 8),
+  _AliasRule(['its', 'ok'], ['is', 'socket'], maxTokens: 8),
+  _AliasRule(['is', 'okay'], ['is', 'socket'], maxTokens: 8),
+  _AliasRule(['is', 'ok'], ['is', 'socket'], maxTokens: 8),
+  _AliasRule(['hes', 'okay'], ['is', 'socket'], maxTokens: 8),
+  _AliasRule(['hes', 'ok'], ['is', 'socket'], maxTokens: 8),
+  _AliasRule(['his', 'okay'], ['is', 'socket'], maxTokens: 8),
+  _AliasRule(['his', 'ok'], ['is', 'socket'], maxTokens: 8),
+  _AliasRule(['is', 'nice'], ['is', 'socket'], maxTokens: 8),
+  // `is socket 2 on?` heard as `is that too on` (16:21:23) — `that`
+  // is this recogniser's rendering of the socket sound in the
+  // question position.
+  _AliasRule(['is', 'that'], ['is', 'socket'], maxTokens: 8),
+  // `is light N on` mishears: `he's like to own`, `his life too on`,
+  // `he's a light City on` (filler `a` is stripped before aliases).
+  _AliasRule(['hes', 'like'], ['is', 'light'], maxTokens: 8),
+  _AliasRule(['his', 'like'], ['is', 'light'], maxTokens: 8),
+  _AliasRule(['hes', 'life'], ['is', 'light'], maxTokens: 8),
+  _AliasRule(['his', 'life'], ['is', 'light'], maxTokens: 8),
+  _AliasRule(['hes', 'light'], ['is', 'light'], maxTokens: 8),
+  _AliasRule(['his', 'light'], ['is', 'light'], maxTokens: 8),
+  // State dispute: `isn't` -> `is not` (apostrophe already deleted).
+  _AliasRule(['isnt'], ['is', 'not'], maxTokens: 8),
+
+  // --- BARE command families (no question marker to preserve):
   // `so get three` (1-4), `also get three` (3-2) — `also` is a filler,
   // so the rule sees `get three`.
   _AliasRule(['get'], ['socket']),
   _AliasRule(['cat'], ['socket']),
   // `okay five` (2-8), `it's okay at 5:00` (2-9)
   _AliasRule(['okay'], ['socket']),
+  _AliasRule(['ok'], ['socket']),
 ];
 
 class _AliasRule {
   final List<String> pattern; // token sequence (after s-stripping)
   final List<String> rewrite; // tokens to substitute
 
-  /// True for the `it's ok(ay)` family: when the tokens AFTER the
-  /// pattern carry no on/off verb, the rewrite becomes the QUESTION
-  /// form (`is socket`) instead of the bare class word — capture #17:
-  /// `its ok two` is the customer's "is socket two on?" and must be
-  /// answered, not asked back.
-  final bool questionUnlessVerb;
-  const _AliasRule(this.pattern, this.rewrite, {this.questionUnlessVerb = false});
+  /// Utterance length this rule may fire on. Question families run to
+  /// 8 (garbled questions are long, and they can only ever produce the
+  /// answer-only is-question shape); bare families stay at the
+  /// historical 5 (`cat` in `the cat sat on the mat` stays a cat).
+  final int maxTokens;
+  const _AliasRule(this.pattern, this.rewrite, {this.maxTokens = 5});
 }
+
+/// Words that mark the start of a QUESTION (or of a correction, see
+/// [normalise]). Used by the ANSWER-ROUND guard in clarification.dart
+/// — the WIDE set, deliberately: while a round is open, `its`/`hes`/
+/// `his` (the mishears of `is`) and `tell`/`show`/`give` are all topic
+/// changes, and the safe reading of any of them is "not an answer".
+/// The grammar's own question-FIRST branch uses the NARROW set
+/// ([questionFirstWords]): a raw `hes` that matched no alias is
+/// usually leftover garbage in front of a phonetically rescued
+/// COMMAND (`he's so cute 6 off`, capture #16 12:15:57 — the wide set
+/// here would have turned it into a question and dropped the
+/// turn-off).
+const questionStarters = <String>{
+  'is', 'are', 'was', 'were', 'do', 'does', 'did',
+  'what', 'whats', 'how', 'which', 'tell', 'show', 'give',
+  'isnt', 'its', 'hes', 'his',
+};
+
+/// The grammar's question-first branch: only unambiguous question
+/// words. Contraction mishears reach this branch AFTER an alias
+/// rewrites them to `is`; a raw unmatched `hes`/`its`/`his` falls
+/// through to the command shapes (see [questionStarters]).
+const questionFirstWords = <String>{
+  'is', 'are', 'was', 'were', 'do', 'does', 'did',
+  'what', 'whats', 'how', 'isnt',
+};
 
 /// Normalised utterance: lowercase, punctuation gone, apostrophes
 /// deleted (`it's` -> `its`), PR #112 aliases applied. By default the
@@ -99,12 +152,24 @@ List<String> normalise(String utterance, {bool stripFillers = true}) {
       ? t.split(' ').where((w) => !_fillers.contains(w)).toList()
       : t.split(' ');
 
+  // Correction marker: `no …` / `wait …` opening into a question is
+  // the customer DISPUTING state, not answering a round — capture #17
+  // 16:19:41: `no it's okay too isn't on not on` ("no, socket 2 isn't
+  // on") must reach the question shape, not the answer round.
+  if (tokens.length >= 2 &&
+      const {'no', 'wait', 'well', 'but'}.contains(tokens.first) &&
+      questionStarters.contains(tokens[1])) {
+    tokens = tokens.sublist(1);
+  }
+
   // Alias families: rewrite pattern -> class word, keep the rest.
-  // Applied only to SHORT, command-shaped utterances: `cat` in `the
-  // cat sat on the mat` is a cat, not a socket. Longer utterances
-  // still reach the guarded phonetic layer.
-  if (tokens.length <= 5) {
-    for (final rule in _aliasFamilies) {
+  // Each rule carries its own length gate: question families to 8
+  // (a garbled question is long, and the is-question shape can only
+  // ANSWER), bare command families stay at 5 — `cat` in `the cat sat
+  // on the mat` is a cat, not a socket. Longer utterances still reach
+  // the guarded phonetic layer.
+  for (final rule in _aliasFamilies) {
+    if (tokens.length <= rule.maxTokens) {
       tokens = _applyAlias(tokens, rule);
     }
   }
@@ -123,17 +188,7 @@ List<String> _applyAlias(List<String> tokens, _AliasRule rule) {
       }
     }
     if (hit) {
-      var rewrite = rule.rewrite;
-      if (rule.questionUnlessVerb) {
-        // Capture #17: `its ok two` (no on/off anywhere) is the
-        // customer's "is socket two on?" — keep the question marker
-        // so the is-question shape answers the state. With a verb
-        // (`it's okay three on`) it stays the command shape.
-        final rest = tokens.sublist(i + rule.pattern.length);
-        final hasVerb = rest.any((t) => t == 'on' || t == 'off');
-        if (!hasVerb) rewrite = ['is', 'socket'];
-      }
-      out.addAll(rewrite);
+      out.addAll(rule.rewrite);
       i += rule.pattern.length;
     } else {
       out.add(tokens[i]);
@@ -266,9 +321,13 @@ ParsedCommand parseShapes(
 
   // --- question FIRST: `is <device> (on)?` — capture #3 rows 9, 19,
   //     20, 22 prove the is-question must win over device-first
-  //     (`is TV socket on` is a question, never a turn-on).
-  if (tokens.isNotEmpty &&
-      (tokens[0] == 'is' || tokens[0] == 'whats' || tokens[0] == 'what')) {
+  //     (`is TV socket on` is a question, never a turn-on). The
+  //     starter set widened for capture #17: `are`/`was`/`do`/`does`
+  //     questions and the `is not` state dispute reach the same
+  //     answer-only shape — but ONLY the unambiguous question words
+  //     (a raw `hes`/`its` that matched no alias is usually garbage in
+  //     front of a rescued COMMAND, not a question).
+  if (tokens.isNotEmpty && questionFirstWords.contains(tokens.first)) {
     final d = _findDeviceFrom(home, tokens, 1);
     if (d != null) {
       // Capture #16 (12:17:29): `it's okay to 7` — after the alias the
@@ -307,7 +366,14 @@ ParsedCommand parseShapes(
           }
           // Capture #7: `turn on light` executed all 15 lights. A big
           // class with no `all` is a question, not a command.
-          return _clarifyGroup(home, after);
+          //
+          // Capture #17 16:18:12→16:18:19 (the customer's observation 3,
+          // "not working properly"): the question was asked, the
+          // customer answered `socket five`, and the app asked
+          // "Socket 5 — on or off?" — the TURN-ON they had already said
+          // was dropped. The clarify now CARRIES the action, so the
+          // answer round executes instead of re-asking.
+          return _clarifyGroup(home, after, on: on);
         }
         final d = _findDeviceFrom(home, after, 0);
         if (d != null) {
@@ -362,7 +428,7 @@ ParsedCommand parseShapes(
             layer: 'grammar',
           );
         }
-        return _clarifyGroup(home, after);
+        return _clarifyGroup(home, after, on: tokens[i] == 'on');
       }
     }
   }
@@ -561,11 +627,17 @@ bool _groupIsUnambiguous(List<Device> home, List<String> tokens) {
   return _classMembers(home, tokens).length == 1;
 }
 
-ParsedCommand _clarifyGroup(List<Device> home, List<String> tokens) {
+ParsedCommand _clarifyGroup(List<Device> home, List<String> tokens,
+    {required bool on}) {
   final members = _classMembers(home, tokens);
   final cls = _classWord(home, tokens);
   return ParsedCommand(
-    action: VoiceAction.unknown,
+    // Capture #17 (observation 3): the action the customer already
+    // spoke (`turn on socket`) must SURVIVE the question. The
+    // assistant stores it in the pending round, and the answer
+    // `socket five` executes `Socket 5 on.` directly instead of
+    // asking "on or off?" a second time.
+    action: on ? VoiceAction.turnOn : VoiceAction.turnOff,
     devices: members,
     decision: Decision.clarify,
     confidence: 0.80,

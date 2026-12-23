@@ -16,7 +16,10 @@ void main() {
     test('the verb form clarifies', () {
       final r = parse('turn on light');
       expect(r.decision, Decision.clarify);
-      expect(r.action, VoiceAction.unknown);
+      // v10 (capture #17 obs 3): the turn-on is carried into the
+      // pending round — `light two` now executes instead of
+      // re-asking on/off.
+      expect(r.action, VoiceAction.turnOn);
       expect(r.devices, hasLength(15));
       expect(r.spoken, contains('Which light'));
       expect(r.spoken, contains('all lights'));
@@ -53,7 +56,9 @@ void main() {
         'socket/light"', () {
       final r = parse('turn on socket');
       expect(r.decision, Decision.clarify);
-      expect(r.action, VoiceAction.unknown);
+      // v10 (capture #17 obs 3): the clarify CARRIES the turn-on so
+      // the answer round executes instead of re-asking on/off.
+      expect(r.action, VoiceAction.turnOn);
       expect(r.devices, hasLength(7));
       expect(r.spoken, contains('Which socket'));
     });

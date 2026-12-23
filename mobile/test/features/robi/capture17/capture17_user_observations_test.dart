@@ -18,7 +18,7 @@
 /// layers: the phonetic/alias fixes for #4 and the short report #5.
 library;
 
-import 'package:she_mobile/features/robi/robi_assistant_v9.dart';
+import 'package:she_mobile/features/robi/robi_assistant_v10.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// The 24-device home exactly as the phone saw it in capture #16:
@@ -119,33 +119,45 @@ void main() {
       expect(done.spoken, 'Socket 3 on.');
     });
 
-    test('"97" in an open which-socket round picks Socket 7 (12:16:54)', () {
+    test('"97" in an open which-socket round EXECUTES (12:16:54)', () {
+      // v10: the `turn on` the customer already said is carried by the
+      // round — capture #17 16:18:12→16:18:19 proved the v9 drop: the
+      // answer `socket 5` got "Socket 5 — on or off?" instead of the
+      // turn-on. The garbled `97` now resolves to Socket 7 AND
+      // executes the pending action.
       final a = fresh();
       a.handle('turn on socket'); // -> Which socket?
       final t = a.handle('97');
+      expect(t.execute, isTrue);
+      expect(t.command.action, VoiceAction.turnOn);
       expect(t.command.devices, ['Socket 7']);
-      expect(t.spoken, 'Socket 7 — on or off?');
+      expect(t.spoken, 'Socket 7 on.');
     });
 
-    test('a single-digit answer is unaffected: "seven" picks Socket 7', () {
+    test('a single-digit answer executes the carried action: "seven"', () {
       final a = fresh();
       a.handle('turn on socket');
-      expect(a.handle('seven').command.devices, ['Socket 7']);
+      final t = a.handle('seven');
+      expect(t.execute, isTrue);
+      expect(t.command.devices, ['Socket 7']);
     });
   });
 
   group('observation 3 — bare class asks WHICH', () {
-    test('"turn on light" asks which light', () {
+    test('"turn on light" asks which light, and the answer EXECUTES', () {
       final t = fresh().handle('turn on light');
       expect(t.command.decision, Decision.clarify);
       expect(t.spoken, 'Which light? Say "all lights" for every one, '
           'or one of Light 2 to Light 16.');
-      // And the answer round completes.
+      // v10 (capture #17 16:18:12→19): the turn-on is carried — the
+      // answer round executes instead of re-asking on/off.
       final a = fresh();
       a.handle('turn on light');
       final done = a.handle('light three');
-      expect(done.spoken, 'Light 3 — on or off?');
-      expect(a.handle('on').command.devices, ['Light 3']);
+      expect(done.execute, isTrue);
+      expect(done.command.action, VoiceAction.turnOn);
+      expect(done.command.devices, ['Light 3']);
+      expect(done.spoken, 'Light 3 on.');
     });
 
     test('"turn on socket" asks which socket', () {
@@ -177,10 +189,22 @@ void main() {
       expect(fresh().handle('is ok two').spoken, 'Socket 2 is off.');
     });
 
-    test("the verb form stays a command: 'it's okay three on'", () {
+    test("the verb form is a QUESTION now: 'it's okay three on'", () {
+      // RE-PINNED for v10. v9 kept `it's okay three on` as a command
+      // (capture #1 row 3) on the theory that the trailing `on` was a
+      // verb. Capture #17 settled it the other way, twice:
+      // 16:18:54 `it's okay too on` EXECUTED turnOn(Socket 2) while
+      // the customer asked "is socket 2 on?", and 16:21:46
+      // `he's like three on` EXECUTED turnOn(Socket 3) for "is light
+      // 3 on?" — wrong class and a question acted on. The trailing
+      // on/own is part of the question; the real command
+      // ("socket three on") transcribes cleanly (capture #17 heard
+      // `socket 5`, `socket one` perfectly). PR #114's rule wins: a
+      // question must never execute.
       final t = fresh().handle("it's okay three on");
-      expect(t.command.action, VoiceAction.turnOn);
+      expect(t.command.action, VoiceAction.queryState);
       expect(t.command.devices, ['Socket 3']);
+      expect(t.spoken, 'Socket 3 is off.');
     });
 
     test("'circuitry'/'circuit three' resolve to the socket class", () {

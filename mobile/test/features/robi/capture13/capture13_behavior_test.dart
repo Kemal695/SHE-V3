@@ -233,10 +233,16 @@ void main() {
       expect(r.devices, ['Socket 2']);
     });
 
-    // 16:00:49 — "socket three on" heard as "it's okay too on".
-    test('"it\'s okay too on" -> turnOn', () {
+    // 16:00:49 — "is socket two on" heard as "it's okay too on".
+    // RE-PINNED v10: capture #17 16:18:54 proved this surface is a
+    // QUESTION — the same transcript EXECUTED turnOn(Socket 2) while
+    // the customer asked "is socket 2 on?". The trailing `on` belongs
+    // to the question; the command form ("socket two on") transcribes
+    // cleanly (capture #17 heard `socket 5`, `socket one` perfectly).
+    test('"it\'s okay too on" -> the Socket 2 state question', () {
       final r = robi.parse("it's okay too on");
-      expect(r.action, VoiceAction.turnOn);
+      expect(r.action, VoiceAction.queryState);
+      expect(r.devices, ['Socket 2']);
     });
   });
 

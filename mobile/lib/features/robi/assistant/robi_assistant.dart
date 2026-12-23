@@ -202,7 +202,13 @@ class RobiAssistant {
           command.spoken == null) {
         final stateAnswer = _stateAnswer(command);
         if (stateAnswer != null) {
-          clarifications.clear();
+          // v10 (capture #17): answering an interjected state question
+          // does NOT close an open round. The question guard in the
+          // clarification session already counted the miss — the
+          // customer asked "is socket 2 on?" mid-round, gets their
+          // answer, and their pending on/off question is still live
+          // for the bare `on` that follows. The round retires on its
+          // own after the second miss.
           return AssistantTurn(
             command: ParsedCommand(
               action: command.action,
@@ -250,16 +256,27 @@ class RobiAssistant {
     }
 
     if (command.decision == Decision.execute ||
-        command.decision == Decision.respond) {
+        (command.decision == Decision.respond &&
+            _isPowerAction(command.action))) {
+      // v10: only a command that ACTED (or was idempotently answered
+      // as already-in-state) retires an open round. A question, a
+      // report, a conversational reply — those are interjections; the
+      // clarification session's own miss counter decides when the
+      // round dies (capture #17: the round died at every question and
+      // the customer's answer then landed on nothing).
       clarifications.clear();
     }
 
-    // A rejected utterance gets one helpful hint per session: a premium
-    // assistant says what it CAN do, not only that it failed.
+    // A rejected utterance gets one helpful hint per session — SHORT:
+    // capture #17, 16:16:45, the customer's own ask ("update me in
+    // short and precise way") applies to the failure line too. The
+    // v6 line pitched every capability ("I can switch lights and
+    // sockets, or tell you what's on. Try 'turn on socket two'.") —
+    // two sentences at the exact moment the customer least wants
+    // them. One example is enough.
     if (command.decision == Decision.reject && !_hintSpoken) {
       _hintSpoken = true;
-      const hint = " I can switch lights and sockets, or tell you what's on. "
-          "Try 'turn on socket two'.";
+      const hint = " Try 'turn on socket two'.";
       return AssistantTurn(
         command: ParsedCommand(
           action: command.action,

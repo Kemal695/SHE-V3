@@ -30,6 +30,7 @@ library;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:she_mobile/features/robi/nlu_v4/model.dart';
 import 'package:she_mobile/features/robi/nlu_v4/nlu.dart';
+import 'fixtures.dart';
 
 /// What the shipped (PR #115) app's legacy parser did with each
 /// capture #5 utterance, per the capture log. `null` = returned

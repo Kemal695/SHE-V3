@@ -31,6 +31,7 @@ library;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:she_mobile/features/robi/nlu_v4/model.dart';
 import 'package:she_mobile/features/robi/nlu_v4/nlu.dart';
+import 'fixtures.dart';
 
 /// What the shipped (pre-#114) app's legacy parser did with each
 /// capture #4 utterance, per the capture log. `null` = returned
@@ -150,11 +151,13 @@ void main() {
       expect(r.layer, 'grammar');
     });
 
-    test('4-3..4-6 bare socket attempts: its-forms ANSWER, hes-form asks',
+    test('4-3..4-6 bare socket attempts: the whole okay family ANSWERS',
         () {
-      // Capture #17: `it's okay ...` (no verb) = "is socket two on?"
-      // — answered. `he's okay for` keeps the on/off ask (the hes
-      // family is a device pick in the captures, not a question).
+      // Capture #17: the `it's/he's okay ...` family is "is socket N
+      // on?" — answered, verb or no verb. v9 kept the hes-form as an
+      // on/off ask; capture #17 16:18:54/16:21:46 executed the verb
+      // forms as turn-ons while the customer asked questions, so v10
+      // folds the hes family into the question reading too.
       expect(run("it's okay to").devices, ['Socket 2']);
       expect(run("it's okay to own").devices, ['Socket 2']);
       expect(run("it's okay too").devices, ['Socket 2']);
@@ -163,11 +166,11 @@ void main() {
         "it's okay to",
         "it's okay to own",
         "it's okay too",
+        "he's okay for",
       ]) {
         expect(run(h).action, VoiceAction.queryState, reason: h);
         expect(run(h).decision, Decision.execute, reason: h);
       }
-      expect(run("he's okay for").decision, Decision.clarify);
     });
 
     test('4-7 "is Socket to on" -> legacy answer kept (no regression)',
@@ -214,18 +217,24 @@ void main() {
       expect(r.spoken, contains('Which one'));
     });
 
-    test('4-14 "turn on socket" -> v4 asks which socket (capture #13 '
-        'contract — the legacy group execution is gone)', () {
+    test('4-14 "turn on socket" -> v4 asks which socket, action kept '
+        '(capture #13 contract + capture #17 obs 3)', () {
       final r = run('turn on socket');
       expect(r.decision, Decision.clarify);
+      expect(r.action, VoiceAction.turnOn,
+          reason: 'v10: the round carries the turn-on so the answer '
+              'executes instead of re-asking on/off');
       expect(r.spoken, contains('Which socket'));
     });
 
-    test('4-15 heavy distortion -> Socket 3 question', () {
+    test('4-15 heavy distortion -> the Socket 3 state is answered', () {
+      // v10: the leading `no` before a question starter is a
+      // correction marker (capture #17 16:19:41) — "no, is socket
+      // three on?" reaches the question shape.
       final r = run("no it's okay three it's okay");
-      expect(r.decision, Decision.clarify);
+      expect(r.decision, Decision.execute);
+      expect(r.action, VoiceAction.queryState);
       expect(r.devices, ['Socket 3']);
-      expect(r.viaPhoneticRescue, isTrue);
     });
 
     test('4-16 no match -> still an honest reject', () {

@@ -13,7 +13,7 @@
 ///   every answer round killed by the double-start race.
 library;
 
-import 'package:she_mobile/features/robi/robi_assistant_v9.dart';
+import 'package:she_mobile/features/robi/robi_assistant_v10.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// The 24-device home exactly as the phone saw it (the status report
@@ -204,8 +204,11 @@ void main() {
           reason: 'the question outranks the window');
       // The answer — "socket seven", heard as "flight 7" — now resolves
       // INSIDE the round: the pending class is sockets, ordinal 7.
+      // v10: the round also carries the turn-on, so the answer
+      // EXECUTES instead of re-asking "on or off?" (capture #17 obs 3).
       final a = s.onUtterance('flight 7');
-      expect(a.spoken, 'Socket 7 — on or off?');
+      expect(a.spoken, 'Socket 7 on.');
+      expect(a.execute, isTrue);
     });
 
     test('a second timeout with no answer finally ends', () {

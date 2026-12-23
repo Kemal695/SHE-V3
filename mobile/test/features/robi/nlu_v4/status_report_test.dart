@@ -5,6 +5,7 @@ library;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:she_mobile/features/robi/nlu_v4/model.dart';
 import 'package:she_mobile/features/robi/nlu_v4/status_report.dart';
+import 'fixtures.dart';
 
 void main() {
   final home = capture3Home; // Socket 3 on, rest off

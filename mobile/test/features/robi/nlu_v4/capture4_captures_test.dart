@@ -16,6 +16,7 @@ library;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:she_mobile/features/robi/nlu_v4/model.dart';
 import 'package:she_mobile/features/robi/nlu_v4/nlu.dart';
+import 'fixtures.dart';
 
 void main() {
   final robi = RobiNluV4(capture4Home);
@@ -66,20 +67,21 @@ void main() {
     //
     // Capture #17 re-pins these as QUESTIONS — the customer's own
     // words: "the voice assistant translates 'is socket 2 on?' into
-    // 'its ok two'". A no-verb `it's okay <number>` rewrites to
-    // `is socket <number>` and the state is ANSWERED, not asked back.
-    // (The verb form `it's okay three on` stays a command — corpus
-    // row 1-3; the `he's okay` family keeps the on/off ask — 4-6.)
+    // 'its ok two'". The `it's/he's okay <number>` family rewrites to
+    // `is socket <number>` and the state is ANSWERED, not asked back —
+    // v10 removed the verb/no-verb distinction entirely (capture #17
+    // 16:18:54 executed the verb form as a turn-on while the customer
+    // asked a question; corpus row 1-3's re-pin has the evidence).
     row("4-3", "it's okay to", VoiceAction.queryState, Decision.execute,
         ['Socket 2']);
     row('4-4', "it's okay to own", VoiceAction.queryState, Decision.execute,
         ['Socket 2']);
     row('4-5', "it's okay too", VoiceAction.queryState, Decision.execute,
         ['Socket 2']);
-    // "he's okay for" = "socket four" — `for` -> 4 is the capture-4
-    // number confusion. The shipped app already asked this; the
-    // reference package now does too.
-    row('4-6', "he's okay for", VoiceAction.unknown, Decision.clarify,
+    // "he's okay for" = "is socket four on?" — `for` -> 4 is the
+    // capture-4 number confusion; v10 answers the question like the
+    // rest of the family.
+    row('4-6', "he's okay for", VoiceAction.queryState, Decision.execute,
         ['Socket 4']);
 
     // 20:21 — the status cluster. Rows 8-12 were hijacked by the
@@ -108,15 +110,18 @@ void main() {
     // Capture #13: the customer asked for the bare class to be a
     // question ("when I say turn on light/socket I want it to ask me
     // which socket/light") — the group execution the row used to pin
-    // is the behaviour the customer reported as an error.
-    row('4-14', 'turn on socket', VoiceAction.unknown, Decision.clarify,
+    // is the behaviour the customer reported as an error. v10: the
+    // clarify carries the turn-on (capture #17 obs 3).
+    row('4-14', 'turn on socket', VoiceAction.turnOn, Decision.clarify,
         ['Socket 1', 'Socket 2', 'Socket 3', 'Socket 4']);
 
-    // "no it's okay three it's okay" = "no — socket three ... socket
-    // (three)": heavy distortion, but the sound window + the number
-    // word resolve Socket 3, and a bare device asks on/off.
-    row('4-15', "no it's okay three it's okay", VoiceAction.unknown,
-        Decision.clarify, ['Socket 3']);
+    // "no it's okay three it's okay" = "no — is socket three on?":
+    // heavy distortion. v10: the leading `no` before a question
+    // starter is a correction/dispute marker (capture #17 16:19:41),
+    // so the question shape survives and Socket 3's state is
+    // ANSWERED.
+    row('4-15', "no it's okay three it's okay", VoiceAction.queryState,
+        Decision.execute, ['Socket 3']);
 
     // Row 16: `(no match)` — nothing to parse; correctly refused.
 
