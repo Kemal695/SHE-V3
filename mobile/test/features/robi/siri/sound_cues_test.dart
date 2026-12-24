@@ -9,6 +9,7 @@ void main() {
     expect(SiriCue.values.map((c) => c.name), [
       'wakeChime',
       'listenStart',
+      'awaitAnswer',
       'listenEnd',
       'sessionEnd',
       'speechCancelled',

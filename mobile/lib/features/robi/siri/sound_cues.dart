@@ -24,6 +24,25 @@ enum SiriCue {
   /// soft tone — quieter than the wake chime.
   listenStart,
 
+  /// v11 (capture #20): a clarification question just finished and the
+  /// ANSWER round is live — the mic is open, speak now. A soft rising
+  /// tone, distinct from [listenStart] so captures can tell the two
+  /// re-listens apart.
+  ///
+  /// Capture #20 (cap20_voice.txt, 13:07:49.692): after "Light 2 — on,
+  /// off, or status?" the app opened NO microphone for 7.6 seconds —
+  /// the customer's spoken answer died in a dead mic, and the flow only
+  /// survived because they woke the assistant again. Ten clarify prompts
+  /// in the capture, nine dead mics (the one exception, 13:08:41, was a
+  /// recogniser that started with no cue row at all). The v10 contract
+  /// muted the [listenStart] cue while a round was open, which removed
+  /// the ONE signal the app uses to re-open the mic. This cue replaces
+  /// the mute: on [awaitAnswer] the app must
+  /// `arbiter.request(CaptureOwner.answer)` and `startListening()`
+  /// IMMEDIATELY — the capture-#16 double-start race is the arbiter's
+  /// job (a second request is suppressed), not the mute's.
+  awaitAnswer,
+
   /// The assistant stopped listening and is thinking. The classic
   /// falling two-tone.
   listenEnd,

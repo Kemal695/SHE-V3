@@ -49,6 +49,12 @@ class SiriRuntime {
   /// saying the wake word. Cleared by that surface when it goes away.
   void Function()? onFollowUpListen;
 
+  /// v11 (capture #20 dead-mic fix): called when a clarification question
+  /// finishes speaking and emits [SiriCue.awaitAnswer]. The surface opens
+  /// `CaptureOwner.answer` immediately — the arbiter settles any double
+  /// start, so the cue is never muted (PORT-SPEC §§7, 10).
+  void Function()? onAwaitAnswer;
+
   Timer? _followUpTimer;
   Timer? _speechTimer;
 
@@ -65,6 +71,9 @@ class SiriRuntime {
         SiriCueEvent(cue: cue, phase: reaction.phase.name).toJson(),
       ));
       _playCue(cue);
+      // v11: the answer round ANNOUNCES itself; the surface re-opens the
+      // mic on this cue rather than trusting a mute + hidden timer.
+      if (cue == SiriCue.awaitAnswer) onAwaitAnswer?.call();
     }
 
     // Capture #13: one mic owner at a time. The wake spotter must be paused
@@ -164,6 +173,13 @@ class SiriRuntime {
       case SiriCue.listenStart:
         unawaited(SystemSound.play(SystemSoundType.click));
         HapticFeedback.selectionClick();
+      case SiriCue.awaitAnswer:
+        // v11 (capture #20 dead-mic fix): the answer round announces
+        // itself with a distinct rising cue so the surface opens
+        // CaptureOwner.answer at once. The double-start race is the
+        // arbiter's job, not the mute's (PORT-SPEC §§7, 10).
+        unawaited(SystemSound.play(SystemSoundType.click));
+        HapticFeedback.mediumImpact();
       case SiriCue.listenEnd:
         unawaited(SystemSound.play(SystemSoundType.click));
         HapticFeedback.lightImpact();

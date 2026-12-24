@@ -528,9 +528,25 @@ class RobiAssistant {
   String _confirmation(ParsedCommand command) {
     switch (command.action) {
       case VoiceAction.turnOn:
-        return '${command.devices.first} on.';
       case VoiceAction.turnOff:
-        return '${command.devices.first} off.';
+        // v11 (capture #20: "I can't turn on and off two devices at
+        // once"): a list command confirms every target in one short
+        // line — `Socket 2 and Light 3 on.` — in the order the
+        // customer SAID them; a long list falls back to the sorted
+        // natural preview ("Light 2 to Light 4").
+        final on = command.action == VoiceAction.turnOn;
+        final names = command.devices;
+        final String list;
+        if (names.length == 1) {
+          list = names.first;
+        } else if (names.length <= 3) {
+          list =
+              '${names.sublist(0, names.length - 1).join(', ')} '
+              'and ${names.last}';
+        } else {
+          list = spokenList(names);
+        }
+        return '$list ${on ? 'on' : 'off'}.';
       // Capture #16: this `default` arm is where `is Socket 3` became
       // "Done." — a state question must never confirm a switch. The
       // interception in `handle` answers it earlier; this arm is the

@@ -196,7 +196,16 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
         unawaited(_startListening(pushToTalk: false, owner: CaptureOwner.followUp));
       }
     };
-    ref.read(siriRuntimeProvider).onFollowUpListen = _followUpListen;
+    final siri = ref.read(siriRuntimeProvider);
+    siri.onFollowUpListen = _followUpListen;
+    // v11 (capture #20 dead-mic fix): awaitAnswer is the cue that opens
+    // the answer capture (CaptureOwner.answer). The arbiter suppresses
+    // any duplicate start, so this cue is never muted.
+    siri.onAwaitAnswer = () {
+      if (mounted && !_listening) {
+        unawaited(_startListening(pushToTalk: false, keepQuestion: true));
+      }
+    };
     WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrap());
   }
 
@@ -206,6 +215,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
     if (identical(siri.onFollowUpListen, _followUpListen)) {
       siri.onFollowUpListen = null;
     }
+    siri.onAwaitAnswer = null;
     _followUpListen = null;
     siri.end();
     _sessionWatchdog?.cancel();
@@ -762,13 +772,12 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
     // question. speak() reports completion to the session, which opens the
     // window and calls the mic callback installed in initState.
     if (result.message.isNotEmpty) {
-      if (awaiting) {
-        // The open clarification keeps its existing answer timer; the Siri
-        // session is still in `speaking`, so no follow-up window competes.
-        unawaited(RobiTts.instance.speak(result.message));
-      } else {
-        unawaited(ref.read(siriRuntimeProvider).speak(result.message));
-      }
+      // v11 (capture #20 dead-mic fix): speak EVERY line through the Siri
+      // runtime. When a clarification question finishes, `finishSpeech()`
+      // emits `awaitAnswer` and `onAwaitAnswer` opens CaptureOwner.answer
+      // immediately — no muted cue, no dead mic. `_listenForAnswer()` stays
+      // as a bounded fallback timer (the arbiter suppresses any duplicate).
+      unawaited(ref.read(siriRuntimeProvider).speak(result.message));
     }
     if (awaiting) _listenForAnswer();
   }

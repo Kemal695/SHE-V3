@@ -245,6 +245,97 @@ List<String> _applyAlias(List<String> tokens, _AliasRule rule) {
   return null;
 }
 
+/// The number words that are NOT recogniser confusables. `to`, `too`,
+/// `for`, `sweet`, `siri` in [numberConfsions] are the recogniser's
+/// rendering of a number in a QUESTION surface — the capture-#16
+/// trailing-instance correction owns those, so the elided list rule
+/// below must not (capture #16 12:17:29: `socket to 7` is Socket 7,
+/// never [Socket 2, Socket 7]).
+const _plainNumberWords = <String>{
+  'zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven',
+  'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen',
+  'fifteen', 'sixteen',
+};
+
+bool _isPlainNumber(String t) =>
+    _plainNumberWords.contains(t) || RegExp(r'^\d+$').hasMatch(t);
+
+/// v11 (capture #20's third complaint): resolve a LIST of devices —
+/// `turn on socket two and light three`, `lights two and four`,
+/// `socket two light three` (the grammar strips `and`, so the walker
+/// treats consecutive device mentions as a list, with or without the
+/// separator).
+///
+/// Rules, in order:
+/// * a full device mention (`socket three`, `bedroom light`) continues
+///   the list — `and` skips if present (the phonetic layer keeps it);
+/// * a PLAIN number word after a class+number device is the ELIDED
+///   form — `socket two and four` -> [Socket 2, Socket 4]. Only when
+///   the previous number was itself a plain number word: a confusable
+///   (`to`, `for`) means the capture-#16 trailing-digit correction
+///   owns the tail, not the list;
+/// * anything else ends the list.
+///
+/// Returns the devices in mention order (deduplicated) and how many
+/// tokens were consumed, or null when [start] does not name a device.
+({List<Device> devices, int consumed})? resolveDeviceList(
+    List<Device> home, List<String> tokens, int start) {
+  final first = resolveExact(home, tokens, start);
+  if (first == null) return null;
+  final devices = <Device>[first.device];
+  var end = start + first.consumed;
+  var prevNumberToken = first.consumed == 2 ? tokens[start + 1] : null;
+
+  while (end < tokens.length) {
+    var j = end;
+    // An optional separator between members.
+    if (const {'and', 'also', 'plus', 'with'}.contains(tokens[j])) {
+      j++;
+      if (j >= tokens.length) break;
+    }
+    final next = resolveExact(home, tokens, j);
+    if (next != null) {
+      if (!devices.any((d) => d.name == next.device.name)) {
+        devices.add(next.device);
+      }
+      end = j + next.consumed;
+      prevNumberToken = next.consumed == 2 ? tokens[j + 1] : null;
+      continue;
+    }
+    // The elided form — a plain number word after a class+number
+    // device continues the list (`socket two and four`, `socket two
+    // four` — the grammar strips `and`, so the separator may be
+    // gone). Gated on the PREVIOUS number being a plain number word:
+    // a confusable (`to`, `for`) means the capture-#16 trailing-digit
+    // correction owns the tail, not the list.
+    final n = numberFor(tokens[j]);
+    if (n != null &&
+        prevNumberToken != null &&
+        _isPlainNumber(prevNumberToken) &&
+        _isPlainNumber(tokens[j])) {
+      final cls = _singularize(devices.last.nameTokens.first);
+      Device? picked;
+      for (final d in home) {
+        final w = d.nameTokens;
+        if (w.length == 2 && w[0] == cls && int.tryParse(w[1]) == n) {
+          picked = d;
+          break;
+        }
+      }
+      if (picked != null) {
+        if (!devices.any((d) => d.name == picked!.name)) {
+          devices.add(picked);
+        }
+        end = j + 1;
+        prevNumberToken = tokens[j];
+        continue;
+      }
+    }
+    break;
+  }
+  return (devices: devices, consumed: end - start);
+}
+
 /// Spoken numbers 0-100 (`fifty` -> 50, `seventy five` -> 75).
 int? parseSpokenNumber(String a, [String? b]) {
   const units = {
@@ -337,6 +428,19 @@ ParsedCommand parseShapes(
   if (tokens.isNotEmpty && questionFirstWords.contains(tokens.first)) {
     final d = _findDeviceFrom(home, tokens, 1);
     if (d != null) {
+      // v11: `is socket two and light three on` — the question list.
+      // Both states are answered, never executed (PR #114).
+      final list = resolveDeviceList(home, tokens, d.at);
+      if (list != null && list.devices.length > 1) {
+        return ParsedCommand(
+          action: VoiceAction.queryState,
+          devices: list.devices.map((x) => x.name).toList(),
+          decision: Decision.execute,
+          confidence: viaPhonetic ? 0.75 : 0.90,
+          layer: viaPhonetic ? 'phonetic' : 'grammar',
+          viaPhoneticRescue: tag,
+        );
+      }
       // Capture #16 (12:17:29): `it's okay to 7` — after the alias the
       // question shape resolved `socket to` (Socket 2) and threw away
       // the trailing SEVEN the customer said. A trailing digit beats
@@ -385,6 +489,19 @@ ParsedCommand parseShapes(
         }
         final d = _findDeviceFrom(home, after, 0);
         if (d != null) {
+          // v11 (capture #20's "I can't turn on and off two devices at
+          // once"): `turn on socket two and light three` is a LIST.
+          final list = resolveDeviceList(home, after, d.at);
+          if (list != null && list.devices.length > 1) {
+            return ParsedCommand(
+              action: on ? VoiceAction.turnOn : VoiceAction.turnOff,
+              devices: list.devices.map((x) => x.name).toList(),
+              decision: Decision.execute,
+              confidence: conf,
+              layer: viaPhonetic ? 'phonetic' : 'grammar',
+              viaPhoneticRescue: tag,
+            );
+          }
           // Capture #16: a trailing digit beats the alias's number.
           final target = _trailingInstanceAfter(
               home, d.device, after.sublist(d.at + d.consumed));
@@ -407,6 +524,18 @@ ParsedCommand parseShapes(
     final rest = tokens.sublist(d0.at + d0.consumed);
     if (rest.contains('on') || rest.contains('off')) {
       final on = rest.contains('on');
+      // v11: `socket two and light three on` — the device-first list.
+      final list = resolveDeviceList(home, tokens, d0.at);
+      if (list != null && list.devices.length > 1) {
+        return ParsedCommand(
+          action: on ? VoiceAction.turnOn : VoiceAction.turnOff,
+          devices: list.devices.map((x) => x.name).toList(),
+          decision: Decision.execute,
+          confidence: conf,
+          layer: viaPhonetic ? 'phonetic' : 'grammar',
+          viaPhoneticRescue: tag,
+        );
+      }
       // Capture #16: a trailing digit beats the alias's number.
       final target =
           _trailingInstanceAfter(home, d0.device, rest);

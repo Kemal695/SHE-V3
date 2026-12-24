@@ -318,18 +318,22 @@ class SiriSession {
     if (_phase == SiriPhase.speaking) {
       _phase = SiriPhase.followUp;
       _windowExpiresAt = _now().add(followUpWindow);
-      // Capture #16 (12:21:23.191–.226): when the line just spoken was
-      // a clarification question, the answer round opens its own
-      // capture; a `listenStart` cue here made the app start a second
-      // one, the refused start killed the answer capture 30 ms in,
-      // and every headless answer round of the session was lost. No
-      // cue while an answer is awaited — the answer round owns the
-      // mic (see CaptureArbiter: followUp is suppressed while the
-      // answer round is open).
+      // v11 (capture #20, 13:07:49.692 — "Light 2 — on, off, or
+      // status?" followed by 7.6 s of dead mic): the v10 contract
+      // muted the listenStart cue while an answer was awaited and
+      // trusted the app to open the answer round on its own. The
+      // deployed app keys its re-listen on the cue, so the round
+      // never opened — ten clarify prompts, nine answers lost. The
+      // cue now ANNOUNCES the answer round (see [SiriCue.awaitAnswer]):
+      // the app opens CaptureOwner.answer at once, and the capture-#16
+      // double-start race is settled by the arbiter (a junior request
+      // is suppressed), not by muting the signal.
       final awaiting = assistant.awaitingAnswer;
       return SiriReaction(
         phase: SiriPhase.followUp,
-        cues: awaiting ? const [] : const [SiriCue.listenStart],
+        cues: awaiting
+            ? const [SiriCue.awaitAnswer]
+            : const [SiriCue.listenStart],
         layer: 'siri',
       );
     }
@@ -452,6 +456,14 @@ class SiriSession {
     if (turn.command.action == VoiceAction.queryState ||
         turn.command.action == VoiceAction.refreshHome) {
       _reportContext = true;
+    }
+    // v11: every NEW question the assistant asks arms a fresh window
+    // extension. v10 budgeted one extension per SESSION, so the second
+    // clarify in a long conversation hit the 8 s expiry with the round
+    // still open — capture #20's re-wake storms made this the common
+    // case, not the edge.
+    if (turn.command.decision == Decision.clarify) {
+      _answerExtensions = 0;
     }
     return SiriReaction(
       phase: SiriPhase.speaking,
