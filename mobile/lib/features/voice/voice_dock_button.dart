@@ -27,6 +27,7 @@ import '../../core/entitlements/entitlement_service.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import '../../core/voice/robi_wake.dart';
 import '../../l10n/app_localizations.dart';
+import '../../routing/app_router.dart';
 import '../device_detail/node_service.dart';
 import '../robi/asr/capture_arbiter.dart';
 import '../robi/data/robi_tts.dart';
@@ -64,17 +65,23 @@ class _VoiceDockHostState extends ConsumerState<VoiceDockHost> {
   GoRouter? _router;
   String _path = '/';
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _router ??= GoRouter.maybeOf(context)
-      ?..routerDelegate.addListener(_onRouteChange);
-    _onRouteChange();
+  static String _pathOf(GoRouter router) {
+    final p = router.routerDelegate.currentConfiguration.uri.path;
+    return p.isEmpty ? '/' : p;
+  }
+
+  void _syncRouter(GoRouter router) {
+    if (identical(router, _router)) return;
+    _router?.routerDelegate.removeListener(_onRouteChange);
+    _router = router;
+    router.routerDelegate.addListener(_onRouteChange);
+    _path = _pathOf(router);
   }
 
   void _onRouteChange() {
-    final uri = _router?.routerDelegate.currentConfiguration.uri;
-    final p = uri?.path ?? '/';
+    final router = _router;
+    if (router == null || !mounted) return;
+    final p = _pathOf(router);
     if (p != _path) setState(() => _path = p);
   }
 
@@ -86,6 +93,12 @@ class _VoiceDockHostState extends ConsumerState<VoiceDockHost> {
 
   @override
   Widget build(BuildContext context) {
+    // v11.2 (customer report): `GoRouter.maybeOf(context)` is ALWAYS null
+    // here — VoiceDockHost sits in MaterialApp.router's `builder`, ABOVE the
+    // Router's InheritedGoRouter — so `_path` stayed '/' forever and the dock
+    // was never hidden: the mic icon showed on the login and onboarding pages
+    // too. Read the app's own router provider instead.
+    _syncRouter(ref.watch(appRouterProvider));
     final preAuth = VoiceEntryPolicy.recorderAllowed(_path) ==
         VoiceEntryDecision.blocked;
     final hidden = preAuth ||

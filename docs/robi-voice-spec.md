@@ -1266,3 +1266,34 @@ Timeouts #2 and #4 hit `asrErrorPromptAfter` and spoke the line.
   recogniser error (`asrError == null`) or a silent error code is a
   `WakeOutcome.miss` — sensitivity ladder only, no "audio dropped" line;
   a timeout that follows a real error code keeps the fault classification.
+
+### 17.21 Capture #23 follow-ups — "all lights/sockets" never switched, dock visible pre-auth
+
+**1. Whole-class group commands said "On: N devices." and switched nothing.**
+Capture #23 19:52:03 `turn on all light` → "On: 15 devices.", 19:52:11
+`turn on all socket` → "On: 7 devices." — both `stage: execute 0ms`, no
+`exec:` row. The v4 assistant returns `VoiceAction.turnOnGroup` with the
+resolved members in `devices` and NO named `deviceGroup`; the executor's
+group branch required `deviceGroup` and rejected with "I didn't catch which
+group.", and `handle_utterance` replaced the rejection with the
+assistant's spoken count — so the customer heard the count and nothing
+switched.
+- `application/command_executor.dart`: `turnOnGroup` / `turnOffGroup`
+  with `deviceGroup == null` act on `intent.devices` through the same
+  offline-tolerant `sendOrQueue` loop as a single target (Power param per
+  device, snapshot patched, params invalidated when WS is up, `exec:` row
+  `class target(s) sent=… queued=…`). Named user groups keep the group
+  path.
+
+**2. The mic dock was never hidden on login / onboarding.**
+`VoiceDockHost` read the current route with `GoRouter.maybeOf(context)` —
+but the dock sits in `MaterialApp.router`'s `builder`, ABOVE the Router's
+`InheritedGoRouter`, so `maybeOf` was always null, `_path` stayed `'/'`,
+and the `_hiddenRoutes` / `VoiceEntryPolicy` gate never matched: the mic
+icon showed on `/login`, `/onboarding` and `/splash` too.
+- `features/voice/voice_dock_button.dart`: read the router from
+  `appRouterProvider` (the same instance the app routes with), attach the
+  delegate listener, and derive the path from
+  `currentConfiguration.uri.path` (`''` → `'/'`). The dock now hides on
+  `/login`, `/register`, `/onboarding`, `/splash`, `/provisioning`,
+  `/voice*` and any pre-auth prefix.

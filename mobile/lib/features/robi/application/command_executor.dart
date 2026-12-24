@@ -444,32 +444,40 @@ class CommandExecutor {
       case VoiceAction.turnOnGroup:
       case VoiceAction.turnOffGroup:
         final g = intent.deviceGroup;
-        if (g == null) {
-          return CommandResult(
-            status: CommandStatus.rejected,
-            intent: intent,
-            message: "I didn't catch which group.",
-          );
-        }
         final groupOn = intent.action == VoiceAction.turnOnGroup;
         // Resolve the group's member device ids against the home's devices so
         // each one takes the same offline-tolerant send the master button uses.
+        //
+        // v11.2 (capture #23 19:52:03 / 19:52:11): `turn on all light` /
+        // `turn on all socket` arrive from the v4 assistant as a CLASS group
+        // action with the resolved members in `intent.devices` and NO named
+        // `deviceGroup`. The executor rejected them ("I didn't catch which
+        // group.") while the assistant's spoken line still said "On: 15
+        // devices." — the customer heard the count and NOTHING switched.
+        // With no named group, act on the resolved devices.
         final members = <VoiceDevice>[];
-        for (final id in g.deviceIds) {
-          for (final d in ctx.devices) {
-            if (d.deviceId == id) {
-              members.add(d);
-              break;
+        if (g != null) {
+          for (final id in g.deviceIds) {
+            for (final d in ctx.devices) {
+              if (d.deviceId == id) {
+                members.add(d);
+                break;
+              }
             }
           }
+        } else {
+          members.addAll(intent.devices);
         }
         if (members.isEmpty) {
           return CommandResult(
             status: CommandStatus.rejected,
             intent: intent,
-            message: 'No devices in ${g.name}.',
+            message: g != null
+                ? 'No devices in ${g.name}.'
+                : "I didn't catch which devices.",
           );
         }
+        final wsUp = ref.read(wsConnectedProvider);
         var groupSent = 0;
         var groupQueued = 0;
         for (final d in members) {
@@ -487,18 +495,25 @@ class CommandExecutor {
           } else {
             groupSent++;
           }
+          if (wsUp) {
+            ref.invalidate(
+                nodeDeviceParamsProvider('${d.nodeId}|${d.deviceId}'));
+          }
         }
         await patchDeviceSnapshotPower(homeId, {
           for (final d in members) '${d.nodeId}|${d.deviceId}': groupOn,
         });
-        VoiceLog.log('exec: ${groupOn ? 'On' : 'Off'} group ${g.name} '
+        VoiceLog.log('exec: ${groupOn ? 'On' : 'Off'} '
+            '${g != null ? 'group ${g.name}' : 'class'} '
             'target(s) sent=$groupSent queued=$groupQueued');
         return CommandResult(
           status: groupSent > 0 ? CommandStatus.sent : CommandStatus.queued,
           intent: intent,
-          message: '${groupOn ? 'On' : 'Off'}: ${g.name}'
-              '${groupSent > 0 ? ' ($groupSent)' : ''}'
-              '${groupQueued > 0 ? ' · $groupQueued queued' : ''}',
+          message: g != null
+              ? '${groupOn ? 'On' : 'Off'}: ${g.name}'
+                  '${groupSent > 0 ? ' ($groupSent)' : ''}'
+                  '${groupQueued > 0 ? ' · $groupQueued queued' : ''}'
+              : '${groupOn ? 'On' : 'Off'}: ${members.length} devices.',
         );
 
       case VoiceAction.runAutomation:
