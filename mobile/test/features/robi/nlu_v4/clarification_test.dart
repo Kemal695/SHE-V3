@@ -172,9 +172,11 @@ void main() {
         action: VoiceAction.unknown,
         question: 'Socket 2 — on, off, or status?',
       ));
-      expect(s.answer('nightfall')?.decision, Decision.clarify);
+      // `banana` is pure noise (the old token `nightfall` became a
+      // REAL answer in capture #21 — `Nightfall` = "light four").
+      expect(s.answer('banana')?.decision, Decision.clarify);
       expect(s.isOpen, isTrue);
-      final giveUp = s.answer('nightfall');
+      final giveUp = s.answer('banana');
       expect(giveUp?.decision, Decision.respond);
       expect(giveUp?.spoken, contains("'Socket 2 on'"));
       expect(s.isOpen, isFalse);

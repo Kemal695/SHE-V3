@@ -288,9 +288,16 @@ bool _isPlainNumber(String t) =>
 
   while (end < tokens.length) {
     var j = end;
-    // An optional separator between members.
-    if (const {'and', 'also', 'plus', 'with'}.contains(tokens[j])) {
+    // An optional separator between members. v11 (capture #21
+    // 16:29:31): `turn off light 15 in the light 7` — `and the`
+    // heard as `in the`. `the` is a filler (already gone in the
+    // grammar's tokens), `in` is not, so both join the separator
+    // set. The continuation still needs a REAL device after the
+    // separator, so `turn on light 15 in the kitchen` still ends
+    // the list at the light — only a mention may continue a list.
+    if (const {'and', 'also', 'plus', 'with', 'in'}.contains(tokens[j])) {
       j++;
+      if (j < tokens.length && tokens[j] == 'the') j++;
       if (j >= tokens.length) break;
     }
     final next = resolveExact(home, tokens, j);

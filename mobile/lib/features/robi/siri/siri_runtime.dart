@@ -144,7 +144,14 @@ class SiriRuntime {
   /// session. An estimated timer opens the follow-up window promptly on this
   /// device, where the engine's completion callback is unreliable; the real
   /// completion is still handled as a no-op guard.
-  Future<void> speak(String text) async {
+  ///
+  /// [awaiting] marks the line as a clarification question when the surface
+  /// handled the turn itself (the screen path goes through `handleSiri`, not
+  /// a [SiriSession] turn). v11.1 (capture #21 16:28:34): the session is not
+  /// in `speaking`, so `onSpeechFinished` carries no cue — the answer round
+  /// is announced here instead, and the surface opens `CaptureOwner.answer`
+  /// at once in SCREEN mode too.
+  Future<void> speak(String text, {bool awaiting = false}) async {
     if (text.trim().isEmpty) {
       finishSpeech();
       return;
@@ -153,13 +160,27 @@ class SiriRuntime {
     final estimate = Duration(
       milliseconds: (900 + text.length * 55).clamp(1200, 6000).toInt(),
     );
-    _speechTimer = Timer(estimate, finishSpeech);
+    var finished = false;
+    void done() {
+      if (finished) return;
+      finished = true;
+      final r = finishSpeech();
+      if (awaiting && !r.cues.contains(SiriCue.awaitAnswer)) {
+        react(const SiriReaction(
+          phase: SiriPhase.followUp,
+          cues: [SiriCue.awaitAnswer],
+          layer: 'siri',
+        ));
+      }
+    }
+
+    _speechTimer = Timer(estimate, done);
     try {
       await RobiTts.instance.speak(text);
     } finally {
       _speechTimer?.cancel();
       _speechTimer = null;
-      finishSpeech();
+      done();
     }
   }
 

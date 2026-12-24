@@ -119,9 +119,9 @@ class ClarificationSession {
     // RAW tokens: lowercase, punctuation gone — nothing else. The
     // accent aliases (`its okay` -> `is socket`) run in normalise();
     // scanning them here is how capture #18's answers were eaten.
-    final raw = _rawTokens(utterance);
+    final raw = _expandSquishes(_rawTokens(utterance));
     if (raw.isEmpty) return null;
-    final norm = normalise(utterance);
+    final norm = _expandSquishes(normalise(utterance));
     if (norm.isEmpty) return null;
 
     // 0. A pending GROUP confirmation answers with yes / no — capture
@@ -389,8 +389,7 @@ class ClarificationSession {
     if (questionStarters.contains(norm.first)) {
       final named = _deviceTarget(norm);
       if (named == null || !p.devices.contains(named)) {
-        clear();
-        return null;
+        return _interjection();
       }
     }
 
@@ -513,6 +512,42 @@ class ClarificationSession {
 
   // --- helpers ----------------------------------------------------------
 
+  /// v11 (capture #21): in a short answer breath the recogniser GLUES
+  /// words it cannot segment. The deployed build's own rows:
+  ///
+  /// * 16:28:41 — `online 15` is `on light 15`: the `on` welded to
+  ///   `line`. The deployed clarification layer re-asked "Light 15 —
+  ///   on, off, or status?" and the customer had to say the whole
+  ///   command again.
+  /// * 16:34:12 — `Nightfall` is `light four` in one word. The round
+  ///   re-asked and the customer gave up ("Never mind").
+  ///
+  /// The answer vocabulary is tiny, so a CLOSED squish table is safe
+  /// here — and only here, inside an open round: none of these words
+  /// occurs in a command surface. `line` itself is dropped from
+  /// `online` on purpose: the pending number carries the target, the
+  /// `on` carries the action, and a stray `line` cannot be mistaken
+  /// for a number (numberFor has no such confusion).
+  static const Map<String, List<String>> _answerSquishes = {
+    'online': ['on'],
+    'offline': ['off'],
+    'nightfall': ['night', 'four'],
+  };
+
+  List<String> _expandSquishes(List<String> tokens) {
+    if (!tokens.any(_answerSquishes.containsKey)) return tokens;
+    final out = <String>[];
+    for (final t in tokens) {
+      final sq = _answerSquishes[t];
+      if (sq == null) {
+        out.add(t);
+      } else {
+        out.addAll(sq);
+      }
+    }
+    return out;
+  }
+
   ParsedCommand _execute(String device, VoiceAction action) {
     clear();
     return ParsedCommand(
@@ -610,6 +645,10 @@ class ClarificationSession {
   /// right before speaking for the real-time read).
   ParsedCommand _stateAnswer(String device) {
     clear();
+    return _stateCommand(device);
+  }
+
+  ParsedCommand _stateCommand(String device) {
     final matches = home.where((d) => d.name == device).toList();
     final line = matches.isEmpty
         ? "I don't have a $device."

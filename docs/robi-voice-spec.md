@@ -1149,3 +1149,67 @@ rows + 15 multi-device rows; 4 legacy cue/wording/interjection pins
 re-pinned with the capture #20 reason); analyzer clean on changed files.
 Capture #21 must show an `awaitAnswer` cue after every clarify line, a
 capture opening within ~1 s, and completed two-device chains.
+
+### 17.19 Assistant v11.1 — capture #21: the answer round finally completes
+
+The customer recorded capture #21 on the v11 build (16:26–16:35, 37
+utterances, 23 execute / 15 clarify / 10 respond, 0 crashes, 518 bias
+phrases). The v11 dead-mic fix verified in **headless** mode: background
+wake detected (`wake: native says background — running headless`), clarify
+reply spoke, `SiriCue.awaitAnswer` fired and `CaptureOwner.answer` opened
+the mic by itself (16:32:10). Multi-device lists executed (`Light 3 + Light
+4`, `Light 15 + Light 7`). Three chain breaks remained:
+
+- 16:28:41 — `light 15` asked `Light 15 — on, off, or status?`; the answer
+  `on light 15` came back GLUED as `online 15` and the round re-asked.
+- 16:29:31 — `turn off light 15 in the light 7` (`and the` heard as
+  `in the`) executed `[Light 7]` only; Light 15 was silently dropped.
+- 16:34:12 — `turn on light` → `Which light?` → `Nightfall` (`light four`
+  in one word) re-asked and the customer gave up.
+
+Ported from the updated `robi-assistant-v11` package onto the c18/v11
+master (only the capture #21 deltas; package-lineage reverts ignored):
+
+**Glued answers (answer-round only).**
+- `nlu_v4/clarification.dart`: closed `_answerSquishes` table expands
+  inside an open round — `online` → `on`, `offline` → `off`, `nightfall`
+  → `night + four` — applied to both the raw and normalised tokens before
+  any round branch. `online 15` → `Light 15 on.`; `Nightfall` in a
+  Which-light round → `Light 4 on.`. Outside a round the table never runs,
+  so no command surface changes. `nightfall` became a real answer, so the
+  two legacy noise-word tests now use `banana`.
+
+**Glued list connector.**
+- `nlu_v4/grammar.dart`: `in` joins the list separators (`and`, `also`,
+  `plus`, `with`) and a following `the` is skipped — `light 15 in the
+  light 7` → `Light 15 and Light 7 off.` A continuation still requires a
+  real device (`in the kitchen` ends the list at the light).
+
+**Wrong-class interjection in a which-one round.**
+- `nlu_v4/clarification.dart`: a question naming a device outside the
+  pending candidates (`he's like three on` during `Which socket?`) is an
+  interjection (costs a miss, round survives) instead of clearing the
+  round. The c18 contract stays: a state question about the PENDING device
+  in an `on, off, or status?` round answers the state and closes the round;
+  bare `status` closes the round.
+
+**Screen-mode `awaitAnswer` (capture #21 16:28:34).**
+- `siri/siri_runtime.dart` + `voice_screen.dart`: the screen path answers
+  through `handleSiri`, so the `SiriSession` never saw a clarify turn and
+  `onSpeechFinished` carried no cue (the whole capture had one `awaitAnswer`
+  row, from headless). `speak(text, awaiting: true)` now announces the
+  answer round itself when the session reaction has no `awaitAnswer` —
+  `react()` logs the cue and fires `onAwaitAnswer` → `_startListening(
+  keepQuestion: true)` (`CaptureOwner.answer`) at speech finish, in screen
+  mode too.
+
+**Verification.** 37 pure-Dart repo test files pass (20 new capture #21
+chain rows in `test/features/robi/capture21/capture21_chains_test.dart`;
+the same-device guard-rail row re-pinned to the c18 close-round contract);
+analyzer clean on changed files.
+
+**Capture #22 — what to measure on the phone.** An `awaitAnswer` cue row
+after every clarify line in SCREEN mode too (capture #21 16:28:34 had only
+`listenEnd`), `online 15` → `Light 15 on.`, `Nightfall` → `Light 4 on.`,
+`turn off light 15 in the light 7` → both off, and a capture opening within
+~1 s of the clarify TTS in both modes.
