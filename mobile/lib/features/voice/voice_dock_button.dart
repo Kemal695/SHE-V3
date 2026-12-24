@@ -347,11 +347,20 @@ class _DockLayerState extends ConsumerState<_DockLayer> {
         homeId: homeId,
         latinDeviceTokens: !service.transcriptIsAmharic,
       );
-      _say(result.intent.isUnknown
-          ? assistantFallback(transcript: transcript)
-          : result.message);
-      if (!result.intent.isUnknown && result.message.isNotEmpty) {
-        unawaited(ref.read(siriRuntimeProvider).speak(result.message));
+      // Capture #22: a clarification question arrives with an UNKNOWN intent
+      // (`action: VoiceAction.unknown`) and `awaitingAnswer: true`. The dock
+      // read `intent.isUnknown` as a parse failure: it showed the fallback
+      // line and spoke NOTHING, so the question ("Socket 4 — on, off, or
+      // status?") was never heard and the answer round never opened (zero
+      // `awaitAnswer` cues in the whole capture). A question is a message
+      // like any other: speak it and announce the answer round.
+      final awaiting = result.awaitingAnswer;
+      final speakable = awaiting || !result.intent.isUnknown;
+      final line =
+          speakable ? result.message : assistantFallback(transcript: transcript);
+      _say(line);
+      if (speakable && line.isNotEmpty) {
+        unawaited(ref.read(siriRuntimeProvider).speak(line, awaiting: awaiting));
       }
     } catch (e) {
       _say('Command failed: $e', error: true);

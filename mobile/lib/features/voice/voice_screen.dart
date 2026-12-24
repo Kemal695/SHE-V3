@@ -25,6 +25,7 @@ import '../../core/entitlements/entitlement_service.dart';
 import '../../core/voice/robi_wake.dart';
 import '../robi/application/command_executor.dart';
 import '../robi/application/handle_utterance.dart' show UtteranceOutcome;
+import '../robi/asr/asr_session.dart';
 import '../robi/asr/capture_arbiter.dart';
 import '../robi/data/robi_tts.dart';
 import '../robi/domain/command_nlu.dart';
@@ -151,6 +152,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
   /// screen can log an `asr_error` event and speak the fallback line instead
   /// of leaving the user with nothing.
   String? _lastAsrError;
+  int? _lastAsrErrorCode;
 
   /// Spoken recovery line when a capture ends without a transcript.
   static const String _asrFallbackLine =
@@ -359,6 +361,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
       }
       _releasePending = false;
       _lastAsrError = null;
+      _lastAsrErrorCode = null;
       _wakeSession = !pushToTalk;
       // A finger on the mic is a fresh intent to speak: the echo allowance from
       // a previous wake session must not carry over.
@@ -517,6 +520,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
         onError: (message, code) {
           if (!mounted) return;
           _lastAsrError = '$message (${code ?? '?'})';
+          _lastAsrErrorCode = code;
           VoiceLog.log('asr_error: $_lastAsrError');
           VoiceDiagnostics.traceError('asr_error', _lastAsrError!);
         },
@@ -571,9 +575,12 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
               // Capture #16: a capture the APP ended (stop / cancel) is an
               // ownership fault, not a hearing fault — the ladder must not
               // raise sensitivity or count a miss for it.
+              // Capture #22: a `no-match` / `speechTimeout` window is a
+              // silent miss, never "the audio dropped".
+              final silent = isSilentAsrError(_lastAsrErrorCode);
               final outcome = service.lastCaptureEndedByApp
                   ? WakeOutcome.killed
-                  : _lastAsrError != null
+                  : _lastAsrError != null && !silent
                       ? WakeOutcome.asrError
                       : WakeOutcome.miss;
               final decision = await _recordWakeFailure(outcome);
@@ -591,9 +598,10 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
             if (_wakeSession &&
                 !_userStopped &&
                 _wakeRetries < _maxWakeRetries) {
-              unawaited(_relisten(_lastAsrError == null
-                  ? 'nothing heard'
-                  : 'asr error: $_lastAsrError'));
+              unawaited(_relisten(
+                  _lastAsrError == null || isSilentAsrError(_lastAsrErrorCode)
+                      ? 'nothing heard'
+                      : 'asr error: $_lastAsrError'));
               return;
             }
             final line = _userStopped

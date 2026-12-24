@@ -6,6 +6,7 @@
 library;
 
 import 'package:she_mobile/features/robi/asr/asr_session.dart';
+import 'package:she_mobile/features/robi/wake/wake_policy.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -207,6 +208,34 @@ void main() {
         'call': 'none',
         'reason': contains('already ended'),
       });
+    });
+  });
+
+  group('silent capture classification (capture #22)', () {
+    test('no-match and speechTimeout are silence, not audio faults', () {
+      expect(isSilentAsrError(7), isTrue, reason: 'noMatch');
+      expect(isSilentAsrError(6), isTrue, reason: 'speechTimeout');
+      expect(isSilentAsrError(5), isFalse, reason: 'client — a real fault');
+      expect(isSilentAsrError(3), isFalse, reason: 'audio');
+      expect(isSilentAsrError(null), isFalse);
+    });
+
+    test('a silent window is a miss: never the audio-dropped prompt', () {
+      // Capture #22 19:01:55 `client (5)` then 19:02:00 `no-match (7)`:
+      // the ladder counted the empty capture as a SECOND recogniser error
+      // and spoke "I heard you, but the audio dropped. Please say it
+      // again." to a customer who had not spoken yet. The empty window is
+      // a MISS — no prompt, no audio-session restart, error counter reset.
+      final policy = WakePolicy();
+      final first = policy.onAttempt(WakeOutcome.asrError);
+      expect(first.spokenPrompt, isNull);
+      expect(policy.consecutiveAsrErrors, 1);
+
+      final d = policy.onAttempt(WakeOutcome.miss);
+      expect(d.spokenPrompt, isNull);
+      expect(d.spokenPrompt, isNot(WakePolicy.asrErrorPrompt));
+      expect(d.restartAudioSession, isFalse);
+      expect(policy.consecutiveAsrErrors, 0);
     });
   });
 }
