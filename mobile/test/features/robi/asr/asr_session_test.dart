@@ -237,5 +237,23 @@ void main() {
       expect(d.restartAudioSession, isFalse);
       expect(policy.consecutiveAsrErrors, 0);
     });
+
+    test('a silent watchdog window is a miss: never the audio-dropped line', () {
+      // Capture #23 (19:49:53 → 19:51:55, four headless watchdog timeouts
+      // with NO recogniser callback): the watchdog recorded each timeout as
+      // asrError, so #2 and #4 spoke "I heard you, but the audio dropped."
+      // A silent timeout is a MISS — the ladder may raise sensitivity and
+      // say "I'm here. Say Robi again." after repeated misses, but it never
+      // speaks the audio-dropped line and the asrError counter stays zero.
+      final policy = WakePolicy();
+      final d1 = policy.onAttempt(WakeOutcome.miss);
+      final d2 = policy.onAttempt(WakeOutcome.miss);
+      final d3 = policy.onAttempt(WakeOutcome.miss);
+      for (final d in [d1, d2, d3]) {
+        expect(d.spokenPrompt, isNot(WakePolicy.asrErrorPrompt));
+      }
+      expect(d3.spokenPrompt, WakePolicy.missPrompt);
+      expect(policy.consecutiveAsrErrors, 0);
+    });
   });
 }

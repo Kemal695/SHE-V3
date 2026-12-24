@@ -300,13 +300,19 @@ class _RobiWakeListenerState extends ConsumerState<RobiWakeListener> {
         handled = true;
         VoiceLog.log('headless: watchdog fired — no result');
         await service.cancel(owner: captureOwner);
-        // A timeout is a recogniser fault, not a hearing fault (PORT-SPEC
-        // §1.3): record asrError, restart the audio session and apply the
-        // policy's prompt when it has one.
+        // Capture #23 (19:49:53 → 19:50:11, four times): a background wake
+        // where the customer said nothing after "Hey Robi" produces NO
+        // recogniser callback at all — the 18 s watchdog is the only end.
+        // Recording it as asrError made the second silent wake speak "I
+        // heard you, but the audio dropped." A watchdog with no error is a
+        // silent window: a MISS (sensitivity ladder, no "audio dropped"
+        // line). A watchdog that follows a real error code keeps the fault
+        // classification.
         String? prompt;
         if (!forAnswer) {
-          final decision =
-              await RobiWakeController.instance.record(WakeOutcome.asrError);
+          final silent = asrError == null || isSilentAsrError(asrErrorCode);
+          final decision = await RobiWakeController.instance
+              .record(silent ? WakeOutcome.miss : WakeOutcome.asrError);
           if (decision.restartAudioSession) {
             VoiceLog.log('wake: restarting audio session');
             await service.restartAudioSession();
