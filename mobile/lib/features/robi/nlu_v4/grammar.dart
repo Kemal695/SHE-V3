@@ -476,7 +476,7 @@ ParsedCommand parseShapes(
           if (_groupIsUnambiguous(home, after)) {
             return ParsedCommand(
               action: on ? VoiceAction.turnOnGroup : VoiceAction.turnOffGroup,
-              devices: _classMembers(home, after),
+              devices: classGroupMembers(home, _classWord(home, after)),
               decision: Decision.execute,
               confidence: 0.85,
               layer: 'grammar',
@@ -587,7 +587,7 @@ ParsedCommand parseShapes(
           return ParsedCommand(
             action:
                 tokens[i] == 'on' ? VoiceAction.turnOnGroup : VoiceAction.turnOffGroup,
-            devices: _classMembers(home, after),
+            devices: classGroupMembers(home, _classWord(home, after)),
             decision: Decision.execute,
             confidence: 0.85,
             layer: 'grammar',
@@ -818,6 +818,32 @@ String _classWord(List<Device> home, List<String> tokens) => tokens
     .map(_singularize)
     .where((w) => w != 'all' && w != 'every')
     .first;
+
+/// All members of a class for a GROUP command (`turn on all sockets`).
+///
+/// Capture #24 (20:21:27 `turn on all socket` → 7 targets, `Tv soket`
+/// skipped; customer: "when I say turn on/off all socket the assistant
+/// skips Tv soket"): class membership matched only the FIRST word of the
+/// name (`socket …`). A member named with a modifier (`bedroom light`) or
+/// with the class word spelled as it sounds (`Tv soket` — `soket` is `skt`,
+/// the same phonetic key as `socket`) was left out while the assistant
+/// said "all". Group execution (and an `all` answer in a round) uses this
+/// wider membership; the "Which one?" option list keeps the numbered range.
+List<String> classGroupMembers(List<Device> home, String cls) {
+  final targetKey = phoneticKey(cls);
+  final members = <String>[];
+  for (final d in home) {
+    for (final w in d.nameTokens) {
+      if (RegExp(r'^\d+$').hasMatch(w)) continue;
+      final s = _singularize(w);
+      if (s == cls || (w.length >= 4 && phoneticKey(w) == targetKey)) {
+        members.add(d.name);
+        break;
+      }
+    }
+  }
+  return members.isNotEmpty ? members : _classMembers(home, [cls]);
+}
 
 List<String> _classMembers(List<Device> home, List<String> tokens) {
   final cls = tokens

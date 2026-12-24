@@ -1297,3 +1297,35 @@ icon showed on `/login`, `/onboarding` and `/splash` too.
   `currentConfiguration.uri.path` (`''` → `'/'`). The dock now hides on
   `/login`, `/register`, `/onboarding`, `/splash`, `/provisioning`,
   `/voice*` and any pre-auth prefix.
+
+### 17.22 Capture #24 — the socket class includes `Tv soket`
+
+Capture #24 (20:20–20:30, 25 utterances, 0 crashes, 0 "audio dropped"
+prompts, 11 `awaitAnswer` cues) confirmed whole-class execution works
+(`exec: On class target(s) sent=7` on `turn on all socket`). One class
+membership defect remained — the customer: *"when I say turn on/off all
+socket the assistant skips Tv soket"*. Class membership matched only the
+FIRST word of a device name, so `Tv soket` (`soket`, class word second)
+never belonged to `socket` and `bedroom light` never belonged to `light`.
+And at 20:25:20, with `Which light?` open, the customer's
+`turn on all socket` switched **15 lights** (`sent=15`): an `all` answer in
+a round ignored the class named in the answer and used the round's class.
+
+- `nlu_v4/grammar.dart`: `classGroupMembers(home, cls)` — a device belongs
+  to a group class when a non-number name token is the class word OR its
+  phonetic key matches (`soket` = `skt` = `socket`). Both group-execute
+  branches use it: `turn on/off all socket` → **8 sockets** (Socket 2–8 +
+  `Tv soket`), `turn on/off all light(s)` → **16 lights** (Light 2–16 +
+  `bedroom light`). The "Which one?" option list keeps the numbered range
+  (`Socket 2 to Socket 8`).
+- `nlu_v4/clarification.dart`: `_allTarget` returns `classGroupMembers` for
+  the round's class (or the class named in the answer). In a which-one
+  round, `all <otherClass>` (named in the RAW tokens — `okay 7` normalises
+  to `socket 7` and must NOT read as a mind change) is handled as a class
+  change: an explicit on/off word switches THAT class's members; no on/off
+  word returns the utterance as a new topic instead of guessing.
+- Tests: new `capture24/capture24_class_test.dart` (6 rows); legacy size
+  pins for executed groups re-pinned with the capture #24 reason
+  (`turn on all sockets` 7→8, `all lights` 15→16 in capture7/capture13/
+  capture18/clarification tests, `turn off all sockets` list in
+  safety_test).

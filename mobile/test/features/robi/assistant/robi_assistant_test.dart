@@ -153,7 +153,8 @@ void main() {
     test('a group execution counts the devices', () {
       final a = newAssistant();
       final r = a.handle('turn on all lights');
-      expect(r.spoken, 'On: 15 devices.');
+      // capture #24: `all lights` includes `Bedroom light` (16, not 15).
+      expect(r.spoken, 'On: 16 devices.');
     });
   });
 

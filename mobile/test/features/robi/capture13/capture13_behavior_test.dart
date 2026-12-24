@@ -38,7 +38,9 @@ void main() {
       final r = robi.parse('turn on all sockets');
       expect(r.decision, Decision.execute);
       expect(r.action, VoiceAction.turnOnGroup);
-      expect(r.devices, hasLength(7));
+      // capture #24: the whole class includes `Tv soket` (8, not 7).
+      expect(r.devices, hasLength(8));
+      expect(r.devices, contains('Tv soket'));
     });
 
     test('a class with exactly one member executes — asking "which one?" '

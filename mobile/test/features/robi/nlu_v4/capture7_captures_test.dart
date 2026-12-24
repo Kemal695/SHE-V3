@@ -34,7 +34,8 @@ void main() {
       final r = parse('turn on all lights');
       expect(r.decision, Decision.execute);
       expect(r.action, VoiceAction.turnOnGroup);
-      expect(r.devices, hasLength(15));
+      // capture #24: the whole class includes `Bedroom light` (16, not 15).
+      expect(r.devices, hasLength(16));
     });
 
     test('a numbered light still executes', () {

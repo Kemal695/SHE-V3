@@ -221,7 +221,8 @@ void main() {
       a.handle('turn on light');
       final r = a.handle('all lights');
       expect(r.command.action, VoiceAction.turnOnGroup);
-      expect(r.command.devices, hasLength(15));
+      // capture #24: `all` includes the named light too (16, not 15).
+      expect(r.command.devices, hasLength(16));
     });
 
     test('`light one` names the gap (18:24:48, kept)', () {

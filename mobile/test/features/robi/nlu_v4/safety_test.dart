@@ -67,7 +67,8 @@ void main() {
     test('turn off all sockets (plural class)', () {
       final r = robi.parse('turn off all sockets');
       expect(r.action, VoiceAction.turnOffGroup);
-      expect(r.devices, ['Socket 1', 'Socket 2', 'Socket 3']);
+      // capture #24: the socket class includes `Tv soket` (`soket` = socket).
+      expect(r.devices, ['Socket 1', 'Socket 2', 'Socket 3', 'Tv soket']);
     });
 
     test('switch off every socket', () {
