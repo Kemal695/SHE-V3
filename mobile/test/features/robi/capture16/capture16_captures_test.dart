@@ -266,17 +266,20 @@ void main() {
           reason: 'listenStart made the app kill its own capture');
     });
 
-    test('TTS-finished after a question emits no listenStart (12:21:23.191)',
+    test('TTS-finished after a question emits awaitAnswer (v11 / capture #20)',
         () {
+      // v11 reversed the v10 mute: the double-start race is now the
+      // arbiter's job (a suppressed junior request never kills the live
+      // capture), so the answer round ANNOUNCES itself with awaitAnswer
+      // and the app opens CaptureOwner.answer on that cue. That fixed
+      // capture #20's nine dead mics.
       final s = SiriSession(assistant: fresh());
       s.onWake();
       final q = s.onUtterance('turn on socket');
       expect(q.command!.decision, Decision.clarify);
       final r = s.onSpeechFinished();
       expect(r.phase, SiriPhase.followUp);
-      expect(r.cues, isEmpty,
-          reason: 'the answer round owns the capture; a second '
-              'startListening killed it 30 ms in');
+      expect(r.cues, [SiriCue.awaitAnswer]);
     });
 
     test('TTS-finished after a statement still re-opens the window', () {

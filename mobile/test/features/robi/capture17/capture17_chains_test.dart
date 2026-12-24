@@ -263,7 +263,10 @@ void main() {
         for (var i = 2; i <= 8; i++) 'Socket $i',
         for (var i = 2; i <= 16; i++) 'Light $i',
       ];
-      final phrases = robiBiasPhrases(deviceNames: names);
+      // v11 raised the default budget to 512 (the deployed app already
+      // runs 518); pass the v10 48 budget explicitly to pin the original
+      // priority ordering.
+      final phrases = robiBiasPhrases(deviceNames: names, max: 48);
       expect(phrases.length, 48);
       expect(phrases.first, 'is socket two on',
           reason: 'the question form has top priority');
@@ -286,7 +289,8 @@ void main() {
     });
 
     test('the list is deduplicated and capped', () {
-      final phrases = robiBiasPhrases(deviceNames: ['Socket 2', 'Socket 2']);
+      final phrases =
+          robiBiasPhrases(deviceNames: ['Socket 2', 'Socket 2'], max: 48);
       expect(phrases.length, phrases.toSet().length);
       expect(phrases.length, lessThanOrEqualTo(48));
     });

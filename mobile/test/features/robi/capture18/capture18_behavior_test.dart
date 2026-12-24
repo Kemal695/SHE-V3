@@ -100,14 +100,18 @@ void main() {
       expect(a.awaitingAnswer, isFalse);
     });
 
-    test('a question about ANOTHER device is a new topic (round '
-        'closed, question answered)', () {
+    test('a question about ANOTHER device is an interjection (answered, '
+        'round survives one miss)', () {
+      // v11 (capture #20 13:08:10): a question mid-round is answered
+      // but costs a miss rather than killing the round — the bare
+      // answer still completes it. The second interjection retires it.
       final a = fresh();
       a.handle('socket four');
       final r = a.handle('is socket two on');
       expect(r.command.action, VoiceAction.queryState);
       expect(r.spoken, 'Socket 2 is on.');
-      expect(a.awaitingAnswer, isFalse);
+      expect(a.awaitingAnswer, isTrue);
+      expect(a.handle('is socket two on').command.decision, isNot(Decision.clarify));
     });
 
     test('a garbled answer re-asks — never rejects (18:25:02: `84` '

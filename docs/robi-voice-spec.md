@@ -1088,3 +1088,64 @@ re-pinned with the capture #18 reason); analyzer clean on changed files.
 Capture #19 must show completed answer rounds (`socket four` → `on` /
 `status`; `turn on light` → `seven`), `asr_bias` ~200 phrases, and no
 mic on pre-auth routes.
+
+### 17.18 Assistant v11 — capture #20: the dead mic and two devices at once (PR #133)
+
+The customer tested the c18/v10 build and reported three failures: *"still
+no change with conversational command (socket two — turn on, off or status
+— turn on) never work, you didn't remove the audio recorder icon from
+onboarding pages and login page, i cant turn on and off two devices at
+once"*. Capture #20 (13:06–13:13, 67 sessions) proved the conversational
+flow broke on a **dead mic**, not on the parse: after ten clarify prompts,
+nine opened no microphone for the spoken answer (13:07:49.692 → 7.6 s of
+silence). The v10 contract muted the `listenStart` cue while an answer was
+awaited, removing the one signal the app uses to re-open the mic.
+
+This package (`robi-assistant-v11`) was authored on the v10 base, so its
+NLU reverts c18's answer-round rewrite and v9/v10 wins. Only the capture
+#20 contract is ported onto the c18 master; c18's status-closes-round,
+give-up-with-help, `spokenList` ranges, soft-c `circuit`, short report and
+question-never-executes wins are preserved.
+
+**Dead-mic fix (PORT-SPEC §§7, 10).**
+- `siri/sound_cues.dart`: NEW `SiriCue.awaitAnswer` — a distinct rising
+  cue announcing the answer round.
+- `siri/siri_session.dart`: `onSpeechFinished` after a clarify emits
+  `[awaitAnswer]` (was `[]`); every NEW clarify question re-arms the
+  follow-up window extension (`_answerExtensions = 0`).
+- `siri/siri_runtime.dart` + `voice_screen.dart`: `react()` fires
+  `onAwaitAnswer` on that cue → the surface calls
+  `_startListening(keepQuestion: true)` (`CaptureOwner.answer`) immediately;
+  the clarify line is spoken through `siriRuntime.speak` so `finishSpeech`
+  emits the cue. The double-start race is the arbiter's job (a suppressed
+  junior request never kills the live capture), so the cue is never muted.
+
+**Two devices at once (PORT-SPEC §14).**
+- `nlu_v4/grammar.dart`: `resolveDeviceList` — `turn on socket two and
+  light three`, `turn off light two and four`, `socket two light three`
+  (separator optional after filler stripping), elided `light two and four`,
+  and question lists (`is socket two and light three on`, answered, never
+  executed). Gated on plain number words so the capture-#16 trailing-digit
+  correction (`socket to 7` → Socket 7 only) is untouched.
+- `nlu_v4/clarification.dart`: list answers resolve a which-one round
+  (`socket two and three` with a carried action), a bare action resolves
+  the whole pending list, bare `turn on` passes the new-topic guard, a
+  power verb + a DIFFERENT class is a mind change (`turn on socket` during
+  a Light round → "Which socket?"), and a question about another device is
+  an interjection (costs a miss, round survives).
+- `assistant/robi_assistant.dart`: list confirmations in mention order —
+  `Socket 2 and Light 3 on.` (≤3), sorted natural preview beyond.
+
+**Bias phrases.** `robiBiasPhrases` default budget 512 (the deployed app
+already runs 518); same-class pair forms (`socket two and three`,
+`light two and four`) plus a cross-class exemplar.
+
+**Recorder icon (complaint 2).** `VoiceEntryPolicy` (§17.17) already gates
+the dock and wake `open_voice` on pre-auth routes; the native login /
+onboarding screens carry no mic button in this repo.
+
+**Verification.** 36 pure-Dart repo test files pass (15 capture #20 chain
+rows + 15 multi-device rows; 4 legacy cue/wording/interjection pins
+re-pinned with the capture #20 reason); analyzer clean on changed files.
+Capture #21 must show an `awaitAnswer` cue after every clarify line, a
+capture opening within ~1 s, and completed two-device chains.

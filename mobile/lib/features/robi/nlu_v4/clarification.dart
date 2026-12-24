@@ -291,16 +291,52 @@ class ClarificationSession {
     //    normaliser turns it into `is socket four ...`). Answering the
     //    state and closing the round beats dropping the round on the
     //    floor, which is what capture #18 recorded five times.
+    //    v11 (capture #20 13:08:10): a question about a DIFFERENT device
+    //    (`tell me we suck it is on`) is an INTERJECTION — it must never
+    //    execute a switch, and it costs a miss while the round survives
+    //    (capture #17's contract), not a hard clear.
     if (_questionWords.contains(norm.first)) {
       if (named == device) return _stateAnswer(device);
-      clear();
-      return null;
+      return _interjection();
     }
 
-    // d. The on/off answer — bare words, bare power verbs, and the
+    // d. A LIST answer answers the round in one breath (`socket two and
+    //    three` with a carried action — v11 capture #20 "two devices at
+    //    once"). Checked before the bare on/off answer so a list + bare
+    //    verb resolves the whole list.
+    final list = _listTargets(norm);
+    if (list != null && list.length > 1) {
+      final act = _answerAction(raw);
+      if (act != null) return _executeList(list, act);
+      final question = '${spokenList(list)} — on, off, or status?';
+      pending = PendingClarification(
+        devices: list,
+        action: VoiceAction.unknown,
+        question: question,
+      );
+      _misses = 0;
+      return ParsedCommand(
+        action: VoiceAction.unknown,
+        devices: list,
+        decision: Decision.clarify,
+        confidence: 0.82,
+        spoken: question,
+        layer: 'clarification',
+      );
+    }
+
+    // e. The on/off answer — bare words, bare power verbs, and the
     //    accent forms the recogniser actually produced (`own`).
+    //    v11 (capture #20 13:12:31): a bare `turn on` passes through to
+    //    the round (it is NOT a new-topic power command); a bare verb +
+    //    a DIFFERENT class (`turn on socket` during a Light round) is a
+    //    mind change and opens the socket class round.
     final act = _answerAction(raw);
-    if (act != null) return _execute(device, act);
+    if (act != null) {
+      final otherClass = _otherClassWord(norm, device);
+      if (otherClass != null) return _classRound(otherClass, act);
+      return _execute(device, act);
+    }
 
     // e. A bare mention of ANOTHER device retargets the round (v7
     //    rule 2: a different device does not cancel the action).
@@ -390,12 +426,38 @@ class ClarificationSession {
       return _executeGroup(action, all);
     }
 
+    // e0. v11: a LIST answer resolves the which-one round in one breath
+    //     (`socket two and three` with a carried action; `socket two and
+    //     light three` — capture #20 "two devices at once").
+    final list = _listTargets(norm);
+    final explicitAction = _answerAction(raw);
+    if (list != null && list.length > 1) {
+      final action = explicitAction ??
+          (p.action != VoiceAction.unknown ? _single(p.action) : null);
+      if (action != null) return _executeList(list, action);
+      final question = '${spokenList(list)} — on, off, or status?';
+      pending = PendingClarification(
+        devices: list,
+        action: VoiceAction.unknown,
+        question: question,
+        classWord: p.classWord,
+      );
+      _misses = 0;
+      return ParsedCommand(
+        action: VoiceAction.unknown,
+        devices: list,
+        decision: Decision.clarify,
+        confidence: 0.82,
+        spoken: question,
+        layer: 'clarification',
+      );
+    }
+
     // e. A named target answers the round: an ordinal (`the second
     //    one`), a device name (`socket two`), an accent number
     //    (`it's okay too` -> Socket 2). A named target that the home
     //    does not have is step f.
     final picked = _ordinalTarget(norm, p) ?? _deviceTarget(norm);
-    final explicitAction = _answerAction(raw);
     if (picked != null) {
       // The customer's LAST spoken word wins: an on/off word in the
       // same breath resolves the action directly and OVERRIDES the
@@ -432,7 +494,20 @@ class ClarificationSession {
     final missing = _missingInstance(norm, p);
     if (missing != null) return missing;
 
-    // g. Not an answer: a new topic, or noise.
+    // g. v11: a bare action answers the whole pending list — `socket two
+    //    and three` -> "Socket 2 and Socket 3 — on, off, or status?" ->
+    //    `turn on` -> both on. Only when the round's action is still
+    //    unknown (an on/off/status round): a which-one class round
+    //    already carries the action and needs a member, so a bare
+    //    `on on I said on` re-asks instead of switching all 15 lights
+    //    (capture #8).
+    if (explicitAction != null &&
+        p.action == VoiceAction.unknown &&
+        p.devices.isNotEmpty) {
+      return _executeList(List<String>.from(p.devices), explicitAction);
+    }
+
+    // h. Not an answer: a new topic, or noise.
     return _miss(p);
   }
 
@@ -449,7 +524,11 @@ class ClarificationSession {
     );
   }
 
-  ParsedCommand _executeGroup(VoiceAction action, List<String> devices) {
+  ParsedCommand _executeGroup(VoiceAction action, List<String> devices) =>
+      _executeList(devices, action);
+
+  /// v11: a list answer executes on every target.
+  ParsedCommand _executeList(List<String> devices, VoiceAction action) {
     clear();
     return ParsedCommand(
       action: action,
@@ -458,6 +537,71 @@ class ClarificationSession {
       confidence: 0.85,
       layer: 'clarification',
     );
+  }
+
+  /// v11 (capture #20 13:08:10): an interjected question about another
+  /// device is answered by the normal parse, never executed against the
+  /// open round. It costs a miss and the round survives (capture #17's
+  /// contract); two interjections retire it quietly.
+  ParsedCommand? _interjection() {
+    _misses++;
+    if (_misses >= maxMisses) clear();
+    return null;
+  }
+
+  /// v11 (capture #20 13:12:31): `turn on socket` during a Light round
+  /// names a DIFFERENT class — a mind change, not a bare answer for the
+  /// pending device. Returns that class word when a power verb is
+  /// followed by a class word other than [pendingDevice]'s class.
+  String? _otherClassWord(List<String> norm, String pendingDevice) {
+    final pendingClass =
+        singularizeWord(pendingDevice.toLowerCase().split(' ').first);
+    for (final t in norm) {
+      final cls = singularizeWord(t);
+      if (home.any((d) => d.nameTokens.first == cls) && cls != pendingClass) {
+        return cls;
+      }
+    }
+    return null;
+  }
+
+  /// v11: open the class round for [cls] with the action [act] remembered
+  /// (`turn on socket` -> "Which socket? ..." -> `socket five` executes).
+  ParsedCommand _classRound(String cls, VoiceAction act) {
+    final members = home
+        .where((d) => d.nameTokens.first == cls)
+        .map((d) => d.name)
+        .toList();
+    final question = 'Which $cls? Say "all ${cls}s" for every one, '
+        'or one of ${spokenList(members)}.';
+    pending = PendingClarification(
+      devices: members,
+      action: act == VoiceAction.turnOff ? VoiceAction.turnOff : VoiceAction.turnOn,
+      question: question,
+      classWord: cls,
+    );
+    _misses = 0;
+    return ParsedCommand(
+      action: VoiceAction.unknown,
+      devices: members,
+      decision: Decision.clarify,
+      confidence: 0.82,
+      spoken: question,
+      layer: 'clarification',
+    );
+  }
+
+  /// v11: `socket two and three` / `socket two light three` — the list
+  /// answer. Uses [resolveDeviceList] from grammar.dart.
+  List<String>? _listTargets(List<String> norm) {
+    var start = 0;
+    while (start < norm.length && resolveExact(home, norm, start) == null) {
+      start++;
+    }
+    if (start >= norm.length) return null;
+    final list = resolveDeviceList(home, norm, start);
+    if (list == null || list.devices.isEmpty) return null;
+    return list.devices.map((d) => d.name).toList();
   }
 
   /// The live state line for one device — the STATUS option of the

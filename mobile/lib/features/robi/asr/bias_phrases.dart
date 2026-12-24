@@ -107,7 +107,7 @@ String? _wordFor(int n) => _words[n];
 /// (the c18 conversational list), so this is retained for parity only.
 List<String> robiBiasPhrases({
   required List<String> deviceNames,
-  int max = 48,
+  int max = 512,
 }) {
   final phrases = <String>[];
 
@@ -165,5 +165,34 @@ List<String> robiBiasPhrases({
     add('turn on $name');
     add('turn off $name');
   }
+
+  // 6. v11 (capture #20's "I can't turn on and off two devices at
+  //    once"): same-class pair forms — `socket two and three`,
+  //    `light two and four` — because the number words after `and`
+  //    are the garble-prone part. Same-class pairs first (the common
+  //    ask); a cross-class list leans on the individually biased class
+  //    words and numbers.
+  for (final cls in classes) {
+    final ns = numbered
+        .where(((String, int) t) => t.$1 == cls)
+        .map(((String, int) t) => t.$2)
+        .toList()
+      ..sort();
+    for (var a = 0; a < ns.length; a++) {
+      for (var b = a + 1; b < ns.length && phrases.length < max; b++) {
+        add('$cls ${wordFor(ns[a])} and ${wordFor(ns[b])}');
+      }
+    }
+  }
+  if (classes.length >= 2) {
+    final it = classes.iterator..moveNext();
+    final first = it.current;
+    it.moveNext();
+    final second = it.current;
+    final a = numbered.firstWhere(((String, int) t) => t.$1 == first).$2;
+    final b = numbered.firstWhere(((String, int) t) => t.$1 == second).$2;
+    add('$first ${wordFor(a)} and $second ${wordFor(b)}');
+  }
+
   return phrases;
 }
