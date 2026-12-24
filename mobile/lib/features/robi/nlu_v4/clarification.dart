@@ -409,6 +409,29 @@ class ClarificationSession {
     }
 
     // d. `all` / `all lights` / `every light` -> the whole class.
+    // v11.2 (capture #24 20:25:20): `turn on all socket` while a
+    // `Which light?` round is open used to ignore the class word and switch
+    // all 15 LIGHTS. An `all <class>` naming a DIFFERENT class is a mind
+    // change — never a target switch to the open class.
+    // Check the RAW tokens: normalise() rewrites accent answers such as
+    // `okay 7` -> `socket 7`, which would otherwise look like a mind
+    // change to sockets and abort a Light round (capture #18 18:24:28).
+    final namedCls = _namedClassIn(raw);
+    final otherClass = namedCls != null &&
+        p.classWord != null &&
+        namedCls != p.classWord;
+    if (otherClass) {
+      final off = norm.contains('off') || norm.contains('of');
+      final on = !off && norm.contains('on');
+      if (!off && !on) {
+        // `all socket` with no on/off word: let it be a new topic rather
+        // than guessing an action on a whole class.
+        clear();
+        return null;
+      }
+      return _executeGroup(off ? VoiceAction.turnOffGroup : VoiceAction.turnOnGroup,
+          classGroupMembers(home, namedCls));
+    }
     final all = _allTarget(norm, p);
     if (all != null) {
       final action = p.action == VoiceAction.turnOffGroup
@@ -850,14 +873,26 @@ class ClarificationSession {
   List<String>? _allTarget(List<String> norm, PendingClarification p) {
     final joined = norm.join(' ');
     if (!RegExp(r'\b(all|every)\b').hasMatch(joined)) return null;
-    final cls = p.classWord;
+    final cls = p.classWord ?? _namedClassIn(norm);
     if (cls != null) {
-      return home
-          .where((d) => d.nameTokens.first == cls)
-          .map((d) => d.name)
-          .toList();
+      // v11.2 (capture #24): `all` acts on EVERY member of the class,
+      // including `Tv soket` (`soket` = socket) and `bedroom light`.
+      return classGroupMembers(home, cls);
     }
     return p.devices.isNotEmpty ? List<String>.from(p.devices) : null;
+  }
+
+  /// The class word named in an answer (`all socket` -> `socket`), if it is
+  /// a class that exists in this home and is not a filler.
+  String? _namedClassIn(List<String> norm) {
+    for (final t in norm) {
+      final s = singularizeWord(t);
+      if (s == 'all' || s == 'every') continue;
+      if (home.any((d) => d.nameTokens.isNotEmpty && d.nameTokens.first == s)) {
+        return s;
+      }
+    }
+    return null;
   }
 
   /// `the second one`, `number three`, `light five`, `socket two` —

@@ -145,7 +145,9 @@ void main() {
       final r = s.answer('all lights');
       expect(r!.decision, Decision.execute);
       expect(r.action, VoiceAction.turnOnGroup);
-      expect(r.devices, hasLength(15));
+      // capture #24: `all` acts on every member of the class, including
+      // the named `Bedroom light` (16, not 15).
+      expect(r.devices, hasLength(16));
     });
   });
 

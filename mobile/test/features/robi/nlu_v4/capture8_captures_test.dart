@@ -29,7 +29,8 @@ void main() {
       final all = robi.parse('turn on all sockets');
       expect(all.decision, Decision.execute);
       expect(all.action, VoiceAction.turnOnGroup);
-      expect(all.devices, hasLength(7));
+      // capture #24: the executed class group includes `Tv soket` (8, not 7).
+      expect(all.devices, hasLength(8));
     });
   });
 
