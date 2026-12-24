@@ -777,7 +777,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen>
       // emits `awaitAnswer` and `onAwaitAnswer` opens CaptureOwner.answer
       // immediately — no muted cue, no dead mic. `_listenForAnswer()` stays
       // as a bounded fallback timer (the arbiter suppresses any duplicate).
-      unawaited(ref.read(siriRuntimeProvider).speak(result.message));
+      unawaited(ref.read(siriRuntimeProvider).speak(result.message, awaiting: awaiting));
     }
     if (awaiting) _listenForAnswer();
   }

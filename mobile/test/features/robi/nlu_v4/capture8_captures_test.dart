@@ -115,10 +115,14 @@ void main() {
       // ways to say it, never a reject — the round does not die to an
       // error tone.
       final s = withLight4();
-      final reask = s.answer('nightfall');
+      // `banana` is pure noise: no class, no number, no on/off word.
+      // (The old noise token `nightfall` became a REAL answer in
+      // capture #21 — `Nightfall` = "light four" — so it can no
+      // longer stand in for noise.)
+      final reask = s.answer('banana');
       expect(reask?.decision, Decision.clarify);
       expect(s.isOpen, isTrue);
-      final giveUp = s.answer('nightfall');
+      final giveUp = s.answer('banana');
       expect(giveUp?.decision, Decision.respond);
       expect(s.isOpen, isFalse);
     });
