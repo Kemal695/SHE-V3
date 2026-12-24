@@ -1213,3 +1213,43 @@ after every clarify line in SCREEN mode too (capture #21 16:28:34 had only
 `listenEnd`), `online 15` → `Light 15 on.`, `Nightfall` → `Light 4 on.`,
 `turn off light 15 in the light 7` → both off, and a capture opening within
 ~1 s of the clarify TTS in both modes.
+
+### 17.20 Capture #22 — the "audio dropped" prompt and the dock's silent question
+
+The customer recorded capture #22 on the v11.1 build (18:53–19:02, 15
+utterances, 0 crashes). Two defects, both in the app layer, neither in
+the v11.1 NLU:
+
+**1. A silent window was counted as a recogniser fault (19:01:55 → 19:02:00).**
+The wake session got `client (5)` (a real client-side fault, asrError #1,
+restart + re-listen), then the re-listened window ended with `no-match (7)`
+— nothing was said. `onDone` classified any non-null `onError` as
+`WakeOutcome.asrError`, so the empty window became "recogniser error #2"
+and the policy spoke *"I heard you, but the audio dropped. Please say it
+again."* to a customer who had simply paused.
+- `asr/asr_session.dart`: `isSilentAsrError(code)` — `noMatch` (7) and
+  `speechTimeout` (6) are silence, not audio faults.
+- `core/voice/robi_wake_listener.dart` (headless) and
+  `features/voice/voice_screen.dart` (screen wake session): a silent error
+  classifies as `WakeOutcome.miss` — sensitivity ladder only, no audio
+  session restart, no "audio dropped" line.
+
+**2. The dock never spoke a clarification question (all 15 rows).**
+Every clarify outcome (`socket for` → "Socket 4 — on, off, or status?",
+`turn on socket 586` → "I don't have a Socket 586…", `all socket` →
+"Which one — Socket 2 to Socket 8?") arrived at `voice_dock_button._run`
+with `intent.isUnknown == true` (a clarify carries `VoiceAction.unknown`)
+and `awaitingAnswer == true`. The dock treated `intent.isUnknown` as a
+parse failure: it showed the fallback line in a snackbar, spoke nothing,
+and never called `speak()` — so no `tts` row, no `awaitAnswer` cue, no
+answer round, and the customer re-held the mic every time.
+- `features/voice/voice_dock_button.dart`: `awaitingAnswer` makes the
+  message speakable; the question is spoken and
+  `siriRuntime.speak(line, awaiting: true)` emits `awaitAnswer` at speech
+  finish (the same contract `voice_screen._applyOutcome` has).
+  Rejections (unknown, not awaiting) keep the fallback snackbar and stay
+  silent.
+
+**Verification.** `isSilentAsrError` + wake-policy pin in
+`asr/asr_session_test.dart` (a silent window after a `client (5)` fault
+never speaks the audio-dropped line and does not restart the session).

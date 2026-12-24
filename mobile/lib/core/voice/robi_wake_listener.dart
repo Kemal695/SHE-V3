@@ -36,6 +36,7 @@ import '../../features/robi/data/robi_tts.dart';
 import '../../features/robi/data/voice_diagnostics.dart';
 import '../../features/robi/wake/robi_wake_controller.dart';
 import '../../features/robi/wake/wake_policy.dart';
+import '../../features/robi/asr/asr_session.dart';
 import '../../features/robi/asr/capture_arbiter.dart';
 import '../../features/robi/siri/siri_runtime.dart';
 import 'wake_phrase.dart';
@@ -229,6 +230,9 @@ class _RobiWakeListenerState extends ConsumerState<RobiWakeListener> {
     // Last recogniser error reported for this headless capture (e.g. `client (5)`),
     // so onDone can classify the failure as an asrError rather than a miss.
     String? asrError;
+    // The error CODE, so a silent window (`no-match` / `speechTimeout`) is
+    // classified as a hearing miss, not an audio fault (capture #22).
+    int? asrErrorCode;
     // Capture #16 ownership (PORT-SPEC §10): the wake handler owns `wake`
     // captures, the answer round owns `answer`. A refused start (attached /
     // suppressed) means another owner holds the mic: make no platform call,
@@ -425,6 +429,7 @@ class _RobiWakeListenerState extends ConsumerState<RobiWakeListener> {
         },
         onError: (message, code) {
           asrError = '$message (${code ?? '?'})';
+          asrErrorCode = code;
           VoiceLog.log('asr_error: $asrError');
           VoiceDiagnostics.traceError('asr_error', asrError!);
         },
@@ -446,9 +451,14 @@ class _RobiWakeListenerState extends ConsumerState<RobiWakeListener> {
             // Follow-up answer rounds are not wake attempts.
             String? prompt;
             if (!forAnswer) {
+              // Capture #22 (19:02:00): `no-match (7)` is a silent window,
+              // NOT an audio fault — classifying it as asrError counted it
+              // as the second recogniser error and spoke "I heard you, but
+              // the audio dropped." to a customer who had not spoken yet.
+              final silent = isSilentAsrError(asrErrorCode);
               final outcome = service.lastCaptureEndedByApp
                   ? WakeOutcome.killed
-                  : asrError != null
+                  : asrError != null && !silent
                       ? WakeOutcome.asrError
                       : WakeOutcome.miss;
               final decision =

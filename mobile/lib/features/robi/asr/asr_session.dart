@@ -183,6 +183,21 @@ class AsrError {
   String toString() => '$name ($code)';
 }
 
+/// True when [code] only means "nothing usable was said" — `no-match` (7)
+/// or `speechTimeout` (6): a normal empty capture, not an audio fault.
+///
+/// Capture #22 (19:01:55 `client (5)` then 19:02:00 `no-match (7)`): the
+/// wake ladder counted the empty window as a SECOND recogniser error and
+/// spoke "I heard you, but the audio dropped. Please say it again." to a
+/// customer who simply had not spoken yet. A silent window is a hearing
+/// MISS — it raises sensitivity, never restarts the audio session, and
+/// never says the audio dropped.
+bool isSilentAsrError(int? code) {
+  if (code == null) return false;
+  final name = AsrError.fromCode(code).name;
+  return name == 'noMatch' || name == 'speechTimeout';
+}
+
 /// The guard itself. One instance per recogniser; `destroy()` ends its
 /// life, and a later `start()` may begin a new one after the settle
 /// window.
