@@ -1253,3 +1253,16 @@ answer round, and the customer re-held the mic every time.
 **Verification.** `isSilentAsrError` + wake-policy pin in
 `asr/asr_session_test.dart` (a silent window after a `client (5)` fault
 never speaks the audio-dropped line and does not restart the session).
+
+**3. The headless watchdog counted as a recogniser fault (capture #23,
+19:49:53 → 19:51:55, four times).** After the #136 fix, capture #23 still
+spoke "I heard you, but the audio dropped. Please say it again." — from a
+different path: a background wake where the customer said nothing after
+"Hey Robi" produced NO recogniser callback at all for 18 s, so the
+headless watchdog fired, and the watchdog recorded every timeout as
+`WakeOutcome.asrError` unconditionally ("a timeout is a recogniser fault").
+Timeouts #2 and #4 hit `asrErrorPromptAfter` and spoke the line.
+- `core/voice/robi_wake_listener.dart` watchdog: a timeout with NO
+  recogniser error (`asrError == null`) or a silent error code is a
+  `WakeOutcome.miss` — sensitivity ladder only, no "audio dropped" line;
+  a timeout that follows a real error code keeps the fault classification.
