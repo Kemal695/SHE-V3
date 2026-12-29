@@ -72,10 +72,17 @@ class LocalSceneRunner {
         .read(homeDevicesProvider(homeId).future)
         .catchError((_) => const <SceneDeviceOption>[]);
 
-    int applied = 0;
-    final failed = <String>[];
+    // AUDIT v1 (F6): resolve every action first, group by board service, then
+    // drive DIFFERENT boards in parallel while keeping each board's actions
+    // sequential on its own `_serial` queue (the R24 one-at-a-time socket
+    // discipline is per board). Previously the loop awaited each action one
+    // by one across boards, so the header's "two boards in parallel" claim
+    // was false. A single-board home still runs one group — same behavior.
+    final groups = <LocalControlService, List<_ResolvedAction>>{};
+    final results = List<_ActionOutcome?>.filled(actions.length, null);
 
-    for (final action in actions) {
+    for (var i = 0; i < actions.length; i++) {
+      final action = actions[i];
       final deviceId = action['node_device_id']?.toString() ??
           action['nodeDeviceId']?.toString();
       final paramName =
@@ -83,13 +90,14 @@ class LocalSceneRunner {
       final value = action['value'];
 
       if (deviceId == null || paramName == null) {
-        failed.add('malformed action');
+        results[i] = const _ActionOutcome(ok: false, error: 'malformed action');
         continue;
       }
 
       final match = options.where((o) => o.deviceId == deviceId).firstOrNull;
       if (match == null) {
-        failed.add('device not in cached list');
+        results[i] =
+            const _ActionOutcome(ok: false, error: 'device not in cached list');
         continue;
       }
 
@@ -107,24 +115,61 @@ class LocalSceneRunner {
       // Skip a board we know is dark — fail fast, do not burn the
       // per-request timeout on a board the poll just marked stale.
       if (!svc.reachableRecently) {
-        failed.add('${match.deviceName}: its board is unreachable');
+        results[i] = _ActionOutcome(
+          ok: false,
+          error: '${match.deviceName}: its board is unreachable',
+        );
         continue;
       }
 
+      (groups[svc] ??= []).add(_ResolvedAction(
+        index: i,
+        deviceName: match.deviceName,
+        paramName: paramName,
+        value: value,
+      ));
+    }
+
+    await Future.wait([
+      for (final entry in groups.entries)
+        _runBoardGroup(entry.key, entry.value, results),
+    ]);
+
+    int applied = 0;
+    final failed = <String>[];
+    for (final r in results) {
+      if (r == null) continue;
+      if (r.ok) {
+        applied++;
+      } else {
+        failed.add(r.error!);
+      }
+    }
+    return LocalSceneResult(applied: applied, failed: failed);
+  }
+
+  /// Actions for one board, in original order. Each `sendCommand` already
+  /// serializes on the board's own `_serial` queue; awaiting them here keeps
+  /// the group's order deterministic while other boards run concurrently.
+  Future<void> _runBoardGroup(
+    LocalControlService svc,
+    List<_ResolvedAction> group,
+    List<_ActionOutcome?> results,
+  ) async {
+    for (final a in group) {
       // Scenes overwhelmingly drive Power; pass any param through untouched —
       // the board ignores params it does not declare (handler_ctrl semantics).
       final ok = await svc.sendCommand(
-        deviceName: match.deviceName,
-        params: {paramName: value},
+        deviceName: a.deviceName,
+        params: {a.paramName: a.value},
       );
-      if (ok) {
-        applied++;
-      } else {
-        failed.add('${match.deviceName}: ${svc.lastError ?? '?'}');
-      }
+      results[a.index] = ok
+          ? const _ActionOutcome(ok: true)
+          : _ActionOutcome(
+              ok: false,
+              error: '${a.deviceName}: ${svc.lastError ?? '?'}',
+            );
     }
-
-    return LocalSceneResult(applied: applied, failed: failed);
   }
 
   /// The device option's node id, defensively: SceneDeviceOption's exact
@@ -169,4 +214,28 @@ class LocalSceneResult {
   const LocalSceneResult({required this.applied, required this.failed});
 
   bool get allApplied => failed.isEmpty && applied > 0;
+}
+
+/// One scene action resolved to a board service (F6 grouping).
+class _ResolvedAction {
+  const _ResolvedAction({
+    required this.index,
+    required this.deviceName,
+    required this.paramName,
+    required this.value,
+  });
+
+  final int index;
+  final String deviceName;
+  final String paramName;
+  final Object? value;
+}
+
+/// Outcome of one resolved action, placed back at its original index so the
+/// parallel board groups reassemble in deterministic order.
+class _ActionOutcome {
+  const _ActionOutcome({required this.ok, this.error});
+
+  final bool ok;
+  final String? error;
 }
