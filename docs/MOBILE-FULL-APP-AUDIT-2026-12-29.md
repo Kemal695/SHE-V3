@@ -1,0 +1,63 @@
+# SHE Mobile — Full-App Line-Level Audit (2026-12-29)
+
+Extends the external `Mobile-App-Audit-v1` kit (which only had the Devices tab
+architecture + 9 local-first modules) to the **whole app repository**, which the
+kit's Section 8 listed as unavailable in its sandbox. Audited: auth flow, token
+storage, session scoping, payments, provisioning, OTA, core network, offline
+snapshots, routing, and the remaining screens.
+
+**Method:** every line of the named files was read, cross-checked against the
+backend contract (`PaymentService.java`, `PlanPublishService.java`,
+`RegisterRequest.java`), and each candidate defect verified against its call
+sites before being acted on. Findings below are split into **fixed** (real,
+confirmed defects with a merged patch) and **recommendations** (lower-risk or
+intentional-by-design, not changed).
+
+## 1. Fixed defects (PR #143)
+
+### Critical
+
+| ID | File:line | Defect | Fix |
+|---|---|---|---|
+| A1 | `features/payments/payment_screen.dart:105` | `_checkPayment` read `res['status']`, but backend `VerifyPaymentResponse` (`PaymentService.java:873`) serialises `chapa_status` / `payment_status` — **no `status` key**. A successful payment activated the subscription server-side, but the app never invalidated `entitlementsProvider` / `currentSubscriptionProvider` / `quotaProvider` and never navigated; it showed an empty "Chapa says: " snackbar. | Read `chapa_status` (fallback `payment_status`), so the success branch actually fires. |
+
+### High
+
+| ID | File:line | Defect | Fix |
+|---|---|---|---|
+| A2 | `features/payments/payment_screen.dart:174`, `:395` | `initiatePayment` was called without `idempotencyKey` even though `PaymentService.initiatePayment` accepts one; the backend minted a fresh `UUID.randomUUID()` per request, so every Retry tap could create a **duplicate Chapa transaction / double charge**. `_initiatePayment` also had no `_isLoading` guard and no `mounted` check after `await`. | Stable `_idempotencyKey` per screen instance, single-flight `_isLoading` guard, `mounted` checks, Retry disabled while loading. |
+| A3 | `core/network/dio_client.dart:129` | `response.data['data']` sat **outside** the `try/catch` in `refreshAccessTokenDetailed`; a 2xx with a non-Map body threw `TypeError` that escaped `JwtInterceptor.onError`, so `handler.next(err)` was never reached and the original request hung forever. Also `accessTokenProvider` was updated before `saveRefreshToken`, so a save failure consumed the single-use rotating refresh token without persisting it. | Safe `body is Map` cast; persist the rotating refresh token **before** publishing the new access token. |
+| A4 | `core/network/ws_client.dart:237`, `:370` | `_channel!.stream.listen(...)` return value discarded → subscription never cancelled in `_reconnectWithNewToken` / `dispose` (leaked callbacks). `_onError` / `_onDone` set `_connected = false` with no generation check, so a stale socket closing after a reconnect marked the healthy new socket offline permanently. `_connected` setter wrote `wsConnectedProvider` after dispose. | Store and cancel `_subscription`; generation guards on `_onError` / `_onDone` and `_connected` setter; close only the superseded generation's channel. |
+
+### Medium
+
+| ID | File:line | Defect | Fix |
+|---|---|---|---|
+| A5 | `core/offline/device_snapshot.dart:34`, `:57`, `:94` | All three `Hive.box` calls lacked `isBoxOpen` (the same F7 defect already patched in `scene_snapshot.dart`); a read before `main()` opened `she_cache` threw `HiveError`. | Guard all three with `Hive.isBoxOpen`. |
+| A6 | `features/auth/splash_screen.dart:70`, `:146` | No `_navigated` latch: a tap and the 2.1 s auto-advance timer could both call `_goNext()` → two `context.go` calls in one frame (router shell crash). | `_navigated` latch + cancel `_advance`. |
+| A7 | `features/provisioning/provisioning_screen.dart:957`, `:1001` | `_startProvisioning` awaited `readEntitlementsOrNull` before any busy flag was set, so rapid double taps launched concurrent BLE provisioning flows (duplicate credential writes + claim); `_runProvisioning` called `setState` at entry without a `mounted` check. | `_startingProvisioning` single-flight latch, `mounted` checks, Provision/Back buttons gated. |
+| A8 | `core/network/dio_client.dart:297` | On a revoked refresh token, `SecureStorage.clearAll()` wiped only the two token keys, leaving per-node control PoPs (`node_pop_*`) behind for the next account. | Also call `SecureStorage.clearSession()`. |
+
+## 2. Verified clean / by design
+
+- **Recorder icon on onboarding/login/register/splash:** none of those screens contain a mic widget. The floating `VoiceDockHost` is gated by `VoiceEntryPolicy.recorderAllowed` (`features/robi/recorder/voice_entry_policy.dart:28`) via `appRouterProvider` (PR #138), so the mic icon is hidden on all pre-auth routes.
+- **Auth session scoping:** `AuthService.logout` reads the refresh token before `sessionCleanup`, wipes Hive caches, invalidates `entitlementsProvider`, `quotaProvider`, `commandQueueProvider`, `wsClientProvider`, and bumps `sessionEpochProvider`. `_saveTokens` bumps the epoch before saving. No static cross-user cache remains (the kit's F4 defect does not exist here).
+- **`app_router.dart` redirect guard:** no redirect loop; covers all non-public routes; `skipLoadingOnReload: true` in `devices_screen.dart` means no screen blanks during a refresh (the kit's F1 root cause is already mitigated).
+- **`plan_card_v2.dart` / `subscription_provider.dart`:** server-driven pricing; backend emits `monthly`/`annual` as `BigDecimal` (JSON numbers), so the string-price edge is theoretical.
+- **`ota_update_screen.dart`:** `_acting` guard + `SHEButton(loading:)` block double-submit; `_poll?.cancel()` in `dispose`.
+- **`qr_scan_screen.dart`:** bounded retries, `_handled` latch, `mounted` checks, full disposal.
+
+## 3. Recommendations (not changed)
+
+- `core/utils/validators.dart:41` — `[^A-Za-z0-9]` accepts whitespace as a "special" password character; **backend `RegisterRequest.java:23` uses the same regex**, so tightening only the client would reject passwords the server accepts. Change both together if desired.
+- `core/storage/secure_storage.dart:65` — "remember me" password survives logout by design (documented: "Survives logout — that is the point of remember me"). If a shared-device threat model is required, clear `_savedEmailKey`/`_savedPasswordKey` on explicit logout.
+- `core/network/active_home.dart:99` — any probe error returns the stale cached home id; on a transient failure this can pin an empty placeholder home. Consider checking `rows.isNotEmpty` before returning cached.
+- `features/auth/register_screen.dart:79` — error classification via `e.toString().contains('409')` instead of `apiErrorCode(e)` (login already uses the code-based helper).
+- `features/auth/mfa_enroll_screen.dart:97` — `_confirm` checks code length but not digits; paste of non-numeric text is posted to the server.
+- Low-severity cosmetic: `plan_picker_screen.dart:151` hardcoded "30% cheaper — twelve months for the price of ten" (~16.7%); `ota_update_screen.dart:181` overlapping `_poll` ticks; `app_router.dart:80` `GoRouter` not disposed on session epoch increment.
+
+## 4. Verification
+
+- Analyzer clean on all changed files (`TOTAL_ERRORS=0`).
+- 39 pure-Dart harness test files pass.
+- CI full suite (9 checks) green.

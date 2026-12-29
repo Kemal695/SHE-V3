@@ -128,6 +128,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
   String _selectedSku = 'SHE-R8';
 
   bool _isLoading = false;
+  bool _startingProvisioning = false;
   bool _isScanning = false;
   String? _error;
   String? _warning;
@@ -955,6 +956,15 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
   /// visible error with a way back instead of an unhandled async error and a
   /// permanently "active" step.
   Future<void> _startProvisioning() async {
+    // Single-flight: _startProvisioning awaits an entitlement round-trip before
+    // _runProvisioning sets any busy flag, so rapid double taps used to launch
+    // two BLE provisioning flows (duplicate credential writes + claim).
+    if (_startingProvisioning || _running) return;
+    _startingProvisioning = true;
+    if (!mounted) {
+      _startingProvisioning = false;
+      return;
+    }
     final l10n = AppLocalizations.of(context);
     // Entitlement pre-check (SEC-06): the claim must fit under devices.total.
     // Advisory only — the backend enforces the quota at claim time — but the
@@ -963,16 +973,21 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
     // claim is refused. If the entitlement list could not be loaded the wizard
     // proceeds and the server decides.
     final ents = await readEntitlementsOrNull(ref);
+    if (!mounted) {
+      _startingProvisioning = false;
+      return;
+    }
     if (ents != null && !ents.hasRoom('devices.total')) {
-      if (mounted) {
-        await showEntitlementLock(context, ents['devices.total'],
-            featureLabel: l10n?.featureDevices ?? 'devices');
-      }
+      _startingProvisioning = false;
+      await showEntitlementLock(context, ents['devices.total'],
+          featureLabel: l10n?.featureDevices ?? 'devices');
       return;
     }
     try {
       await _runProvisioning();
+      _startingProvisioning = false;
     } on Object catch (e) {
+      _startingProvisioning = false;
       if (!mounted) return;
       // The raw exception stays out of the UI: it means nothing to the user, and
       // a stack-trace-shaped wall of text reads as a crash. Logged instead.
@@ -988,6 +1003,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
   }
 
   Future<void> _runProvisioning() async {
+    if (!mounted) return;
     final l10n = AppLocalizations.of(context);
     final manual = _manualSsidCtrl.text.trim();
     final ssid = manual.isNotEmpty ? manual : _selectedSsid;
@@ -1310,7 +1326,7 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
             ? null
             : IconButton(
                 icon: const Icon(Icons.arrow_back),
-                onPressed: (_isLoading || _running) ? null : _back,
+                onPressed: (_isLoading || _startingProvisioning || _running) ? null : _back,
               ),
       ),
       body: SafeArea(
@@ -1773,7 +1789,9 @@ class _ProvisioningScreenState extends ConsumerState<ProvisioningScreen> {
         ),
         const SizedBox(height: 20),
         ElevatedButton(
-          onPressed: (_isLoading || typed.isEmpty) ? null : _startProvisioning,
+          onPressed: (_isLoading || _startingProvisioning || _running || typed.isEmpty)
+              ? null
+              : _startProvisioning,
           child: Text(AppLocalizations.of(context)?.provisionButton ?? 'Provision'),
         ),
       ],
