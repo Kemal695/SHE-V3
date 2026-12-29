@@ -95,7 +95,8 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
 
   Future<void> _confirm() async {
     final code = _codeController.text.trim();
-    if (code.length != 6) {
+    // TextInputType.number does not stop pasted letters; validate digits too.
+    if (code.length != 6 || !RegExp(r'^\d{6}$').hasMatch(code)) {
       final l10n = AppLocalizations.of(context);
       setState(() => _error = l10n?.mfaEnterCode ??
           'Enter the 6-digit code from your authenticator app');

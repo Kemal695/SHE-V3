@@ -47,14 +47,19 @@ intentional-by-design, not changed).
 - **`ota_update_screen.dart`:** `_acting` guard + `SHEButton(loading:)` block double-submit; `_poll?.cancel()` in `dispose`.
 - **`qr_scan_screen.dart`:** bounded retries, `_handled` latch, `mounted` checks, full disposal.
 
-## 3. Recommendations (not changed)
+## 3. Recommendations
 
+### Closed (PR #144)
+- `features/auth/register_screen.dart:79` — error classification now uses `apiErrorCode(e) == 'CONFLICT_EMAIL_TAKEN'` + `DioExceptionType.connectionError` instead of `e.toString().contains('409')`, which misclassified every other 409 (MFA state, provider email) as "email taken".
+- `features/auth/mfa_enroll_screen.dart:97` — `_confirm` now validates `^\d{6}$` (paste of non-numeric text was posted to the server).
+- `features/payments/plan_picker_screen.dart:151` — removed the arithmetically wrong "twelve months for the price of ten" (~16.7%) clause; kept "30% cheaper than paying monthly", which matches the published plan prices (`plan_versions`: 3360 vs 400×12=4800, etc.).
+- `features/ota/ota_update_screen.dart:181` — `_load` is now single-flight (`_loadingBatches`) so the 5 s poll cannot overlap a manual `_act()` load and race on `_batches`/`_approvals`.
+- `routing/app_router.dart:80` — `ref.onDispose(router.dispose)` releases the router at each session epoch instead of leaking one per login.
+
+### Left by design / backend-coupled
 - `core/utils/validators.dart:41` — `[^A-Za-z0-9]` accepts whitespace as a "special" password character; **backend `RegisterRequest.java:23` uses the same regex**, so tightening only the client would reject passwords the server accepts. Change both together if desired.
 - `core/storage/secure_storage.dart:65` — "remember me" password survives logout by design (documented: "Survives logout — that is the point of remember me"). If a shared-device threat model is required, clear `_savedEmailKey`/`_savedPasswordKey` on explicit logout.
-- `core/network/active_home.dart:99` — any probe error returns the stale cached home id; on a transient failure this can pin an empty placeholder home. Consider checking `rows.isNotEmpty` before returning cached.
-- `features/auth/register_screen.dart:79` — error classification via `e.toString().contains('409')` instead of `apiErrorCode(e)` (login already uses the code-based helper).
-- `features/auth/mfa_enroll_screen.dart:97` — `_confirm` checks code length but not digits; paste of non-numeric text is posted to the server.
-- Low-severity cosmetic: `plan_picker_screen.dart:151` hardcoded "30% cheaper — twelve months for the price of ten" (~16.7%); `ota_update_screen.dart:181` overlapping `_poll` ticks; `app_router.dart:80` `GoRouter` not disposed on session epoch increment.
+- `core/network/active_home.dart:99` — returning the cached home on a probe error is the deliberate offline path (header lines 22–28): falling through would sequentially probe all 32 homes on a flaky network. Left unchanged.
 
 ## 4. Verification
 

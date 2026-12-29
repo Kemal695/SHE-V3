@@ -149,7 +149,7 @@ class _PlanPickerScreenState extends ConsumerState<PlanPickerScreen> {
               const SizedBox(height: 4),
               WhyUpgradeBannerV2(
                 message: annual
-                    ? 'Annual billing is 30% cheaper — twelve months for the price of ten.'
+                    ? 'Annual billing is 30% cheaper than paying monthly.'
                     : 'More devices, more automations, and Robi doing the work for you.',
               ),
             ],
