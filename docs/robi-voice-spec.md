@@ -1329,3 +1329,52 @@ a round ignored the class named in the answer and used the round's class.
   (`turn on all sockets` 7→8, `all lights` 15→16 in capture7/capture13/
   capture18/clarification tests, `turn off all sockets` list in
   safety_test).
+
+### 17.23 Capture #25 — a light's status comes from the feedback circuit, not the relay
+
+The customer recorded capture #25 on master `606983a` (12:56–13:05, 22
+utterances, 0 crashes, 0 "audio dropped", 8 `awaitAnswer` cues). It confirmed
+the `Tv soket` class fix (`turn on/off all socket` → `sent=8` including
+`Tv soket`; `all socket` in a `Which socket?` round → `sent=8`; whole-home
+`sent=24`), and the dock/headless `awaitAnswer` contract. One defect remained,
+which the customer stated as a hardware rule: *"to get my light status must
+take the status from the feedback circuit, not from relay state like socket
+devices"* — *"when I ask him tell me my home/ device status, I got wrong
+answer"*.
+
+**Root cause (firmware / backend split).** `_liveV4Home` in
+`application/handle_utterance.dart` read `stateOf(p.lastValue) ??
+stateOf(p.reportedValue)` — the desired/commanded relay state first — for every
+device. That is right for **sockets** (`Socket 1`..`Socket 8`, channels 8-15):
+`input_monitor_ac_channel` returns false for them (no AC sense line), so
+`Power` is just the relay state, `writeParamsInternal` writes ONLY `last_value`
+on a command, and the board's `params/local` echo can lag ~30 s (capture #17
+fixed status freshness by preferring `lastValue`). It is WRONG for **lights**
+(`Light 1`..`Light 16`, channels 0-7 and 16-23): `input_monitor.c`
+`sync_light_param` reads the AC feedback circuit every second and publishes
+`params/local`, which `handleParamsLocal` records as `reported_value` ("source
+of truth, from the feedback circuit"). Immediately after a command,
+`last_value` claims the commanded relay state while `reported_value` is the
+actual sensed lamp state — so a lamp that never energised (blown bulb, live
+wall switch, relay fault) was reported ON.
+
+**Fix.**
+- New pure-Dart `nlu_v4/status_power.dart` `statusPowerState({deviceName,
+  lastValue, reportedValue})`: lights (`deviceName` starts with `light`, case
+  insensitive) read `stateOf(reportedValue) ?? stateOf(lastValue)` — feedback
+  circuit first, falling back to `lastValue` only when the board has not
+  reported yet; sockets and all other devices keep capture #17's
+  `stateOf(lastValue) ?? stateOf(reportedValue)`. Classification uses the
+  hardware `deviceName` (`Light N` / `Socket N`), never the user's
+  `displayName`, so a rename cannot change the source of truth.
+- `_liveV4Home` now calls `statusPowerState` with `d.deviceName`, `p.lastValue`,
+  `p.reportedValue`.
+- Tests: `nlu_v4/status_power_test.dart` (10 rows covering commanded-vs-feedback
+  divergence both ways, display-name independence, capture #17 socket relay
+  contract, JSONB value coercion, null fallback).
+
+**Capture #26 — what to measure.** Command a light ON whose circuit is open
+(or flip a wall switch), then `tell me my device status`: the light must be
+reported from the feedback circuit (OFF / actual sensed state), not the
+commanded relay state. Sockets (`turn on socket 5` → immediate status) must
+still report ON from `last_value` before the board's ~30 s `params/local` echo.
