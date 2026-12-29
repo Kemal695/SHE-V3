@@ -66,3 +66,40 @@ intentional-by-design, not changed).
 - Analyzer clean on all changed files (`TOTAL_ERRORS=0`).
 - 39 pure-Dart harness test files pass.
 - CI full suite (9 checks) green.
+
+## 5. Devices tab — residual blink / disappearing-page fixes (PR #145)
+
+Customer report after capture #27: *"24 online · 0 offline blinking, the page
+making up and down during controlling my device, sometimes the page disappears
+completely during turning on/off faster."*
+
+Root causes (all in `features/devices/devices_screen.dart`):
+
+1. **Subtitle blink + page jump (up/down).** The header counts used
+   `devicesAsync.maybeWhen(data: …, orElse: () => null)`. `maybeWhen` defaults
+   `skipLoadingOnReload` to **false**, and every toggle invalidates
+   `homeNodesProvider` — which `_homeDevicesFlatProvider` watches — so the flat
+   provider enters `isReloading`, `data:` stops firing and `orElse` returns
+   null. `SHEAppBar` omits the subtitle row when null, shrinking the app bar by
+   one line and shifting the whole page up, then down again when data arrived.
+   **Fix:** the subtitle is computed from `devicesAsync.valueOrNull` (keeps the
+   last good counts through reload / refresh / error) and never returns null
+   (`''` reserves the row height on first load).
+2. **Whole page replaced on a failed reload.** `devicesAsync.when(...)` had
+   `skipLoadingOnReload: true` but **`skipError` defaulted to false**, so a
+   transient refetch failure (fast toggling fires several) replaced the entire
+   list with the full-screen "Cannot reach SHE cloud" page even though the
+   previous rows were still valid. **Fix:** `skipError: true` — the error
+   branch is only reached when there is no previous data.
+3. **Empty result on a failed device fetch.** In `_homeDevicesFlatProvider`,
+   when `listDevices` threw for every node the provider returned `[]`, which
+   replaced the grid with "No devices found" (and the snapshot write was
+   skipped). **Fix:** track `anyNodeFailed`; fall back to the last good snapshot
+   when the result is empty and a fetch failed (offline or not); don't overwrite
+   the snapshot with a partial list.
+4. **Double refetch per tap.** `_toggle` invalidated both
+   `_homeDevicesFlatProvider` and `homeNodesProvider`; the flat provider already
+   watches the node list, so each tap started two full refetches (→ rate-limiter
+   pressure under fast toggling). **Fix:** invalidate `homeNodesProvider` only
+   (the flat provider reloads via its watch) plus the per-device params
+   provider.
