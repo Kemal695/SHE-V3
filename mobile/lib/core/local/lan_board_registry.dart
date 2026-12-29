@@ -149,6 +149,16 @@ class LanBoardRegistry extends Notifier<Map<String, LanBoard>> {
   /// socket pool or a back-off.
   final Map<String, LocalControlService> _svcByNodeId = {};
 
+  // AUDIT v1 (F2): lastSeen is telemetry, not UI state. It is kept OUT of
+  // [state] on purpose — assigning state in `_probeBoard` rebuilt every
+  // watcher of the registry (the Devices grid included) on each 20 s poll
+  // tick, even though the comment promised it would not.
+  final Map<String, int> _lastSeenMs = <String, int>{};
+
+  /// When a board was last heard from (0 = never). Non-reactive: reading it
+  /// never rebuilds a widget.
+  int lastSeenOf(String nodeId) => _lastSeenMs[nodeId] ?? 0;
+
   @override
   Map<String, LanBoard> build() {
     // Sync restore from the same Hive box the pass-5 snapshots use. If the
@@ -300,14 +310,16 @@ class LanBoardRegistry extends Notifier<Map<String, LanBoard>> {
 
   Future<void> _probeBoard(LanBoard b) async {
     final svc = svcForNode(b.nodeId);
+    // AUDIT v1 (F3): register the service even when svcForNode returned the
+    // DEFAULT instance (single-board home, or a board at the default host).
+    // Without this, _reconcilePresence saw no service for that node and marked
+    // it unreachable on every launch warm-up — presence flickered off for the
+    // one board that had just answered.
+    _svcByNodeId[b.nodeId] = svc;
     final ok = await svc.reprobe(); // M15: cheap liveness + reachability mark
-    if (ok) {
-      // lastSeen tick only — deliberately NOT a state change (see _upsert):
-      // the Devices grid must not rebuild every 20 s.
-      final next = Map<String, LanBoard>.from(state)
-        ..[b.nodeId] = b.copyWith(lastSeenMs: _nowMs);
-      state = next;
-    }
+    // AUDIT v1 (F2): lastSeen is telemetry in a non-reactive map — assigning
+    // state here rebuilt every watcher (the Devices grid) on each 20 s poll.
+    if (ok) _lastSeenMs[b.nodeId] = _nowMs;
   }
 
   // ---- Presence (exact, identity-based) --------------------------------------
