@@ -32,6 +32,9 @@ String sceneListSnapshotKey(String homeId) => 'scenes_flat_$homeId';
 /// The last non-empty scene list for [homeId], as raw API maps.
 /// Null when nothing has been cached yet.
 List<Map<String, dynamic>>? readSceneListSnapshot(String homeId) {
+  // AUDIT v1 (F7): guard like lan_board_registry.build() — a read before
+  // main() opens the box must return null, not throw.
+  if (!Hive.isBoxOpen(sceneSnapshotBox)) return null;
   final raw = Hive.box(sceneSnapshotBox).get(sceneListSnapshotKey(homeId));
   if (raw is List && raw.isNotEmpty) {
     final out = <Map<String, dynamic>>[];
@@ -55,6 +58,7 @@ Future<void> writeSceneListSnapshot(
   List<Map<String, dynamic>> scenes,
 ) async {
   if (scenes.isEmpty) return;
+  if (!Hive.isBoxOpen(sceneSnapshotBox)) return; // AUDIT v1 (F7)
   final box = Hive.box(sceneSnapshotBox);
   await box.put(sceneListSnapshotKey(homeId), scenes);
   for (final s in scenes) {
@@ -67,6 +71,7 @@ Future<void> writeSceneListSnapshot(
 
 /// One scene's raw API map, or null when it was never cached.
 Map<String, dynamic>? readSceneSnapshot(String id) {
+  if (!Hive.isBoxOpen(sceneSnapshotBox)) return null; // AUDIT v1 (F7)
   final raw = Hive.box(sceneSnapshotBox).get(sceneSnapshotKey(id));
   if (raw is Map) return raw.cast<String, dynamic>();
   return null;
@@ -78,5 +83,6 @@ Map<String, dynamic>? readSceneSnapshot(String id) {
 Future<void> writeSceneSnapshot(Map<String, dynamic> scene) async {
   final id = scene['id']?.toString();
   if (id == null || id.isEmpty) return;
+  if (!Hive.isBoxOpen(sceneSnapshotBox)) return; // AUDIT v1 (F7)
   await Hive.box(sceneSnapshotBox).put(sceneSnapshotKey(id), scene);
 }

@@ -19,6 +19,7 @@
 // silently disable a feature the customer may well have paid for.
 // =============================================================================
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -261,12 +262,34 @@ class Entitlements {
 
 // ---- Provider ----------------------------------------------------------------
 
+/// AUDIT v1 (F9): one fetch with a 5 s cap and a single retry on failure.
+/// Dio's default connect (8 s) / receive (15 s) could leave a cold start
+/// waiting on the socket; callers treat a total failure as "no entitlements"
+/// (advisory gate), so bounding it keeps the UI responsive.
+Future<Response<dynamic>> _fetchEntitlements(Dio dio, String url) async {
+  const timeout = Duration(seconds: 5);
+  for (var attempt = 0; attempt < 2; attempt++) {
+    try {
+      return await dio.get<dynamic>(url).timeout(timeout);
+    } catch (e) {
+      if (attempt == 0) continue;
+      rethrow;
+    }
+  }
+  throw StateError('unreachable');
+}
+
 /// Fetched once per session and cached by Riverpod; call
 /// `ref.invalidate(entitlementsProvider)` after anything that could change a
 /// plan (a purchase, an admin grant).
 final entitlementsProvider = FutureProvider<Entitlements>((ref) async {
   final dio = ref.watch(dioProvider);
-  final res = await dio.get<dynamic>('${ApiConstants.apiPrefix}/me/entitlements');
+  // AUDIT v1 (F9): bound a cold-start fetch with a 5 s timeout and one retry
+  // instead of waiting on Dio's default 8 s connect / 15 s receive on a cold
+  // socket. `readEntitlementsOrNull` turns a total failure into null (the
+  // advisory "cachedOrFree" behavior — device control is never gated on it).
+  final url = '${ApiConstants.apiPrefix}/me/entitlements';
+  final res = await _fetchEntitlements(dio, url);
 
   final body = res.data;
   final list = (body is Map && body['data'] is List) ? body['data'] as List : const [];
