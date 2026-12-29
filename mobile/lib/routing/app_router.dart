@@ -77,7 +77,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   // session changed has already decided where the user belongs.
   final signedIn = ref.read(accessTokenProvider) != null;
 
-  return GoRouter(
+  final router = GoRouter(
     // V3-UI-REDESIGN: cold start now opens the splash, which auto-advances to
     // /onboarding after ~2.1 s. A logged-in user is redirected straight to
     // /dashboard by the guard below, so the splash never blocks them.
@@ -365,6 +365,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
     ],
   );
+  // The router is rebuilt at every session epoch; disposing it releases its
+  // route/scroll/navigator observers instead of leaking one per login.
+  ref.onDispose(router.dispose);
+  return router;
 });
 
 // ---- Locale provider (V3-I18N — Amharic first) ----

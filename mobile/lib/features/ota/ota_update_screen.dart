@@ -108,6 +108,7 @@ class _OtaUpdateScreenState extends ConsumerState<OtaUpdateScreen> {
   List<OtaApproval> _approvals = const [];
   bool _loading = true;
   bool _acting = false;
+  bool _loadingBatches = false;
   String? _error;
   Timer? _poll;
 
@@ -124,52 +125,60 @@ class _OtaUpdateScreenState extends ConsumerState<OtaUpdateScreen> {
   }
 
   Future<void> _load() async {
-    // Resolved explicitly rather than with `widget.homeId ?? await ...`, which
-    // the analyzer still widens to String? here.
-    var homeId = widget.homeId ?? '';
-    if (homeId.isEmpty) {
-      homeId = await ref.read(_firstHomeIdProvider.future);
-    }
-    if (homeId.isEmpty) {
-      if (mounted) setState(() => _loading = false);
-      return;
-    }
+    // Single-flight: the 5 s poll can tick while a manual _act() is also
+    // calling _load(), and overlapping loads raced on _batches / _approvals.
+    if (_loadingBatches) return;
+    _loadingBatches = true;
     try {
-      final batches = await ref.read(otaServiceProvider).listBatches(homeId);
-      // Most homes have at most one rollout in flight; show progress for the
-      // newest non-finished one, falling back to the newest overall.
-      final active = batches.firstWhere(
-        (b) => !b.isFinished,
-        orElse: () => batches.isEmpty
-            ? const OtaBatch(
-                id: '',
-                firmwareVersion: '',
-                targetSku: '',
-                status: 'NONE',
-                rolloutPercent: 0,
-                autoApprove: false,
-                approvalCount: 0,
-              )
-            : batches.first,
-      );
-      final approvals = active.id.isEmpty
-          ? const <OtaApproval>[]
-          : await ref.read(otaServiceProvider).listApprovals(active.id);
-      if (!mounted) return;
-      setState(() {
-        _batches = batches;
-        _approvals = approvals;
-        _loading = false;
-        _error = null;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _error = e.toString();
-      });
+      // Resolved explicitly rather than with `widget.homeId ?? await ...`, which
+      // the analyzer still widens to String? here.
+      var homeId = widget.homeId ?? '';
+      if (homeId.isEmpty) {
+        homeId = await ref.read(_firstHomeIdProvider.future);
+      }
+      if (homeId.isEmpty) {
+        if (mounted) setState(() => _loading = false);
+        return;
+      }
+      try {
+        final batches = await ref.read(otaServiceProvider).listBatches(homeId);
+        // Most homes have at most one rollout in flight; show progress for the
+        // newest non-finished one, falling back to the newest overall.
+        final active = batches.firstWhere(
+          (b) => !b.isFinished,
+          orElse: () => batches.isEmpty
+              ? const OtaBatch(
+                  id: '',
+                  firmwareVersion: '',
+                  targetSku: '',
+                  status: 'NONE',
+                  rolloutPercent: 0,
+                  autoApprove: false,
+                  approvalCount: 0,
+                )
+              : batches.first,
+        );
+        final approvals = active.id.isEmpty
+            ? const <OtaApproval>[]
+            : await ref.read(otaServiceProvider).listApprovals(active.id);
+        if (!mounted) return;
+        setState(() {
+          _batches = batches;
+          _approvals = approvals;
+          _loading = false;
+          _error = null;
+        });
+      } catch (e) {
+        if (!mounted) return;
+        setState(() {
+          _loading = false;
+          _error = e.toString();
+        });
+      }
+      _reschedulePoll();
+    } finally {
+      _loadingBatches = false;
     }
-    _reschedulePoll();
   }
 
   /// Poll ONLY while a rollout is moving. See the file header for why this is

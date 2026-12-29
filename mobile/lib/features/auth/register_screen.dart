@@ -4,10 +4,12 @@
 // Premium, keyboard-safe, no overflow, Ethiopian phone validation.
 // =============================================================================
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/network/api_error.dart';
 import '../../core/theme/v3_design_tokens.dart';
 import '../../core/utils/validators.dart';
 import '../../l10n/app_localizations.dart';
@@ -76,10 +78,16 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       if (!mounted) return;
       final l10n = AppLocalizations.of(context);
       setState(() {
-        if (e.toString().contains('409')) {
+        // Branch on the server's machine-readable code (apiErrorCode), not
+        // `e.toString().contains('409')`: the status code alone misclassified
+        // every other 409 (MFA state, provider email) as "email taken", and
+        // a body containing "409" or "SocketException" anywhere could mislead.
+        final code = apiErrorCode(e);
+        if (code == 'CONFLICT_EMAIL_TAKEN') {
           _errorMessage = l10n?.emailAlreadyRegistered ??
               'Email already registered. Try logging in.';
-        } else if (e.toString().contains('SocketException')) {
+        } else if (e is DioException &&
+            e.type == DioExceptionType.connectionError) {
           _errorMessage = l10n?.cannotReachServer ??
               'Cannot reach server. Check your connection.';
         } else {
