@@ -145,6 +145,7 @@ final _homeDevicesFlatProvider =
 
   final service = ref.read(nodeServiceProvider);
   final out = <_DeviceRow>[];
+  var anyNodeFailed = false;
 
   for (final node in nodes) {
     final nodeId = node.id;
@@ -156,6 +157,7 @@ final _homeDevicesFlatProvider =
       devices = await service.listDevices(nodeId);
     } catch (e) {
       // Expected when one board is down — it must not blank the whole list.
+      anyNodeFailed = true;
       appLogger.d('devices list: fetch for node $nodeId failed: $e');
       continue;
     }
@@ -220,15 +222,22 @@ final _homeDevicesFlatProvider =
   // cause is an unresolved home id, whose home legitimately contains nothing —
   // and "No devices found" is a dead end: no rows to tap, so no local control,
   // which is exactly what the snapshot exists to prevent.
-  if (out.isEmpty && !ref.read(wsConnectedProvider)) {
+  // An EMPTY result from a FAILED fetch is not the truth: a transient 429/5xx
+  // on listDevices made every node "fail" and returned [], which replaced the
+  // whole grid with "No devices found". Fall back to the last good snapshot
+  // whenever a node fetch failed (offline or not). A genuinely empty home (no
+  // failure) still renders the empty state.
+  if (out.isEmpty && (anyNodeFailed || !ref.read(wsConnectedProvider))) {
     final rows = readCache();
     if (rows != null) return rows;
   }
 
-  // Persist the snapshot. writeDeviceSnapshot ignores an empty list, so an
-  // unresolved home id (or a genuinely empty home) can never wipe the last good
-  // one — and the automation wizard's device picker reads the same snapshot.
-  await writeDeviceSnapshot(homeId, [for (final r in out) r.toJson()]);
+  // Persist the snapshot only when every node answered — a partial list must
+  // not overwrite the last good snapshot. writeDeviceSnapshot ignores an empty
+  // list, so an unresolved home id can never wipe it either.
+  if (!anyNodeFailed) {
+    await writeDeviceSnapshot(homeId, [for (final r in out) r.toJson()]);
+  }
   return out;
 });
 
@@ -384,6 +393,27 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
     }
   }
 
+  /// Header counts from the last good device list.
+  ///
+  /// Never returns null: `SHEAppBar` omits the subtitle row when it is null, so
+  /// returning null during a reload shrank the app bar by one line and shifted
+  /// the whole page up, then down again when data arrived. An empty string keeps
+  /// the row's height reserved on the first load.
+  String _devicesSubtitle(List<_DeviceRow>? list, AppLocalizations? l) {
+    if (list == null) return '';
+    // V53 — a paused device is still listed, but it is not "online and
+    // available": counting it as online made the header read "24 Online"
+    // directly above rows marked Paused, which is what made the quota sweep
+    // look like it had done nothing. Paused wins over the online/offline split.
+    final paused = list.where((d) => d.isLocked).length;
+    final online = list.where((d) => d.isOnline && !d.isLocked).length;
+    if (paused > 0) {
+      return '$online ${l?.online ?? 'online'} · $paused paused';
+    }
+    return '$online ${l?.online ?? 'online'} · '
+        '${list.length - online} ${l?.offline ?? 'offline'}';
+  }
+
   bool _matchesFilter(_DeviceRow d) => switch (_filter) {
         'lights' => d.kind == 'light',
         'appliances' => d.kind == 'outlet' || d.kind == 'appliance',
@@ -434,25 +464,16 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
           children: [
             SHEAppBar(
               title: l?.device ?? 'Devices',
-              subtitle: devicesAsync.maybeWhen(
-                data: (list) {
-                  // V53 — a paused device is still listed, but it is not
-                  // "online and available": counting it as online made the
-                  // header read "24 Online" directly above rows marked Paused,
-                  // which is what made the quota sweep look like it had done
-                  // nothing. Paused wins over the online/offline split.
-                  final paused = list.where((d) => d.isLocked).length;
-                  final online =
-                      list.where((d) => d.isOnline && !d.isLocked).length;
-                  if (paused > 0) {
-                    return '$online ${l?.online ?? 'online'} · '
-                        '$paused paused';
-                  }
-                  return '$online ${l?.online ?? 'online'} · '
-                      '${list.length - online} ${l?.offline ?? 'offline'}';
-                },
-                orElse: () => null,
-              ),
+              // Customer report (2026-12-29): the header counts ("24 online ·
+              // 0 offline") blinked and the whole page jumped up/down on every
+              // toggle. `maybeWhen` defaults `skipLoadingOnReload` to false, and
+              // a toggle invalidates homeNodesProvider — which reloads the flat
+              // provider — so `data:` stopped firing and `orElse: () => null`
+              // removed the subtitle row (SHEAppBar shrinks by one line),
+              // shifting everything below it. `valueOrNull` keeps the last good
+              // counts during a reload/refresh/error, and an empty string keeps
+              // the row's height reserved on the very first load.
+              subtitle: _devicesSubtitle(devicesAsync.valueOrNull, l),
               large: true,
               trailing: SHEIconButton(
                 icon: Icons.add,
@@ -506,6 +527,13 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
                   // duration of the refetch and read as "the switch is slow".
                   // Keep the previous rows on screen instead.
                   skipLoadingOnReload: true,
+                  // A failed RELOAD must not replace a good list with the
+                  // full-screen "Cannot reach SHE cloud" page. Fast toggling
+                  // fires several refetches; one transient failure used to wipe
+                  // the whole page even though the previous rows were still
+                  // valid. The error branch is now only reached when there is
+                  // no previous data at all.
+                  skipError: true,
                   loading: () => _buildLoading(),
                   error: (e, _) => _buildError(e),
                   data: (all) {
@@ -701,11 +729,12 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
       // The board's own MQTT report refreshes the list once the link returns.
       if (!ref.read(wsConnectedProvider)) return;
 
-      // Invalidate all three: the flat list caches the resolved devices,
-      // homeNodesProvider is what the dashboard reads, and the per-device params
-      // provider is what THIS switch now reads (and what the group panel reads).
-      // Invalidating only the first two left the switch stale.
-      ref.invalidate(_homeDevicesFlatProvider(_homeId));
+      // Invalidate homeNodesProvider (the dashboard reads it) and this
+      // device's params provider (what THIS switch reads). The flat list
+      // watches homeNodesProvider, so invalidating that ALREADY reloads the
+      // flat list — invalidating both started two full refetches per tap,
+      // which under fast toggling tripped the backend rate limiter and could
+      // blank the page.
       ref.invalidate(homeNodesProvider(_homeId));
       ref.invalidate(nodeDeviceParamsProvider('${d.nodeId}|${d.deviceId}'));
     } catch (e) {
