@@ -31,6 +31,9 @@ String deviceSnapshotKey(String homeId) => 'devices_flat_$homeId';
 /// server's device map (so `device_name`, `device_type`, `display_name` are all
 /// available).
 List<Map<String, dynamic>>? readDeviceSnapshot(String homeId) {
+  // Guard like scene_snapshot.dart / lan_board_registry.build(): a read before
+  // main() opens the box must return null, not throw HiveError.
+  if (!Hive.isBoxOpen(deviceSnapshotBox)) return null;
   final box = Hive.box(deviceSnapshotBox);
   for (final key in [deviceSnapshotKey(homeId), deviceSnapshotLatestKey]) {
     final cached = box.get(key);
@@ -54,6 +57,7 @@ Future<void> writeDeviceSnapshot(
   List<Map<String, dynamic>> rows,
 ) async {
   if (rows.isEmpty) return;
+  if (!Hive.isBoxOpen(deviceSnapshotBox)) return;
   final box = Hive.box(deviceSnapshotBox);
   await box.put(deviceSnapshotKey(homeId), rows);
   await box.put(deviceSnapshotLatestKey, rows);
@@ -91,6 +95,7 @@ Future<void> patchDeviceSnapshotPower(
     }
   }
   if (!changed) return;
+  if (!Hive.isBoxOpen(deviceSnapshotBox)) return;
   final box = Hive.box(deviceSnapshotBox);
   await box.put(deviceSnapshotKey(homeId), updated);
   await box.put(deviceSnapshotLatestKey, updated);

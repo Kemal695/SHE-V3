@@ -60,6 +60,7 @@ class LivePower extends Notifier<Map<String, bool>> {
 class WsClient {
   final Ref ref;
   WebSocketChannel? _channel;
+  StreamSubscription<dynamic>? _subscription;
   bool _isConnected = false;
   bool _disposed = false;
 
@@ -72,6 +73,7 @@ class WsClient {
   /// ([wsConnectedProvider]) can never drift out of sync with it.
   set _connected(bool value) {
     _isConnected = value;
+    if (_disposed) return;
     ref.read(wsConnectedProvider.notifier).state = value;
   }
 
@@ -174,10 +176,11 @@ class WsClient {
     // Offering only `bearer.<jwt>` therefore made every handshake die instantly — the
     // server logged "WS connected" and then immediately "WS closed: code=1002", and
     // the app silently received no live updates at all.
-    _channel = WebSocketChannel.connect(
+    final channel = WebSocketChannel.connect(
       uri,
       protocols: ['bearer', 'bearer.$accessToken'],
     );
+    _channel = channel;
 
     // M12 fix (part 2): do NOT mark connected until the handshake actually
     // completes. `WebSocketChannel.connect` returns synchronously, so setting
@@ -186,7 +189,7 @@ class WsClient {
     // that is about to fail. Await `ready` first, and bail out if we were
     // disposed or superseded while waiting.
     try {
-      await _channel!.ready;
+      await channel.ready;
     } catch (e) {
       if (_disposed || generation != _generation) return;
       // Handshake failed. We already pre-checked `exp`, so if the server still
@@ -202,12 +205,12 @@ class WsClient {
     }
 
     if (_disposed || generation != _generation) {
-      // Superseded (dispose / newer generation) while awaiting the handshake.
+      // Superseded while awaiting the handshake. Close ONLY this generation's
+      // channel — a newer connect() may already have installed its own _channel.
       try {
-        _channel?.sink.close();
+        channel.sink.close();
       } catch (_) {
-        // Best-effort close of a superseded channel; failures are expected
-        // and ignored.
+        // Best-effort close of a superseded channel; failures are expected.
       }
       return;
     }
@@ -234,11 +237,26 @@ class WsClient {
     // connected but never subscribed, so live updates never arrived).
     if (homeId != null) subscribeToHome(homeId);
 
-    _channel!.stream.listen(
+    // Cancel the previous channel's listener before replacing it: discarding
+    // the StreamSubscription leaked the old socket's callbacks, so a stale
+    // channel closing could dispatch into providers after a reconnect.
+    _subscription?.cancel();
+    _subscription = channel.stream.listen(
       (message) => _onMessage(message),
       onError: (error) => _onError(error, generation),
       onDone: () => _onDone(generation),
     );
+  }
+
+  void _closeChannel() {
+    _subscription?.cancel();
+    _subscription = null;
+    try {
+      _channel?.sink.close();
+    } catch (_) {
+      // Best-effort close; failures are expected and ignored.
+    }
+    _channel = null;
   }
 
   void _onMessage(String message) {
@@ -368,12 +386,15 @@ class WsClient {
   }
 
   void _onError(dynamic error, int generation) {
+    // A stale channel's error must not mark a healthy newer socket offline.
+    if (_disposed || generation != _generation) return;
     appLogger.d('WS error: $error');
     _connected = false;
     _scheduleReconnect(generation);
   }
 
   void _onDone(int generation) {
+    if (_disposed || generation != _generation) return;
     _connected = false;
     _scheduleReconnect(generation);
   }
@@ -440,6 +461,8 @@ class WsClient {
   /// handshake carries the fresh JWT (connect() re-reads accessTokenProvider).
   void _reconnectWithNewToken() {
     _stopPingTimer();
+    _subscription?.cancel();
+    _subscription = null;
     try {
       _channel?.sink.close(1000, 'token rotated');
     } catch (_) {
@@ -510,12 +533,9 @@ class WsClient {
     _disposed = true;
     _stopPingTimer();
     _generation++;
-    try {
-      _channel?.sink.close();
-    } catch (_) {
-      // Best-effort close during dispose; failures are expected and ignored.
-    }
-    _channel = null;
+    _subscription?.cancel();
+    _subscription = null;
+    _closeChannel();
     _connected = false;
   }
 }

@@ -48,6 +48,10 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   /// instead of adding to it.
   Future<bool>? _backendProbe;
 
+  /// Latch so the tap and the 2.1 s auto-advance timer cannot both navigate
+  /// (two `context.go` calls in the same frame crashed the router shell).
+  bool _navigated = false;
+
   @override
   void initState() {
     super.initState();
@@ -106,7 +110,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   }
 
   Future<void> _goNext() async {
-    if (!mounted) return;
+    if (!mounted || _navigated) return;
+    _navigated = true;
+    _advance?.cancel();
 
     // A restored session is already in accessTokenProvider; the guard redirects
     // /onboarding to /dashboard, so a logged-in user is unaffected by the probe.

@@ -126,16 +126,25 @@ Future<RefreshOutcome> _performRefreshDetailed(Ref ref) async {
     return RefreshOutcome.transient;
   }
 
-  final data = response.data['data'];
-  if (data == null) return RefreshOutcome.transient;
+  // A 2xx with a non-Map body (e.g. an HTML error page from a proxy) used to
+  // throw TypeError HERE, outside the try/catch — escaping
+  // refreshAccessTokenDetailed so JwtInterceptor.onError never reached
+  // handler.next(err) and the original request hung forever.
+  final body = response.data;
+  final data = body is Map ? body['data'] : null;
+  if (data is! Map) return RefreshOutcome.transient;
   final newAccess = data['access_token'];
   final newRefresh = data['refresh_token'];
   if (newAccess is! String || newRefresh is! String) {
     return RefreshOutcome.transient;
   }
 
-  ref.read(accessTokenProvider.notifier).state = newAccess;
+  // Persist the rotating refresh token BEFORE publishing the new access token.
+  // The server invalidates the old refresh on rotation; if saving throws after
+  // state was updated, the single-use token is consumed but never stored and
+  // the next launch is forced to log out.
   await SecureStorage.saveRefreshToken(newRefresh);
+  ref.read(accessTokenProvider.notifier).state = newAccess;
   return RefreshOutcome.success;
 }
 
@@ -286,6 +295,9 @@ class JwtInterceptor extends Interceptor {
         // any request silently logged the user out and deleted their refresh
         // token. Only an explicit server rejection may do that.
         await SecureStorage.clearAll();
+        // Also wipe per-node control PoPs: a revoked session must not leave the
+        // previous tenant's board credentials behind for the next account.
+        await SecureStorage.clearSession();
         ref.read(accessTokenProvider.notifier).state = null;
         // Same session boundary as an explicit logout: rebuild the router so
         // the shell's branch keys are fresh and nothing disposed is revived.

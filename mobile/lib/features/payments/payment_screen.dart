@@ -39,6 +39,12 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
   bool _checking = false;
   bool _openingCheckout = false;
 
+  /// One stable idempotency key for this screen's payment attempt. The backend's
+  /// `/payments/initiate` accepts `idempotency_key` and reuses the existing
+  /// Chapa transaction on a retry; without it every Retry tap generated a fresh
+  /// UUID server-side and could double-charge the customer.
+  final String _idempotencyKey = DateTime.now().microsecondsSinceEpoch.toString();
+
   // Shown on the card. Filled from the server, never hardcoded — the old screen
   // said "150 ETB" while checkout charged 900, printed the plan CODE
   // ("B2C_BASIC"), and listed the same five features for every tier.
@@ -102,7 +108,14 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
     setState(() => _checking = true);
     try {
       final res = await ref.read(paymentServiceProvider).verifyPayment(id);
-      final status = (res['status'] ?? '').toString().toLowerCase();
+      // Backend VerifyPaymentResponse (PaymentService.java:873) serialises
+      // `chapa_status` and `payment_status` — NOT `status`. Reading `status`
+      // made it always '' so `status == 'success'` never fired: the subscription
+      // was activated server-side but the app never invalidated caches or
+      // navigated, and showed an empty "Chapa says: " snackbar.
+      final status = (res['chapa_status'] ?? res['payment_status'] ?? '')
+          .toString()
+          .toLowerCase();
       if (!mounted) return;
       setState(() => _checking = false);
       if (status == 'success') {
@@ -165,6 +178,10 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
   }
 
   Future<void> _initiatePayment() async {
+    // Single-flight: without this guard a second tap (or the Retry button)
+    // starts a concurrent initiate while the first is in flight.
+    if (_isLoading) return;
+    if (!mounted) return;
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -174,13 +191,16 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
       final result = await ref.read(paymentServiceProvider).initiatePayment(
         plan: widget.plan,
         billingCycle: widget.cycle,
+        idempotencyKey: _idempotencyKey,
       );
+      if (!mounted) return;
       setState(() {
         _checkoutUrl = result['checkout_url'];
         _paymentId = result['payment_id']?.toString();
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _errorMessage = e.toString().contains('502')
             ? 'Payment service not available. Please try again later.'
@@ -394,7 +414,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
 
               if (_errorMessage != null)
                 ElevatedButton(
-                  onPressed: _initiatePayment,
+                  onPressed: _isLoading ? null : _initiatePayment,
                   child: Text(AppLocalizations.of(context)?.retry ?? 'Retry'),
                 ),
 
