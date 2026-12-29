@@ -41,6 +41,7 @@ import '../domain/voice_command.dart';
 import '../domain/command_result.dart';
 import '../nlu_v4/model.dart' as v4model;
 import '../nlu_v4/nlu.dart' as v4;
+import '../nlu_v4/status_power.dart' show statusPowerState;
 import '../../../core/offline/device_snapshot.dart' show readDeviceSnapshot;
 import '../../device_detail/device_detail_screen.dart'
     show nodeDeviceParamsProvider;
@@ -703,16 +704,6 @@ class HandleUtterance {
   }) async {
     if (ctx.devices.isEmpty) return null;
 
-    bool? stateOf(Object? v) {
-      if (v is bool) return v;
-      if (v is num) return v != 0;
-      if (v is String) {
-        final s = v.toLowerCase();
-        return s == 'true' || s == '1';
-      }
-      return null;
-    }
-
     final reads = ctx.devices.map((d) async {
       try {
         final key = '${d.nodeId}|${d.deviceId}';
@@ -724,16 +715,16 @@ class HandleUtterance {
             .timeout(const Duration(milliseconds: 800));
         final p = params.firstByName('Power');
         if (p == null) return null;
-        // Capture #17: `handleParamsLocal` writes BOTH last_value and
-        // reported_value on every device report, while `writeParamsInternal`
-        // writes ONLY last_value (desired state) on a command. So last_value
-        // is always at least as fresh as reported_value: after a command the
-        // board's next `params/local` can lag ~30 s, and preferring the older
-        // reported_value made "update my home status" answer "All 24 devices
-        // are off." seconds after Socket 5 and 6 were switched on. Read the
-        // freshest value first, falling back to reported_value only if the
-        // desired state was never recorded.
-        return stateOf(p.lastValue) ?? stateOf(p.reportedValue);
+        // Capture #25/#26: lights read the AC feedback circuit
+        // (`reported_value`, written by `handleParamsLocal` from `params/local`)
+        // so a commanded-on lamp that never energised still reports OFF;
+        // sockets have no feedback line and keep capture #17's freshest
+        // commanded-state (`last_value`) contract. See status_power.dart.
+        return statusPowerState(
+          deviceName: d.deviceName,
+          lastValue: p.lastValue,
+          reportedValue: p.reportedValue,
+        );
       } catch (_) {
         return null;
       }
