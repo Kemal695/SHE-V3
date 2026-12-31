@@ -602,36 +602,63 @@ void app_main(void) {
         ESP_LOGI(TAG, "Step 3a: relay driver initialized (%d relays)", relay_count);
     }
 
+    /* Profile-driven feedback/sensor selection (Steps 3b/3d/5b/5c/12).
+     * Legacy builds keep their compile-time SKU behaviour; the universal image
+     * reads the resolved descriptor instead of CONFIG_SHE_R24 (spec §6 table).
+     * A refused/unprovisioned universal board has no verified profile, so
+     * neither the CD4051 mux pins nor the input bus are driven. */
+#if CONFIG_SHE_UNIVERSAL_IMAGE
+    const bool board_uses_input_expanders =
+        (s_board != NULL) && !s_board_refused &&
+        (s_board->in_chip_n > 0) && (s_board->feedback_line_n > 0);
+    const bool board_uses_cd4051 =
+        (s_board != NULL) && !s_board_refused &&
+        (s_board->in_chip_n == 0) && !relay_driver_is_direct_gpio();
+    const bool board_has_sensors =
+        (s_board != NULL) && !s_board_refused &&
+        ((s_board->sensors & ~SHE_SENSOR_BIT_DS3231) != 0);
+#elif defined(CONFIG_SHE_R24)
+    const bool board_uses_input_expanders = true;
+    const bool board_uses_cd4051 = false;
+    const bool board_has_sensors = true;
+#else
+    const bool board_uses_input_expanders = false;
+    const bool board_uses_cd4051 = !relay_driver_is_direct_gpio();
+    const bool board_has_sensors = false;
+#endif
+
     /* The feedback monitor drives GPIO 18 as its CD4051 mux-select C. In direct
      * GPIO relay mode that pin is a relay output instead, so the two would fight
      * over it — skip the monitor rather than have it stomp relay state.
      *
-     * SHE-R24 is skipped for a DIFFERENT reason (BUILD-R24.md §1 / ADR-017): this
-     * board does not use the CD4051 at all. Its contact feedback comes from four
-     * PCF8574 INPUT expanders on I2C bus 1 (SDA=4 / SCL=5, addresses 0x20-0x23),
-     * and the mux's own pins are unusable anyway — GPIO 4/5 are that input bus
-     * and GPIO 10-12 are the classic-ESP32 SPI-flash group. Running the mux here
-     * would drive GPIO 4/5 as outputs and fight the input bus. */
-#if defined(CONFIG_SHE_R24)
-    ESP_LOGI(TAG, "Step 3b: CD4051 feedback monitor not used on SHE-R24 — "
-                  "contact feedback comes from the bus-1 PCF8574 input expanders");
-    /* R24's feedback is DIGITAL, not analog: four PCF8574 input expanders on
-     * I2C bus 1 (SDA=4 / SCL=5, 0x20-0x23), fed by the custom feedback PCB —
-     * one AC sense line per light, taken from the switched live at the lamp.
-     * Bring that bus up here; the poll task starts once the node profile exists
-     * (Step 5). Tolerate a missing expander: relay control must still work. */
-    if (input_monitor_init() != ESP_OK) {
-        ESP_LOGW(TAG, "Step 3b: input expander bus unavailable — relay feedback "
-                      "disabled (relay control is unaffected)");
-    }
-#else
-    if (relay_driver_is_direct_gpio()) {
-        ESP_LOGW(TAG, "Step 3b: feedback monitor SKIPPED — GPIO 18 is a direct relay output");
-    } else {
+     * SHE-R24 / bench24 are skipped for a DIFFERENT reason (BUILD-R24.md §1 /
+     * ADR-017): this board does not use the CD4051 at all. Its contact feedback
+     * comes from four PCF8574 INPUT expanders on I2C bus 1 (SDA=4 / SCL=5,
+     * addresses 0x20-0x23), and the mux's own pins are unusable anyway — GPIO
+     * 4/5 are that input bus and GPIO 10-12 are the classic-ESP32 SPI-flash
+     * group. Running the mux here would drive GPIO 4/5 as outputs and fight the
+     * input bus. */
+    if (board_uses_input_expanders) {
+        ESP_LOGI(TAG, "Step 3b: CD4051 feedback monitor not used on this board — "
+                      "contact feedback comes from the bus-1 PCF8574 input expanders");
+        /* Feedback is DIGITAL, not analog: four PCF8574 input expanders on
+         * I2C bus 1 (SDA=4 / SCL=5, 0x20-0x23), fed by the custom feedback PCB —
+         * one AC sense line per light, taken from the switched live at the lamp.
+         * Bring that bus up here; the poll task starts once the node profile
+         * exists (Step 5). Tolerate a missing expander: relay control must still
+         * work. */
+        if (input_monitor_init() != ESP_OK) {
+            ESP_LOGW(TAG, "Step 3b: input expander bus unavailable — relay feedback "
+                          "disabled (relay control is unaffected)");
+        }
+    } else if (board_uses_cd4051) {
         ESP_ERROR_CHECK(feedback_monitor_init(relay_count));
         ESP_LOGI(TAG, "Step 3b: CD4051 feedback monitor initialized");
+    } else if (relay_driver_is_direct_gpio()) {
+        ESP_LOGW(TAG, "Step 3b: feedback monitor SKIPPED — GPIO 18 is a direct relay output");
+    } else {
+        ESP_LOGW(TAG, "Step 3b: feedback monitor SKIPPED — no active board profile");
     }
-#endif
 
     /* Step 4d (kit P10): the I2C bus is now up — if the Step-1b RTC probe
      * ran too early and a valid DS3231 answers now, the clock becomes EXACT
@@ -648,8 +675,8 @@ void app_main(void) {
     ESP_LOGI(TAG, "Step 3c: PZEM-004T energy monitor initialized");
 #endif
 
-#if defined(CONFIG_SHE_R24)
-    /* 3d. Environmental sensors — ported from the RainMaker-era firmware.
+    if (board_has_sensors) {
+        /* 3d. Environmental sensors — ported from the RainMaker-era firmware.
      *
      * ADC1 is free here: the CD4051 feedback monitor is the only other ADC user
      * on this board and it is deliberately not started on SHE-R24 (see Step 3b).
@@ -659,13 +686,13 @@ void app_main(void) {
      *
      * Non-fatal by design: the relays are the board's primary function and a
      * missing or miswired sensor must not stop it booting or connecting. */
-    if (sensors_init() != ESP_OK) {
-        ESP_LOGW(TAG, "Step 3d: sensors unavailable — no temperature, humidity, "
-                      "air quality or soil moisture (relay control is unaffected)");
-    } else {
-        ESP_LOGI(TAG, "Step 3d: environmental sensors initialized");
+        if (sensors_init() != ESP_OK) {
+            ESP_LOGW(TAG, "Step 3d: sensors unavailable — no temperature, humidity, "
+                          "air quality or soil moisture (relay control is unaffected)");
+        } else {
+            ESP_LOGI(TAG, "Step 3d: environmental sensors initialized");
+        }
     }
-#endif
 
     /* 4. Restore last relay state from NVS (persist property) */
     relay_restore_state();
@@ -722,34 +749,36 @@ void app_main(void) {
     local_rules_set_relay_count((uint8_t)relay_count);
     local_ext_set_node(node);
 
-#if defined(CONFIG_SHE_R24)
-    /* Start the AC-feedback poll task now that the profile exists. It reads the
-     * lamp-side AC sense lines and, when one disagrees with the cached Power
-     * value, updates that param and republishes params/local — so the app shows
-     * what is ACTUALLY energised (e.g. after a wall-switch flip) rather than what
-     * was last commanded. It deliberately does NOT drive the relay: reporting the
-     * divergence is the point, and silently re-asserting the command would hide
-     * a real fault. */
-    if (input_monitor_start(node) != ESP_OK) {
-        ESP_LOGW(TAG, "Step 5b: input feedback task not started");
-    } else {
-        ESP_LOGI(TAG, "Step 5b: AC feedback task started (Light 1-16, 1 s poll)");
+    if (board_uses_input_expanders) {
+        /* Start the AC-feedback poll task now that the profile exists. It reads
+         * the lamp-side AC sense lines and, when one disagrees with the cached
+         * Power value, updates that param and republishes params/local — so the
+         * app shows what is ACTUALLY energised (e.g. after a wall-switch flip)
+         * rather than what was last commanded. It deliberately does NOT drive
+         * the relay: reporting the divergence is the point, and silently
+         * re-asserting the command would hide a real fault. */
+        if (input_monitor_start(node) != ESP_OK) {
+            ESP_LOGW(TAG, "Step 5b: input feedback task not started");
+        } else {
+            ESP_LOGI(TAG, "Step 5b: AC feedback task started (Light 1-16, 1 s poll)");
+        }
     }
 
-    /* 5c. Start the sensor task — after the profile exists, because it writes
-     * readings into the Sensors device's params and publishes params/local when
-     * one moves. The MQ-135's ~5 s clean-air calibration happens inside this
-     * task, deliberately NOT at boot: stalling app_main for 5 s before
-     * app_wifi_connect() eats into the 30 s association window. */
-    if (sensors_is_running()) {
-        ESP_LOGI(TAG, "Step 5c: sensor task already running");
-    } else if (sensors_start(node) != ESP_OK) {
-        ESP_LOGW(TAG, "Step 5c: sensor task not started — sensors are initialised "
-                      "but will never be sampled");
-    } else {
-        ESP_LOGI(TAG, "Step 5c: sensor task started (DHT22 + MQ-135 + soil)");
+    if (board_has_sensors) {
+        /* 5c. Start the sensor task — after the profile exists, because it writes
+         * readings into the Sensors device's params and publishes params/local when
+         * one moves. The MQ-135's ~5 s clean-air calibration happens inside this
+         * task, deliberately NOT at boot: stalling app_main for 5 s before
+         * app_wifi_connect() eats into the 30 s association window. */
+        if (sensors_is_running()) {
+            ESP_LOGI(TAG, "Step 5c: sensor task already running");
+        } else if (sensors_start(node) != ESP_OK) {
+            ESP_LOGW(TAG, "Step 5c: sensor task not started — sensors are initialised "
+                          "but will never be sampled");
+        } else {
+            ESP_LOGI(TAG, "Step 5c: sensor task started (DHT22 + MQ-135 + soil)");
+        }
     }
-#endif
 
     /* Re-sync the profile's cached param values against the hardware.
      *
@@ -765,12 +794,13 @@ void app_main(void) {
         for (int j = 0; j < d->param_count; j++) {
             node_param_t *p = &d->params[j];
             if (p->data_type == DATA_BOOL && (p->properties & PROP_WRITE)) {
-#if defined(CONFIG_SHE_R24) && SHE_AC_FEEDBACK
+#if SHE_AC_FEEDBACK
                 /* Lights: the toggle mirrors the lamp-side AC feedback, not the
                  * relay. Seeding it from the relay made an unlit lamp read ON at
                  * boot (relay restored ON, no bulb), and the feedback never
                  * "changed" from OFF to correct it. */
-                if (input_monitor_is_light_channel(d->channel)) {
+                if (board_uses_input_expanders &&
+                    input_monitor_is_light_channel(d->channel)) {
                     p->last_value = param_bool(input_monitor_ac_channel(d->channel));
                 } else
 #endif
@@ -917,7 +947,9 @@ void app_main(void) {
          * prov event handler. */
         const char *wait_msg = (prov_err != ESP_OK)
             ? "Still waiting for factory provisioning (fctry PoP missing)"
-            : "Waiting for provisioning — hold the button 5 s to factory-reset and re-pair";
+            : (button_task_available()
+               ? "Waiting for provisioning — hold the button 5 s to factory-reset and re-pair"
+               : "Waiting for provisioning — complete pairing in the app (no local service button on this build)");
         while (true) {
             vTaskDelay(pdMS_TO_TICKS(30000));
             ESP_LOGW(TAG, "%s", wait_msg);
@@ -1075,18 +1107,19 @@ void app_main(void) {
      * mux-select C, which is a relay output in that mode. Guarding only the
      * init() was not enough — the task is started separately here and was still
      * clobbering the pin. */
-#if defined(CONFIG_SHE_R24)
-    /* No CD4051 on SHE-R24 — see the Step 3b note above. Do not start its task
-     * either; it would drive GPIO 4/5 and fight the bus-1 input expanders. */
-    ESP_LOGI(TAG, "Feedback monitor task not started (SHE-R24 uses bus-1 input expanders)");
-#else
-    if (relay_driver_is_direct_gpio()) {
-        ESP_LOGW(TAG, "Feedback monitor task SKIPPED — GPIO 18 is a direct relay output");
-    } else {
+    if (board_uses_input_expanders) {
+        /* No CD4051 on this board — see the Step 3b note above. Do not start
+         * its task either; it would drive GPIO 4/5 and fight the bus-1 input
+         * expanders. */
+        ESP_LOGI(TAG, "Feedback monitor task not started (board uses bus-1 input expanders)");
+    } else if (board_uses_cd4051) {
         feedback_monitor_start();
         ESP_LOGI(TAG, "Feedback monitor task started");
+    } else if (relay_driver_is_direct_gpio()) {
+        ESP_LOGW(TAG, "Feedback monitor task SKIPPED — GPIO 18 is a direct relay output");
+    } else {
+        ESP_LOGW(TAG, "Feedback monitor task SKIPPED — no active board profile");
     }
-#endif
 
     /* The button task was already started before Step 6, so that it also exists
      * on the provisioning path — see the note there. Starting it again here would

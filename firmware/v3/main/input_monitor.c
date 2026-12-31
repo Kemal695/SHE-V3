@@ -22,6 +22,9 @@
 #include "input_monitor.h"
 #include "she_mqtt.h"
 #include "relay_driver.h"
+#if CONFIG_SHE_UNIVERSAL_IMAGE
+#include "board/she_board.h"
+#endif
 #include "esp_log.h"
 #include "driver/i2c.h"
 #include "driver/gpio.h"
@@ -112,14 +115,17 @@ esp_err_t input_monitor_init(void) {
         return err;
     }
     err = i2c_driver_install(INPUT_I2C_NUM, conf.mode, 0, 0, 0);
-    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+    if (err == ESP_FAIL) {
+        /* The legacy driver returns ESP_FAIL ("i2c driver install error") when
+         * the port is already installed — on the universal image the board
+         * probe (ADR-018 v1.4, §4.4 step 2) brings every profile bus up before
+         * this module runs. The bus is usable; continue. */
+        ESP_LOGD(TAG, "I2C bus %d already installed — reusing", INPUT_I2C_NUM);
+    } else if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
         ESP_LOGE(TAG, "I2C bus %d install failed: %s", INPUT_I2C_NUM,
                  esp_err_to_name(err));
         return err;
     }
-    /* ESP_ERR_INVALID_STATE means the bus is already up: on the universal
-     * image the board probe (ADR-018 v1.4, §4.4 step 2) brings every profile
-     * bus up before this module runs. The bus is usable; continue. */
 
     /* Probe each chip individually. A 24-relay board with four input expanders
      * must not go dark because one of them is unpopulated or badly soldered —
@@ -305,6 +311,26 @@ esp_err_t input_monitor_start(she_node_t *node) {
 
 bool input_monitor_is_light_channel(uint8_t channel) {
     return channel < 8 || (channel >= 16 && channel < 24);
+}
+
+/* Whether the ACTIVE board's lights are on 2-way wall-switch circuits whose
+ * lamp state is read back from AC sense lines. Replaces the compile-time
+ * `#if defined(CONFIG_SHE_R24) && SHE_AC_FEEDBACK` gate so the universal image
+ * decides from the resolved profile (bench24 has 16 feedback lines; vendor
+ * boards have none until their feedback map is measured). */
+bool input_monitor_ac_feedback_enabled(void) {
+#if SHE_AC_FEEDBACK
+#  if CONFIG_SHE_UNIVERSAL_IMAGE
+    const she_board_desc_t *b = she_board_get();
+    return (b != NULL) && (b->feedback_line_n > 0);
+#  elif defined(CONFIG_SHE_R24)
+    return true;
+#  else
+    return false;
+#  endif
+#else
+    return false;
+#endif
 }
 
 /* Lamp-side sense for a light index, read FRESH rather than from the task's

@@ -2,6 +2,8 @@
 
 **Date:** 2026-12-31 · **Image:** `she-uni-esp32.bin` = 1,862,256 B (master `d05a20f`, PR #150) · **Profile:** `bench24` (provenance `bench`, O-1 identity still pending)
 
+> **Update 2027-01-01 — first bench boot fixes.** The first flash booted, resolved `bench24` and passed the exact-set probe, then exposed three firmware bugs fixed in the follow-up PR: (1) `CONFIG_SPIRAM=n` in `sdkconfig.uni32` (classic ESP32 has no PSRAM; boot aborted before `app_main`); (2) `rp_bus_init`/`input_monitor_init` treated the legacy driver's "already installed" `ESP_FAIL` as fatal → Step 3a refusal; now idempotent; (3) the universal build still used the `CONFIG_SHE_R24` compile gates (CD4051 Step 3b, sensors, input monitor, AC absolute-set) and left `button_task` armed on GPIO0 (a 5 s BOOT hold factory-reset the board). Steps 3b/3d/5b/5c/12 are now profile-driven and the button task is disabled on the universal image. Current image: **1,792,464 B (1.709 MiB)**.
+
 This is the first boot of the universal image on the measured 24-relay bench unit. It is **USB-only** — §4.5 forbids OTA-migrating a legacy board to the universal image (no `fctry:she_profile`, and the partition CSV must match the family standard). After this flash, future universal→universal updates can go OTA.
 
 ## Safety — before you start

@@ -15,6 +15,13 @@
 # ---- Universal image: board profile table + boot-time resolution (§4.4) ----
 CONFIG_SHE_UNIVERSAL_IMAGE=y
 
+# ---- ESP32-D0WD has NO PSRAM. sdkconfig.defaults enables CONFIG_SPIRAM=y ----
+# ---- for the esp32s3 R8/R16 (which do have PSRAM); inheriting it here makes ----
+# ---- cpu_start abort at boot ("Failed to init external RAM!") on every ----
+# ---- classic esp32 family board before app_main runs. Found on the bench ----
+# ---- unit 2026-12-31 (first universal-image boot). Same as sdkconfig.esp32. -
+CONFIG_SPIRAM=n
+
 # ---- Chip family (the she-uni-esp32 image). sdkconfig.defaults pins ----
 # ---- esp32s3 (the DevKit baseline); the uni32 fragment overrides it ----
 # ---- because this fragment IS the esp32-family selector (§4.3). --------

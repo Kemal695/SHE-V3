@@ -243,12 +243,13 @@ int schedule_tick(void) {
 
         const bool on = (s->action == SHE_SCHED_ACTION_ON);
         esp_err_t werr;
-#if defined(CONFIG_SHE_R24) && SHE_AC_FEEDBACK
+#if SHE_AC_FEEDBACK
         /* V3.4 review H10 — same absolute-set rule as the MQTT and LAN control
-         * paths: on the R24 the relay is a TOGGLE for light channels, so a
-         * scheduled "lights ON" after a wall-switch change switched the lamp
-         * the other way. */
-        if (input_monitor_is_light_channel(s->relay)) {
+         * paths: on the R24/bench24 the relay is a TOGGLE for light channels, so
+         * a scheduled "lights ON" after a wall-switch change switched the lamp
+         * the other way. Profile-driven via the resolved board descriptor. */
+        if (input_monitor_ac_feedback_enabled() &&
+            input_monitor_is_light_channel(s->relay)) {
             werr = input_monitor_set_light_absolute(s->relay, on) ? ESP_OK : ESP_FAIL;
         } else
 #endif
