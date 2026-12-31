@@ -309,7 +309,7 @@ if [ "$status_calls" -ne 1 ] || [ "$config_calls" -ne 1 ]; then
 fi
 echo "MQTT connect block: 1 status + 1 config publish"
 
-echo "== 8. ADR-018 v1.4: board table, resolver, exact-set probe, wall-switch contract =="
+echo "== 8. ADR-018: board table, resolver, exact-set probe, wall-switch, MAX31855 decode =="
 # Pure-C batteries on the REAL shipped profile objects. No ESP-IDF needed:
 # the board descriptor, resolver and probe are dependency-free by design, and
 # the wall-switch state machine is the same source the image compiles.
@@ -332,3 +332,7 @@ gcc -O1 -std=gnu17 -Wall -Wextra -Werror -I"$FW" -I"$FW/board" \
 gcc -O1 -std=gnu17 -Wall -Wextra -Werror -I"$FW" \
     -o test_switch_modes "$HERE/test_switch_modes.c" "$FW"/switch_state.c
 ./test_switch_modes
+
+gcc -O1 -std=gnu17 -Wall -Wextra -Werror -I"$FW" \
+    -o test_max31855_decode "$HERE/test_max31855_decode.c" "$FW"/max31855_decode.c -lm
+./test_max31855_decode
