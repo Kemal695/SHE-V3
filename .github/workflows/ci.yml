@@ -315,6 +315,15 @@ jobs:
           # re-solving resolves to the same espressif/mdns 1.14.1. Delete the
           # lock and let the manager regenerate it for this run.
           rm -f dependencies.lock
+          # certs/ is a local secret dir (gitignored); CI embeds a throwaway
+          # placeholder CA so the EMBED_FILES target exists. Real certs are
+          # provisioned at factory flashing (ADR-014) — never in CI.
+          if [ ! -f firmware/v3/certs/ca.pem ]; then
+            mkdir -p firmware/v3/certs
+            openssl req -x509 -newkey rsa:2048 -keyout firmware/v3/certs/ca.key.pem \
+              -out firmware/v3/certs/ca.pem -days 1 -nodes \
+              -subj "/CN=ci-placeholder" >/dev/null 2>&1
+          fi
           idf.py -B build_uni32 -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.uni32" set-target esp32
           idf.py -B build_uni32 -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.uni32" build
 
