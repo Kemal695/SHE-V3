@@ -1,5 +1,6 @@
 # Review Response — v1.0 → v1.1, the v1.2 owner-direction addendum, the v1.3 external-review addendum, the v1.4 deep-review addendum, and the v1.5 O-13 decision addendum
 
+**Status:** Locked (v1.5, 2026-12-31) — locked together with `V3-MULTIBOARD-FIRMWARE.md` and ADR-018
 **Date:** 2026-12-31 (v1.5 addendum; the v1.3 and v1.4 addenda of the same day are carried) · **Review answered:** "SHE-V3 firmware review: fix before lock" (29 December 2026, baseline 6a435fa)
 **Purpose:** one row per review point → where v1.1 fixes it, and what v1.1 did *not* adopt (with reason). The reviewer's verdict was "do not lock v1.0" — v1.1 is the revision the review asked for ("Revise the draft as v1.1 with sections for wall switches and offline operation").
 

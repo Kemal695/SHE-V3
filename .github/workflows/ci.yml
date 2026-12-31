@@ -272,6 +272,81 @@ jobs:
         run: bash firmware/v3/host-verify/run.sh "$GITHUB_WORKSPACE"
 
   # ===========================================================================
+  # 1d. FIRMWARE FAMILY IMAGE COMPILE (V3-MULTIBOARD-FIRMWARE §8.1/§8.2, ADR-018)
+  # ===========================================================================
+  # Compiles the esp32-family universal image (`she-uni-esp32`) on every PR —
+  # the gate the host batteries cannot provide: the board table, the resolver,
+  # the profile relay layer, the wall-switch contract and the diagnostics
+  # surface compile into the real ESP-IDF image, so a syntax/type error in any
+  # of them fails CI instead of a bench board. With a universal image there are
+  # no rarely-built boards at all — the Wave-6 brace-bug class is closed at the
+  # family level. Runs in the espressif/idf:v5.1.4 container (the repo's pinned
+  # toolchain); the M0.5 gate retargets this image to v6.1.x and migrates the
+  # legacy I2C driver (spec §10).
+  # ===========================================================================
+  firmware-uni32:
+    name: Firmware universal image (esp32)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    container:
+      image: espressif/idf:v5.1.4
+    defaults:
+      run:
+        shell: bash
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # INF-08: pinned to v7.0.1
+
+      # The image's ENTRYPOINT (which sources the IDF env) is overridden by
+      # Actions, so every step that needs the toolchain sources export.sh.
+      - name: Trust the workspace (container user)
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Build she-uni-esp32 (profile table, resolver, relay_profile, switch_state, diag)
+        run: |
+          . "$IDF_PATH/export.sh"
+          # certs/ is a local secret dir (gitignored); CI embeds a throwaway
+          # placeholder CA so the EMBED_FILES target exists. The PEM content is
+          # irrelevant to compilation — real certs are provisioned at factory
+          # flashing (ADR-014), never in CI. (Paths are relative to the repo
+          # root; the cd into firmware/v3 happens after this block.)
+          if [ ! -s firmware/v3/certs/ca.pem ]; then
+            mkdir -p firmware/v3/certs
+            printf -- '-----BEGIN CERTIFICATE-----\nCIPLACEHOLDER\n-----END CERTIFICATE-----\n' \
+              > firmware/v3/certs/ca.pem
+          fi
+          cd firmware/v3
+          # dependencies.lock is format v2 (component manager 2.x, which the
+          # local Windows toolchain runs); the v5.1.4 container bundles a
+          # manager that cannot parse it. managed_components/ is committed, so
+          # re-solving resolves to the same espressif/mdns 1.14.1. Delete the
+          # lock and let the manager regenerate it for this run.
+          rm -f dependencies.lock
+          idf.py -B build_uni32 -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.uni32" set-target esp32
+          idf.py -B build_uni32 -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.uni32" build
+
+      - name: Binary size gates (spec §7)
+        run: |
+          BIN=firmware/v3/build_uni32/she-firmware.bin
+          SIZE=$(stat -c%s "$BIN")
+          SLOT=$((0x1E0000))       # 1,966,080 B — the 1.875 MiB app slot
+          TARGET=$((1690*1024))    # §7 target: <= 1.69 MiB (true 10% headroom)
+          WARN=$((1800*1024))      # §7 warning line
+          echo "she-uni-esp32.bin = $SIZE bytes (slot $SLOT, target $TARGET, warn $WARN)"
+          if [ "$SIZE" -gt "$SLOT" ]; then
+            echo "FAIL: image does not fit the 1.875 MiB app slot" >&2; exit 1
+          fi
+          if [ "$SIZE" -gt "$WARN" ]; then
+            echo "FAIL: image above the 1.80 MiB warning line (§7) — size work required before merge" >&2; exit 1
+          fi
+          if [ "$SIZE" -gt "$TARGET" ]; then
+            echo "WARN: above the 1.69 MiB target — recorded; the size work is the M0.5/M1 exit criterion (spec §7)"
+          fi
+
+  # ===========================================================================
   # 2. DOCKER BUILD + PUSH (master push, only when DEPLOY_ENABLED — see header)
   # ===========================================================================
   docker-build-push:
@@ -542,7 +617,7 @@ jobs:
     # V3.4 review M17 — every job must be represented here, and a failure must
     # actually reach a human. The old list omitted lint-shell, admin-web and
     # mobile-analyze, and had no delivery step at all.
-    needs: [build-test, lint-shell, firmware-host-checks, admin-web, mobile-analyze, docker-build-push, deploy-staging]
+    needs: [build-test, lint-shell, firmware-host-checks, firmware-uni32, admin-web, mobile-analyze, docker-build-push, deploy-staging]
     if: always()
     runs-on: ubuntu-24.04
     permissions:
@@ -557,6 +632,7 @@ jobs:
           echo "| Build+Test | ${{ needs.build-test.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Lint shell | ${{ needs.lint-shell.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Firmware host checks | ${{ needs.firmware-host-checks.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Firmware universal image | ${{ needs.firmware-uni32.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Admin console | ${{ needs.admin-web.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Mobile | ${{ needs.mobile-analyze.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Docker Build+Push | ${{ needs.docker-build-push.result }} |" >> $GITHUB_STEP_SUMMARY

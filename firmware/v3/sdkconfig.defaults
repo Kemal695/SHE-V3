@@ -5,7 +5,12 @@
 # =============================================================================
 
 # ---- ESP-IDF version ----
-CONFIG_IDF_TARGET="esp32s3"
+# Chip target is NOT pinned here: `idf.py set-target <target>` (or the family
+# fragment, e.g. sdkconfig.uni32's CONFIG_IDF_TARGET="esp32") must own it —
+# a target value in the defaults chain overrides set-target in IDF 5.x and
+# silently builds the wrong family (found 2026-12-31: a uni32 build ran the
+# esp32s3 toolchain because of the line that used to be here).
+# DevKit baseline: `idf.py set-target esp32s3`; esp32 family: set-target esp32.
 
 # ---- FreeRTOS ----
 CONFIG_FREERTOS_HZ=1000
