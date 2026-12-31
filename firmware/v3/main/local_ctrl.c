@@ -10,6 +10,12 @@
 #include "relay_driver.h"     /* relay_set() / relay_save_state() for the offline control path */
 #include "input_monitor.h"    /* V3.4 H10: absolute light set over the 2-way wall switch (SHE-R24) */
 #include "nvs_keys.h"
+#if CONFIG_SHE_UNIVERSAL_IMAGE
+#include "board/she_board.h"
+#include "relay_profile.h"
+/* Defined in main.c: the boot refusal reason shown on /she/info. */
+extern const char *she_boot_refusal_reason(void);
+#endif
 #include "auth_backoff.h"     /* FW-07: per-source 401 backoff (ADR-015 companion) */
 #include "esp_timer.h"        /* monotonic seconds for the backoff clock */
 #include "lwip/sockets.h"     /* getpeername — peer address for the backoff key */
@@ -168,6 +174,12 @@ static esp_err_t handler_info(httpd_req_t *req) {
     cJSON *root = cJSON_CreateObject();
     cJSON_AddStringToObject(root, "node_id", g_node->node_id);
     cJSON_AddStringToObject(root, "sku", g_node->sku);
+#if CONFIG_SHE_UNIVERSAL_IMAGE
+    {
+        const char *refusal = she_boot_refusal_reason();
+        if (refusal) cJSON_AddStringToObject(root, "boot_refusal", refusal);
+    }
+#endif
 
     cJSON *devices = cJSON_CreateArray();
     for (int i = 0; i < g_node->device_count; i++) {
@@ -560,6 +572,271 @@ static esp_err_t read_fctry_pem(const char *key, char **out) {
     return err;
 }
 
+/* ---- Diagnostics surface: /she/diag/* (ADR-018 v1.4, §4.4) ---------------
+ *
+ * Board identity is settable ONLY here — never through the §5.7 function-config
+ * surface. The rare, hazardous operation (profile selection) is separated from
+ * the config a homeowner edits, goes through the same FW-07 auth gate as every
+ * other local endpoint, and requires an explicit confirm flag. The pick must
+ * pass the exact-set probe AND match the factory SKU before it is persisted;
+ * it takes effect at the next boot (the profile is resolved once, at boot).
+ * A clear endpoint removes the override so a wrong pick is never a dead end.
+ */
+#if CONFIG_SHE_UNIVERSAL_IMAGE
+static esp_err_t diag_send_json(httpd_req_t *req, const char *status, cJSON *root)
+{
+    char *resp = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    if (!resp) { httpd_resp_send_500(req); return ESP_FAIL; }
+    httpd_resp_set_status(req, status);
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_send(req, resp, HTTPD_RESP_USE_STRLEN);
+    free(resp);
+    return ESP_OK;
+}
+
+/* Read the body and drain any remainder, so a larger JSON never leaves bytes
+ * in the socket for the next request. */
+static int diag_recv(httpd_req_t *req, char *buf, size_t len)
+{
+    int total = 0;
+    while (total < (int)len - 1) {
+        int rd = httpd_req_recv(req, buf + total, len - 1 - total);
+        if (rd <= 0) break;
+        total += rd;
+    }
+    buf[total] = '\0';
+    /* Drain whatever did not fit. */
+    int rest;
+    while ((rest = httpd_req_recv(req, buf, len)) > 0) { }
+    return total;
+}
+
+static esp_err_t read_fctry_sku(char *out, size_t len)
+{
+    nvs_handle_t h;
+    if (!out || len == 0) return ESP_ERR_INVALID_ARG;
+    out[0] = '\0';
+    esp_err_t err = nvs_open_from_partition("fctry", SHE_FCTRY_NAMESPACE,
+                                            NVS_READONLY, &h);
+    if (err != ESP_OK) return err;
+    size_t n = len;
+    err = nvs_get_str(h, SHE_FCTRY_KEY_SKU, out, &n);
+    nvs_close(h);
+    return err;
+}
+
+static esp_err_t handler_diag_profiles(httpd_req_t *req)
+{
+    if (!auth_gate(req)) return ESP_OK;
+
+    cJSON *root = cJSON_CreateObject();
+    if (!root) { httpd_resp_send_500(req); return ESP_FAIL; }
+    const she_board_desc_t *resolved = she_board_get();
+    cJSON_AddStringToObject(root, "resolved", resolved ? resolved->key : "");
+    const char *refusal = she_boot_refusal_reason();
+    if (refusal) cJSON_AddStringToObject(root, "refusal", refusal);
+
+    cJSON *arr = cJSON_CreateArray();
+    uint8_t n = 0;
+    const she_board_desc_t *const *table = she_board_table(&n);
+    for (uint8_t i = 0; i < n && arr; i++) {
+        cJSON *p = cJSON_CreateObject();
+        if (!p) break;
+        cJSON_AddStringToObject(p, "key", table[i]->key);
+        cJSON_AddStringToObject(p, "sku", table[i]->sku);
+        cJSON_AddStringToObject(p, "model", table[i]->model);
+        cJSON_AddStringToObject(p, "provenance", table[i]->provenance);
+        cJSON_AddNumberToObject(p, "relay_count", table[i]->relay_count);
+        cJSON_AddItemToArray(arr, p);
+    }
+    cJSON_AddItemToObject(root, "profiles", arr);
+    return diag_send_json(req, "200 OK", root);
+}
+
+static esp_err_t handler_diag_probe(httpd_req_t *req)
+{
+    if (!auth_gate(req)) return ESP_OK;
+    const she_board_desc_t *b = she_board_get();
+    cJSON *root = cJSON_CreateObject();
+    if (!root) { httpd_resp_send_500(req); return ESP_FAIL; }
+    if (!b) {
+        cJSON_AddBoolToObject(root, "exact", false);
+        cJSON_AddStringToObject(root, "error", "unresolved");
+        return diag_send_json(req, "409 Conflict", root);
+    }
+
+    she_probe_report_t rep = {0};
+    esp_err_t bi = relay_profile_buses_init(b);
+    esp_err_t pv = (bi == ESP_OK)
+        ? she_board_probe(b, relay_profile_i2c_probe, NULL, &rep) : bi;
+    cJSON_AddBoolToObject(root, "exact", pv == ESP_OK && rep.exact);
+    cJSON_AddBoolToObject(root, "degraded", rep.degraded);
+    if (pv != ESP_OK) cJSON_AddStringToObject(root, "error", esp_err_to_name(pv));
+    cJSON *buses = cJSON_CreateArray();
+    for (uint8_t i = 0; i < rep.bus_n && buses; i++) {
+        cJSON *bu = cJSON_CreateObject();
+        if (!bu) break;
+        cJSON_AddNumberToObject(bu, "bus", rep.bus[i].bus);
+        cJSON_AddNumberToObject(bu, "expected", rep.bus[i].expected_n);
+        cJSON_AddNumberToObject(bu, "found", rep.bus[i].found_n);
+        cJSON *miss = cJSON_CreateArray();
+        for (uint8_t k = 0; k < rep.bus[i].missing_n && miss; k++) {
+            cJSON_AddItemToArray(miss, cJSON_CreateNumber(rep.bus[i].missing[k]));
+        }
+        cJSON_AddItemToObject(bu, "missing", miss);
+        cJSON *opt = cJSON_CreateArray();
+        for (uint8_t k = 0; k < rep.bus[i].missing_optional_n && opt; k++) {
+            cJSON_AddItemToArray(opt, cJSON_CreateNumber(rep.bus[i].missing_optional[k]));
+        }
+        cJSON_AddItemToObject(bu, "missing_optional", opt);
+        cJSON *extra = cJSON_CreateArray();
+        for (uint8_t k = 0; k < rep.bus[i].unexpected_n && extra; k++) {
+            cJSON_AddItemToArray(extra, cJSON_CreateNumber(rep.bus[i].unexpected[k]));
+        }
+        cJSON_AddItemToObject(bu, "unexpected", extra);
+        cJSON_AddItemToArray(buses, bu);
+    }
+    cJSON_AddItemToObject(root, "buses", buses);
+    return diag_send_json(req, "200 OK", root);
+}
+
+static esp_err_t handler_diag_select(httpd_req_t *req)
+{
+    if (!auth_gate(req)) return ESP_OK;
+
+    char buf[192] = {0};
+    if (diag_recv(req, buf, sizeof(buf)) <= 0) {
+        httpd_resp_set_status(req, "400 Bad Request");
+        httpd_resp_set_type(req, "application/json");
+        httpd_resp_sendstr(req, "{\"error\":\"empty_body\"}");
+        return ESP_OK;
+    }
+    cJSON *root = cJSON_Parse(buf);
+    if (!root) {
+        httpd_resp_set_status(req, "400 Bad Request");
+        httpd_resp_set_type(req, "application/json");
+        httpd_resp_sendstr(req, "{\"error\":\"malformed_json\"}");
+        return ESP_OK;
+    }
+    cJSON *jkey = cJSON_GetObjectItem(root, "key");
+    cJSON *jconfirm = cJSON_GetObjectItem(root, "confirm");
+    if (!cJSON_IsString(jkey) || !cJSON_IsBool(jconfirm) || !cJSON_IsTrue(jconfirm)) {
+        cJSON_Delete(root);
+        httpd_resp_set_status(req, "400 Bad Request");
+        httpd_resp_set_type(req, "application/json");
+        httpd_resp_sendstr(req, "{\"error\":\"expected key and confirm:true\"}");
+        return ESP_OK;
+    }
+
+    const she_board_desc_t *pick = she_board_by_key(jkey->valuestring);
+    if (!pick) {
+        cJSON_Delete(root);
+        httpd_resp_set_status(req, "404 Not Found");
+        httpd_resp_set_type(req, "application/json");
+        httpd_resp_sendstr(req, "{\"error\":\"unknown_profile\"}");
+        return ESP_OK;
+    }
+
+    /* The pick must match the factory SKU: an override that the resolver would
+     * reject with FW-BR-01 on every boot is a dead end, not a recovery. */
+    char fsku[16] = {0};
+    read_fctry_sku(fsku, sizeof(fsku));
+    if (fsku[0] && strcmp(fsku, pick->sku) != 0) {
+        cJSON_Delete(root);
+        cJSON *err = cJSON_CreateObject();
+        if (!err) { httpd_resp_send_500(req); return ESP_FAIL; }
+        cJSON_AddBoolToObject(err, "ok", false);
+        cJSON_AddStringToObject(err, "error", "sku_mismatch");
+        cJSON_AddStringToObject(err, "factory_sku", fsku);
+        cJSON_AddStringToObject(err, "profile_sku", pick->sku);
+        return diag_send_json(req, "409 Conflict", err);
+    }
+
+    /* The pick must pass the exact-set probe BEFORE it is persisted. */
+    she_probe_report_t rep = {0};
+    esp_err_t bi = relay_profile_buses_init(pick);
+    esp_err_t pv = (bi == ESP_OK)
+        ? she_board_probe(pick, relay_profile_i2c_probe, NULL, &rep) : bi;
+    if (pv != ESP_OK || !rep.exact) {
+        cJSON_Delete(root);
+        cJSON *err = cJSON_CreateObject();
+        if (!err) { httpd_resp_send_500(req); return ESP_FAIL; }
+        cJSON_AddBoolToObject(err, "ok", false);
+        cJSON_AddStringToObject(err, "error", "probe_mismatch");
+        cJSON_AddStringToObject(err, "detail",
+                                pv != ESP_OK ? esp_err_to_name(pv) : "address set mismatch");
+        cJSON_AddNumberToObject(err, "missing", rep.bus_n ? rep.bus[0].missing_n : 0);
+        cJSON_AddNumberToObject(err, "unexpected", rep.bus_n ? rep.bus[0].unexpected_n : 0);
+        return diag_send_json(req, "409 Conflict", err);
+    }
+
+    nvs_handle_t h;
+    esp_err_t ne = nvs_open(SHE_NVS_NAMESPACE, NVS_READWRITE, &h);
+    if (ne == ESP_OK) {
+        ne = nvs_set_str(h, SHE_NVS_KEY_PROFILE, pick->key);
+        if (ne == ESP_OK) ne = nvs_commit(h);
+        nvs_close(h);
+    }
+    cJSON_Delete(root);
+    if (ne != ESP_OK) {
+        cJSON *err = cJSON_CreateObject();
+        if (!err) { httpd_resp_send_500(req); return ESP_FAIL; }
+        cJSON_AddBoolToObject(err, "ok", false);
+        cJSON_AddStringToObject(err, "error", esp_err_to_name(ne));
+        return diag_send_json(req, "500 Internal Server Error", err);
+    }
+
+    cJSON *ok = cJSON_CreateObject();
+    if (!ok) { httpd_resp_send_500(req); return ESP_FAIL; }
+    cJSON_AddBoolToObject(ok, "ok", true);
+    cJSON_AddStringToObject(ok, "key", pick->key);
+    cJSON_AddBoolToObject(ok, "reboot_required", true);
+    ESP_LOGI(TAG, "diag: profile override persisted -> %s (applies at next boot)",
+             pick->key);
+    return diag_send_json(req, "200 OK", ok);
+}
+
+static esp_err_t handler_diag_clear(httpd_req_t *req)
+{
+    if (!auth_gate(req)) return ESP_OK;
+    char buf[96] = {0};
+    if (diag_recv(req, buf, sizeof(buf)) <= 0) {
+        httpd_resp_set_status(req, "400 Bad Request");
+        httpd_resp_set_type(req, "application/json");
+        httpd_resp_sendstr(req, "{\"error\":\"empty_body\"}");
+        return ESP_OK;
+    }
+    cJSON *root = cJSON_Parse(buf);
+    cJSON *jconfirm = root ? cJSON_GetObjectItem(root, "confirm") : NULL;
+    if (!cJSON_IsBool(jconfirm) || !cJSON_IsTrue(jconfirm)) {
+        cJSON_Delete(root);
+        httpd_resp_set_status(req, "400 Bad Request");
+        httpd_resp_set_type(req, "application/json");
+        httpd_resp_sendstr(req, "{\"error\":\"expected confirm:true\"}");
+        return ESP_OK;
+    }
+    cJSON_Delete(root);
+
+    nvs_handle_t h;
+    esp_err_t ne = nvs_open(SHE_NVS_NAMESPACE, NVS_READWRITE, &h);
+    if (ne == ESP_OK) {
+        ne = nvs_erase_key(h, SHE_NVS_KEY_PROFILE);
+        if (ne == ESP_OK || ne == ESP_ERR_NVS_NOT_FOUND) {
+            ne = nvs_commit(h);
+            if (ne == ESP_OK) ne = ESP_OK;
+        }
+        nvs_close(h);
+    }
+    cJSON *ok = cJSON_CreateObject();
+    if (!ok) { httpd_resp_send_500(req); return ESP_FAIL; }
+    cJSON_AddBoolToObject(ok, "ok", ne == ESP_OK);
+    if (ne != ESP_OK) cJSON_AddStringToObject(ok, "error", esp_err_to_name(ne));
+    cJSON_AddBoolToObject(ok, "reboot_required", true);
+    return diag_send_json(req, ne == ESP_OK ? "200 OK" : "500 Internal Server Error", ok);
+}
+#endif /* CONFIG_SHE_UNIVERSAL_IMAGE */
+
 /* ---- Register /she/info + /she/ctrl on a started server ---- */
 static esp_err_t register_uris(httpd_handle_t server) {
     httpd_uri_t uri_info = {
@@ -577,6 +854,35 @@ static esp_err_t register_uris(httpd_handle_t server) {
     };
     esp_err_t cfg_err = httpd_register_uri_handler(server, &uri_config);
     if (cfg_err != ESP_OK) return cfg_err;
+
+#if CONFIG_SHE_UNIVERSAL_IMAGE
+    /* Diagnostics surface (ADR-018 v1.4): profile list / probe / select / clear. */
+    httpd_uri_t uri_diag_profiles = {
+        .uri = "/she/diag/profiles", .method = HTTP_GET,
+        .handler = handler_diag_profiles,
+    };
+    httpd_uri_t uri_diag_probe = {
+        .uri = "/she/diag/probe", .method = HTTP_GET,
+        .handler = handler_diag_probe,
+    };
+    httpd_uri_t uri_diag_select = {
+        .uri = "/she/diag/select", .method = HTTP_POST,
+        .handler = handler_diag_select,
+    };
+    httpd_uri_t uri_diag_clear = {
+        .uri = "/she/diag/clear", .method = HTTP_POST,
+        .handler = handler_diag_clear,
+    };
+    esp_err_t diag_err = httpd_register_uri_handler(server, &uri_diag_profiles);
+    if (diag_err == ESP_OK) diag_err = httpd_register_uri_handler(server, &uri_diag_probe);
+    if (diag_err == ESP_OK) diag_err = httpd_register_uri_handler(server, &uri_diag_select);
+    if (diag_err == ESP_OK) diag_err = httpd_register_uri_handler(server, &uri_diag_clear);
+    if (diag_err != ESP_OK) {
+        ESP_LOGW(TAG, "Diagnostics API registration failed: %s",
+                 esp_err_to_name(diag_err));
+        /* NOT fatal: control and info still work; recovery then needs USB. */
+    }
+#endif
 
     /* Kit: schedules / scenes / rules / clock over the same PoP-protected
      * server. The mobile app already calls /she/schedule* — see

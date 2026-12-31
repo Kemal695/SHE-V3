@@ -308,3 +308,27 @@ if [ "$status_calls" -ne 1 ] || [ "$config_calls" -ne 1 ]; then
     exit 1
 fi
 echo "MQTT connect block: 1 status + 1 config publish"
+
+echo "== 8. ADR-018 v1.4: board table, resolver, exact-set probe, wall-switch contract =="
+# Pure-C batteries on the REAL shipped profile objects. No ESP-IDF needed:
+# the board descriptor, resolver and probe are dependency-free by design, and
+# the wall-switch state machine is the same source the image compiles.
+gcc -O1 -std=gnu17 -Wall -Wextra -Werror -I"$FW" -I"$FW/board" \
+    -DSHE_BOARD_INCLUDE_DEVKIT=1 \
+    -o test_board_desc "$HERE/test_board_desc.c" \
+    "$FW"/board/board_bench24.c "$FW"/board/board_a24.c \
+    "$FW"/board/board_a16s.c "$FW"/board/board_kc868a8.c \
+    "$FW"/board/board_devkit.c "$FW"/board/board_registry.c
+./test_board_desc
+
+gcc -O1 -std=gnu17 -Wall -Wextra -Werror -I"$FW" -I"$FW/board" \
+    -DSHE_BOARD_INCLUDE_DEVKIT=1 \
+    -o test_profile_table "$HERE/test_profile_table.c" \
+    "$FW"/board/board_bench24.c "$FW"/board/board_a24.c \
+    "$FW"/board/board_a16s.c "$FW"/board/board_kc868a8.c \
+    "$FW"/board/board_devkit.c "$FW"/board/board_registry.c
+./test_profile_table
+
+gcc -O1 -std=gnu17 -Wall -Wextra -Werror -I"$FW" \
+    -o test_switch_modes "$HERE/test_switch_modes.c" "$FW"/switch_state.c
+./test_switch_modes

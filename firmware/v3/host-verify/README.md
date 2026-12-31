@@ -66,3 +66,20 @@ Expected output ends with:
     ALL BACKOFF TESTS PASSED
     80 FW-01 policy assertions passed
     factory_keygen.c: REAL-mbedtls-2.28 (IDF v5.1.4 bundle) syntax check clean (gnu17 + gnu99)
+
+
+## ADR-018 v1.4 batteries (section 8)
+
+The same harness also runs the pure-C batteries for the universal image:
+
+- `test_board_desc` — descriptor invariants on the shipped table: per-chip
+  capacity (12 relays on a 16-bit PCF8575), `relay_slots ∩ preserve_mask = ∅`,
+  exact relay coverage, CS bits inside the preserve mask, unique ids/keys,
+  pairwise distinguishable fingerprints, and the A8/A16S subset case.
+- `test_profile_table` — resolver precedence (override > factory > refusal),
+  label mismatch, and the exact-set probe: required devices absent → refusal,
+  optional devices absent → degrade without disabling outputs, unexpected
+  devices → refusal, the subset case in both directions.
+- `test_switch_modes` — debounce, boot baseline, held momentary, the
+  momentary-as-latching blip, latching level-follow, 2-way, bypass observation,
+  polarity, and the per-channel `cmd`/`obs`/`reported` contract.

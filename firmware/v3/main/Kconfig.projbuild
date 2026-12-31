@@ -8,6 +8,37 @@
 
 menu "SHE V3 Configuration"
 
+    config SHE_UNIVERSAL_IMAGE
+        bool "Universal image — board profile table (ADR-018 v1.4)"
+        default n
+        help
+            Build the board profile table and resolve the board at boot from the
+            factory NVS value (or a diagnostics-set override), verified by an
+            exact-address-set probe. When enabled, the relay layer instantiates
+            from the resolved descriptor (8-bit PCF8574 and 16-bit PCF8575) and
+            the /she/diag/* surface is registered. The legacy per-SKU path stays
+            the default for R4/R8/R16 and the DevKit baseline.
+
+    config SHE_BOARD_INCLUDE_DEVKIT
+        bool "Include the DevKit development profile in the board table"
+        default n
+        help
+            Measurement builds only. The GA universal image excludes the DevKit
+            profile from the shipped table (§4.3) so a field controller cannot
+            resolve as DevKit; enable this to keep the development path working.
+
+    config SHE_REFUSAL_LED_GPIO
+        int "Status LED GPIO for the board-refusal blink (-1 = none)"
+        default -1
+        range -1 48
+        help
+            The board-refusal path blinks the local LED when the resolved
+            profile does not name one. An unprovisioned board has no profile,
+            so this build-time pin is what makes FW-BR-04 locally visible.
+            Leave -1 when the LED pin is unmeasured; the refusal then stays
+            log + /she/info only.
+
+
     choice SHE_SKU
         prompt "SHE Device SKU"
         default SHE_R8

@@ -32,6 +32,8 @@
 #include "ota_handler.h"
 #include "local_ctrl.h"
 #include "relay_driver.h"
+#include "relay_profile.h"   /* ADR-018 v1.4: profile-driven relay layer */
+#include "board/she_board.h"    /* board profile table + resolver + exact-set probe */
 #include "feedback_monitor.h"
 #include "input_monitor.h"
 #include "sensors.h"        /* DHT22/AM2302 + MQ-135 + soil moisture (SHE-R24) */
@@ -52,12 +54,14 @@
 #include "esp_log.h"
 #include "esp_app_desc.h"    /* esp_app_get_description() — version reported in ota/status */
 #include "esp_system.h"
+#include "driver/gpio.h"       /* status-LED blink on the board-refusal path */
 #include "esp_heap_caps.h"   /* heap diagnostics for TLS handshake failures */
 #include "esp_timer.h"       /* uptime for the Diagnostics service */
 #include "esp_wifi.h"        /* RSSI for the Diagnostics service */
 #include "nvs_flash.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include <stdio.h>
 #include <string.h>
 
 static const char *TAG = "she_main";
@@ -108,6 +112,94 @@ static esp_err_t read_node_identity(char *mac, size_t mac_len,
     nvs_close(h);
     return ESP_OK;
 }
+
+/* ---- Board profile resolution (universal image, ADR-018 v1.4) --------------
+ *
+ * The universal image resolves its board profile at boot from the factory NVS
+ * value (mandatory) or a diagnostics-set user override, then verifies it with an
+ * exact-address-set probe. It never guesses and never scans uninvited. On a
+ * refusal the relays are not driven, the reason is published on /she/info and
+ * the local LED blinks when its pin is known; the diagnostics surface stays up
+ * for recovery.
+ */
+#if CONFIG_SHE_UNIVERSAL_IMAGE
+static const she_board_desc_t *s_board;
+static bool s_board_refused;
+static char s_boot_refusal[128];
+
+/* Read by local_ctrl.c's /she/info so the refusal is visible on the LAN. */
+const char *she_boot_refusal_reason(void)
+{
+    return s_boot_refusal[0] ? s_boot_refusal : NULL;
+}
+
+static esp_err_t read_fctry_str(const char *key, char *out, size_t len)
+{
+    nvs_handle_t h;
+    if (!out || len == 0) return ESP_ERR_INVALID_ARG;
+    out[0] = '\0';
+    esp_err_t err = nvs_open_from_partition("fctry", SHE_FCTRY_NAMESPACE,
+                                            NVS_READONLY, &h);
+    if (err != ESP_OK) return err;
+    size_t n = len;
+    err = nvs_get_str(h, key, out, &n);
+    nvs_close(h);
+    return err;
+}
+
+static esp_err_t read_user_str(const char *key, char *out, size_t len)
+{
+    nvs_handle_t h;
+    if (!out || len == 0) return ESP_ERR_INVALID_ARG;
+    out[0] = '\0';
+    esp_err_t err = nvs_open(SHE_NVS_NAMESPACE, NVS_READONLY, &h);
+    if (err != ESP_OK) return err;
+    size_t n = len;
+    err = nvs_get_str(h, key, out, &n);
+    nvs_close(h);
+    return err;
+}
+
+/* Warm-class resets hold the expander outputs; the read-back path applies.
+ * A power-on (or unknown) reset is cold: the relays physically dropped. */
+static bool board_reset_is_warm(void)
+{
+    switch (esp_reset_reason()) {
+    case ESP_RST_SW:
+    case ESP_RST_PANIC:
+    case ESP_RST_INT_WDT:
+    case ESP_RST_TASK_WDT:
+    case ESP_RST_WDT:
+    case ESP_RST_BROWNOUT:
+        return true;
+    case ESP_RST_POWERON:
+    case ESP_RST_UNKNOWN:
+    default:
+        return false;
+    }
+}
+
+/* Loud local refusal. The profile's status LED wins when it is known; otherwise
+ * the build-time refusal LED (CONFIG_SHE_REFUSAL_LED_GPIO, -1 = none). An
+ * unprovisioned board has no profile, so without a build-time pin the refusal
+ * is log + /she/info only — that is the honest limit, stated in §4.4. */
+static void board_refusal_blink(void)
+{
+    int led = CONFIG_SHE_REFUSAL_LED_GPIO;
+    if (s_board != NULL && s_board->status_led < 64) led = s_board->status_led;
+    if (led < 0) return;
+    gpio_config_t io = {
+        .pin_bit_mask = 1ULL << led,
+        .mode = GPIO_MODE_OUTPUT,
+    };
+    gpio_config(&io);
+    for (int i = 0; i < 6; i++) {
+        gpio_set_level(led, i & 1);
+        vTaskDelay(pdMS_TO_TICKS(150));
+    }
+    gpio_set_level(led, 0);
+}
+#endif /* CONFIG_SHE_UNIVERSAL_IMAGE */
 
 /* ---- 5-minute OTA health check task (F6 fix) ----
  *
@@ -353,6 +445,36 @@ void app_main(void) {
     ESP_LOGI(TAG, "Step 1b: clock %s",
              time_keeper_is_coarse() ? "COARSE (NVS restore)" : "real");
 
+#if CONFIG_SHE_UNIVERSAL_IMAGE
+    /* Step 1c: profile resolution (§4.4). No hardware here — the exact-set
+     * probe runs at Step 3a, after the buses are up. */
+    {
+        char fsku[16] = {0}, fprof[24] = {0}, uprof[24] = {0};
+        read_fctry_str(SHE_FCTRY_KEY_SKU, fsku, sizeof(fsku));
+        read_fctry_str(SHE_FCTRY_KEY_PROFILE, fprof, sizeof(fprof));
+        read_user_str(SHE_NVS_KEY_PROFILE, uprof, sizeof(uprof));
+
+        she_resolve_input_t rin = {
+            .factory_sku     = fsku,
+            .factory_profile = fprof,
+            .user_profile    = uprof[0] ? uprof : NULL,
+        };
+        she_resolve_report_t rr;
+        she_resolve_result_t res = she_board_resolve(&rin, &rr);
+        if (res != SHE_RESOLVE_OK) {
+            s_board_refused = true;
+            snprintf(s_boot_refusal, sizeof(s_boot_refusal), "%s", rr.reason);
+            ESP_LOGE(TAG, "Step 1c: REFUSAL — %s", rr.reason);
+            board_refusal_blink();
+        } else {
+            s_board = rr.profile;
+            she_board_set_resolved(s_board);
+            ESP_LOGI(TAG, "Step 1c: profile %s (%s) — %s",
+                     s_board->key, s_board->model, rr.reason);
+        }
+    }
+#endif
+
     /* 2. Wi-Fi subsystem init (does NOT connect yet) */
     ESP_ERROR_CHECK(app_wifi_init());
     ESP_LOGI(TAG, "Step 2: Wi-Fi subsystem initialized");
@@ -399,13 +521,83 @@ void app_main(void) {
     else if (strcmp(sku, "SHE-R16") == 0) relay_count = 16;
     else if (strcmp(sku, "SHE-R24") == 0) relay_count = 24;
 
-    ESP_ERROR_CHECK(relay_driver_init(relay_count));
-    /* The driver caps itself to the 4 physically wired pins in direct-GPIO mode;
-     * keep the local count in step so the logs below aren't misleading. */
-    if (relay_driver_is_direct_gpio()) {
-        relay_count = 4;
+#if CONFIG_SHE_UNIVERSAL_IMAGE
+    if (s_board_refused) {
+        /* Refusal path: the relays are never driven. Best-effort all-off on the
+         * output chips the profile names, so an expander cannot hold a stale
+         * state through the refusal; nothing is trusted for control. */
+        relay_count = 0;
+        if (s_board != NULL) relay_profile_refuse_all_off(s_board);
+        ESP_LOGE(TAG, "Step 3a: relay driver NOT initialized — board refusal "
+                      "(relays stay undriven; FW-BR-*)");
+    } else if (s_board != NULL && s_board->out_chip_n > 0) {
+        /* Bring up every bus, then verify the exact address set before any
+         * output is driven (§4.4 step 2). Required devices (output chips) must
+         * answer; optional ones (input expanders, RTC) may degrade without
+         * disabling the outputs (§4.4 step 6, §5.8). */
+        she_probe_report_t probe = {0};
+        esp_err_t pv = relay_profile_buses_init(s_board);
+        if (pv == ESP_OK) {
+            pv = she_board_probe(s_board, relay_profile_i2c_probe, NULL, &probe);
+        }
+        if (pv != ESP_OK || !probe.exact) {
+            s_board_refused = true;
+            snprintf(s_boot_refusal, sizeof(s_boot_refusal),
+                     "FW-BR-02: board presence probe failed (%s)",
+                     pv != ESP_OK ? esp_err_to_name(pv) : "address set mismatch");
+            ESP_LOGE(TAG, "Step 3a: REFUSAL — presence probe failed (%s)",
+                     pv != ESP_OK ? esp_err_to_name(pv) : "address set mismatch");
+            for (uint8_t i = 0; i < probe.bus_n; i++) {
+                ESP_LOGE(TAG, "  bus %u: expected %u, found %u, missing %u, unexpected %u",
+                         probe.bus[i].bus, probe.bus[i].expected_n,
+                         probe.bus[i].found_n, probe.bus[i].missing_n,
+                         probe.bus[i].unexpected_n);
+            }
+            /* De-energize what the profile names: a refused board with live
+             * expanders must not keep a stale relay state (§4.4 step 3). */
+            relay_profile_refuse_all_off(s_board);
+            board_refusal_blink();
+            relay_count = 0;
+        } else {
+            if (probe.degraded) {
+                ESP_LOGW(TAG, "Step 3a: optional device(s) absent — input/clock "
+                              "features degrade (FW-SW-01/FW-TM-01); outputs stay on");
+                for (uint8_t i = 0; i < probe.bus_n; i++) {
+                    for (uint8_t k = 0; k < probe.bus[i].missing_optional_n; k++) {
+                        ESP_LOGW(TAG, "  bus %u optional 0x%02X absent",
+                                 probe.bus[i].bus, probe.bus[i].missing_optional[k]);
+                    }
+                }
+            }
+            const bool warm = board_reset_is_warm();
+            esp_err_t rp = relay_profile_init(s_board, warm);
+            if (rp != ESP_OK) {
+                s_board_refused = true;
+                snprintf(s_boot_refusal, sizeof(s_boot_refusal),
+                         "FW-BR-02: relay layer init failed (%s)", esp_err_to_name(rp));
+                ESP_LOGE(TAG, "Step 3a: REFUSAL — relay layer init failed: %s",
+                         esp_err_to_name(rp));
+                relay_profile_refuse_all_off(s_board);
+                board_refusal_blink();
+                relay_count = 0;
+            } else {
+                relay_count = s_board->relay_count;
+                ESP_LOGI(TAG, "Step 3a: profile relay layer initialized (%d relays, %s)",
+                         relay_count, warm ? "warm reboot — read-back, no blink"
+                                           : "cold boot — all-off written");
+            }
+        }
+    } else
+#endif
+    {
+        ESP_ERROR_CHECK(relay_driver_init(relay_count));
+        /* The driver caps itself to the 4 physically wired pins in direct-GPIO mode;
+         * keep the local count in step so the logs below aren't misleading. */
+        if (relay_driver_is_direct_gpio()) {
+            relay_count = 4;
+        }
+        ESP_LOGI(TAG, "Step 3a: relay driver initialized (%d relays)", relay_count);
     }
-    ESP_LOGI(TAG, "Step 3a: relay driver initialized (%d relays)", relay_count);
 
     /* The feedback monitor drives GPIO 18 as its CD4051 mux-select C. In direct
      * GPIO relay mode that pin is a relay output instead, so the two would fight
