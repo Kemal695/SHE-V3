@@ -103,7 +103,8 @@ if(CONFIG_SHE_UNIVERSAL_IMAGE)
         "board/board_devkit.c"
         "board/board_registry.c"
         "relay_profile.c"
-        "switch_state.c")
+        "switch_state.c"
+        "max31855_decode.c")
 endif()
 #
 # When it is absent, local_ctrl.c falls back to its `__has_include("mdns.h")`
