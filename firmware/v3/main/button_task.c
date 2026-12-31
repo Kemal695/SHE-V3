@@ -50,7 +50,13 @@ static const char *TAG = "she_button";
  * then: BOOT taps only, never a >=5 s hold while the firmware is running. */
 #define SHE_BUTTON_ALLOW_ON_STRAP_BUILDS 0
 
-#if defined(CONFIG_SHE_DEVKIT_ESP32) || defined(CONFIG_SHE_R24)
+/* The universal image (ADR-018) carries the same classic-ESP32 board profiles
+ * (bench24 / A24 / …) whose user-button pin is unmeasured and whose GPIO0 is
+ * the BOOT/flash strap. A >=5 s BOOT hold while the app runs factory-resets
+ * the device — observed on the bench unit 2026-12-31, wiping Wi-Fi credentials
+ * and the fctry provisioned flag. Grouped with the DevKit/R24 builds. */
+#if defined(CONFIG_SHE_DEVKIT_ESP32) || defined(CONFIG_SHE_R24) || \
+    defined(CONFIG_SHE_UNIVERSAL_IMAGE)
 #  if !SHE_BUTTON_ALLOW_ON_STRAP_BUILDS
 #    define SHE_BUTTON_TASK_DISABLED 1
 #  endif
@@ -78,6 +84,7 @@ static const char *TAG = "she_button";
 #define SHE_BUTTON_SHORT_PRESS_CYCLES_RELAYS  0
 #endif
 
+#ifndef SHE_BUTTON_TASK_DISABLED
 static void button_task(void *arg) {
     bool last_level = true;   /* pulled high = not pressed */
 
@@ -125,6 +132,15 @@ static void button_task(void *arg) {
         vTaskDelay(pdMS_TO_TICKS(50));
     }
 }
+#endif /* !SHE_BUTTON_TASK_DISABLED */
+
+bool button_task_available(void) {
+#ifdef SHE_BUTTON_TASK_DISABLED
+    return false;
+#else
+    return true;
+#endif
+}
 
 esp_err_t button_task_start(void) {
 #ifdef SHE_BUTTON_TASK_DISABLED
@@ -159,7 +175,8 @@ esp_err_t button_task_start(void) {
         return ESP_FAIL;
     }
     ESP_LOGI(TAG, "Button task started (priority 2, 2048 stack, core 0)");
-#if (defined(CONFIG_SHE_DEVKIT_ESP32) || defined(CONFIG_SHE_R24)) && SHE_BUTTON_ALLOW_ON_STRAP_BUILDS
+#if (defined(CONFIG_SHE_DEVKIT_ESP32) || defined(CONFIG_SHE_R24) || \
+     defined(CONFIG_SHE_UNIVERSAL_IMAGE)) && SHE_BUTTON_ALLOW_ON_STRAP_BUILDS
     ESP_LOGW(TAG, "  ⚠ BENCH OVERRIDE: GPIO0 is the BOOT/flash strap on this SKU — a 5 s "
                   "hold FACTORY-RESETS the device. Set SHE_BUTTON_ALLOW_ON_STRAP_BUILDS "
                   "back to 0 before shipping (button_task.c).");

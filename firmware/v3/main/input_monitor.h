@@ -114,6 +114,14 @@ esp_err_t input_monitor_start(she_node_t *node);
  * The sockets (8-15) have no AC sense line and stay plain switches.
  */
 bool input_monitor_is_light_channel(uint8_t channel);
+
+/**
+ * True when the active board's lights use lamp-side AC feedback (2-way
+ * wall-switch absolute control). Runtime replacement for the old compile-time
+ * `#if defined(CONFIG_SHE_R24) && SHE_AC_FEEDBACK` gate: on the universal
+ * image it is true when the resolved profile declares feedback lines.
+ */
+bool input_monitor_ac_feedback_enabled(void);
 /**
  * Set a light ABSOLUTELY on a 2-way wall-switch circuit.
  *

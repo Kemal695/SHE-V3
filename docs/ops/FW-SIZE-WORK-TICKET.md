@@ -27,6 +27,10 @@ Per §7 / M0.5 exit criterion, bring the universal image back under 1.69 MiB via
 
 Record the measured binary and heap baseline from the M0.5 measurement build in §7 (no paper arithmetic), then lower the warning line back toward the target.
 
+## 2027-01-01 — bench bring-up measurement
+
+First real boot of `she-uni-esp32` on the bench unit (ESP32-D0WD v1.1, 8 MB) found `CONFIG_SPIRAM=y` inherited from `sdkconfig.defaults` (an esp32s3 setting) — classic ESP32 has no PSRAM and aborted in `cpu_start` before `app_main`. `sdkconfig.uni32` now sets `CONFIG_SPIRAM=n`, which drops the image to **1,775,104 B (1.693 MiB)**. The bench bring-up fixes (profile-driven Step 3b/3d/5b/5c/12, idempotent I2C bus init, strap-safe button task) bring it to **1,792,464 B (1.709 MiB)** — still 153,136 B under the raised warning line and 19,584 B over the ≤ 1.69 MiB target. Debt unchanged; the `CONFIG_SPIRAM=n` saving is part of the eventual diet.
+
 ## Header comment
 
 Every CI warning-line bump must carry this ticket's path in the same commit so the debt is traceable from the gate that relaxes it.

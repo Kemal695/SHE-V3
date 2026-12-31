@@ -14,6 +14,8 @@ import org.mockito.ArgumentCaptor;
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
@@ -131,11 +133,26 @@ class BillingServiceNullPlanInvoiceTest {
         verify(paymentRepository, times(1)).save(any(Payment.class));
     }
 
+    private static final ZoneId ADDIS_ZONE = ZoneId.of("Africa/Addis_Ababa");
+
+    /** Start of the current billing month in the service's Addis Ababa zone. */
+    private static Instant addisMonthStart(Instant ref) {
+        return ZonedDateTime.ofInstant(ref, ADDIS_ZONE)
+                .withDayOfMonth(1).withHour(0).withMinute(0).withSecond(0).withNano(0)
+                .toInstant();
+    }
+
     @Test
     @DisplayName("A B2B payment from THIS month still blocks a second invoice (idempotency kept)")
     void b2bPaymentThisMonthStillBlocks() throws Exception {
+        // Anchor to the Addis month boundary, not a fixed "2 hours ago": in the
+        // first ~3 hours after month rollover in Addis (UTC+3), now.minus(2h)
+        // lands in the PREVIOUS month and fails this test even though the
+        // idempotency logic is correct. monthStart + 1s is always inside the
+        // current billing month and after monthStart.
+        Instant thisMonth = addisMonthStart(now).plusSeconds(1);
         when(paymentRepository.findAllByTenantId(tenantId))
-                .thenReturn(List.of(historyRow("B2B_STANDARD", now.minus(2, ChronoUnit.HOURS))));
+                .thenReturn(List.of(historyRow("B2B_STANDARD", thisMonth)));
 
         billingService.generateB2BInvoices();
 
@@ -145,8 +162,11 @@ class BillingServiceNullPlanInvoiceTest {
     @Test
     @DisplayName("A B2B payment from LAST month does not block this month's invoice")
     void b2bPaymentLastMonthDoesNotBlock() throws Exception {
+        // 1 second before the Addis month boundary is always the previous month,
+        // regardless of the day-of-month or wall-clock hour.
+        Instant lastMonth = addisMonthStart(now).minusSeconds(1);
         when(paymentRepository.findAllByTenantId(tenantId))
-                .thenReturn(List.of(historyRow("B2B_STANDARD", now.minus(40, ChronoUnit.DAYS))));
+                .thenReturn(List.of(historyRow("B2B_STANDARD", lastMonth)));
 
         billingService.generateB2BInvoices();
 

@@ -327,13 +327,16 @@ static esp_err_t handler_ctrl(httpd_req_t *req) {
             p->dirty = true;
 
             esp_err_t err;
-#if defined(CONFIG_SHE_R24) && SHE_AC_FEEDBACK
+#if SHE_AC_FEEDBACK
             /* V3.4 review H10 — the MQTT, rules and scenes paths make light
-             * writes ABSOLUTE (lamp = wall XOR relay on the R24), but this LAN
-             * control path and the schedule tick used a plain relay_set(): a
-             * blind toggle after any wall-switch change, so the app's "ON"
-             * could switch a lamp OFF. Same primitive as she_mqtt.c now. */
-            if (input_monitor_is_light_channel(dev->channel)) {
+             * writes ABSOLUTE (lamp = wall XOR relay on the R24/bench24), but
+             * this LAN control path and the schedule tick used a plain
+             * relay_set(): a blind toggle after any wall-switch change, so the
+             * app's "ON" could switch a lamp OFF. Same primitive as she_mqtt.c
+             * now. Profile-driven: input_monitor_ac_feedback_enabled() is true
+             * only when the active board has feedback lines. */
+            if (input_monitor_ac_feedback_enabled() &&
+                input_monitor_is_light_channel(dev->channel)) {
                 err = input_monitor_set_light_absolute(dev->channel, on) ? ESP_OK : ESP_FAIL;
             } else
 #endif

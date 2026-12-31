@@ -335,13 +335,14 @@ static void handle_params_remote(const char *data, size_t len) {
             if (p->data_type == DATA_BOOL && cJSON_IsBool(v)) {
                 const bool on = cJSON_IsTrue(v);
 
-#if defined(CONFIG_SHE_R24) && SHE_AC_FEEDBACK
+#if SHE_AC_FEEDBACK
                 /* 2-way wall switch: the relay is a TOGGLE (lamp = wall XOR
                  * relay), so a blind relay_set() flips the lamp RELATIVE to the
                  * wall switch — that is why the app's "ON" could turn a lamp OFF
                  * after someone had used the wall switch. Make the write
                  * absolute by consulting the lamp-side AC feedback. */
-                if (input_monitor_is_light_channel(d->channel)) {
+                if (input_monitor_ac_feedback_enabled() &&
+                    input_monitor_is_light_channel(d->channel)) {
                     input_monitor_set_light_absolute(d->channel, on);
                     changed = true;
                 } else
@@ -389,10 +390,11 @@ static void sync_group_params(she_node_t *node, uint32_t mask, bool on) {
     for (int i = 0; i < node->device_count; i++) {
         node_device_t *d = &node->devices[i];
         if (!(mask & (1u << d->channel))) continue;
-#if defined(CONFIG_SHE_R24) && SHE_AC_FEEDBACK
+#if SHE_AC_FEEDBACK
         /* Lights: Power is owned by the lamp-side AC feedback, not the group
          * command — do not stamp the commanded value onto their cached param. */
-        if (input_monitor_is_light_channel(d->channel)) continue;
+        if (input_monitor_ac_feedback_enabled() &&
+            input_monitor_is_light_channel(d->channel)) continue;
 #endif
         for (int j = 0; j < d->param_count; j++) {
             node_param_t *p = &d->params[j];
@@ -569,16 +571,19 @@ static void handle_command(const char *data, size_t len) {
                 const bool on = cJSON_IsTrue(j_on);
                 ESP_LOGW(TAG, "command: group_set %s -> %s (reason=%s)",
                          g, on ? "ON" : "OFF", reason_str ? reason_str : "none");
-#if defined(CONFIG_SHE_R24) && SHE_AC_FEEDBACK
+#if SHE_AC_FEEDBACK
                 /* 2-way wall switches: relay_apply_group() sets the RELAY
                  * positions, which flips each lamp RELATIVE to its wall switch —
                  * the same trap the per-device write had, and the reason a master
                  * "lights off" left lamps on. Derive the target relay mask from
                  * the lamp-side AC feedback and apply it in ONE atomic write. */
-                input_monitor_set_group_absolute(mask, on);
-#else
-                relay_apply_group(mask, on);
+                if (input_monitor_ac_feedback_enabled()) {
+                    input_monitor_set_group_absolute(mask, on);
+                } else
 #endif
+                {
+                    relay_apply_group(mask, on);
+                }
                 relay_save_state();
                 /* Cache the new state BEFORE publishing: without this the
                  * params/local below reports the pre-command values, and the

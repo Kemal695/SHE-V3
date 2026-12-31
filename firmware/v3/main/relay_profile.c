@@ -115,8 +115,25 @@ static bool chip_present(const rp_chip_t *c)
 }
 
 /* ---- init ----------------------------------------------------------------*/
+/* Per-port state so rp_bus_init() is idempotent. The boot path brings every
+ * bus up once in relay_profile_buses_init() (for the exact-set probe) and then
+ * relay_profile_init() asks for the output bus again; the diagnostics surface
+ * and the refusal path call it too. Re-running the legacy driver install on an
+ * already-installed port returns ESP_FAIL ("i2c driver install error") — not
+ * ESP_ERR_INVALID_STATE — which used to fail Step 3a on real hardware with
+ * "bus 0 init failed: ESP_FAIL". */
+static bool    s_bus_ready[SHE_MAX_I2C_BUSES];
+static uint8_t s_bus_sda[SHE_MAX_I2C_BUSES];
+static uint8_t s_bus_scl[SHE_MAX_I2C_BUSES];
+
 static esp_err_t rp_bus_init(const she_i2c_bus_t *bus, uint8_t port)
 {
+    if (port >= SHE_MAX_I2C_BUSES) return ESP_ERR_INVALID_ARG;
+    if (s_bus_ready[port] && s_bus_sda[port] == bus->sda &&
+        s_bus_scl[port] == bus->scl) {
+        return ESP_OK;   /* already up with this pin-out */
+    }
+
     i2c_config_t conf = {
         .mode = I2C_MODE_MASTER,
         .sda_io_num = bus->sda,
@@ -134,10 +151,22 @@ static esp_err_t rp_bus_init(const she_i2c_bus_t *bus, uint8_t port)
         err = i2c_param_config((i2c_port_t)port, &conf);
     }
     if (err != ESP_OK) return err;
-    /* Install once per port. ESP_ERR_INVALID_STATE means it is already up
-     * (the legacy driver or the input side may own it). */
+    /* Install once per port. The legacy driver returns ESP_FAIL ("i2c driver
+     * install error") when the port is already installed — another module
+     * (input_monitor, time_keeper, legacy relay_driver) may own it, or the
+     * first call from relay_profile_buses_init() did. param_config above has
+     * just (re)applied this profile's pin-out, so an installed port is usable;
+     * treat that as success. ESP_ERR_INVALID_STATE is tolerated for the same
+     * reason on newer drivers. */
     err = i2c_driver_install((i2c_port_t)port, I2C_MODE_MASTER, 0, 0, 0);
-    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) return err;
+    if (err == ESP_FAIL) {
+        ESP_LOGD(TAG, "bus %u already installed — reusing", port);
+    } else if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+        return err;
+    }
+    s_bus_ready[port] = true;
+    s_bus_sda[port]   = bus->sda;
+    s_bus_scl[port]   = bus->scl;
     return ESP_OK;
 }
 
