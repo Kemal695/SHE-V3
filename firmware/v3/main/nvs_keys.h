@@ -73,6 +73,17 @@ extern "C" {
 #define SHE_NVS_KEY_TIME_EPOCH     "time_epoch"      /* int64: last known wall time */
 #define SHE_NVS_KEY_PROFILE        "she_profile"     /* diagnostics-set profile override (ADR-018) */
 
+/* Function & board configuration surface (V3-MULTIBOARD-FIRMWARE §5.7):
+ * versioned JSON strings validated against the resolved profile, edited over
+ * the LAN config surface (see she_config.h). she_func = roles/groups/sensors/
+ * restore/net; she_sw = per-input wall-switch table (§5.5.3). The _lkg twins
+ * hold the last-known-good snapshot (FW-CF-01/FW-SW-02 fallback, X3 policy).
+ * Wiped by factory reset like every other she_nvs key. */
+#define SHE_NVS_KEY_FUNC           "she_func"
+#define SHE_NVS_KEY_SW             "she_sw"
+#define SHE_NVS_KEY_FUNC_LKG       "she_func_lkg"
+#define SHE_NVS_KEY_SW_LKG         "she_sw_lkg"
+
 /* ---- NVS encryption keys partition (nvs.keys) ---- */
 #define SHE_NVS_KEYS_PARTITION      "nvs.keys"
 

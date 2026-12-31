@@ -34,6 +34,7 @@
 #include "relay_driver.h"
 #include "relay_profile.h"   /* ADR-018 v1.4: profile-driven relay layer */
 #include "board/she_board.h"    /* board profile table + resolver + exact-set probe */
+#include "config/she_config.h" /* §5.7 function config: Step 5h load + probe note */
 #include "feedback_monitor.h"
 #include "input_monitor.h"
 #include "sensors.h"        /* DHT22/AM2302 + MQ-135 + soil moisture (SHE-R24) */
@@ -559,6 +560,8 @@ void app_main(void) {
             board_refusal_blink();
             relay_count = 0;
         } else {
+            /* the probe ran clean — /she/board reports the outcome (§5.7) */
+            she_config_note_probe(true, probe.degraded);
             if (probe.degraded) {
                 ESP_LOGW(TAG, "Step 3a: optional device(s) absent — input/clock "
                               "features degrade (FW-SW-01/FW-TM-01); outputs stay on");
@@ -823,6 +826,36 @@ void app_main(void) {
     } else {
         ESP_LOGI(TAG, "Step 5e: Time keeper started");
     }
+
+#if CONFIG_SHE_UNIVERSAL_IMAGE
+    /* Step 5h (§5.7): function-config load — roles/groups/sensor enables/
+     * restore policy (she_func) and the per-input wall-switch table (she_sw),
+     * both validated against the RESOLVED profile before anything applies.
+     * The ladder is loud, never silent: corrupt -> FW-CF-01, unknown schema ->
+     * FW-CF-02, capability/mode the board cannot support -> FW-SW-02 — each
+     * falls back to the last-known-good snapshot, defaults only when none
+     * exists (the X3 policy). /she/board carries the outcome for the web
+     * config surface. */
+    if (!s_board_refused && s_board != NULL) {
+        she_cfg_status_t cfs = she_config_boot(s_board, she_config_io_nvs());
+        const she_cfg_report_t *cr = she_config_boot_report();
+        if (cfs == SHE_CFG_OK && !cr->used_defaults) {
+            ESP_LOGI(TAG, "Step 5h: function config loaded (schema %s)",
+                     SHE_CFG_SCHEMA);
+        } else if (cfs == SHE_CFG_OK) {
+            /* fresh board — the loud defaults line below is the
+             * whole story; "loaded" would misreport an absent store */
+        } else {
+            ESP_LOGE(TAG, "Step 5h: %s — %s", cr->error_code, cr->reason);
+        }
+        if (cr->used_lkg) {
+            ESP_LOGW(TAG, "Step 5h: last-known-good snapshot applied");
+        }
+        if (cr->used_defaults) {
+            ESP_LOGW(TAG, "Step 5h: no valid snapshot — profile defaults applied");
+        }
+    }
+#endif
 
     /* 6. If not provisioned → start BLE provisioning, then park here.
      *

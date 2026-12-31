@@ -1,0 +1,383 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SHE Controller — Configuration</title>
+<style>
+:root{--bg:#0b0f14;--panel:#121923;--panel2:#0e141c;--line:#1f2a38;--tx:#dfe8f1;
+--mut:#8b9bad;--acc:#2fd4e6;--acc2:#155e6b;--ok:#3ddc97;--warn:#f5c344;--err:#ff6b6b}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--tx);font:14px/1.45 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;min-height:100vh}
+a{color:var(--acc)}
+header{position:sticky;top:0;z-index:9;display:flex;gap:14px;align-items:center;
+padding:10px 18px;background:linear-gradient(180deg,#0d1420,#0b0f14ee);border-bottom:1px solid var(--line);backdrop-filter:blur(4px)}
+header .logo{width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,var(--acc),#1f6f8f);
+display:grid;place-items:center;font-weight:800;color:#04212a}
+header h1{font-size:15px;font-weight:650;letter-spacing:.2px}
+header .sub{color:var(--mut);font-size:12px}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;
+font-size:12px;background:var(--panel2);border:1px solid var(--line);color:var(--mut)}
+.pill b{color:var(--tx);font-weight:600}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--mut)}
+.dot.ok{background:var(--ok)}.dot.warn{background:var(--warn)}.dot.err{background:var(--err)}
+.layout{display:grid;grid-template-columns:190px 1fr;max-width:1100px;margin:0 auto;gap:18px;padding:18px}
+nav{position:sticky;top:64px;align-self:start;display:flex;flex-direction:column;gap:2px}
+nav a{color:var(--mut);text-decoration:none;padding:8px 10px;border-radius:8px;font-size:13px;border:1px solid transparent}
+nav a.on,nav a:hover{color:var(--tx);background:var(--panel2);border-color:var(--line)}
+nav .sec{margin:10px 0 4px;font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:#5c6b7d;padding-left:10px}
+main{min-width:0}
+h2{font-size:17px;margin:26px 0 4px;display:flex;gap:10px;align-items:baseline}
+h2:first-child{margin-top:6px}
+h2 small{color:var(--mut);font-weight:400;font-size:12px}
+h3{font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--mut);margin:18px 0 8px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:10px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;align-items:start}
+.kv{display:flex;justify-content:space-between;padding:6px 2px;border-bottom:1px dashed #1a2432;font-size:13px}
+.kv:last-child{border-bottom:0}
+.kv span:first-child{color:var(--mut)}
+.kv{gap:14px}.kv b{font-weight:600;text-align:right}
+table{width:100%;border-collapse:collapse;font-size:13px}
+#t-ch td:nth-child(3){width:110px}#t-ch td:nth-child(4){width:150px;text-align:left}
+#t-ch th:last-child{text-align:left}
+th{color:var(--mut);font-weight:500;text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);font-size:12px}
+td{padding:5px 8px;border-bottom:1px solid #17202c;vertical-align:middle}
+tr:last-child td{border-bottom:0}
+select,input[type=text],input[type=number]{background:var(--panel2);color:var(--tx);border:1px solid var(--line);
+border-radius:7px;padding:5px 8px;font:inherit;font-size:13px;width:100%}
+select:focus,input:focus{outline:1px solid var(--acc);border-color:var(--acc2)}
+td input[type=number]{width:74px}
+.badge{display:inline-block;padding:1px 8px;border-radius:6px;font-size:11px;background:#0e1a26;color:var(--mut);border:1px solid var(--line)}
+.badge.fb{color:var(--acc);border-color:var(--acc2)}
+.badge.on{color:var(--ok);border-color:#1d5a41}
+.chip{display:inline-flex;gap:6px;align-items:center}
+.switch{position:relative;width:34px;height:20px;flex:none}
+.switch input{opacity:0;width:100%;height:100%;position:absolute;cursor:pointer;margin:0}
+.sw{position:absolute;inset:0;background:#223041;border-radius:99px;transition:.18s;pointer-events:none}
+.sw:after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#8fa1b5;transition:.18s}
+.switch input:checked+.sw{background:var(--acc2)}
+.switch input:checked+.sw:after{left:17px;background:var(--acc)}
+.switch input:disabled+.sw{opacity:.4}
+.note{color:var(--mut);font-size:12px;margin-top:8px}
+.alert{border-radius:10px;padding:10px 14px;font-size:13px;margin:10px 0;border:1px solid}
+.alert.err{background:#2a1116;border-color:#6b2330;color:#ffb4b4}
+.alert.warn{background:#2a2210;border-color:#6b5a1e;color:#ffe9a8}
+.alert.ok{background:#0e2018;border-color:#1d5a41;color:#a7f3cd}
+.alert .code{font-weight:700;letter-spacing:.4px}
+.applybar{position:fixed;bottom:0;left:0;right:0;z-index:10;display:flex;gap:10px;align-items:center;
+justify-content:center;padding:12px;background:#0d131dee;border-top:1px solid var(--line);backdrop-filter:blur(5px)}
+body.clean .applybar{display:none}
+.btn{background:var(--panel2);color:var(--tx);border:1px solid var(--line);border-radius:9px;
+padding:8px 16px;font:inherit;font-size:13px;cursor:pointer}
+.btn:hover{border-color:var(--acc2)}
+.btn.primary{background:linear-gradient(135deg,var(--acc),#279fb5);border:0;color:#04212a;font-weight:700}
+.btn.danger{color:#ffb4b4;border-color:#6b2330}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+#applybar .cnt{font-size:13px;color:var(--warn);font-weight:600}
+.modal{position:fixed;inset:0;z-index:20;display:none;place-items:center;background:#05091199}
+.modal.on{display:grid}
+.mbox{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;width:min(430px,92vw);max-height:84vh;overflow:auto}
+.mbox h3{margin:0 0 12px;font-size:15px;text-transform:none;letter-spacing:0;color:var(--tx)}
+.mbox input{margin:10px 0}
+.mbox .row{display:flex;gap:10px;justify-content:flex-end;margin-top:14px}
+#toasts{position:fixed;right:16px;top:60px;z-index:30;display:flex;flex-direction:column;gap:8px}
+.toast{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--acc);
+border-radius:9px;padding:10px 14px;font-size:13px;max-width:340px;animation:tin .2s}
+.toast.err{border-left-color:var(--err)}.toast.ok{border-left-color:var(--ok)}
+@keyframes tin{from{transform:translateX(20px);opacity:0}}
+.diffrow{font-size:12px;font-family:ui-monospace,Consolas,monospace;padding:4px 0;border-bottom:1px dashed #1a2432}
+.diffrow .p{color:var(--mut)}.diffrow .o{color:#ff9d9d}.diffrow .n{color:#a7f3cd}
+pre{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:10px;
+font-size:11.5px;overflow:auto;max-height:300px;font-family:ui-monospace,Consolas,monospace}
+.filerow{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+footer{color:#5c6b7d;font-size:11px;text-align:center;padding:26px 0 90px}
+@media(max-width:760px){.layout{grid-template-columns:1fr}nav{position:static;flex-direction:row;flex-wrap:wrap}
+header .sub{display:none}}
+</style></head><body class="clean">
+<header><div class="logo">S</div>
+ <div><h1>SHE Controller</h1><div class="sub">Function &amp; board configuration — LAN only</div></div>
+ <span class="pill" id="p-prof"><span class="dot" id="p-dot"></span><b id="p-key">…</b><span id="p-sku"></span></span>
+ <span class="pill" id="p-probe"><span class="dot"></span><span id="p-probe-t">probe</span></span>
+ <span class="pill" id="p-pop"><span class="dot" id="pop-dot"></span><span id="pop-t">PoP</span></span>
+</header>
+<div class="layout">
+<nav>
+ <div class="sec">Read</div><a href="#ov" class="on">Overview</a><a href="#sw">Wall switches</a><a href="#fb">Feedback lines</a>
+ <div class="sec">Configure</div><a href="#ch">Channels &amp; roles</a><a href="#gr">Groups</a><a href="#sen">Sensors</a>
+ <a href="#rst">Restore policy</a><a href="#net">Network</a>
+ <div class="sec">File</div><a href="#file">Import / export</a>
+</nav>
+<main>
+ <div id="refused" class="alert err" hidden></div>
+ <div id="cfgstatus" class="alert warn" hidden></div>
+ <h2 id="ov">Overview <small>resolved profile, probe, config status</small></h2>
+ <div class="grid">
+  <div class="card"><h3>Profile</h3><div id="kv-prof"></div></div>
+  <div class="card"><h3>Boot probe</h3><div id="kv-probe"></div></div>
+  <div class="card"><h3>Config store</h3><div id="kv-cfg"></div></div>
+ </div>
+ <h2 id="ch">Channels &amp; roles <small>roles drive the default groups</small></h2>
+ <div class="card"><table id="t-ch"><thead><tr><th>#</th><th>Role</th><th>Feedback line</th><th>Force off on restore</th></tr></thead><tbody></tbody></table>
+  <p class="note">Roles are installation facts: <b>light</b>/<b>socket</b> set the group masks; feedback is measured wiring (read-only).</p></div>
+ <h2 id="sw">Wall switches <small>per-input mode, polarity, target — §5.5</small></h2>
+ <div class="card"><table id="t-sw"><thead><tr><th>Input</th><th>Mode</th><th>Polarity</th><th>Target</th><th>Debounce</th></tr></thead><tbody></tbody></table>
+  <p class="note">momentary: toggle on press · latching: level-follow (one per channel) · 2way_mains: physical XOR · bypass_feedback: firmware never drives, the feedback line is truth (needs a feedback line).</p></div>
+ <h2 id="gr">Groups <small>custom masks within the 32-bit model</small></h2>
+ <div class="card"><div id="gr-derived"></div><h3>Custom groups</h3>
+ <div class="grid" id="gr-custom"></div></div>
+ <h2 id="sen">Sensors <small>enables per installation</small></h2>
+ <div class="card" id="sen-box"></div>
+ <h2 id="rst">Restore policy <small>what comes back after a power cut</small></h2>
+ <div class="card" id="rst-box"></div>
+ <h2 id="net">Network precedence <small>Ethernet primary vs Wi-Fi standby</small></h2>
+ <div class="card" id="net-box"></div>
+ <h2 id="fb">Feedback lines <small>measured lamp-side sense wiring</small></h2>
+ <div class="card"><table id="t-fb"><thead><tr><th>Channel</th><th>Bus</th><th>Expander</th><th>Bit</th></tr></thead><tbody></tbody></table></div>
+ <h2 id="file">Import / export <small>she-config.json — versioned, board-fingerprinted</small></h2>
+ <div class="card">
+  <div class="filerow"><button class="btn" id="b-exp">Export file</button>
+   <label class="btn" style="position:relative">Import file… <input type="file" id="f-imp" accept=".json,application/json" hidden></label>
+   <button class="btn danger" id="b-revert">Discard changes</button></div>
+  <div id="file-out" hidden><h3>Result</h3><pre id="file-pre"></pre></div>
+  <p class="note">Export works even when the stored schema is unknown (FW-CF-02 — your data is never locked in). A file from a different board is rejected with the board it belongs to.</p>
+ </div>
+ <footer>Pin maps and expander addresses are firmware data — this page configures functions only (§5.7). The board profile is changed on the diagnostics surface, not here.</footer>
+</main></div>
+<div class="applybar" id="applybar"><span class="cnt" id="chg">0 changes</span>
+ <button class="btn" id="b-diff">Review</button>
+ <button class="btn primary" id="b-apply">Apply</button>
+ <button class="btn" id="b-clear">Discard</button></div>
+<div class="modal" id="m-pop"><div class="mbox"><h3>Device passphrase (PoP)</h3>
+ <p style="color:var(--mut);font-size:13px">Enter the 9-digit proof-of-possession code from the device label or provisioning QR.</p>
+ <input type="password" inputmode="numeric" maxlength="9" id="pop-in" placeholder="123456789" autocomplete="off">
+ <div class="row"><button class="btn" id="pop-out">Sign out</button><button class="btn primary" id="pop-ok">Sign in</button></div>
+ <p class="note">Attempts are throttled per source (FW-07). The code is kept for this browser session only.</p></div></div>
+<div class="modal" id="m-diff"><div class="mbox"><h3>Review changes</h3><div id="diff-list"></div>
+ <div class="row"><button class="btn" id="diff-x">Close</button><button class="btn primary" id="diff-go">Apply now</button></div></div></div>
+<div id="toasts"></div>
+<script>
+"use strict";
+const $=s=>document.querySelector(s), $$=s=>document.querySelectorAll(s);
+let POP=sessionStorage.getItem("she-pop")||"";
+let board=null, work=null;   // work = editable copy
+const fmt=(id)=>id!=null?String(id):"—";
+
+function toast(msg,cls){const t=document.createElement("div");t.className="toast "+(cls||"");t.textContent=msg;
+ $("#toasts").append(t);setTimeout(()=>t.remove(),4200);}
+function popSave(){POP=$("#pop-in").value.trim();sessionStorage.setItem("she-pop",POP);$("#m-pop").classList.remove("on");load();}
+$("#pop-ok").onclick=popSave;
+$("#pop-in").addEventListener("keydown",e=>{if(e.key==="Enter")popSave()});
+$("#pop-out").onclick=()=>{POP="";sessionStorage.removeItem("she-pop");location.reload()};
+function popAsk(){$("#m-pop").classList.add("on");$("#pop-in").value=POP;setTimeout(()=>$("#pop-in").focus(),50)}
+
+async function api(path,opts){const o=opts||{};o.headers=Object.assign({"X-SHE-PoP":POP},o.headers||{});
+ const r=await fetch(path,o);
+ if(r.status===401){popAsk();throw new Error("unauthorized")}
+ if(r.status===429){const j=await r.json().catch(()=>({}));toast("Locked — retry in "+((j.retry_after||"?"))+"s (FW-07)","err");throw new Error("locked")}
+ return r;}
+
+function kv(el,pairs){el.innerHTML="";for(const[k,v]of pairs){const d=document.createElement("div");d.className="kv";
+ d.innerHTML="<span>"+k+"</span><b>"+v+"</b>";el.append(d);}}
+function dot(el,ok,warn){const d=el.querySelector(".dot")||el.insertAdjacentElement("afterbegin",document.createElement("span"));
+ d.className="dot "+(ok?"ok":warn?"warn":"err");}
+
+/* ---------- render from /she/board ---------- */
+function render(){
+ const p=board.profile, c=board.config;
+ $("#p-key").textContent=p.key;$("#p-sku").textContent=" · "+p.sku;
+ dot($("#p-prof"),true);
+ $("#p-probe-t").textContent=board.probe.exact?"probe exact":"probe "+(board.probe.degraded?"degraded":"failed");
+ dot($("#p-probe"),board.probe.exact,board.probe.degraded);
+ $("#pop-t").textContent=POP?"PoP signed in":"PoP required";
+ $("#pop-dot").className="dot "+(POP?"ok":"");
+ if(board.boot_refusal){$("#refused").hidden=false;$("#refused").innerHTML="Board refused at boot — <span class='code'>"+esc(board.boot_refusal)+"</span>";}
+ const cs=$("#cfgstatus");
+ if(c.error_code){cs.hidden=false;cs.className="alert warn";
+  cs.innerHTML="<span class='code'>"+esc(c.error_code)+"</span> — "+esc(c.reason)+
+  (c.used_last_known_good?" · <b>last-known-good applied</b>":"")+(c.used_defaults?" · <b>defaults applied</b>":"")+
+  ". The board keeps running; fix or re-import below.";}
+ else cs.hidden=true;
+ kv($("#kv-prof"),[["Model",esc(p.model)],["Provenance",esc(p.provenance)],["Relays",p.relays],
+  ["Switch inputs",p.switch_inputs],["Feedback lines",p.feedback_lines],["Thermocouples",p.thermo],["On-board buttons",p.buttons]]);
+ kv($("#kv-probe"),[["Exact-set result",board.probe.exact?"exact — identity confirmed":"not confirmed"],
+  ["Optional degraded",board.probe.degraded?"yes (FW-SW-01/FW-TM-01 class)":"no"]]);
+ kv($("#kv-cfg"),[["Schema",esc(c.version)],["Status",c.error_code?esc(c.error_code):"loaded"],
+  ["Last-known-good",c.used_last_known_good?"in use":"—"],["Defaults",c.used_defaults?"in use":"—"]]);
+
+ /* channels */
+ const tb=$("#t-ch tbody");tb.innerHTML="";
+ board.config.channels.forEach(ch=>{const tr=document.createElement("tr");
+  tr.innerHTML="<td>"+ch.i+"</td><td>"+roleSel(ch.i)+"</td>"+
+   "<td>"+(ch.feedback?"<span class='badge fb'>feedback</span>":"<span class='badge'>—</span>")+"</td>"+
+   "<td>"+tog("force",ch.i,ch.force_off_on_restore)+"</td>";tb.append(tr);});
+ /* switches */
+ const sb=$("#t-sw tbody");sb.innerHTML="";
+ board.config.switches.forEach(sw=>{const tr=document.createElement("tr");
+  tr.innerHTML="<td>"+sw.input+"</td><td>"+modeSel(sw)+"</td><td>"+polSel(sw)+"</td>"+
+  "<td>"+tgtSel(sw)+"</td><td><input type='number' min='1' max='10' value='"+sw.debounce+"' data-deb='"+sw.input+"'></td>";
+  sb.append(tr);});
+ /* groups */
+ const g=board.config.groups;
+ $("#gr-derived").innerHTML="";
+ kv($("#gr-derived"),[["Lights mask",g.lights],["Sockets mask",g.sockets]]);
+ const gc=$("#gr-custom");gc.innerHTML="";
+ work.groups.forEach((m,i)=>{const d=document.createElement("div");
+  d.innerHTML="<h3>Custom group "+(i+1)+"</h3><input type='text' value='"+m+"' data-grp='"+i+"' placeholder='0x00000000'>";gc.append(d);});
+ /* sensors — only what the profile actually carries */
+ const s=board.config.sensors, ps=board.profile.sensors||{}, box=$("#sen-box");
+ box.innerHTML="";
+ const have=[["DHT22","dht22"],["MQ-135","mq135"],["Soil","soil"]].filter(([nm,k])=>ps[k]);
+ if(have.length){const g2=document.createElement("div");g2.className="grid";
+  have.forEach(([nm,k])=>{const d=document.createElement("div");d.className="card";
+   d.style="display:flex;justify-content:space-between;align-items:center";
+   d.innerHTML="<b>"+nm+"</b>"+tog("sen",k,!!s[k]);g2.append(d);});
+  box.append(g2);}
+ else box.innerHTML="<p class='note'>This profile carries no environmental sensors.</p>";
+ if(board.profile.thermo>0){const d=document.createElement("div");
+  d.innerHTML="<h3>Thermocouple channels</h3>";box.append(d);
+  const g3=document.createElement("div");g3.className="grid";
+  board.config.sensors.thermo.forEach((on,i)=>{const t=document.createElement("div");t.className="card";
+   t.style="display:flex;justify-content:space-between;align-items:center";
+   t.innerHTML="<b>MAX31855 #"+(i+1)+"</b>"+tog("th",i,on);g3.append(t);});
+  box.append(g3);}
+ /* restore */
+ $("#rst-box").innerHTML="<div class='grid'><div class='card' style='display:flex;gap:14px;align-items:center'>"+
+  "<label class='chip'><input type='radio' name='rp' value='last' "+(work.restore==='last'?'checked':'')+"> Last commanded state</label>"+
+  "<label class='chip'><input type='radio' name='rp' value='off' "+(work.restore==='off'?'checked':'')+"> Everything off</label></div></div>"+
+  "<p class='note'>Per-channel force-off is set in the Channels table; it overrides “last” for that channel (§5.6 rule 6).</p>";
+ $$('input[name=rp]').forEach(r=>r.onchange=e=>{work.restore=e.target.value;dirty()});
+ /* network */
+ $("#net-box").innerHTML="<div class='card' style='display:flex;justify-content:space-between;align-items:center'><div><b>Ethernet primary</b>"+
+  (p.eth?"":" <span class='badge'>no PHY on this profile</span>")+
+  "<div class='note'>Wi-Fi standby otherwise (O-9).</div></div>"+
+  tog("net","x",!!work.net)+"</div>";
+ if(!p.eth){const n=$("input[data-tog=net]");if(n)n.disabled=true;}
+ /* feedback lines */
+ const fb=$("#t-fb tbody");fb.innerHTML="";
+ (board.feedback_lines||[]).forEach(f=>{const tr=document.createElement("tr");
+  tr.innerHTML="<td>"+f.channel+"</td><td>I²C bus "+f.bus+"</td><td>0x"+f.addr.toString(16).toUpperCase()+"</td><td>"+f.bit+"</td>";fb.append(tr);});
+ if(!board.feedback_lines.length)fb.innerHTML="<tr><td colspan=4 class='note'>No measured feedback lines on this profile (vendor A24 class) — bypass_feedback will be rejected (FW-SW-02).</td></tr>";
+}
+function roleSel(i){const r=work.roles[i];
+ return "<select data-role='"+i+"'>"+["light","socket","custom"].map(k=>"<option "+(r===k?"selected":"")+">"+k+"</option>").join("")+"</select>";}
+function modeSel(sw){const m=work.sw[sw.input].mode;
+ return "<select data-mode='"+sw.input+"'>"+["disabled","momentary","latching","2way_mains","bypass_feedback"]
+  .map(k=>"<option "+(m===k?"selected":"")+">"+k+"</option>").join("")+"</select>";}
+function polSel(sw){const p=work.sw[sw.input].pol;
+ return "<select data-pol='"+sw.input+"'><option "+(p==="normal"?"selected":"")+">normal</option><option "+(p==="inverted"?"selected":"")+">inverted</option></select>";}
+function tgtSel(sw){const t=work.sw[sw.input].target;
+ let o="<select data-tgt='"+sw.input+"'><option value='' "+(t==null?"selected":"")+">— none —</option>";
+ board.config.channels.forEach(c=>{o+="<option value='"+c.i+"' "+(t===c.i?"selected":"")+">ch "+c.i+"</option>";});
+ return o+"</select>";}
+function tog(kind,key,checked){ // key: numeric id or the sensor name
+ const id="t"+kind+"_"+key;
+ return "<span class='switch'><input type='checkbox' id='"+id+"' data-tog='"+kind+"' data-ti='"+key+"' "+
+ (checked?"checked":"")+"><span class='sw'></span></span>";
+}
+
+/* ---------- the editable model ---------- */
+function fromBoard(){
+ const c=board.config;
+ work={roles:c.channels.map(ch=>ch.role),
+  sw:c.switches.map(s=>({mode:s.mode,pol:s.polarity,target:s.target,deb:s.debounce})),
+  groups:c.groups.custom.map(g=>g.mask),
+  sensors:{dht22:c.sensors.dht22,mq135:c.sensors.mq135,soil:c.sensors.soil,thermo:c.sensors.thermo.slice()},
+  restore:c.restore.policy,
+  force:new Set(c.channels.filter(ch=>ch.force_off_on_restore).map(ch=>ch.i)),
+  net:c.net.eth_primary};
+ $("body").classList.add("clean");$("#chg").textContent="0 changes";
+}
+document.addEventListener("change",e=>{
+ const t=e.target;
+ if(t.matches("select[data-role]")){work.roles[+t.dataset.role]=t.value;dirty()}
+ else if(t.matches("select[data-mode]")){work.sw[+t.dataset.mode].mode=t.value;dirty()}
+ else if(t.matches("select[data-pol]")){work.sw[+t.dataset.pol].pol=t.value;dirty()}
+ else if(t.matches("select[data-tgt]")){const i=+t.dataset.tgt;work.sw[i].target=t.value===""?null:+t.value;dirty()}
+ else if(t.matches("input[data-deb]")){const v=Math.max(1,Math.min(10,+t.value||3));work.sw[+t.dataset.deb].deb=v;t.value=v;dirty()}
+ else if(t.matches("input[data-grp]")){work.groups[+t.dataset.grp]=t.value;dirty()}
+ else if(t.matches("input[data-tog=force]")){const i=+t.dataset.ti;
+  if(t.checked)work.force.add(i);else work.force.delete(i);dirty()}
+ else if(t.matches("input[data-tog=sen]")){work.sensors[t.dataset.ti]=t.checked;dirty()}
+ else if(t.matches("input[data-tog=th]")){work.sensors.thermo[+t.dataset.ti]=t.checked;dirty()}
+ else if(t.matches("input[data-tog=net]")){work.net=t.checked;dirty()}
+});
+function dirty(){$("body").classList.remove("clean");
+ const n=diffList().length;$("#chg").textContent=n+(n===1?" change":" changes");}
+function esc(s){return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]))}
+
+/* ---------- build the file + diff ---------- */
+function buildFile(){const p=board.profile;
+ return {schema:"func_cfg_v1",
+  board:{key:p.key,sku:p.sku,relays:p.relays,inputs:p.switch_inputs,feedback:p.feedback_lines},
+  channels:work.roles.map((r,i)=>({i,role:r})),
+  groups:work.groups.map((m,id)=>({id:id+1,mask:m})),
+  sensors:{dht22:work.sensors.dht22,mq135:work.sensors.mq135,soil:work.sensors.soil,thermo:work.sensors.thermo},
+  restore:{policy:work.restore,force_off:work.force.size?[...work.force].sort((a,b)=>a-b):[]},
+  net:{eth_primary:!!work.net},
+  switches:work.sw.map((s,input)=>({input,mode:s.mode,polarity:s.pol,target:s.target,debounce:s.deb}))};}
+function diffList(){const c=board.config,d=[];
+ c.channels.forEach((ch,i)=>{if(work.roles[i]!==ch.role)d.push("ch "+i+" role: "+ch.role+" → "+work.roles[i]);});
+ c.switches.forEach((sw,i)=>{const w=work.sw[i];
+  if(w.mode!==sw.mode)d.push("input "+i+" mode: "+sw.mode+" → "+w.mode);
+  if(w.pol!==sw.polarity)d.push("input "+i+" polarity: "+sw.polarity+" → "+w.pol);
+  if((w.target==null?"-":w.target)!==(sw.target==null?"-":sw.target))d.push("input "+i+" target: "+fmt(sw.target)+" → "+fmt(w.target));
+  if(w.deb!==sw.debounce)d.push("input "+i+" debounce: "+sw.debounce+" → "+w.deb);});
+ c.groups.custom.forEach((g,i)=>{if(work.groups[i]!==g.mask)d.push("group "+(i+1)+" mask: "+g.mask+" → "+work.groups[i]);});
+ [["dht22","DHT22"],["mq135","MQ-135"],["soil","soil"]].forEach(([k,nm])=>{if(work.sensors[k]!==c.sensors[k])d.push(nm+": "+c.sensors[k]+" → "+work.sensors[k]);});
+ if(board.profile.thermo>0)c.sensors.thermo.forEach((on,i)=>{if(work.sensors.thermo[i]!==on)d.push("thermo "+(i+1)+": "+on+" → "+work.sensors.thermo[i]);});
+ if(work.restore!==c.restore.policy)d.push("restore: "+c.restore.policy+" → "+work.restore);
+ const f0=c.channels.filter(ch=>ch.force_off_on_restore).map(ch=>ch.i), f1=[...work.force].sort((a,b)=>a-b);
+ if(f0.join()!==f1.join())d.push("force_off: ["+f0+"] → ["+f1+"]");
+ if(!!work.net!==!!c.net.eth_primary)d.push("eth_primary: "+c.net.eth_primary+" → "+!!work.net);
+ return d;}
+$("#b-diff").onclick=()=>{const d=diffList();
+ $("#diff-list").innerHTML=d.length?d.map(x=>"<div class='diffrow'>"+esc(x)+"</div>").join(""):"<p class='note'>No changes.</p>";
+ $("#m-diff").classList.add("on");};
+$("#diff-x").onclick=()=>$("#m-diff").classList.remove("on");
+$("#diff-go").onclick=()=>{$("#m-diff").classList.remove("on");apply();};
+$("#b-apply").onclick=apply;
+$("#b-clear").onclick=fromBoard;
+$("#b-revert").onclick=fromBoard;
+
+async function apply(){
+ const file=buildFile();
+ try{const r=await api("/she/config/import",{method:"POST",headers:{"Content-Type":"application/json"},
+   body:JSON.stringify(file)});
+  const j=await r.json().catch(()=>({}));
+  if(j.ok){toast("Configuration applied — "+j.version,"ok");load();}
+  else{$("#file-out").hidden=false;$("#file-pre").textContent="Import failed\n"+(j.error||"")+"\n"+(j.reason||"")+(j.file_board?"\nThis file belongs to: "+j.file_board:"");
+   toast((j.error||"error")+": "+(j.reason||"import rejected"),"err");}}
+ catch(e){if(e.message!=="unauthorized"&&e.message!=="locked")toast("Import failed: "+e,"err");}}
+
+/* ---------- export / import ---------- */
+$("#b-exp").onclick=async()=>{try{
+ const r=await api("/she/config/export");const txt=await r.text();
+ $("#file-out").hidden=false;$("#file-pre").textContent=txt;
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([txt],{type:"application/json"}));
+ a.download="she-config.json";a.click();URL.revokeObjectURL(a.href);
+ toast("Exported she-config.json","ok");}catch(e){}};
+$("#f-imp").onchange=async()=>{const f=$("#f-imp").files[0];if(!f)return;
+ if(f.size>4800){toast("File exceeds the 4800-byte import bound","err");$("#f-imp").value="";return;}
+ const txt=await f.text();$("#f-imp").value="";
+ try{const r=await api("/she/config/import",{method:"POST",headers:{"Content-Type":"application/json"},body:txt});
+  const j=await r.json().catch(()=>({}));
+  $("#file-out").hidden=false;
+  if(j.ok){$("#file-pre").textContent="Imported "+j.version+" — functions applied without reflash.";toast("File imported","ok");load();}
+  else{$("#file-pre").textContent="Import failed\n"+(j.error||"")+"\n"+(j.reason||"")+(j.file_board?"\nThis file belongs to: "+j.file_board:"");
+   toast((j.error||"error")+": "+(j.reason||"rejected"),"err");}}
+ catch(e){}};
+
+/* ---------- boot ---------- */
+async function load(){
+ try{const r=await api("/she/board");
+  if(r.status===409){const j=await r.json();
+   board={profile:{key:"?",sku:"?",model:"unresolved",provenance:"",relays:0,switch_inputs:0,
+     feedback_lines:0,thermo:0,buttons:0,eth:0,sensors:{}},
+    probe:{exact:false,degraded:false},boot_refusal:j.boot_refusal||"profile unresolved",
+    config:{version:"—",error_code:"",reason:"",used_last_known_good:false,used_defaults:false,
+     channels:[],groups:{lights:"—",sockets:"—",custom:[]},
+     sensors:{dht22:false,mq135:false,soil:false,thermo:[]},restore:{policy:"last"},
+     switches:[],net:{eth_primary:false}}};
+   fromBoard();render();return;}
+  board=await r.json();fromBoard();render();}
+ catch(e){/* 401 shows the PoP modal; 429 toasts */}}
+window.addEventListener("hashchange",()=>{$$("nav a").forEach(a=>a.classList.toggle("on",a.getAttribute("href")===location.hash));});
+if(POP)load();else popAsk();
+</script></body></html>

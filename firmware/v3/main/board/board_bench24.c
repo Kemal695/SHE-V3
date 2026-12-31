@@ -20,6 +20,7 @@
 #define SHE_BRD_BENCH24_OUT_CHIP_N    3u
 #define SHE_BRD_BENCH24_IN_CHIP_N     4u
 #define SHE_BRD_BENCH24_SWITCH_N      16u
+#define SHE_BRD_BENCH24_FEEDBACK_N    16u
 #define SHE_BRD_BENCH24_I2C_BUS_N     2u
 #define SHE_BRD_BENCH24_I2C_DEV_N     8u
 
@@ -72,6 +73,31 @@ static const she_sensor_pin_t s_sensor_pins[] = {
     { .sensor = SHE_SENSOR_SOIL,   .gpio = 0xFF, .adc_ch = 5 },
 };
 
+/* Per-channel AC feedback (Family B lines, §5.5): ACIN1 bit 0-7 report Light 1-8
+ * (relay channels 0-7), ACIN2 bit 0-7 report Light 9-16 (channels 16-23).
+ * Measured on this unit — the same lamp-side sense wiring the shipped R24
+ * reference path (input_monitor.c) polls on 0x22/0x23 today. Sockets
+ * (channels 8-15) have no feedback line: the AC sense PCB feeds the 16 lights
+ * only. This is the bypass_feedback capability map §5.5.3 validates against. */
+static const she_feedback_line_t s_feedback[SHE_BRD_BENCH24_FEEDBACK_N] = {
+    { .bus = 1, .addr = 0x22, .bit = 0, .channel = 0 },
+    { .bus = 1, .addr = 0x22, .bit = 1, .channel = 1 },
+    { .bus = 1, .addr = 0x22, .bit = 2, .channel = 2 },
+    { .bus = 1, .addr = 0x22, .bit = 3, .channel = 3 },
+    { .bus = 1, .addr = 0x22, .bit = 4, .channel = 4 },
+    { .bus = 1, .addr = 0x22, .bit = 5, .channel = 5 },
+    { .bus = 1, .addr = 0x22, .bit = 6, .channel = 6 },
+    { .bus = 1, .addr = 0x22, .bit = 7, .channel = 7 },
+    { .bus = 1, .addr = 0x23, .bit = 0, .channel = 16 },
+    { .bus = 1, .addr = 0x23, .bit = 1, .channel = 17 },
+    { .bus = 1, .addr = 0x23, .bit = 2, .channel = 18 },
+    { .bus = 1, .addr = 0x23, .bit = 3, .channel = 19 },
+    { .bus = 1, .addr = 0x23, .bit = 4, .channel = 20 },
+    { .bus = 1, .addr = 0x23, .bit = 5, .channel = 21 },
+    { .bus = 1, .addr = 0x23, .bit = 6, .channel = 22 },
+    { .bus = 1, .addr = 0x23, .bit = 7, .channel = 23 },
+};
+
 const she_board_desc_t SHE_PROFILE_BENCH24 = {
     .profile_id  = SHE_PROF_BENCH24,
     .key         = "bench24",
@@ -90,6 +116,8 @@ const she_board_desc_t SHE_PROFILE_BENCH24 = {
     .in_chips    = s_in,
     .in_chip_n   = SHE_BRD_BENCH24_IN_CHIP_N,
     .switch_count = SHE_BRD_BENCH24_SWITCH_N,
+    .feedback_lines = s_feedback,
+    .feedback_line_n = SHE_BRD_BENCH24_FEEDBACK_N,
     /* On-board buttons: wiring mode (hardware-bypass vs DI-mediated) is the M0
      * measurement (O-3). No unmeasured button source ships; the table is filled
      * at M0 with bench provenance. */
