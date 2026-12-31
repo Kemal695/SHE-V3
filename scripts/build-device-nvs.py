@@ -155,6 +155,11 @@ def main() -> int:
     ap.add_argument("--pop", required=True,
                     help="factory CSPRNG 9-digit PoP (no default — generate one per board)")
     ap.add_argument("--sku", default="SHE-R8")
+    ap.add_argument("--profile", default=None,
+                    help="universal-image board profile key (ADR-018/§4.4), e.g. "
+                         "bench24 | a24 | a16s | kc868a8. Written to fctry:she_profile; "
+                         "required for the she-uni-esp32 image to resolve a profile at "
+                         "boot (otherwise FW-BR-04 refusal). Omit for legacy per-SKU builds.")
     ap.add_argument("--node-id", default=None,
                     help="defaults to SHE-<R#>-<last6 of MAC>, e.g. SHE-8-AE5328")
     ap.add_argument("--hw-rev", default="rev-c")
@@ -219,6 +224,11 @@ def main() -> int:
         ("mqtt_broker", "data", "string", args.mqtt_broker),
         ("api_base_url", "data", "string", args.api_base),
     ]
+    if args.profile:
+        # The universal image's Step 1c resolver reads fctry:she_profile
+        # (SHE_FCTRY_KEY_PROFILE) to pick the board descriptor; without it the
+        # board refuses with FW-BR-04 even when device_sku is correct.
+        fctry_rows.append(("she_profile", "data", "string", args.profile))
     if legacy_files:
         # LEGACY workstation flow: key was generated on this PC. The canonical
         # FW-01 flow deliberately omits these two rows.
@@ -254,6 +264,7 @@ def main() -> int:
 
     print(f"node_id      : {node_id}")
     print(f"mac          : {cmac}  (client_id {clean})")
+    print(f"profile      : {args.profile or '(none — legacy per-SKU build)'}")
     print(f"fctry image  : {fctry_bin}  {fsz} bytes  -> flash @ {hex(FCTRY_OFFSET)}")
     print(f"nvs   image  : {nvs_bin}  {nsz} bytes  -> flash @ {hex(NVS_OFFSET)}")
     print()
