@@ -51,15 +51,17 @@ Every file header carries `**Status:** Locked`.
 | 33 | `V3-SUCCESS-METRICS.md` | KPIs: reliability, performance, adoption, security | Locked |
 | 34 | `../FINDINGS-REGISTER.md` | Production-readiness review — all 90 findings with per-wave status + evidence and the closed-or-partial scoreboard. Added (INF-15, 2026-12-03, PR #56) as a POST-LOCK governance record: it tracks review findings, it does not modify any locked decision | Post-lock record |
 | 35 | `../DECISIONS-2026-12-03.md` | Owner decisions D1–D4 (FW-07 remainder, MOB-02, MOB-04, FW-01) that unblocked register rows; MOB-04 closed as a product decision → scoreboard 65/90. Added (INF-15, 2026-12-03, PR #57) | Post-lock record |
+| 36 | `V3-MULTIBOARD-FIRMWARE.md` | Multi-board production firmware spec v1.5 (board profile table, universal image per chip family, boot resolution + required/optional exact-set probe, two-family wall-switch state contract, offline operation, LAN-only function configuration — O-13 closed, runtime health, OTA by lineage, host batteries). Locked 2026-12-31 (PR #146): **architecture and module contracts §4–§12 immutable**; board values (§3, Appendix A) and open items (§13) are a **revisable annex layer** — dated annex revisions, no new ADR. O-1 (bench board identity) is the only GA gate | Locked |
+| 37 | `REVIEW-RESPONSE.md` | Point-by-point disposition of the 29 Dec owner review, 30 Dec owner direction, 31 Dec external review, 31 Dec deep review and the 31 Dec O-13 decision (added with the spec, PR #146) | Locked |
 
-**Total:** 33 locked root docs (V3-README + 32 V3-* docs; `CANONICAL-DECISIONS.md` is the 34th root-level file). Rows 34–35 are post-lock operational records, not part of the locked set (amended, INF-15, 2026-12-03).
+**Total:** 33 locked root docs (V3-README + 32 V3-* docs; `CANONICAL-DECISIONS.md` is the 34th root-level file), plus rows 36–37 (the multi-board firmware spec + its review response, locked 2026-12-31). Rows 34–35 are post-lock operational records, not part of the locked set (amended, INF-15, 2026-12-03).
 
-## 2. Architecture Decision Records (14 ADRs)
+## 2. Architecture Decision Records (18 ADRs)
 
 All ADRs live under `docs/ADRs/` (copied into the repo for self-containment).
 Every ADR contains the required sections: `## Context`, `## Decision`, `## Alternatives Considered`, `## Consequences`. Every ADR header carries `**Status:** Locked`.
 
-*(INF-15 amendment, 2026-12-03: the header count is now stale — 17 files live under `docs/ADRs/`; rows 015–017 below were added post-lock but were never listed. All three are firmware/component ADRs in `Proposed` status, i.e. not locked decision records yet.)*
+*(INF-15 amendment, 2026-12-03: the header count is now stale — 17 files live under `docs/ADRs/`; rows 015–017 below were added post-lock but were never listed. All three are firmware/component ADRs in `Proposed` status, i.e. not locked decision records yet. Row 018 was added and locked 2026-12-31.)*
 
 | ADR | File | Decision | Date | Status |
 |---|---|---|---|---|
@@ -80,6 +82,7 @@ Every ADR contains the required sections: `## Context`, `## Decision`, `## Alter
 | 015 | `015-32bit-relay-mask-and-expander-layer.md` | Widen the relay mask to 32 bits + reusable I2C expander layer (R24 board) | 2026-09 | Proposed |
 | 016 | `016-digital-i2c-input-expanders.md` | Digital feedback inputs via PCF8574 expanders on a second I2C bus | 2026-09 | Proposed |
 | 017 | `017-object-storage-image-replacement.md` | Object-storage-backed image replacement after the minio/minio image removal | 2026-09 | Proposed |
+| 018 | `018-board-descriptor-bsp.md` | Board profile table, universal firmware image per chip family, factory provisioning + boot-time resolution with exact-set probe (ADR-018 v1.5); locked 2026-12-31 with `V3-MULTIBOARD-FIRMWARE.md` (PR #146). Board pin values and open items stay in the revisable annex layer | 2026-12-31 | Locked |
 
 *(INF-15 note, 2026-12-03: decision D1 (PR #57) is ALSO recorded as “ADR-015 — LAN PoP stays persistent” inside `V3-SECURITY-MODEL.md` §12, which collides with the file-based ADR-015 above. The collision predates D1 (row 015 landed 2026-09-20); renumbering the in-spec ADR is a governance call for the next ADR wave, recorded here so nobody cites the wrong one silently.)*
 
@@ -126,6 +129,7 @@ The following canonical decisions from `CANONICAL-DECISIONS.md` directly govern 
 After this lock:
 
 - **No V3 doc may be edited.** To change a decision, write a new ADR (ADR-015+) that supersedes the prior one, and update `CANONICAL-DECISIONS.md` with a new P-numbered entry pointing to the new ADR.
+- **Exception — the multi-board firmware annex layer (locked 2026-12-31, PR #146).** For `V3-MULTIBOARD-FIRMWARE.md` and ADR-018, the **architecture and module contracts** (spec §4–§12, ADR-018) are immutable like every other locked decision (change via a new ADR), but **board pin values (spec §3 / Appendix A) and open items (§13) live in a revisable annex layer**: a measured pin value or a KinCony answer is recorded as a **dated annex revision**, not a new ADR. This is why O-1 (board identity) does not block the lock itself, only the GA target-board decision.
 - **Migration files are forward-only.** A Flyway migration, once merged to `main`, may not be edited — write a new migration that reverses the change.
 - **Error codes are part of the public API contract.** Once shipped, an error code cannot be renamed — only deprecated with a 12-month sunset per `V3-ERROR-CODES.md §12.1`.
 - **Schema names, env var names, and topic namespace segments are part of the public API contract.** Renames require a new ADR.

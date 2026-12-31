@@ -1,6 +1,6 @@
 # ADR-018: Board Profile Table and Universal Firmware Image (BSP) for Multi-Board Firmware
 
-**Status:** Proposed (v1.5) — locked together with `V3-MULTIBOARD-FIRMWARE.md`
+**Status:** Locked (v1.5, 2026-12-31) — locked together with `V3-MULTIBOARD-FIRMWARE.md`; architecture and module contracts immutable per `docs/LOCK-MANIFEST.md` §5, board values and open items in the revisable annex layer
 **Date:** 2026-12-31 (v1.5; v1.4, v1.3 of 31 December, v1.2 of 30 December, v1.1 and v1.0 of 29–30 December are superseded by this revision)
 **Decision maker:** Owner (review + lock)
 **Supersedes:** none (extends ADR-015 / ADR-016 mechanics, does not change them)
