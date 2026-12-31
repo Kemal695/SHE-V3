@@ -572,7 +572,7 @@ static esp_err_t read_fctry_pem(const char *key, char **out) {
     return err;
 }
 
-/* ---- Diagnostics surface: /she/diag/* (ADR-018 v1.4, §4.4) ---------------
+/* ---- Diagnostics surface: /she/diag/ endpoints (ADR-018 v1.5, S4.4) -------
  *
  * Board identity is settable ONLY here — never through the §5.7 function-config
  * surface. The rare, hazardous operation (profile selection) is separated from

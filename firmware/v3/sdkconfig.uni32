@@ -15,6 +15,19 @@
 # ---- Universal image: board profile table + boot-time resolution (§4.4) ----
 CONFIG_SHE_UNIVERSAL_IMAGE=y
 
+# ---- Chip family (the she-uni-esp32 image). sdkconfig.defaults pins ----
+# ---- esp32s3 (the DevKit baseline); the uni32 fragment overrides it ----
+# ---- because this fragment IS the esp32-family selector (§4.3). --------
+CONFIG_IDF_TARGET="esp32"
+
+# ---- Flash + partitions (the esp32 family ships 8 MB and the 1.875 MiB ----
+# ---- A/B slots; descriptor `partitions` names the same CSV). Defaults ----
+# ---- set CUSTOM=y with partitions.csv; uni32 points it at the 8 MB table. --
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+CONFIG_ESPTOOLPY_FLASHSIZE="8MB"
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions_esp32.csv"
+CONFIG_PARTITION_TABLE_FILENAME="partitions_esp32.csv"
+
 # ---- GA table excludes the DevKit profile (§4.3: a field controller must ----
 # ---- never resolve as DevKit). Measurement builds pass =y on the command. --
 CONFIG_SHE_BOARD_INCLUDE_DEVKIT=n
