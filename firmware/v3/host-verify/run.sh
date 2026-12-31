@@ -336,3 +336,41 @@ gcc -O1 -std=gnu17 -Wall -Wextra -Werror -I"$FW" \
 gcc -O1 -std=gnu17 -Wall -Wextra -Werror -I"$FW" \
     -o test_max31855_decode "$HERE/test_max31855_decode.c" "$FW"/max31855_decode.c -lm
 ./test_max31855_decode
+echo "== 8b. §5.7: function-config store battery (loader, LKG ladder, import) =="
+# The §5.7 config module is pure C with a vtable storage backend — the same
+# source the image compiles — so the battery drives the REAL validation /
+# last-known-good / atomic-commit paths with a fake NVS. The second pass
+# compiles -O2 -funsigned-char: xtensa's char is unsigned, and that ABI
+# difference is where a whole warning class lives.
+gcc -O1 -std=gnu17 -Wall -Wextra -Werror -I"$FW" -I"$FW/board" -I"$FW/config" \
+    -DSHE_BOARD_INCLUDE_DEVKIT=1 \
+    -o test_func_config "$HERE/test_func_config.c" \
+    "$FW"/config/she_config.c \
+    "$FW"/board/board_bench24.c "$FW"/board/board_a24.c \
+    "$FW"/board/board_a16s.c "$FW"/board/board_kc868a8.c \
+    "$FW"/board/board_devkit.c "$FW"/board/board_registry.c
+./test_func_config
+gcc -O2 -std=gnu17 -Wall -Wextra -Werror -funsigned-char \
+    -I"$FW" -I"$FW/board" -I"$FW/config" -DSHE_BOARD_INCLUDE_DEVKIT=1 \
+    -o test_func_config_u8 "$HERE/test_func_config.c" \
+    "$FW"/config/she_config.c \
+    "$FW"/board/board_bench24.c "$FW"/board/board_a24.c \
+    "$FW"/board/board_a16s.c "$FW"/board/board_kc868a8.c \
+    "$FW"/board/board_devkit.c "$FW"/board/board_registry.c
+./test_func_config_u8
+echo "== 8c. §5.7 memory shape: config-module stack-frame ceiling =="
+# The class the target review caught (P0): multi-KB stack frames in the config
+# module crash the board at boot (main task 3,584 B) and at import (httpd
+# worker 4,096 B) — the host battery and a compile-only CI gate cannot see
+# it. The module's working sets live on the heap now; this gate fails the
+# battery if any single function frame regresses past 1,500 B (host-ABI
+# proxy — xtensa adds per-call window overhead, so the target-side
+# -fstack-usage run stays the arbiter; the multi-KB class is caught here).
+gcc -O2 -std=gnu17 -I"$FW" -I"$FW/board" -I"$FW/config" \
+    -DSHE_BOARD_INCLUDE_DEVKIT=1 -fstack-usage \
+    -c "$FW"/config/she_config.c -o she_config_frames.o
+awk '$2+0 > 1500 { print "FAIL: " $1 " frame " $2 " B exceeds the 1500 B ceiling";
+                   bad=1 }
+     $2+0 > max { max = $2+0 }
+     END { printf "  max frame %d B (ceiling 1500)\n", max; exit bad }' \
+    she_config_frames.su || exit 1

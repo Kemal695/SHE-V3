@@ -465,5 +465,48 @@ bool she_board_desc_validate(const she_board_desc_t *b, char *err, unsigned err_
         }
     }
 
+    /* Feedback lines (Family B, §5.5): each must name a declared input chip
+     * and bit, target a real channel, and appear at most once per channel —
+     * "exactly one feedback line per bypass channel" is a mapping rule, so two
+     * entries for one channel is a descriptor bug, not a config choice. */
+    if (b->feedback_line_n > 0 && b->feedback_lines == NULL) {
+        reasonf(err, err_len, "feedback_line_n > 0 with NULL table");
+        return false;
+    }
+    for (uint8_t f = 0; f < b->feedback_line_n; f++) {
+        const she_feedback_line_t *fl = &b->feedback_lines[f];
+        if (fl->channel >= b->relay_count) {
+            reasonf(err, err_len, "feedback line %u channel out of range", (unsigned)f);
+            return false;
+        }
+        bool chip_found = false;
+        for (uint8_t c = 0; c < b->in_chip_n && !chip_found; c++) {
+            const she_in_chip_t *ic = &b->in_chips[c];
+            if (ic->bus == fl->bus && ic->addr == fl->addr) {
+                chip_found = true;
+                const uint16_t bit = (uint16_t)(1u << fl->bit);
+                if (fl->bit >= ic->bits || !(ic->line_mask & bit)) {
+                    reasonf(err, err_len,
+                            "feedback line %u bit %u not on input chip 0x%02X",
+                            (unsigned)f, (unsigned)fl->bit, (unsigned)fl->addr);
+                    return false;
+                }
+            }
+        }
+        if (!chip_found) {
+            reasonf(err, err_len,
+                    "feedback line %u (0x%02X) not a declared input chip", (unsigned)f, (unsigned)fl->addr);
+            return false;
+        }
+        for (uint8_t u = f + 1; u < b->feedback_line_n; u++) {
+            if (b->feedback_lines[u].channel == fl->channel) {
+                reasonf(err, err_len,
+                        "feedback lines %u and %u both report channel %u",
+                        (unsigned)f, (unsigned)u, (unsigned)fl->channel);
+                return false;
+            }
+        }
+    }
+
     return true;
 }

@@ -104,7 +104,30 @@ if(CONFIG_SHE_UNIVERSAL_IMAGE)
         "board/board_registry.c"
         "relay_profile.c"
         "switch_state.c"
-        "max31855_decode.c")
+        "max31855_decode.c"
+        # §5.7 function & board configuration surface: the versioned stores,
+        # the validation/last-known-good loader, import/export. The module is
+        # pure C; SHE_CFG_TARGET_NVS switches in the NVS string backend (the
+        # host battery compiles it with its own fake store instead).
+        "config/she_config.c")
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE SHE_CFG_TARGET_NVS)
+    # The embedded configuration page (§5.7: "one embedded configuration page,
+    # const flash HTML, no framework"). The authored source stays readable in
+    # the tree; it is gzipped (best compression, no timestamp) at build time
+    # and the ~9.1 KB artifact (measured) is what lands in flash — the raw ~27 KB page
+    # would eat a third of the remaining §7 headroom for zero benefit. Served
+    # by GET /she/config/ui with Content-Encoding: gzip; every browser this
+    # fleet's phones run has handled that over HTTPS for a decade.
+    add_custom_command(
+        OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/she_config_page.html.gz
+        COMMAND gzip -9 -n -c
+                ${CMAKE_CURRENT_SOURCE_DIR}/config/web/she_config_page.html
+                > ${CMAKE_CURRENT_BINARY_DIR}/she_config_page.html.gz)
+    add_custom_target(she_config_page_gz
+        DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/she_config_page.html.gz)
+    add_dependencies(${COMPONENT_LIB} she_config_page_gz)
+    target_add_binary_data(${COMPONENT_LIB}
+        "${CMAKE_CURRENT_BINARY_DIR}/she_config_page.html.gz" BINARY)
 endif()
 #
 # When it is absent, local_ctrl.c falls back to its `__has_include("mdns.h")`

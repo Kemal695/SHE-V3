@@ -13,8 +13,15 @@
 #if CONFIG_SHE_UNIVERSAL_IMAGE
 #include "board/she_board.h"
 #include "relay_profile.h"
+#include "config/she_config.h"
 /* Defined in main.c: the boot refusal reason shown on /she/info. */
 extern const char *she_boot_refusal_reason(void);
+/* The embedded §5.7 configuration page (main/config/web/
+ * she_config_page.html, gzipped at build time by main/CMakeLists.txt —
+ * ~9.1 KB of flash instead of the ~27 KB source; the ca.pem embed above is
+ * the plain-text precedent for this mechanism). */
+extern const char she_config_page_start[] asm("_binary_she_config_page_html_gz_start");
+extern const char she_config_page_end[]   asm("_binary_she_config_page_html_gz_end");
 #endif
 #include "auth_backoff.h"     /* FW-07: per-source 401 backoff (ADR-015 companion) */
 #include "esp_timer.h"        /* monotonic seconds for the backoff clock */
@@ -835,6 +842,285 @@ static esp_err_t handler_diag_clear(httpd_req_t *req)
     cJSON_AddBoolToObject(ok, "reboot_required", true);
     return diag_send_json(req, ne == ESP_OK ? "200 OK" : "500 Internal Server Error", ok);
 }
+
+/* ===========================================================================
+ * §5.7 Function & board configuration surface (spec v1.5)
+ *
+ *   GET  /she/board         resolved profile + probe status + applied config
+ *   GET  /she/config/ui     the embedded configuration page (static asset)
+ *   GET  /she/config/export the she-config.json file (FW-CF-02: readable
+ *                           even when the stored schema is unknown)
+ *   POST /she/config/import validate + atomically commit a she-config.json
+ *
+ * LAN-only, PoP-gated on every data endpoint (FW-07 + P1-1), riding the same
+ * HTTPS server as /she/info. Board identity is NOT settable here — that is
+ * the diagnostics surface (/she/diag endpoints), a deliberate separation (X2).
+ * ==========================================================================*/
+
+static esp_err_t handler_config_ui(httpd_req_t *req)
+{
+    /* The page itself is a static asset carrying ZERO board data — it must
+     * load before the browser can present the PoP prompt, the same way an
+     * app serves its login screen unauthenticated. Every endpoint the page
+     * then calls (/she/board, export, import) is PoP-gated. The bytes are the
+     * gzip artifact embedded at build time. */
+    const ssize_t page_len = (ssize_t)(she_config_page_end - she_config_page_start);
+    if (page_len <= 0) {
+        httpd_resp_send_500(req);
+        return ESP_FAIL;
+    }
+    httpd_resp_set_type(req, "text/html; charset=utf-8");
+    httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    return httpd_resp_send(req, she_config_page_start, page_len);
+}
+
+static esp_err_t handler_board(httpd_req_t *req)
+{
+    if (!auth_gate(req)) return ESP_OK;
+
+    const she_board_desc_t *b = she_board_get();
+    cJSON *root = cJSON_CreateObject();
+    if (!root) { httpd_resp_send_500(req); return ESP_FAIL; }
+    if (!b) {
+        cJSON_AddBoolToObject(root, "ok", false);
+        cJSON_AddStringToObject(root, "error", "unresolved");
+        const char *refusal = she_boot_refusal_reason();
+        if (refusal) cJSON_AddStringToObject(root, "boot_refusal", refusal);
+        return diag_send_json(req, "409 Conflict", root);
+    }
+
+    /* ---- the hardware facts (read-only: pins are firmware data, §5.7) ---- */
+    cJSON *prof = cJSON_CreateObject();
+    cJSON_AddStringToObject(prof, "key", b->key);
+    cJSON_AddStringToObject(prof, "sku", b->sku);
+    cJSON_AddStringToObject(prof, "model", b->model);
+    cJSON_AddStringToObject(prof, "provenance", b->provenance);
+    cJSON_AddNumberToObject(prof, "relays", b->relay_count);
+    cJSON_AddNumberToObject(prof, "switch_inputs", b->switch_count);
+    cJSON_AddNumberToObject(prof, "feedback_lines", b->feedback_line_n);
+    cJSON_AddNumberToObject(prof, "thermo", b->thermo_count);
+    cJSON_AddNumberToObject(prof, "buttons", b->button_n);
+    cJSON_AddNumberToObject(prof, "eth", (b->net_caps & SHE_NET_ETH) ? 1 : 0);
+    /* which environmental sensors this board actually carries (enables are
+     * config; existence is wiring) */
+    cJSON *scaps = cJSON_CreateObject();
+    cJSON_AddBoolToObject(scaps, "dht22", (b->sensors & SHE_SENSOR_BIT_DHT22) != 0);
+    cJSON_AddBoolToObject(scaps, "mq135", (b->sensors & SHE_SENSOR_BIT_MQ135) != 0);
+    cJSON_AddBoolToObject(scaps, "soil", (b->sensors & SHE_SENSOR_BIT_SOIL) != 0);
+    cJSON_AddItemToObject(prof, "sensors", scaps);
+    cJSON_AddItemToObject(root, "profile", prof);
+
+    /* Boot probe outcome (main.c Step 3a note) */
+    cJSON *probe = cJSON_CreateObject();
+    cJSON_AddBoolToObject(probe, "exact", she_config_probe_was_exact());
+    cJSON_AddBoolToObject(probe, "degraded", she_config_probe_was_degraded());
+    cJSON_AddItemToObject(root, "probe", probe);
+    const char *refusal = she_boot_refusal_reason();
+    if (refusal) cJSON_AddStringToObject(root, "boot_refusal", refusal);
+
+    /* ---- the applied function configuration (the editable part) ---------- */
+    const she_cfg_t *cfg = she_config_get();
+    const she_cfg_report_t *boot_rep = she_config_boot_report();
+    cJSON *jc = cJSON_CreateObject();
+    cJSON_AddStringToObject(jc, "version", SHE_CFG_SCHEMA);
+    cJSON_AddStringToObject(jc, "error_code", boot_rep->error_code);
+    if (boot_rep->reason[0]) cJSON_AddStringToObject(jc, "reason", boot_rep->reason);
+    cJSON_AddBoolToObject(jc, "used_last_known_good", boot_rep->used_lkg);
+    cJSON_AddBoolToObject(jc, "used_defaults", boot_rep->used_defaults);
+
+    if (cfg) {
+        /* channels: role + whether a measured feedback line exists */
+        cJSON *chans = cJSON_CreateArray();
+        uint32_t m_lights = 0, m_sockets = 0;
+        for (uint8_t c = 0; c < b->relay_count; c++) {
+            cJSON *ch = cJSON_CreateObject();
+            cJSON_AddNumberToObject(ch, "i", c);
+            const char *role = "custom";
+            if (cfg->role[c] == SHE_ROLE_LIGHT)   { role = "light";  m_lights   |= (1u << c); }
+            if (cfg->role[c] == SHE_ROLE_SOCKET)  { role = "socket"; m_sockets |= (1u << c); }
+            cJSON_AddStringToObject(ch, "role", role);
+            bool has_fb = false;
+            for (uint8_t f = 0; f < b->feedback_line_n && !has_fb; f++) {
+                if (b->feedback_lines[f].channel == c) has_fb = true;
+            }
+            cJSON_AddBoolToObject(ch, "feedback", has_fb);
+            cJSON_AddBoolToObject(ch, "force_off_on_restore",
+                                  (cfg->force_off_mask & (1u << c)) != 0);
+            cJSON_AddItemToArray(chans, ch);
+        }
+        cJSON_AddItemToObject(jc, "channels", chans);
+
+        cJSON *groups = cJSON_CreateObject();
+        char mask[11];
+        snprintf(mask, sizeof(mask), "0x%08" PRIX32, m_lights);
+        cJSON_AddStringToObject(groups, "lights", mask);
+        snprintf(mask, sizeof(mask), "0x%08" PRIX32, m_sockets);
+        cJSON_AddStringToObject(groups, "sockets", mask);
+        cJSON *custom = cJSON_CreateArray();
+        for (unsigned g = 0; g < SHE_CFG_GROUPS_MAX; g++) {
+            cJSON *gc = cJSON_CreateObject();
+            cJSON_AddNumberToObject(gc, "id", g + 1);
+            snprintf(mask, sizeof(mask), "0x%08" PRIX32, cfg->group_custom[g]);
+            cJSON_AddStringToObject(gc, "mask", mask);
+            cJSON_AddItemToArray(custom, gc);
+        }
+        cJSON_AddItemToObject(groups, "custom", custom);
+        cJSON_AddItemToObject(jc, "groups", groups);
+
+        cJSON *sens = cJSON_CreateObject();
+        cJSON_AddBoolToObject(sens, "dht22", (cfg->sensor_en & SHE_SENSOR_BIT_DHT22) != 0);
+        cJSON_AddBoolToObject(sens, "mq135", (cfg->sensor_en & SHE_SENSOR_BIT_MQ135) != 0);
+        cJSON_AddBoolToObject(sens, "soil", (cfg->sensor_en & SHE_SENSOR_BIT_SOIL) != 0);
+        cJSON *th = cJSON_CreateArray();
+        for (uint8_t t = 0; t < SHE_MAX_THERMO; t++) {
+            cJSON_AddItemToArray(th, cJSON_CreateBool((cfg->thermo_en & (1u << t)) != 0));
+        }
+        cJSON_AddItemToObject(sens, "thermo", th);
+        cJSON_AddItemToObject(jc, "sensors", sens);
+
+        cJSON *rest = cJSON_CreateObject();
+        cJSON_AddStringToObject(rest, "policy",
+                                cfg->restore_policy == SHE_RESTORE_OFF ? "off" : "last");
+        cJSON_AddItemToObject(jc, "restore", rest);
+
+        cJSON *net = cJSON_CreateObject();
+        cJSON_AddBoolToObject(net, "eth_primary", cfg->net_eth_primary != 0);
+        cJSON_AddItemToObject(jc, "net", net);
+
+        /* the per-input wall-switch table (§5.5.3 {mode, polarity, target}) */
+        cJSON *sws = cJSON_CreateArray();
+        for (uint8_t i = 0; i < cfg->input_n; i++) {
+            const she_sw_config_t *e = &cfg->in[i];
+            cJSON *sw = cJSON_CreateObject();
+            cJSON_AddNumberToObject(sw, "input", i);
+            static const char *const modes[5] = {
+                "disabled", "momentary", "latching", "2way_mains", "bypass_feedback"
+            };
+            cJSON_AddStringToObject(sw, "mode", modes[e->mode]);
+            cJSON_AddStringToObject(sw, "polarity", e->inverted ? "inverted" : "normal");
+            if (e->target == 0xFF) cJSON_AddNullToObject(sw, "target");
+            else cJSON_AddNumberToObject(sw, "target", e->target);
+            cJSON_AddNumberToObject(sw, "debounce", e->debounce_n);
+            cJSON_AddItemToArray(sws, sw);
+        }
+        cJSON_AddItemToObject(jc, "switches", sws);
+
+        /* the measured feedback-line map (capability display, §5.5.3) */
+        cJSON *fbs = cJSON_CreateArray();
+        for (uint8_t f = 0; f < b->feedback_line_n; f++) {
+            cJSON *fb = cJSON_CreateObject();
+            cJSON_AddNumberToObject(fb, "channel", b->feedback_lines[f].channel);
+            cJSON_AddNumberToObject(fb, "bus", b->feedback_lines[f].bus);
+            cJSON_AddNumberToObject(fb, "addr", b->feedback_lines[f].addr);
+            cJSON_AddNumberToObject(fb, "bit", b->feedback_lines[f].bit);
+            cJSON_AddItemToArray(fbs, fb);
+        }
+        cJSON_AddItemToObject(root, "feedback_lines", fbs);
+    }
+    cJSON_AddItemToObject(root, "config", jc);
+    return diag_send_json(req, "200 OK", root);
+}
+
+static esp_err_t handler_config_export(httpd_req_t *req)
+{
+    if (!auth_gate(req)) return ESP_OK;
+
+    const she_board_desc_t *b = she_board_get();
+    if (!b) {
+        httpd_resp_set_status(req, "409 Conflict");
+        httpd_resp_set_type(req, "application/json");
+        httpd_resp_sendstr(req, "{\"error\":\"unresolved\"}");
+        return ESP_OK;
+    }
+    const she_cfg_t *cfg = she_config_get();
+    if (!cfg) {
+        httpd_resp_set_status(req, "503 Service Unavailable");
+        httpd_resp_set_type(req, "application/json");
+        httpd_resp_sendstr(req, "{\"error\":\"config_not_loaded\"}");
+        return ESP_OK;
+    }
+
+    /* Heap, not stack: the esp_http_server worker task stack is small, and
+     * the file (plus the FW-CF-02 verbatim double-store case) is ~5 KB. */
+    char *buf = malloc(SHE_CFG_FILE_JSON_MAX);
+    if (!buf) {
+        ESP_LOGE(TAG, "/she/config/export: no heap for the %u-byte file",
+                 SHE_CFG_FILE_JSON_MAX);
+        httpd_resp_send_500(req);
+        return ESP_FAIL;
+    }
+    she_cfg_status_t st = she_config_export(b, she_config_io_nvs(), cfg,
+                                            buf, SHE_CFG_FILE_JSON_MAX);
+    if (st == SHE_CFG_STORE_ERR) {
+        free(buf);
+        httpd_resp_send_500(req);
+        return ESP_FAIL;
+    }
+    /* Both OK and BAD_VERSION send the payload — the operator is never
+     * locked out of their own data (FW-CF-02). */
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_hdr(req, "Content-Disposition",
+                       "attachment; filename=\"she-config.json\"");
+    esp_err_t e = httpd_resp_send(req, buf, HTTPD_RESP_USE_STRLEN);
+    free(buf);
+    return e;
+}
+
+static esp_err_t handler_config_import(httpd_req_t *req)
+{
+    if (!auth_gate(req)) return ESP_OK;
+
+    const she_board_desc_t *b = she_board_get();
+    if (!b) {
+        httpd_resp_set_status(req, "409 Conflict");
+        httpd_resp_set_type(req, "application/json");
+        httpd_resp_sendstr(req, "{\"error\":\"unresolved\"}");
+        return ESP_OK;
+    }
+
+    char *body = malloc(SHE_CFG_FILE_JSON_MAX + 1);
+    if (!body) {
+        ESP_LOGE(TAG, "/she/config/import: no heap for the %u-byte body",
+                 SHE_CFG_FILE_JSON_MAX);
+        httpd_resp_send_500(req);
+        return ESP_FAIL;
+    }
+    int total = diag_recv(req, body, SHE_CFG_FILE_JSON_MAX + 1);
+    if (total <= 0) {
+        free(body);
+        httpd_resp_set_status(req, "400 Bad Request");
+        httpd_resp_set_type(req, "application/json");
+        httpd_resp_sendstr(req, "{\"error\":\"empty_body\"}");
+        return ESP_OK;
+    }
+    if ((size_t)total > SHE_CFG_FILE_JSON_MAX) {
+        free(body);
+        httpd_resp_set_status(req, "413 Payload Too Large");
+        httpd_resp_set_type(req, "application/json");
+        httpd_resp_sendstr(req, "{\"error\":\"file_exceeds_import_bound\"}");
+        return ESP_OK;
+    }
+
+    she_cfg_report_t rep;
+    she_cfg_status_t st = she_config_import(b, she_config_io_nvs(),
+                                           body, NULL, &rep);
+    free(body);
+
+    cJSON *root = cJSON_CreateObject();
+    if (!root) { httpd_resp_send_500(req); return ESP_FAIL; }
+    cJSON_AddBoolToObject(root, "ok", st == SHE_CFG_OK);
+    cJSON_AddStringToObject(root, "version", SHE_CFG_SCHEMA);
+    if (st != SHE_CFG_OK) {
+        cJSON_AddStringToObject(root, "error", rep.error_code);
+        cJSON_AddStringToObject(root, "reason", rep.reason);
+        if (rep.file_board[0]) cJSON_AddStringToObject(root, "file_board", rep.file_board);
+    }
+    const char *status = (st == SHE_CFG_OK)              ? "200 OK"
+                       : (st == SHE_CFG_STORE_ERR)       ? "500 Internal Server Error"
+                                                         : "422 Unprocessable Entity";
+    return diag_send_json(req, status, root);
+}
 #endif /* CONFIG_SHE_UNIVERSAL_IMAGE */
 
 /* ---- Register /she/info + /she/ctrl on a started server ---- */
@@ -881,6 +1167,34 @@ static esp_err_t register_uris(httpd_handle_t server) {
         ESP_LOGW(TAG, "Diagnostics API registration failed: %s",
                  esp_err_to_name(diag_err));
         /* NOT fatal: control and info still work; recovery then needs USB. */
+    }
+
+    /* §5.7 function & board configuration surface: the board readout, the
+     * embedded page, the JSON file export/import. Every data endpoint is
+     * PoP-gated inside the handler (the page is a static asset). */
+    httpd_uri_t uri_board = {
+        .uri = "/she/board", .method = HTTP_GET, .handler = handler_board,
+    };
+    httpd_uri_t uri_cfg_ui = {
+        .uri = "/she/config/ui", .method = HTTP_GET, .handler = handler_config_ui,
+    };
+    httpd_uri_t uri_cfg_export = {
+        .uri = "/she/config/export", .method = HTTP_GET,
+        .handler = handler_config_export,
+    };
+    httpd_uri_t uri_cfg_import = {
+        .uri = "/she/config/import", .method = HTTP_POST,
+        .handler = handler_config_import,
+    };
+    esp_err_t cfg_err2 = httpd_register_uri_handler(server, &uri_board);
+    if (cfg_err2 == ESP_OK) cfg_err2 = httpd_register_uri_handler(server, &uri_cfg_ui);
+    if (cfg_err2 == ESP_OK) cfg_err2 = httpd_register_uri_handler(server, &uri_cfg_export);
+    if (cfg_err2 == ESP_OK) cfg_err2 = httpd_register_uri_handler(server, &uri_cfg_import);
+    if (cfg_err2 != ESP_OK) {
+        ESP_LOGE(TAG, "§5.7 config-surface registration failed: %s — the web "
+                      "config page and file import/export will 404",
+                 esp_err_to_name(cfg_err2));
+        /* Loud (H8 discipline) but not fatal: control/info keep working. */
     }
 #endif
 
@@ -941,13 +1255,14 @@ static esp_err_t start_https_server(void) {
         conf.httpd.keep_alive_enable = false;
         conf.httpd.lru_purge_enable = true;
         conf.httpd.max_open_sockets = 4;   /* one phone + spare; default is 7 */
-        /* V3.4 review H8 — the ESP-IDF default is 8 URI handlers. This server
-         * registers 14 (3 core + 11 kit routes), so the 9th registration failed
-         * with ESP_ERR_HTTPD_HANDLERS_FULL and six routes — scene apply/remove,
-         * rules get/post/remove and clock — never existed on any board. The
-         * bench log showed "no slots left" at boot and it was dismissed as
-         * cosmetic; it is not. */
-        conf.httpd.max_uri_handlers = 16;
+        /* V3.4 review H8 — the ESP-IDF default is 8 URI handlers. The v1.4
+         * note said "14 (3 core + 11 kit)" and set 16; the M1 diagnostics
+         * surface added 4 more WITHOUT raising the budget, so on universal
+         * builds the last two kit routes (/she/rules/remove, /she/clock)
+         * silently never existed — the exact failure mode this comment was
+         * written to prevent. The §5.7 config surface adds 4 more.
+         * 3 core + 4 diag + 11 kit + 4 config = 22; the budget is 24. */
+        conf.httpd.max_uri_handlers = 24;
 
         conf.servercert = (const uint8_t *)cert_pem;
         conf.servercert_len = strlen(cert_pem) + 1;
@@ -976,6 +1291,9 @@ static esp_err_t start_https_server(void) {
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.server_port = SHE_MDNS_PORT;
     config.ctrl_port = 32768;
+    /* Same route population as the TLS path above — the H8 URI budget must
+     * hold here too (the default of 8 never did on this path). */
+    config.max_uri_handlers = 24;
     if (httpd_start(&server, &config) == ESP_OK) {
         ESP_ERROR_CHECK(register_uris(server));
         return ESP_OK;

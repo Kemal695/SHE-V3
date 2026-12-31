@@ -151,6 +151,17 @@ typedef struct {
     uint8_t gpio;            /* GPIO source (wiring == SHE_BTN_DI), 0xFF otherwise */
 } she_button_t;
 
+/* A per-channel AC/feedback line (Family B, §5.5): where the lamp-side sense
+ * for one relay channel lives. NULL until measured (same discipline as
+ * buttons) — a bypass_feedback config entry may only target a channel that
+ * one of these entries names (§5.5.3 capability validation). */
+typedef struct {
+    uint8_t bus;             /* index into she_board_desc_t.i2c_buses[] */
+    uint8_t addr;            /* 7-bit I2C address of the input expander */
+    uint8_t bit;             /* bit index on that expander */
+    uint8_t channel;         /* the relay channel this line reports */
+} she_feedback_line_t;
+
 typedef struct {
     uint8_t  sda;
     uint8_t  scl;
@@ -206,6 +217,8 @@ typedef struct {
     uint8_t            switch_count;   /* DI lines usable as wall-switch inputs */
     const she_button_t *buttons;
     uint8_t            button_n;
+    const she_feedback_line_t *feedback_lines;  /* per-channel AC feedback (Family B) */
+    uint8_t            feedback_line_n;         /* 0 when the board has none (vendor A24) */
 
     /* thermocouples */
     uint8_t            thermo_count;
