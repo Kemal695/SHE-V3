@@ -112,11 +112,14 @@ esp_err_t input_monitor_init(void) {
         return err;
     }
     err = i2c_driver_install(INPUT_I2C_NUM, conf.mode, 0, 0, 0);
-    if (err != ESP_OK) {
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
         ESP_LOGE(TAG, "I2C bus %d install failed: %s", INPUT_I2C_NUM,
                  esp_err_to_name(err));
         return err;
     }
+    /* ESP_ERR_INVALID_STATE means the bus is already up: on the universal
+     * image the board probe (ADR-018 v1.4, §4.4 step 2) brings every profile
+     * bus up before this module runs. The bus is usable; continue. */
 
     /* Probe each chip individually. A 24-relay board with four input expanders
      * must not go dark because one of them is unpopulated or badly soldered —

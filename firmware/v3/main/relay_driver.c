@@ -6,6 +6,7 @@
  * ==========================================================================*/
 
 #include "relay_driver.h"
+#include "relay_profile.h"   /* ADR-018 v1.4: profile layer dispatch */
 #include "nvs_keys.h"
 #include "esp_log.h"
 #include "esp_rom_sys.h"     /* esp_rom_delay_us — bus-settle delay in the pre-init probe */
@@ -715,6 +716,8 @@ static esp_err_t pcf8574_write(uint8_t bus, uint8_t addr, uint8_t data) {
 }
 
 esp_err_t relay_set(uint8_t channel, bool on) {
+    /* Universal image: the profile layer owns the chips (ADR-018 v1.4). */
+    if (relay_profile_active()) return relay_profile_set(channel, on);
     relay_state_lock();
     if (channel >= g_relay_count) {
         relay_state_unlock();
@@ -764,6 +767,7 @@ esp_err_t relay_set(uint8_t channel, bool on) {
 }
 
 bool relay_get(uint8_t channel) {
+    if (relay_profile_active()) return relay_profile_get(channel);
     relay_state_lock();
     if (channel >= g_relay_count) {
         relay_state_unlock();
@@ -793,6 +797,7 @@ bool relay_get(uint8_t channel) {
 }
 
 esp_err_t relay_set_all(uint32_t bitmask) {
+    if (relay_profile_active()) return relay_profile_set_all(bitmask);
     relay_state_lock();
 #if defined(CONFIG_SHE_DEVKIT_ESP32)
     if (g_direct_gpio) {
@@ -839,6 +844,7 @@ esp_err_t relay_set_all(uint32_t bitmask) {
 }
 
 uint32_t relay_get_all(void) {
+    if (relay_profile_active()) return relay_profile_get_all();
     relay_state_lock();
     uint32_t mask = 0;
     /* Recursive mutex: nested relay_get() takes it again instead of deadlocking. */
@@ -865,6 +871,9 @@ uint32_t relay_get_all(void) {
  *         never seen on the bus at init.
  */
 esp_err_t relay_driver_readback(uint8_t chip, uint8_t *actual) {
+    /* The profile layer has its own read-back (relay_profile_verify); the
+     * legacy byte interface does not describe a 16-bit chip. */
+    if (relay_profile_active()) return ESP_ERR_NOT_SUPPORTED;
     if (actual == NULL || chip >= RELAY_CHIPS) {
         return ESP_ERR_INVALID_ARG;
     }
@@ -891,6 +900,7 @@ esp_err_t relay_driver_readback(uint8_t chip, uint8_t *actual) {
  * otherwise presents as "the relay clicks but nothing switches".
  */
 esp_err_t relay_driver_verify_shadow(int *first_mismatch) {
+    if (relay_profile_active()) return relay_profile_verify(first_mismatch);
     if (first_mismatch) *first_mismatch = -1;
     relay_state_lock();
     if (g_direct_gpio) {

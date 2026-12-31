@@ -44,6 +44,7 @@ idf_component_register(
         "third_party/qrcode/esp_qrcode_wrapper.c"
     INCLUDE_DIRS
         "."
+        "board"
         "third_party"
         # Holds qrcode.h, and the esp_rmaker_utils.h shim that esp_qrcode_main.c
         # includes by name (angle brackets, so it resolves from here).
@@ -88,6 +89,22 @@ idf_component_register(
 # dependency only when the component is actually part of the build, which is the
 # same thing esp_local_ctrl does:
 #     idf_component_optional_requires(PRIVATE espressif__mdns mdns)
+
+# ---- Universal image (ADR-018 v1.4) -----------------------------------------
+# The board profile table, resolver, profile-driven relay layer and the
+# wall-switch state contract compile only into the universal image. Legacy
+# R4/R8/R16 builds keep their per-SKU path and do not link the table.
+if(CONFIG_SHE_UNIVERSAL_IMAGE)
+    target_sources(${COMPONENT_LIB} PRIVATE
+        "board/board_bench24.c"
+        "board/board_a24.c"
+        "board/board_a16s.c"
+        "board/board_kc868a8.c"
+        "board/board_devkit.c"
+        "board/board_registry.c"
+        "relay_profile.c"
+        "switch_state.c")
+endif()
 #
 # When it is absent, local_ctrl.c falls back to its `__has_include("mdns.h")`
 # stub: no advertisement, but the HTTPS endpoint still works by IP.

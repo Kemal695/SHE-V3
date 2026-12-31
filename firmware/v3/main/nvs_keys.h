@@ -26,6 +26,7 @@ extern "C" {
 #define SHE_FCTRY_KEY_NODE_ID       "node_id"         /* SHE-R8-AABBCC */
 #define SHE_FCTRY_KEY_SKU           "device_sku"      /* SHE-R4 | SHE-R8 | SHE-R16 | SHE-R24 */
 #define SHE_FCTRY_KEY_HW_REV        "hw_rev"          /* rev-a | rev-b | rev-c */
+#define SHE_FCTRY_KEY_PROFILE      "she_profile"     /* board profile key (ADR-018 v1.4) */
 #define SHE_FCTRY_KEY_PROVISIONED   "provisioned"     /* bool — set after BLE provisioning */
 
 /* ⚠️ SKU strings are read into an 8-byte buffer in main.c ("SHE-R24" is exactly
@@ -70,6 +71,7 @@ extern "C" {
 #define SHE_NVS_KEY_SCENES         "scenes"          /* blob: she_scene_t[SHE_SCENE_MAX] */
 #define SHE_NVS_KEY_RULES          "rules"           /* blob: she_rule_t[SHE_RULES_MAX] */
 #define SHE_NVS_KEY_TIME_EPOCH     "time_epoch"      /* int64: last known wall time */
+#define SHE_NVS_KEY_PROFILE        "she_profile"     /* diagnostics-set profile override (ADR-018) */
 
 /* ---- NVS encryption keys partition (nvs.keys) ---- */
 #define SHE_NVS_KEYS_PARTITION      "nvs.keys"

@@ -1,0 +1,27 @@
+# =============================================================================
+# SHE V3 firmware — sdkconfig.uni32 (universal esp32-family image, ADR-018 v1.5)
+# =============================================================================
+# V3-MULTIBOARD-FIRMWARE §4.3/§8.1. Layered AFTER sdkconfig.defaults:
+#
+#   idf.py set-target esp32
+#   idf.py -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.uni32;sdkconfig.prod" build
+#
+# `set-target esp32` picks the chip family (do NOT set CONFIG_IDF_TARGET here —
+# sdkconfig.defaults targets esp32s3 and a conflicting value here would fight
+# the set-target step). This fragment turns the board profile table on and
+# keeps the shipped table GA-clean. Measurement builds override per-flag.
+# =============================================================================
+
+# ---- Universal image: board profile table + boot-time resolution (§4.4) ----
+CONFIG_SHE_UNIVERSAL_IMAGE=y
+
+# ---- GA table excludes the DevKit profile (§4.3: a field controller must ----
+# ---- never resolve as DevKit). Measurement builds pass =y on the command. --
+CONFIG_SHE_BOARD_INCLUDE_DEVKIT=n
+
+# ---- Board-refusal LED. The profile's status_led wins when it is known; ----
+# ---- every esp32-family profile ships 0xFF until M0 measures the pin, so ----
+# ---- this build-time pin is what makes FW-BR-04 locally visible. Leave -1 ----
+# ---- (log + /she/info only) until a real pin is measured — no unmeasured ----
+# ---- pin ships (§3.7 rule 1). ------------------------------------------------
+CONFIG_SHE_REFUSAL_LED_GPIO=-1
