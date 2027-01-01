@@ -1066,10 +1066,13 @@ static esp_err_t handler_board(httpd_req_t *req)
     if (bfd >= 0) {
         struct sockaddr_storage bs;
         socklen_t bl = sizeof(bs);
-        if (getsockname(bfd, (struct sockaddr *)&bs, &bl) == 0 &&
-            bs.ss_family == AF_INET)
-            inet_ntop(AF_INET, &((const struct sockaddr_in *)&bs)->sin_addr,
-                      bnet_ip, sizeof(bnet_ip));
+        if (getsockname(bfd, (struct sockaddr *)&bs, &bl) == 0) {
+            uint32_t ip4 = sockaddr_key(&bs);
+            if (ip4)
+                snprintf(bnet_ip, sizeof(bnet_ip), "%u.%u.%u.%u",
+                         (unsigned)(ip4 & 0xff), (unsigned)((ip4 >> 8) & 0xff),
+                         (unsigned)((ip4 >> 16) & 0xff), (unsigned)((ip4 >> 24) & 0xff));
+        }
     }
     cJSON_AddStringToObject(bnet, "ip", bnet_ip);
     cJSON_AddItemToObject(root, "net", bnet);
@@ -1324,8 +1327,16 @@ static esp_err_t start_https_server(void) {
          * builds the last two kit routes (/she/rules/remove, /she/clock)
          * silently never existed — the exact failure mode this comment was
          * written to prevent. The §5.7 config surface adds 4 more.
-         * 3 core + 4 diag + 11 kit + 4 config = 22; the budget is 24. */
-        conf.httpd.max_uri_handlers = 24;
+         * 3 core + 4 diag + 11 kit + 4 config = 22; the M4 parity surface
+         * adds 14 more (login/session/logout/password, settings + export/
+         * import, system info/sync-time/restart/factory, / and /she/ui) =
+         * 36 total, so the budget is 48. Undersizing this silently drops the
+         * trailing routes — caught by bench acceptance on /she/ui. */
+        conf.httpd.max_uri_handlers = 48;
+        /* M4's PUT settings wildcard route needs the wildcard matcher;
+         * with the default exact matcher the literal "*" never matches a
+         * store name (caught on the bench). */
+        conf.httpd.uri_match_fn = httpd_uri_match_wildcard;
 
         conf.servercert = (const uint8_t *)cert_pem;
         conf.servercert_len = strlen(cert_pem) + 1;
@@ -1356,7 +1367,8 @@ static esp_err_t start_https_server(void) {
     config.ctrl_port = 32768;
     /* Same route population as the TLS path above — the H8 URI budget must
      * hold here too (the default of 8 never did on this path). */
-    config.max_uri_handlers = 24;
+    config.max_uri_handlers = 48;
+    config.uri_match_fn = httpd_uri_match_wildcard;
     if (httpd_start(&server, &config) == ESP_OK) {
         ESP_ERROR_CHECK(register_uris(server));
         return ESP_OK;

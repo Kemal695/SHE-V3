@@ -288,13 +288,18 @@ static bool parity_gate(httpd_req_t *req, she_route_class_t cls, parity_ctx_t *c
     return true;
 }
 
-static void set_cookie(httpd_req_t *req, const char *hex, int max_age)
+/* httpd_resp_set_hdr() stores the VALUE POINTER, not a copy — a stack buffer
+ * here would be overwritten before httpd_resp_send() formats the response
+ * (caught on the bench: "Set-Cookie: \x01"). The caller owns the returned
+ * heap block, sets the header, sends the response, then frees it. */
+static char *make_cookie(const char *hex, int max_age)
 {
-    char hdr[160];
-    snprintf(hdr, sizeof(hdr),
+    char *hdr = malloc(160);
+    if (!hdr) return NULL;
+    snprintf(hdr, 160,
              "%s=%s; HttpOnly; SameSite=Strict; Path=/; Max-Age=%d",
              SHE_COOKIE_NAME, hex, max_age);
-    httpd_resp_set_hdr(req, "Set-Cookie", hdr);
+    return hdr;
 }
 
 /* ---- POST /she/login -------------------------------------------------------*/
@@ -321,8 +326,11 @@ static esp_err_t handler_login(httpd_req_t *req)
         cJSON_AddBoolToObject(r, "ok", true);
         cJSON_AddStringToObject(r, "user", she_auth_user());
         cJSON_AddBoolToObject(r, "must_change", L.must_change);
-        set_cookie(req, L.token_hex, 30 * 60);
-        return send_json(req, "200 OK", r);
+        char *ck = make_cookie(L.token_hex, 30 * 60);
+        if (ck) httpd_resp_set_hdr(req, "Set-Cookie", ck);
+        esp_err_t e = send_json(req, "200 OK", r);
+        free(ck);
+        return e;
     }
     case SHE_AUTH_LOCKED:
         return send_error(req, "429 Too Many Requests", "FW-AU-02",
@@ -357,10 +365,13 @@ static esp_err_t handler_logout(httpd_req_t *req)
     parity_ctx_t c;
     if (!parity_gate(req, SHE_ROUTE_LOGOUT, &c)) return ESP_OK;
     if (c.has_session) she_auth_logout(c.token, sizeof(c.token));
-    set_cookie(req, "", 0);
+    char *ck = make_cookie("", 0);
+    if (ck) httpd_resp_set_hdr(req, "Set-Cookie", ck);
     cJSON *r = cJSON_CreateObject();
     cJSON_AddBoolToObject(r, "ok", true);
-    return send_json(req, "200 OK", r);
+    esp_err_t e = send_json(req, "200 OK", r);
+    free(ck);
+    return e;
 }
 
 /* ---- POST /she/auth/password -----------------------------------------------*/
@@ -383,13 +394,18 @@ static esp_err_t handler_password(httpd_req_t *req)
         /* The core revoked every session; issue a fresh cookie to the client
          * that performed the rotation so the page need not log in again. */
         she_auth_login_t L;
+        char *ck = NULL;
         if (she_auth_login(she_auth_io_nvs(), she_auth_crypto_mbedtls(),
-                           she_auth_user(), nw, c.src_addr, now_ms(), &L) == SHE_AUTH_OK)
-            set_cookie(req, L.token_hex, 30 * 60);
+                           she_auth_user(), nw, c.src_addr, now_ms(), &L) == SHE_AUTH_OK) {
+            ck = make_cookie(L.token_hex, 30 * 60);
+            if (ck) httpd_resp_set_hdr(req, "Set-Cookie", ck);
+        }
         cJSON_Delete(j);
         cJSON *r = cJSON_CreateObject();
         cJSON_AddBoolToObject(r, "ok", true);
-        return send_json(req, "200 OK", r);
+        esp_err_t e = send_json(req, "200 OK", r);
+        free(ck);
+        return e;
     }
     cJSON_Delete(j);
     if (st == SHE_AUTH_BAD_CURRENT)
@@ -504,10 +520,20 @@ static esp_err_t handler_system_info(httpd_req_t *req)
     if (fd >= 0) {
         struct sockaddr_storage saddr;
         socklen_t slen = sizeof(saddr);
-        if (getsockname(fd, (struct sockaddr *)&saddr, &slen) == 0 &&
-            saddr.ss_family == AF_INET) {
-            inet_ntop(AF_INET, &((const struct sockaddr_in *)&saddr)->sin_addr,
-                      ip, sizeof(ip));
+        if (getsockname(fd, (struct sockaddr *)&saddr, &slen) == 0) {
+            if (saddr.ss_family == AF_INET) {
+                inet_ntop(AF_INET, &((const struct sockaddr_in *)&saddr)->sin_addr,
+                          ip, sizeof(ip));
+            } else if (saddr.ss_family == AF_INET6) {
+                static const uint8_t v4map[12] = {
+                    0,0,0,0,0,0,0,0,0,0,0xff,0xff
+                };
+                const uint8_t *a =
+                    (const uint8_t *)&((const struct sockaddr_in6 *)&saddr)->sin6_addr;
+                if (!memcmp(a, v4map, sizeof(v4map)))
+                    snprintf(ip, sizeof(ip), "%u.%u.%u.%u",
+                             a[12], a[13], a[14], a[15]);
+            }
         }
     }
     cJSON_AddStringToObject(r, "ip", ip);
