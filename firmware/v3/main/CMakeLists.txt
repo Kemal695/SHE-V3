@@ -115,7 +115,8 @@ if(CONFIG_SHE_UNIVERSAL_IMAGE)
         # section 9 compiles the same sources with a fake store + reference
         # crypto; the target backends switch in via the defines below.
         "auth/she_auth.c"
-        "settings/she_settings.c")
+        "settings/she_settings.c"
+        "parity/she_parity.c")
     target_compile_definitions(${COMPONENT_LIB} PRIVATE
         SHE_CFG_TARGET_NVS SHE_AUTH_TARGET_NVS SHE_SETTINGS_TARGET_NVS)
     # The embedded configuration page (§5.7: "one embedded configuration page,

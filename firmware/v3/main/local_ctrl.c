@@ -14,6 +14,7 @@
 #include "board/she_board.h"
 #include "relay_profile.h"
 #include "config/she_config.h"
+#include "parity/she_parity.h"   /* M4 login/session + settings stores HTTP routes */
 /* Defined in main.c: the boot refusal reason shown on /she/info. */
 extern const char *she_boot_refusal_reason(void);
 /* The embedded §5.7 configuration page (main/config/web/
@@ -139,6 +140,12 @@ static uint32_t req_src_ip(httpd_req_t *req) {
     socklen_t slen = sizeof(saddr);
     if (getpeername(fd, (struct sockaddr *)&saddr, &slen) != 0) return 0;
     return sockaddr_key(&saddr);
+}
+
+/* Shared by the M4 parity handlers (local_ctrl.h). */
+uint32_t local_ctrl_req_src_ip(httpd_req_t *req) { return req_src_ip(req); }
+bool local_ctrl_verify_pop(const char *provided, size_t provided_len) {
+    return verify_pop(provided, provided_len);
 }
 
 static bool auth_gate(httpd_req_t *req) {
@@ -914,6 +921,10 @@ static esp_err_t handler_board(httpd_req_t *req)
     cJSON_AddItemToObject(prof, "sensors", scaps);
     cJSON_AddItemToObject(root, "profile", prof);
 
+    /* KinCony-parity caps (design §4.1): capability-driven page tabs;
+     * rtc = profile bit ∧ boot probe, so a missing DS3231 is never advertised. */
+    she_parity_add_caps(root, b);
+
     /* Boot probe outcome (main.c Step 3a note) */
     cJSON *probe = cJSON_CreateObject();
     cJSON_AddBoolToObject(probe, "exact", she_config_probe_was_exact());
@@ -1204,6 +1215,15 @@ static esp_err_t register_uris(httpd_handle_t server) {
     /* Kit: schedules / scenes / rules / clock over the same PoP-protected
      * server. The mobile app already calls /she/schedule* — see
      * LocalControlService.listSchedules(). */
+    /* KinCony-parity M4 routes (§4.2/§4.3/§4.9/§4.10): login/session,
+     * settings stores + bundle export/import, system actions. Loud if any
+     * route fails to register — the parity page's controls would 404. */
+    esp_err_t par_err = she_parity_register_uris(server);
+    if (par_err != ESP_OK) {
+        ESP_LOGE(TAG, "M4 parity route registration failed: %s — login and "
+                      "settings endpoints will 404", esp_err_to_name(par_err));
+    }
+
     esp_err_t ext_err = local_ext_register(server);
     if (ext_err != ESP_OK) {
         /* V3.4 review H8 — loud, not quiet: a missing kit route means the

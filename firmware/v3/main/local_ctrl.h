@@ -9,7 +9,10 @@
 #ifndef SHE_LOCAL_CTRL_H
 #define SHE_LOCAL_CTRL_H
 
+#include <stddef.h>
+#include <stdint.h>
 #include "esp_err.h"
+#include "esp_http_server.h"
 #include "device_profiles.h"
 
 #ifdef __cplusplus
@@ -37,6 +40,11 @@ extern "C" {
  *   - ChaCha20-Poly1305 encryption after handshake (key from PoP via HKDF)
  */
 esp_err_t local_ctrl_start(she_node_t *node);
+
+/* Shared PoP / source-address helpers for the M4 parity handlers (§4.10:
+ * X-SHE-PoP remains a machine credential alongside session cookies). */
+bool local_ctrl_verify_pop(const char *provided, size_t provided_len);
+uint32_t local_ctrl_req_src_ip(httpd_req_t *req);
 
 #ifdef __cplusplus
 }
