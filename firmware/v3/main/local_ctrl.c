@@ -1291,7 +1291,8 @@ static esp_err_t start_https_server(void) {
         conf.httpd.server_port = SHE_MDNS_PORT;
         conf.httpd.ctrl_port = 32768;
 
-        /* Memory discipline for a 24-device board (measured 2026-11-29).
+        /* Memory discipline for a 24-device board (measured 2026-11-29,
+         * re-diagnosed 2027-01-01).
          *
          * HISTORY — do not re-enable keep-alive without reading this.
          *
@@ -1310,17 +1311,35 @@ static esp_err_t start_https_server(void) {
          * for the whole life of the connection, so the churn was replaced by one
          * ~32 KB allocation that is never released.
          *
-         * So keep-alive stays OFF. What remains here addresses socket
-         * exhaustion only, without pinning buffers:
-         *   lru_purge      reclaim a stale socket instead of refusing the phone
-         *   max_open_sockets bounded, because exactly one phone talks to this
-         *                  server (default 7 wastes ~7 KB of socket structs)
+         * So keep-alive stays OFF. Two distinct mechanisms were found on the
+         * bench in 2027-01-01 live captures and a 40-request fresh-handshake
+         * load test (36/40 pass, 4 timeouts at ~9 s):
          *
-         * The 35 KB allocation is still unidentified. she_mqtt.c logs free heap
-         * on every publish cycle so the next occurrence names its own cause. */
+         *  1. httpd_ssl_open() runs mbedtls_ssl_handshake() INLINE in the single
+         *     httpd thread. SO_RCVTIMEO/SO_SNDTIMEO default to 5 s in
+         *     HTTPD_SSL_CONFIG_DEFAULT(), so a peer that opens TCP and stalls or
+         *     aborts mid-handshake (the phone's /24 local-discovery sweep, seen
+         *     as "mbedtls_ssl_fetch_input error=29312" every ~20 s) holds the
+         *     whole server hostage for up to 5 s per stall; several queued stalls
+         *     produce the 8-9 s client timeouts. Cap recv/send wait at 2 s:
+         *     a healthy LAN handshake completes in ~0.1-0.3 s, so 2 s is ~8x
+         *     margin while guaranteeing a stalled peer cannot starve the phone.
+         *
+         *  2. Each handshake allocates ~4.4 KB RX + ~4.7 KB TX dynamic mbedtls
+         *     buffers on a ~37 KB heap shared with the MQTT mTLS client. When
+         *     fragmented, "Dynamic Impl: alloc(4437/4770 bytes) failed" ->
+         *     -0x7F00 / -0x7280 -> "esp_tls_create_server_session failed".
+         *     sdkconfig.defaults halves IN/OUT content len 4096 -> 2048 (broker
+         *     cert chain is ~1.7 KB DER, so 2048 still fits), halving those
+         *     per-session allocations. Bounding max_open_sockets and backlog
+         *     caps concurrent TLS contexts and queued pbufs without pinning
+         *     buffers the way keep-alive did. */
         conf.httpd.keep_alive_enable = false;
         conf.httpd.lru_purge_enable = true;
-        conf.httpd.max_open_sockets = 4;   /* one phone + spare; default is 7 */
+        conf.httpd.max_open_sockets = 2;   /* one phone + one spare; default 7 wastes socket structs */
+        conf.httpd.backlog_conn = 2;       /* bound queued TCP connections holding pbufs */
+        conf.httpd.recv_wait_timeout = 2;  /* bound a stalled handshake in the single httpd thread */
+        conf.httpd.send_wait_timeout = 2;
         /* V3.4 review H8 — the ESP-IDF default is 8 URI handlers. The v1.4
          * note said "14 (3 core + 11 kit)" and set 16; the M1 diagnostics
          * surface added 4 more WITHOUT raising the budget, so on universal

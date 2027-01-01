@@ -140,10 +140,19 @@ CONFIG_LWIP_MAX_SOCKETS=12
 # while the app showed the last cached reading.
 #
 # The device subscribes to only three small topics — params/remote, ota/url,
-# command — so a 4 KB input buffer is generous. Output stays 4096, which already
-# splits the 7.6 KB config payload across records correctly.
-CONFIG_MBEDTLS_SSL_IN_CONTENT_LEN=4096
-CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN=4096
+# command — so a 4 KB input buffer was generous. On 2027-01-01 the bench captured
+# "Dynamic Impl: alloc(4437 bytes) failed" / "alloc(4770 bytes) failed" on the
+# HTTPS server accept path: with CONFIG_MBEDTLS_DYNAMIC_BUFFER=y each TLS session
+# allocates ~IN_CONTENT_LEN+332 RX and ~OUT_CONTENT_LEN+332 TX dynamically, and
+# 4 KB x2 per handshake fragmented the ~37 KB heap shared with MQTT mTLS.
+# 2048 halves those per-session allocations (~2.4 KB each) and still fits the
+# largest real record: the MQTT broker's 3-cert chain is 2284 B PEM ~ 1.7 KB DER.
+# mbedtls still splits outbound records (e.g. the 7.6 KB config publish) across
+# multiple TLS records at OUT_CONTENT_LEN. Combined with 2 s httpd recv/send
+# timeouts and max_open_sockets=2 in local_ctrl.c, this removes both the
+# handshake stall and the contiguous-block cliff.
+CONFIG_MBEDTLS_SSL_IN_CONTENT_LEN=2048
+CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN=2048
 
 # OTA opens a third TLS session (MQTT mTLS + local HTTPS already hold two) on
 # a board with ~44 KB free heap. Keeping the peer certificate after handshake
