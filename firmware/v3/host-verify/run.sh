@@ -396,10 +396,13 @@ gcc -O2 -std=gnu17 -Wall -Wextra -Werror -funsigned-char -I"$FW" -I"$HERE" \
 # struct on the stack of she_settings_import; this gate caught it at
 # 5,072 B — the same P0 class that crashed the board in M3 v1).
 for m in auth/she_auth.c settings/she_settings.c; do
-    gcc -O2 -std=gnu17 -I"$FW" -fstack-usage -c "$FW/$m" -o "${m%.c}_frames.o"
+    # Flat output stem: gcc writes <obj>.su beside <obj>, and $WORK has no
+    # auth/ or settings/ subdirectories (only the source tree does).
+    stem="$(basename "${m%.c}")_frames"
+    gcc -O2 -std=gnu17 -I"$FW" -fstack-usage -c "$FW/$m" -o "${stem}.o"
     awk -v s="$m" \
         '$2+0 > 1500 { print "FAIL: " s " " $1 " frame " $2 " B exceeds the 1500 B ceiling"; bad=1 }
          $2+0 > max { max = $2+0 }
          END { printf "  %s: max frame %d B (ceiling 1500)\n", s, max; exit bad }' \
-        "${m%.c}_frames.su" || exit 1
+        "${stem}.su" || exit 1
 done
