@@ -37,6 +37,13 @@ bool she_out_target_running(void);
  * or import. */
 void she_out_target_refresh(void);
 
+/* Register the writer-convergence callback: invoked from she_out's on_change
+ * hook for EVERY relay change (web, app, MQTT, switch, delay, interlock,
+ * boot restore) with the channel, the new state and the audit source.
+ * Registered by local_ctrl before the HTTPS server starts. */
+void she_out_target_set_change_cb(void (*cb)(uint8_t ch, bool on,
+                                             she_out_source_t src));
+
 #ifdef __cplusplus
 }
 #endif

@@ -9,6 +9,9 @@
 #include "she_mqtt.h"
 #include "relay_driver.h"     /* relay_set() / relay_save_state() for the offline control path */
 #include "input_monitor.h"    /* V3.4 H10: absolute light set over the 2-way wall switch (SHE-R24) */
+#if CONFIG_SHE_UNIVERSAL_IMAGE
+#include "io/she_out_target.h" /* M6 writer convergence: single relay write path */
+#endif
 #include "nvs_keys.h"
 #include "parity/she_parity.h"   /* M4 login/session + settings stores HTTP routes */
 #if CONFIG_SHE_UNIVERSAL_IMAGE
@@ -259,6 +262,29 @@ static esp_err_t handler_info(httpd_req_t *req) {
 }
 
 /* ---- HTTP POST /she/ctrl ---- */
+/* M6 writer convergence: called from she_out's on_change hook (httpd context
+ * for web/app/MQTT writes, the she_input_scan task for switch/delay writes).
+ * Mirrors the channel's new state into every writable bool param of the bound
+ * device so /she/info params, /she/ctrl reads and the cloud shadow match the
+ * relays regardless of who wrote them. Simple struct writes — no locking. */
+void local_ctrl_param_notify(uint8_t ch, bool on, uint8_t src) {
+    (void)src;
+    if (!g_node) return;
+    for (int i = 0; i < g_node->device_count; i++) {
+        node_device_t *dev = &g_node->devices[i];
+        if (dev->channel != ch) continue;
+        for (int j = 0; j < dev->param_count; j++) {
+            node_param_t *p = &dev->params[j];
+            if (p->data_type != DATA_BOOL || !(p->properties & PROP_WRITE)) continue;
+            p->last_value.type = DATA_BOOL;
+            p->last_value.val.b = on;
+            p->dirty = true;
+        }
+        ESP_LOGD(TAG, "param notify: %s (ch %u) -> %s",
+                 dev->name, (unsigned)ch, on ? "ON" : "OFF");
+    }
+}
+
 static esp_err_t handler_ctrl(httpd_req_t *req) {
     /* PoP gate: per-source backoff + constant-time compare (FW-07 + P1-1) */
     if (!auth_gate(req)) return ESP_OK;
@@ -338,6 +364,9 @@ static esp_err_t handler_ctrl(httpd_req_t *req) {
             p->last_value.val.b = on;
             p->dirty = true;
 
+#if CONFIG_SHE_UNIVERSAL_IMAGE
+            she_out_t *out = she_out_target_get();
+#endif
             esp_err_t err;
 #if SHE_AC_FEEDBACK
             /* V3.4 review H10 — the MQTT, rules and scenes paths make light
@@ -350,13 +379,33 @@ static esp_err_t handler_ctrl(httpd_req_t *req) {
             if (input_monitor_ac_feedback_enabled() &&
                 input_monitor_is_light_channel(dev->channel)) {
                 err = input_monitor_set_light_absolute(dev->channel, on) ? ESP_OK : ESP_FAIL;
+#if CONFIG_SHE_UNIVERSAL_IMAGE
+                /* M6 writer convergence: the absolute write pulsed the relay
+                 * itself, so ADOPT the resulting shadow state into she_out —
+                 * the web page's /she/io then agrees with the app. */
+                if (err == ESP_OK && out)
+                    she_out_adopt_cmd(out, dev->channel,
+                                      relay_get(dev->channel), SHE_OUT_SRC_APP);
+#endif
+            } else
+#endif
+#if CONFIG_SHE_UNIVERSAL_IMAGE
+            /* M6: the app's LAN path now goes through the SAME single write
+             * path as the web page (interlock, auto-off, bypass truth, audit
+             * source) instead of a bare relay_set() that she_out never saw —
+             * the root cause of the app↔web desync. on_change then mirrors
+             * the change back into the param store for every writer. */
+            if (out) {
+                she_out_status_t st = she_out_apply(out, dev->channel, on,
+                                                    SHE_OUT_SRC_APP);
+                err = (st == SHE_OUT_OK) ? ESP_OK : ESP_FAIL;
             } else
 #endif
             {
                 err = relay_set(dev->channel, on);
             }
             if (err != ESP_OK) {
-                ESP_LOGW(TAG, "Local control: relay_set(ch=%d, %s) failed: %s",
+                ESP_LOGW(TAG, "Local control: relay write(ch=%d, %s) failed: %s",
                          dev->channel, on ? "ON" : "OFF", esp_err_to_name(err));
             } else {
                 ESP_LOGI(TAG, "Local control: %s (ch %d) -> %s",
@@ -1402,6 +1451,12 @@ static esp_err_t start_https_server(void) {
 /* ---- Start local control ---- */
 esp_err_t local_ctrl_start(she_node_t *node) {
     g_node = node;
+#if CONFIG_SHE_UNIVERSAL_IMAGE
+    /* M6 writer convergence: every she_out relay change mirrors into the
+     * param store. Registered before the server starts so the very first
+     * write is already converged. */
+    she_out_target_set_change_cb(local_ctrl_param_notify);
+#endif
     /* Server first, THEN advertise. The old order advertised a service before
      * anything was listening, so a board that failed to start the HTTPS server
      * (no device cert in fctry NVS) still left an mDNS record behind pointing at

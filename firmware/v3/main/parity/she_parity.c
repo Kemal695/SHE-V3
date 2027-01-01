@@ -28,6 +28,7 @@
 #include "nvs_keys.h"
 #include "io/she_out_target.h"
 #include "relay_driver.h"
+#include "input_monitor.h"   /* M6: AC-feedback light absolute semantics */
 #include "sensors.h"
 
 #include "esp_log.h"
@@ -520,13 +521,19 @@ static esp_err_t handler_io(httpd_req_t *req)
     cJSON *r = cJSON_CreateObject();
     cJSON_AddNumberToObject(r, "ts", (double)(c.t_ms / 1000));
     cJSON *rels = cJSON_CreateArray();
+    cJSON *cmds = cJSON_CreateArray();
     cJSON *ins = cJSON_CreateArray();
-    for (uint8_t i = 0; i < rn; i++)
+    for (uint8_t i = 0; i < rn; i++) {
         cJSON_AddItemToArray(rels, cJSON_CreateBool(o ? she_out_relay(o, i)
-                                                    : relay_get(i)));
+                                                      : relay_get(i)));
+        cJSON_AddItemToArray(cmds, cJSON_CreateBool(o ? she_out_cmd(o, i)
+                                                      : relay_get(i)));
+    }
     for (uint8_t i = 0; i < inn; i++)
         cJSON_AddItemToArray(ins, cJSON_CreateBool(o ? she_out_input(o, i) : false));
     cJSON_AddItemToObject(r, "relays", rels);
+    /* cmd vs relays lets the UI show a command-vs-feedback mismatch. */
+    cJSON_AddItemToObject(r, "cmd", cmds);
     cJSON_AddItemToObject(r, "inputs", ins);
 
     cJSON *sens = cJSON_CreateObject();
@@ -579,22 +586,55 @@ static esp_err_t handler_relay(httpd_req_t *req)
         return send_error(req, "422 Unprocessable Entity", "FW-SW-03",
                           "on must be true, false or toggle", 0, false);
     }
-    if (toggle) want = !she_out_relay(o, (uint8_t)ch);
-    she_out_status_t st = she_out_apply(o, (uint8_t)ch, want, SHE_OUT_SRC_APP);
-    cJSON_Delete(j);
-    if (st == SHE_OUT_BYPASS)
-        return send_error(req, "403 Forbidden", "FW-SW-02",
-                          "bypass_feedback channel cannot be driven", 0, false);
-    if (st == SHE_OUT_IO_ERR)
-        return send_error(req, "500 Internal Server Error", "FW-SW-06",
-                          "relay write failed", 0, false);
+    cJSON_Delete(j);   /* nothing below reads j — free it before any exit */
+#if SHE_AC_FEEDBACK
+    bool is_ac_light = input_monitor_ac_feedback_enabled() &&
+                       input_monitor_is_light_channel((uint8_t)ch);
+#else
+    bool is_ac_light = false;
+#endif
+    if (is_ac_light) {
+        /* M6: on AC-feedback boards the LAMP is the truth and lamp =
+         * wall XOR relay, so a blind relay toggle could switch a lamp OFF.
+         * toggle = flip the lamp; explicit on/off = absolute lamp. The
+         * absolute write pulses the relay itself, so ADOPT its shadow state
+         * into she_out afterwards (web, app and params stay converged). */
+        bool lamp = toggle ? !she_out_relay(o, (uint8_t)ch) : want;
+        if (!input_monitor_set_light_absolute((uint8_t)ch, lamp))
+            return send_error(req, "500 Internal Server Error", "FW-SW-06",
+                              "relay write failed", 0, false);
+        she_out_adopt_cmd(o, (uint8_t)ch, relay_get((uint8_t)ch),
+                          SHE_OUT_SRC_APP);
+    } else {
+        /* M6: toggle flips the COMMANDED state, not the reported one — with
+         * a dead/unwired feedback line the reported state never moves and
+         * !reported would repeat "ensure ON" forever (the page's light tile
+         * worked once and then went silent). */
+        if (toggle) want = !she_out_cmd(o, (uint8_t)ch);
+        she_out_status_t st = she_out_apply(o, (uint8_t)ch, want, SHE_OUT_SRC_APP);
+        if (st == SHE_OUT_BYPASS)
+            return send_error(req, "403 Forbidden", "FW-SW-02",
+                              "bypass_feedback channel cannot be driven", 0, false);
+        if (st == SHE_OUT_IO_ERR)
+            return send_error(req, "500 Internal Server Error", "FW-SW-06",
+                              "relay write failed", 0, false);
+    }
+    /* Answer with the state AFTER the write: re-read this channel's feedback
+     * line now instead of letting the response lag one 10 ms scan period. */
+    she_out_poll_channel(o, (uint8_t)ch);
 
     cJSON *r = cJSON_CreateObject();
     cJSON_AddBoolToObject(r, "ok", true);
     cJSON *arr = cJSON_CreateArray();
-    for (uint8_t i = 0; i < o->relay_count; i++)
+    cJSON *cmds = cJSON_CreateArray();
+    for (uint8_t i = 0; i < o->relay_count; i++) {
         cJSON_AddItemToArray(arr, cJSON_CreateBool(she_out_relay(o, i)));
+        cJSON_AddItemToArray(cmds, cJSON_CreateBool(she_out_cmd(o, i)));
+    }
     cJSON_AddItemToObject(r, "relays", arr);
+    /* cmd lets the UI show a command-vs-feedback mismatch (dead ACIN line,
+     * missing lamp) instead of silently ignoring the press. */
+    cJSON_AddItemToObject(r, "cmd", cmds);
     return send_json(req, "200 OK", r);
 }
 

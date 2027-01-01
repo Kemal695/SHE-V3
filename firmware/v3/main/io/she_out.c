@@ -162,6 +162,37 @@ bool she_out_relay(const she_out_t *o, uint8_t ch)
     return (o && ch < o->relay_count) ? she_ch_reported(&o->ch[ch]) : false;
 }
 
+bool she_out_cmd(const she_out_t *o, uint8_t ch)
+{
+    return (o && ch < o->relay_count) ? o->ch[ch].cmd : false;
+}
+
+void she_out_adopt_cmd(she_out_t *o, uint8_t ch, bool on, she_out_source_t src)
+{
+    if (!o || ch >= o->relay_count || o->bypass[ch]) return;
+    she_ch_set_cmd(&o->ch[ch], on);
+    o->last_source[ch] = (uint8_t)src;
+    o->change_seq++;
+    if (o->io.on_change) o->io.on_change(o->io.ctx, ch, src);
+    if (o->io.save_state) o->io.save_state(o->io.ctx, she_out_mask(o));
+    o->mismatch_count = count_mismatch(o);
+}
+
+void she_out_poll_channel(she_out_t *o, uint8_t ch)
+{
+    if (!o || ch >= o->relay_count) return;
+    for (uint8_t j = 0; j < o->line_n; j++) {
+        if (o->obs_line[j] != ch) continue;
+        /* read_input returns the already-normalized ASSERTED level; feedback
+         * seeds use inverted=false (she_out_init), so raw IS the observation
+         * — same contract as the SHE_SW_EVT_OBSERVE dispatch in scan(). */
+        bool raw = o->io.read_input ? o->io.read_input(o->io.ctx, j) : false;
+        if (o->in[j].cfg.inverted) raw = !raw;   /* same rule as she_out_init */
+        she_out_observe(o, ch, raw);
+        return;
+    }
+}
+
 bool she_out_input(const she_out_t *o, uint8_t line)
 {
     return (o && line < o->input_count) ? o->inputs[line] : false;

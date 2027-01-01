@@ -139,6 +139,25 @@ void she_out_boot(she_out_t *o, uint32_t restore_mask);
 /* Record an accepted observation (never writes the relay). */
 void she_out_observe(she_out_t *o, uint8_t ch, bool on);
 
+/* Adopt a relay state that was driven OUTSIDE she_out (e.g. the AC-feedback
+ * absolute lamp write input_monitor_set_light_absolute(), which pulses the
+ * relay itself and must NOT go through she_out_apply's interlock/delay
+ * machinery). Updates cmd/last_source/change_seq, fires io.on_change so the
+ * device param store mirrors the change, and persists. Never writes hardware.
+ * A bypass_feedback channel is refused silently (state stays untouched). */
+void she_out_adopt_cmd(she_out_t *o, uint8_t ch, bool on, she_out_source_t src);
+
+/* Fresh observation of ONE channel: if a feedback line observes it, read the
+ * line now and run she_out_observe(). No-op for channels without feedback
+ * (the 10 ms scan owns those). Lets a request handler answer with the state
+ * AFTER the write instead of one scan period stale. */
+void she_out_poll_channel(she_out_t *o, uint8_t ch);
+
+/* The COMMANDED state (contrasted with she_out_relay(), the reported truth).
+ * Toggle writers that must alternate the relay on every press — including
+ * when a feedback line is dead or no lamp is wired — flip from this. */
+bool she_out_cmd(const she_out_t *o, uint8_t ch);
+
 /* /she/io view helpers. she_out_relay() returns the REPORTED state (obs when
  * a healthy feedback line exists, else cmd). */
 bool she_out_relay(const she_out_t *o, uint8_t ch);
