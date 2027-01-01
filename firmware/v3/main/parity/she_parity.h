@@ -42,6 +42,11 @@ esp_err_t she_parity_register_uris(httpd_handle_t server);
  * conjunction of the profile DS3231 bit and the probe-confirmed chip. */
 void she_parity_add_caps(cJSON *root, const she_board_desc_t *board);
 
+/* True when the request carries a valid she_session cookie. Lets the
+ * existing PoP-gated handlers (local_ctrl.c auth_gate) also accept a session
+ * cookie per §4.10 ("auth_gate accepts either credential"). */
+bool she_parity_auth_ok(httpd_req_t *req);
+
 #ifdef __cplusplus
 }
 #endif

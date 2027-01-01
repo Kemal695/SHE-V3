@@ -41,6 +41,9 @@
 
 static const char *TAG = "she_parity";
 
+static int64_t now_ms(void);
+static int cookie_session(httpd_req_t *req, int64_t t_ms, uint8_t raw[32]);
+
 /* The applied capability handoff — built once at boot from the resolved
  * descriptor, never guessed from a compile-time SKU. */
 static she_settings_profile_t S_PROFILE;
@@ -112,6 +115,12 @@ void she_parity_add_caps(cJSON *root, const she_board_desc_t *board)
     cJSON_AddBoolToObject(caps, "thermo", board && board->thermo_count > 0);
     cJSON_AddBoolToObject(caps, "feedback", board && board->feedback_line_n > 0);
     cJSON_AddItemToObject(root, "caps", caps);
+}
+
+bool she_parity_auth_ok(httpd_req_t *req)
+{
+    uint8_t raw[32];
+    return cookie_session(req, now_ms(), raw) >= 0;
 }
 
 /* ---- HTTP helpers ----------------------------------------------------------*/
@@ -577,6 +586,20 @@ static esp_err_t handler_system_factory(httpd_req_t *req)
     return e;
 }
 
+/* ---- GET / and /she/ui: the embedded parity page (public login screen) ------*/
+extern const char parity_page_start[] asm("_binary_parity_page_html_gz_start");
+extern const char parity_page_end[]   asm("_binary_parity_page_html_gz_end");
+
+static esp_err_t handler_page(httpd_req_t *req)
+{
+    ssize_t len = (ssize_t)(parity_page_end - parity_page_start);
+    if (len <= 0) { httpd_resp_send_500(req); return ESP_FAIL; }
+    httpd_resp_set_type(req, "text/html; charset=utf-8");
+    httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    return httpd_resp_send(req, parity_page_start, len);
+}
+
 /* ---- Registration ----------------------------------------------------------*/
 esp_err_t she_parity_register_uris(httpd_handle_t server)
 {
@@ -597,6 +620,8 @@ esp_err_t she_parity_register_uris(httpd_handle_t server)
         { "/she/system/sync-time",   HTTP_POST, handler_system_sync_time },
         { "/she/system/restart",     HTTP_POST, handler_system_restart },
         { "/she/system/factory",     HTTP_POST, handler_system_factory },
+        { "/",                       HTTP_GET,  handler_page },
+        { "/she/ui",                 HTTP_GET,  handler_page },
     };
     for (size_t i = 0; i < sizeof(routes) / sizeof(routes[0]); i++) {
         httpd_uri_t u = {

@@ -1,0 +1,747 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SHE Controller</title>
+<style>
+:root{--bg:#0b0f14;--panel:#121923;--panel2:#0e141c;--line:#1f2a38;--tx:#dfe8f1;
+--mut:#8b9bad;--acc:#2fd4e6;--acc2:#155e6b;--ok:#3ddc97;--warn:#f5c344;--err:#ff6b6b}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--tx);font:14px/1.45 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;min-height:100vh}
+a{color:var(--acc)}
+header{position:sticky;top:0;z-index:9;display:flex;gap:14px;align-items:center;flex-wrap:wrap;
+padding:10px 18px;background:linear-gradient(180deg,#0d1420,#0b0f14ee);border-bottom:1px solid var(--line);backdrop-filter:blur(4px)}
+header .logo{width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,var(--acc),#1f6f8f);
+display:grid;place-items:center;font-weight:800;color:#04212a;flex:none}
+header h1{font-size:15px;font-weight:650;letter-spacing:.2px}
+header .sub{color:var(--mut);font-size:12px}
+header .sp{flex:1}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;
+font-size:12px;background:var(--panel2);border:1px solid var(--line);color:var(--mut)}
+.pill b{color:var(--tx);font-weight:600}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--mut);flex:none;display:inline-block}
+.dot.ok{background:var(--ok)}.dot.warn{background:var(--warn)}.dot.err{background:var(--err)}
+.layout{display:grid;grid-template-columns:200px 1fr;max-width:1180px;margin:0 auto;gap:18px;padding:18px}
+nav{position:sticky;top:64px;align-self:start;display:flex;flex-direction:column;gap:2px}
+nav a{color:var(--mut);text-decoration:none;padding:7px 12px;border-radius:8px;font-size:12px;
+border:1px solid transparent;border-left:2px solid transparent;display:block;cursor:pointer}
+nav a b{display:block;font-size:12px;font-weight:700;letter-spacing:.7px;color:var(--tx)}
+nav a i{display:block;font-style:normal;font-size:11px;color:var(--mut);margin-top:1px}
+nav a.on{background:var(--panel2);border-color:var(--line);border-left-color:var(--acc)}
+nav a:hover{background:var(--panel2)}
+main{min-width:0}
+.tab{display:none}.tab.on{display:block}
+h2{font-size:17px;margin:6px 0 4px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+h2 small{color:var(--mut);font-weight:400;font-size:12px}
+h3{font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--mut);margin:0 0 8px;
+display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:10px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;align-items:start}
+.sysgrid{grid-template-columns:repeat(auto-fill,minmax(340px,1fr))}
+.chip{white-space:nowrap}
+.kv{display:flex;justify-content:space-between;gap:14px;padding:6px 2px;border-bottom:1px dashed #1a2432;font-size:13px}
+.kv:last-child{border-bottom:0}
+.kv span:first-child{color:var(--mut)}
+.kv b{font-weight:600;text-align:right}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{color:var(--mut);font-weight:500;text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);font-size:12px}
+td{padding:5px 8px;border-bottom:1px solid #17202c;vertical-align:middle}
+tr:last-child td{border-bottom:0}
+select,input[type=text],input[type=number],input[type=password]{background:var(--panel2);color:var(--tx);border:1px solid var(--line);
+border-radius:7px;padding:5px 8px;font:inherit;font-size:13px;width:100%}
+select:focus,input:focus{outline:1px solid var(--acc);border-color:var(--acc2)}
+td input[type=number]{width:74px}
+td select{width:auto;min-width:120px}
+.frow{display:grid;grid-template-columns:170px 1fr;gap:8px 14px;align-items:center;margin:6px 0;font-size:13px}
+.frow label{color:var(--mut)}
+.frow input,.frow select{max-width:360px}
+.frow .hint{font-size:11px;color:var(--mut);grid-column:2}
+.frowc{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.badge{display:inline-block;padding:1px 8px;border-radius:6px;font-size:11px;background:#0e1a26;color:var(--mut);border:1px solid var(--line)}
+.badge.fb{color:var(--acc);border-color:var(--acc2)}
+.badge.on{color:var(--ok);border-color:#1d5a41}
+.badge.warn{color:var(--warn);border-color:#6b5a1e}
+.badge.err{color:var(--err);border-color:#6b2330}
+.chip{display:inline-flex;gap:6px;align-items:center}
+.switch{position:relative;width:34px;height:20px;flex:none;display:inline-block;vertical-align:middle}
+.switch input{opacity:0;width:100%;height:100%;position:absolute;cursor:pointer;margin:0}
+.sw{position:absolute;inset:0;background:#223041;border-radius:99px;transition:.18s;pointer-events:none}
+.sw:after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#8fa1b5;transition:.18s}
+.switch input:checked+.sw{background:var(--acc2)}
+.switch input:checked+.sw:after{left:17px;background:var(--acc)}
+.switch input:disabled+.sw{opacity:.4}
+.note{color:var(--mut);font-size:12px;margin-top:8px}
+.alert{border-radius:10px;padding:10px 14px;font-size:13px;margin:10px 0;border:1px solid}
+.alert.err{background:#2a1116;border-color:#6b2330;color:#ffb4b4}
+.alert.warn{background:#2a2210;border-color:#6b5a1e;color:#ffe9a8}
+.alert.ok{background:#0e2018;border-color:#1d5a41;color:#a7f3cd}
+.alert .code{font-weight:700;letter-spacing:.4px}
+.applybar{position:fixed;bottom:0;left:0;right:0;z-index:10;display:none;gap:10px;align-items:center;
+justify-content:center;padding:12px;background:#0d131dee;border-top:1px solid var(--line);backdrop-filter:blur(5px)}
+body.dirty .applybar{display:flex}
+.btn{background:var(--panel2);color:var(--tx);border:1px solid var(--line);border-radius:9px;
+padding:8px 16px;font:inherit;font-size:13px;cursor:pointer}
+.btn:hover{border-color:var(--acc2)}
+.btn.primary{background:linear-gradient(135deg,var(--acc),#279fb5);border:0;color:#04212a;font-weight:700}
+.btn.edit{color:var(--warn);border-color:#6b5a1e}
+.btn.danger{color:#ffb4b4;border-color:#6b2330}
+.btn.sm{padding:4px 10px;font-size:12px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+#applybar .cnt{font-size:13px;color:var(--warn);font-weight:600}
+.modal{position:fixed;inset:0;z-index:20;display:none;place-items:center;background:#05091199}
+.modal.on{display:grid}
+.mbox{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;width:min(560px,94vw);max-height:88vh;overflow:auto}
+.mbox h3{margin:0 0 12px;font-size:15px;text-transform:none;letter-spacing:0;color:var(--tx);display:block}
+.mbox .row{display:flex;gap:10px;justify-content:flex-end;margin-top:14px}
+.mbox input{margin:6px 0}
+#toasts{position:fixed;right:16px;bottom:72px;z-index:40;display:flex;flex-direction:column;gap:8px}
+.toast{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--acc);
+border-radius:9px;padding:10px 14px;font-size:13px;max-width:360px;animation:tin .2s}
+.toast.err{border-left-color:var(--err)}.toast.ok{border-left-color:var(--ok)}.toast.warn{border-left-color:var(--warn)}
+@keyframes tin{from{transform:translateX(20px);opacity:0}}
+.diffrow{font-size:12px;font-family:ui-monospace,Consolas,monospace;padding:4px 0;border-bottom:1px dashed #1a2432}
+pre{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:10px;
+font-size:11.5px;overflow:auto;max-height:260px;font-family:ui-monospace,Consolas,monospace}
+.filerow{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.iostrip{display:flex;gap:8px;flex-wrap:wrap}
+.iostrip .badge{font-size:12px;padding:4px 10px}
+.iostrip b{color:var(--tx)}
+.bits{display:flex;flex-wrap:wrap;gap:4px;margin-top:10px}
+.bit{min-width:27px;height:24px;display:grid;place-items:center;font-size:11px;border:1px solid var(--line);
+border-radius:6px;color:var(--mut);cursor:pointer;background:var(--panel2);padding:0 3px}
+.bit.on{background:var(--acc2);border-color:var(--acc);color:var(--tx)}
+.grrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.grrow input{max-width:130px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:8px}
+.tile{border:1px solid var(--line);border-radius:10px;background:var(--panel2);padding:8px 6px;text-align:center;cursor:pointer;user-select:none;position:relative}
+.tile b{display:block;font-size:16px}
+.tile small{display:block;font-size:10px;color:var(--mut);margin-top:2px}
+.tile.on{background:#0e2a22;border-color:#1d5a41}
+.tile.on b{color:var(--ok)}
+.tile.act{background:#0e1a26;border-color:var(--acc2)}
+.tile.act b{color:var(--acc)}
+.tile .tag{position:absolute;top:4px;right:5px;font-size:9px;color:var(--warn)}
+.sens{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.sens .sc{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.sens .sc b{font-size:20px;display:block}
+.sens .sc span{font-size:11px;color:var(--mut)}
+.stat{width:100%;font-size:12px}
+.stat td,.stat th{padding:5px 6px}
+.rule{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:8px 0;background:var(--panel)}
+.rule .rh{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.rule .rh b{font-size:14px}
+.rule .rh .sp{flex:1}
+.rule .rl{font-size:12px;color:var(--mut);margin-top:6px;font-family:ui-monospace,Consolas,monospace}
+.crow{display:grid;grid-template-columns:120px 1fr 1fr 1fr 30px;gap:6px;margin:4px 0;align-items:center}
+.crow select,.crow input{padding:4px 6px;font-size:12px}
+.login{min-height:100vh;display:grid;place-items:center;padding:20px}
+.lbox{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:28px;width:min(400px,94vw)}
+.lbox .logo{width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,var(--acc),#1f6f8f);display:grid;place-items:center;font-weight:800;font-size:22px;color:#04212a;margin:0 auto 12px}
+.lbox h1{text-align:center;font-size:18px;margin-bottom:4px}
+.lbox p{text-align:center;color:var(--mut);font-size:12px;margin-bottom:16px}
+.lbox input{margin:8px 0;padding:10px 12px}
+.lbox .btn{width:100%;padding:10px;margin-top:6px}
+.overlay{position:fixed;inset:0;z-index:50;display:none;place-items:center;background:#050911ee;color:var(--tx);font-size:16px;letter-spacing:.4px}
+.overlay.on{display:grid}
+footer{color:#5c6b7d;font-size:11px;text-align:center;padding:26px 0 30px}
+@media(max-width:760px){.layout{grid-template-columns:1fr}nav{position:static;flex-direction:row;flex-wrap:wrap}
+nav a{border-left:1px solid transparent;border-bottom:2px solid transparent}
+nav a.on{border-left-color:transparent;border-bottom-color:var(--acc)}
+header .sub{display:none}.frow{grid-template-columns:1fr}.crow{grid-template-columns:1fr 1fr 1fr 30px}.crow select:first-child{grid-column:1/-1}}
+</style></head><body>
+
+<!-- ================= LOGIN ================= -->
+<div id="login" class="login" hidden><div class="lbox">
+ <div class="logo">S</div><h1>SHE Controller</h1><p>Sign in to the local configuration and control surface — LAN only</p>
+ <input type="text" id="l-user" placeholder="Username" autocomplete="username" value="admin">
+ <input type="password" id="l-pass" placeholder="Password" autocomplete="current-password">
+ <button class="btn primary" id="l-go">Sign in</button>
+ <p class="note" style="text-align:center">Default sign-in is <b>admin</b> / <b>admin</b>; you will be asked to change it. Attempts are throttled per source (FW-07).</p>
+</div></div>
+
+<!-- ================= APP ================= -->
+<header id="hdr" hidden><div class="logo">S</div>
+ <div><h1>SHE Controller</h1><div class="sub">Local configuration, control and automation — LAN only</div></div>
+ <div class="sp"></div>
+ <span class="pill" id="p-prof"><span class="dot" id="p-dot"></span><b id="p-key">…</b><span id="p-sku"></span></span>
+ <span class="pill" id="p-net"><span class="dot" id="n-dot"></span><b id="p-mode">…</b><span id="p-ip"></span></span>
+ <span class="pill" id="p-proto"><span class="dot" id="pr-dot"></span><span id="p-proto-t">protocols</span></span>
+ <span class="pill" id="p-user"><span class="dot ok"></span><b id="p-uname"></b></span>
+ <button class="btn sm" id="b-out">Sign out</button>
+</header>
+<div class="layout" id="app" hidden>
+<nav id="menu">
+ <a href="#home" class="on"><b>HOME</b><i>status &amp; identity</i></a>
+ <a href="#monitor"><b>MONITOR</b><i>live I/O, sensors, scenes</i></a>
+ <a href="#input"><b>INPUT</b><i>wall switches</i></a>
+ <a href="#output"><b>OUTPUT</b><i>roles, delay, interlock</i></a>
+ <a href="#sensor"><b>SENSOR</b><i>enables &amp; thresholds</i></a>
+ <a href="#network"><b>NETWORK</b><i>AP / STA / ethernet-first</i></a>
+ <a href="#protocol"><b>PROTOCOL</b><i>HTTP, TCP, Modbus, Tuya</i></a>
+ <a href="#automation"><b>AUTOMATION</b><i>local IF / THEN rules</i></a>
+ <a href="#rf" id="nav-rf" hidden><b>RF</b><i>433 MHz remotes</i></a>
+ <a href="#ir" id="nav-ir" hidden><b>IR</b><i>infrared codes</i></a>
+ <a href="#system"><b>SYSTEM</b><i>time, password, restart, factory</i></a>
+ <a href="#file"><b>IMPORT / EXPORT</b><i>functions &amp; settings</i></a>
+</nav>
+<main>
+ <section class="tab on" id="tab-home">
+  <div id="refused" class="alert err" hidden></div>
+  <div id="cfgstatus" class="alert warn" hidden></div>
+  <h2>HOME <small>basic parameters &amp; status</small></h2>
+  <div class="grid">
+   <div class="card"><h3><span class="dot ok"></span>Device</h3><div id="kv-dev"></div></div>
+   <div class="card"><h3><span class="dot" id="d-net"></span>Network</h3><div id="kv-net"></div></div>
+   <div class="card"><h3><span class="dot" id="d-proto"></span>Protocols</h3><div id="kv-proto"></div></div>
+  </div>
+  <div class="card"><h3>Outputs <span class="badge" id="h-on">0 on</span></h3><div class="tiles" id="h-relays"></div></div>
+  <div class="card"><h3>Sensors</h3><div class="sens" id="h-sensors"></div></div>
+  <div class="card"><h3>I/O at a glance</h3><div class="iostrip" id="io-strip"></div>
+   <p class="note">Relay tiles toggle the output through the local API; live input state comes from the Step 5g scan task.</p></div>
+ </section>
+
+ <section class="tab" id="tab-monitor">
+  <h2>MONITOR <small>live outputs, inputs, sensors, protocol state and scenes</small></h2>
+  <div class="card"><h3>Outputs <span class="badge" id="m-on">0 on</span></h3><div class="tiles" id="m-relays"></div>
+   <p class="note">Click a tile to toggle. Tags show <b>D</b> auto-off delay and <b>L</b> interlock group from the OUTPUT page.</p></div>
+  <div class="card"><h3>Inputs <span class="badge" id="m-act">0 active</span></h3><div class="tiles" id="m-inputs"></div>
+   <p class="note">Green = active (shorted to GND).</p></div>
+  <div class="card"><h3>Sensors</h3><div class="sens" id="m-sensors"></div>
+   <p class="note" id="m-sens-note"></p></div>
+  <div class="grid">
+   <div class="card"><h3>Protocol state</h3><table class="stat" id="t-proto"><thead><tr><th>Protocol</th><th>State</th></tr></thead><tbody></tbody></table></div>
+   <div class="card" id="m-scenes-box"><h3>Scenes</h3><div id="m-scenes" class="frowc"></div><p class="note">Scene rules from AUTOMATION appear here as one-tap buttons.</p></div>
+   <div class="card" id="m-rf-box" hidden><h3>RF input</h3><div id="m-rf"></div></div>
+   <div class="card" id="m-ir-box" hidden><h3>IR input</h3><div id="m-ir"></div></div>
+  </div>
+ </section>
+
+ <section class="tab" id="tab-input">
+  <h2>INPUT <small>wall switches — mode, reverse level, target, debounce (§5.5)</small></h2>
+  <div class="card"><table id="t-sw"><thead><tr><th>Input</th><th>Mode</th><th>Reverse level</th><th>Target</th><th>Debounce</th></tr></thead><tbody></tbody></table>
+  <p class="note">momentary: toggle on press · latching: level-follow (one per channel) · 2way_mains: physical XOR · bypass_feedback: the feedback line is truth (needs a feedback line). Reverse level = inverted polarity.</p></div>
+ </section>
+
+ <section class="tab" id="tab-output">
+  <h2>OUTPUT <small>roles drive the default groups; delay and interlock are output behaviours</small></h2>
+  <div class="card"><h3>Functions <span class="badge fb">func_cfg_v1 · Apply</span></h3>
+   <table id="t-ch"><thead><tr><th>#</th><th>Role</th><th>Feedback line</th><th>Force off on restore</th></tr></thead><tbody></tbody></table>
+   <p class="note">Roles are installation facts: <b>light</b>/<b>socket</b> set the group masks; feedback is measured wiring (read-only).</p></div>
+  <div class="card"><h3>Behaviours <span class="badge on">settings · saved immediately</span></h3>
+   <table id="t-out"><thead><tr><th>#</th><th>Auto-off delay (s)</th><th>Interlock group (0 = none)</th><th>State</th></tr></thead><tbody></tbody></table>
+   <p class="note">A channel with a delay turns itself off after the delay. Channels sharing a non-zero interlock group are mutually exclusive: turning one on turns the others in the group off.</p></div>
+  <div class="card"><h3>Groups</h3><div id="gr-derived"></div><h3 style="margin-top:12px">Custom groups <span class="badge fb">func_cfg_v1 · Apply</span></h3><div id="gr-custom"></div>
+   <p class="note">Click a relay cell to flip its bit in the mask.</p></div>
+ </section>
+
+ <section class="tab" id="tab-sensor">
+  <h2>SENSOR <small>enables per installation and report thresholds</small></h2>
+  <div class="card"><h3>Enables <span class="badge fb">func_cfg_v1 · Apply</span></h3><div id="sen-box"></div></div>
+  <div class="card"><h3>Report thresholds <span class="badge on">settings · saved immediately</span></h3><div id="sen-th"></div>
+   <p class="note">A sensor value is reported over the protocols only when it changes by more than its threshold (temperature °C, humidity %, MQ-135 ppm, soil raw).</p></div>
+ </section>
+
+ <section class="tab" id="tab-network">
+  <h2>NETWORK <small>Ethernet, Wi-Fi STA and AP mode with automatic failover</small></h2>
+  <div class="card"><h3>Settings <span class="badge on">settings · saved immediately</span></h3>
+   <div class="frow"><label>Mode</label><select id="n-mode"><option value="ap">AP — board creates its own Wi-Fi</option><option value="sta">STA — join a router</option><option value="eth_first">Ethernet first — Wi-Fi standby</option></select></div>
+   <div class="frow"><label>Wi-Fi SSID (STA)</label><input type="text" id="n-ssid" maxlength="32" placeholder="router name"></div>
+   <div class="frow"><label>Wi-Fi password</label><input type="password" id="n-pass" maxlength="63" placeholder="leave empty to keep"></div>
+   <div class="frow"><label>AP hotspot name</label><input type="text" id="n-ap" maxlength="32"></div>
+   <div class="frow"><label>AP password</label><input type="password" id="n-apass" maxlength="63" placeholder="derived from the device label — leave empty to keep">
+    <div class="hint">WPA2, derived per device from the PoP label at first boot — see the device label; set here to override, never echoed back</div></div>
+   <div class="frow"><label>Hostname</label><input type="text" id="n-host" maxlength="32"></div>
+   <div class="frow"><label>Static IP</label><span class="chip"><span class="switch"><input type="checkbox" id="n-static"><span class="sw"></span></span></span></div>
+   <div id="n-static-rows" hidden>
+    <div class="frow"><label>IP address</label><input type="text" id="n-ip" placeholder="192.168.1.50"></div>
+    <div class="frow"><label>Netmask</label><input type="text" id="n-mask" placeholder="255.255.255.0"></div>
+    <div class="frow"><label>Gateway</label><input type="text" id="n-gw" placeholder="192.168.1.1"></div></div>
+   <div class="frowc"><button class="btn primary" id="n-save">Save &amp; apply</button></div>
+   <p class="note">Ethernet-first keeps Wi-Fi as standby and fails over automatically in both directions. A failed STA association falls back to AP after 20 s so the board cannot be lost.</p></div>
+  <div class="card"><h3>Status</h3><div id="kv-nstat"></div></div>
+ </section>
+
+ <section class="tab" id="tab-protocol">
+  <h2>PROTOCOL <small>enable and configure the control protocols</small></h2>
+  <div class="card"><div class="frowc" id="proto-status"></div></div>
+  <div class="card"><h3>KinCony HTTP server <span class="badge">KinCony compatible</span></h3>
+   <div class="frow"><label>Enabled</label><span class="switch"><input type="checkbox" id="ph-en"><span class="sw"></span></span></div>
+   <div class="frow"><label>Port</label><input type="number" id="ph-port" min="1" max="65535"></div>
+   <div class="frow"><label>Request secret (postpwd)</label><input type="text" id="ph-secret" maxlength="32" placeholder="shared secret for sw_ctl.cgi"></div>
+   <div class="frowc"><button class="btn primary" id="ph-save">Save</button><button class="btn" id="ph-test">Test command</button></div>
+   <p class="note">Command: <code>GET /sw_ctl.cgi?Relay01=ON&amp;postpwd=SECRET</code> — relay numbers are 1-based, ON / OFF / TOGGLE, answer OK or ERROR.</p></div>
+  <div class="card"><h3>KinCony TCP server <span class="badge">port 4196</span></h3>
+   <div class="frow"><label>Enabled</label><span class="switch"><input type="checkbox" id="pt-en"><span class="sw"></span></span></div>
+   <div class="frow"><label>Port</label><input type="number" id="pt-port" min="1" max="65535"></div>
+   <div class="frowc"><button class="btn primary" id="pt-save">Save</button></div>
+   <p class="note">Text commands: <code>RELAY-SET-255,1,1</code> turns relay 1 on, <code>RELAY-SET-255,1,0</code> off, <code>RELAY-READ-255</code> returns all states.</p></div>
+  <div class="card" id="pm-card"><h3>Modbus RTU slave <span class="badge">RS485</span> <span class="badge warn" id="pm-cap" hidden>no RS485 on this profile</span></h3>
+   <div class="frow"><label>Enabled</label><span class="switch"><input type="checkbox" id="pm-en"><span class="sw"></span></span></div>
+   <div class="frow"><label>Slave address</label><input type="number" id="pm-addr" min="1" max="247"></div>
+   <div class="frow"><label>Baud rate</label><select id="pm-baud"><option>9600</option><option>19200</option><option>38400</option><option>115200</option></select></div>
+   <div class="frow"><label>Parity</label><select id="pm-par"><option>N</option><option value="E" selected>E</option><option>O</option></select></div>
+   <div class="frowc"><button class="btn primary" id="pm-save">Save</button></div>
+   <p class="note">Coils = relays (FC 01 / 05 / 0F), discrete inputs = switch inputs (FC 02), holding registers = sensor values ×10 (FC 03).</p></div>
+  <div class="card"><h3>Tuya</h3>
+   <div class="frow"><label>Enabled</label><span class="switch"><input type="checkbox" id="ty-en"><span class="sw"></span></span></div>
+   <div class="frow"><label>License key</label><input type="text" id="ty-lic" placeholder="license from Tuya / KinCony"></div>
+   <div class="frow"><label>UUID</label><input type="text" id="ty-uuid"></div>
+   <div class="frow"><label>PID</label><input type="text" id="ty-pid"></div>
+   <div class="frow"><label>Key</label><input type="text" id="ty-key"></div>
+   <div class="frowc"><button class="btn primary" id="ty-save">Save</button></div>
+   <p class="note">Needs a per-device license; without one the protocol stays unavailable.</p></div>
+  <div class="card"><h3>MQTT + Home Assistant discovery <span class="badge warn">planned — milestone 2</span></h3>
+   <p class="note">Broker settings and auto-discovery of every relay, input and sensor arrive in the next milestone; this build reserves the store section only.</p></div>
+ </section>
+
+ <section class="tab" id="tab-automation">
+  <h2>AUTOMATION <small>local IF / THEN rules with AND / OR, delays and scenes</small></h2>
+  <div class="card"><div class="frowc"><button class="btn primary" id="r-add">Add rule</button><span class="note" style="margin:0">Rules run on the board, with no cloud dependency.</span></div>
+   <div id="rules"></div></div>
+ </section>
+
+ <section class="tab" id="tab-rf">
+  <h2>RF <small>433 MHz remotes — learn, transmit, delete (EV1527 / PT2262 / PT2264)</small></h2>
+  <div class="card"><div class="frowc"><button class="btn primary" id="rf-learn">Learn</button><span class="note" id="rf-learn-t" style="margin:0"></span></div>
+   <p class="note">Learn opens a 10 s window; press a remote button during it.</p></div>
+  <div class="card"><table id="t-rf"><thead><tr><th>ID</th><th>Protocol</th><th>Code</th><th>Action</th><th></th></tr></thead><tbody></tbody></table></div>
+ </section>
+
+ <section class="tab" id="tab-ir">
+  <h2>IR <small>infrared — learn, transmit, delete, TX channel</small></h2>
+  <div class="card"><div class="frowc"><button class="btn primary" id="ir-learn">Learn</button><span class="note" id="ir-learn-t" style="margin:0"></span></div>
+   <p class="note">Learn opens a 10 s window. Decoded NEC / RC5 buttons can act as binary sensors in AUTOMATION.</p></div>
+  <div class="card"><table id="t-ir"><thead><tr><th>ID</th><th>Protocol</th><th>Code</th><th>TX</th><th>Action</th><th></th></tr></thead><tbody></tbody></table></div>
+ </section>
+
+ <section class="tab" id="tab-system">
+  <h2>SYSTEM <small>time, output retention, password, restart, factory reset</small></h2>
+  <div class="grid sysgrid">
+   <div class="card"><h3>Device</h3><div id="kv-sys"></div>
+    <div class="frowc"><button class="btn" id="s-sync">Sync browser time</button></div>
+    <p class="note">Writes the browser clock to the board (kept across power cuts only when the profile has an RTC).</p></div>
+   <div class="card"><h3>Behaviour</h3>
+    <div class="frow"><label>Keep outputs after restart</label><div class="frowc" style="margin:0"><label class="chip"><input type="radio" name="rp" value="last"> last state</label><label class="chip"><input type="radio" name="rp" value="off"> all off</label><span class="badge fb">Apply</span></div></div>
+    <div class="frow"><label>Auto-send ADC values</label><span class="switch"><input type="checkbox" id="s-autoadc"><span class="sw"></span></span></div>
+    <div class="frow"><label>ADC period (s)</label><input type="number" id="s-adcperiod" min="1" max="3600" style="max-width:120px"></div>
+    <div class="frow"><label>Input debounce (ms)</label><input type="number" id="s-deb" min="1" max="500" style="max-width:120px"></div>
+    <div class="frowc"><button class="btn primary" id="s-save">Save</button></div></div>
+   <div class="card"><h3>Password</h3>
+    <div class="frow"><label>Current</label><input type="password" id="pw-cur" autocomplete="current-password"></div>
+    <div class="frow"><label>New (min 8)</label><input type="password" id="pw-new" autocomplete="new-password"></div>
+    <div class="frowc"><button class="btn primary" id="pw-save">Change password</button></div></div>
+   <div class="card"><h3>Maintenance</h3>
+    <div class="frowc"><button class="btn edit" id="s-restart">Restart board</button><button class="btn danger" id="s-factory">Restore factory</button></div>
+    <p class="note">Factory reset clears functions and settings, switches the network to AP mode and restores the default sign-in.</p></div>
+  </div>
+ </section>
+
+ <section class="tab" id="tab-file">
+  <h2>IMPORT / EXPORT <small>functions file and settings bundle — versioned, board-fingerprinted</small></h2>
+  <div class="card"><h3>Functions <span class="badge fb">she-config.json · func_cfg_v1</span></h3>
+   <div class="filerow"><button class="btn primary" id="b-exp">Export functions</button>
+    <label class="btn edit" style="position:relative">Import functions… <input type="file" id="f-imp" accept=".json,application/json" hidden></label>
+    <button class="btn danger" id="b-revert">Discard changes</button></div>
+   <p class="note">Export works even when the stored schema is unknown (FW-CF-02). A file from another board is rejected with the board it belongs to (FW-CF-01).</p></div>
+  <div class="card"><h3>Settings bundle <span class="badge on">she-settings.json · she_settings_v1</span></h3>
+   <div class="filerow"><button class="btn primary" id="b-sexp">Export settings</button>
+    <label class="btn edit" style="position:relative">Import settings… <input type="file" id="f-simp" accept=".json,application/json" hidden></label></div>
+   <p class="note">Network, protocols, output behaviours, thresholds, RF / IR codes and rules. Passwords and secrets are never exported; re-enter the Wi-Fi and request secrets after importing on another board.</p></div>
+  <div id="file-out" hidden><h3>Result</h3><pre id="file-pre"></pre></div>
+ </section>
+ <footer>Pin maps and expander addresses are firmware data — this page configures functions, behaviours and protocols (§5.7). Board profile changes live on the diagnostics surface.</footer>
+</main></div>
+
+<div class="applybar" id="applybar"><span class="cnt" id="chg">0 changes</span>
+ <button class="btn edit" id="b-diff">Review</button><button class="btn primary" id="b-apply">Apply</button><button class="btn" id="b-clear">Discard</button></div>
+
+<div class="modal" id="m-diff"><div class="mbox"><h3>Review function changes</h3><div id="diff-list"></div>
+ <div class="row"><button class="btn" id="diff-x">Close</button><button class="btn primary" id="diff-go">Apply now</button></div></div></div>
+<div class="modal" id="m-pw"><div class="mbox"><h3>Change the default password</h3>
+ <p class="note" style="margin-top:0">The board still has the factory sign-in. Choose a new password (at least 8 characters) to continue.</p>
+ <input type="password" id="fpw-cur" placeholder="current password" autocomplete="current-password">
+ <input type="password" id="fpw-new" placeholder="new password" autocomplete="new-password">
+ <div class="row"><button class="btn primary" id="fpw-go">Set password</button></div></div></div>
+<div class="modal" id="m-rule"><div class="mbox"><h3 id="rule-title">Rule</h3>
+ <div class="frow"><label>Name</label><input type="text" id="ru-name" maxlength="40"></div>
+ <div class="frow"><label>Logic</label><select id="ru-logic"><option value="AND">ALL conditions (AND)</option><option value="OR">ANY condition (OR)</option></select></div>
+ <div class="frow"><label>Enabled</label><span class="switch"><input type="checkbox" id="ru-en" checked><span class="sw"></span></span></div>
+ <div class="frow"><label>Scene button on Monitor</label><span class="switch"><input type="checkbox" id="ru-scene"><span class="sw"></span></span></div>
+ <h3 style="margin-top:14px">IF <button class="btn sm" id="ru-addif">+ condition</button></h3><div id="ru-ifs"></div>
+ <h3 style="margin-top:14px">THEN <button class="btn sm" id="ru-addthen">+ action</button></h3><div id="ru-thens"></div>
+ <div class="row"><button class="btn" id="ru-cancel">Cancel</button><button class="btn primary" id="ru-save">Save rule</button></div></div></div>
+<div class="modal" id="m-confirm"><div class="mbox"><h3 id="cf-title"></h3><p id="cf-msg" style="font-size:13px;color:var(--mut)"></p>
+ <div class="row"><button class="btn" id="cf-no">Cancel</button><button class="btn danger" id="cf-yes">Confirm</button></div></div></div>
+<div class="modal" id="m-kc"><div class="mbox"><h3>KinCony HTTP test</h3><p class="note" style="margin-top:0">Relay number (1-based) and state, sent with the configured secret exactly as KinCony tooling would.</p>
+ <div class="frow"><label>Relay</label><input type="number" id="kc-n" value="1" min="1"></div>
+ <div class="frow"><label>State</label><select id="kc-s"><option>ON</option><option>OFF</option><option>TOGGLE</option></select></div>
+ <div class="row"><button class="btn" id="kc-close">Close</button><button class="btn primary" id="kc-go">Send</button></div>
+ <pre id="kc-out" hidden></pre></div></div>
+<div id="toasts"></div>
+<div class="overlay" id="overlay">Restarting…</div>
+
+<script>
+"use strict";
+/* =========================================================================
+ * SHE Controller — local web surface v3 (KinCony-parity design)
+ * Served by the firmware; talks to the documented endpoints with a
+ * session cookie issued by POST /she/login (HttpOnly, SameSite=Strict).
+ * ========================================================================= */
+const $=s=>document.querySelector(s), $$=s=>document.querySelectorAll(s);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]));
+const fmt=v=>v==null?"—":String(v);
+let pendingPw=false;
+let BOARD=null, SET=null, IO=null, INFO=null, PSTAT=null, work=null, pollTimer=null, pollFast=false;
+
+function toast(msg,cls){const t=document.createElement("div");t.className="toast "+(cls||"");t.textContent=msg;$("#toasts").append(t);setTimeout(()=>t.remove(),4200);}
+async function api(p,o){o=o||{};o.credentials="same-origin";o.headers=Object.assign({"Content-Type":"application/json"},o.headers||{});
+ const r=await fetch(p,o);
+ if(r.status===403&&p!=="/she/login"&&p!=="/she/auth/password"){const j=await r.clone().json().catch(()=>null);
+  if(j&&j.must_change){pendingPw=true;$("#m-pw").classList.add("on");throw new Error("must_change");}}
+ if(r.status===401&&p!=="/she/login"){showLogin();throw new Error("unauthorized")}
+ if(r.status===429){const j=await r.json().catch(()=>({}));toast("Locked — retry in "+(j.retry_after||"?")+" s (FW-07)","err");throw new Error("locked")}
+ return r;}
+async function jget(p){const r=await api(p);return r.json();}
+async function jput(p,body){const r=await api(p,{method:"PUT",body:JSON.stringify(body)});return r.json().catch(()=>({}));}
+function kv(el,pairs){el.innerHTML="";for(const[k,v]of pairs){const d=document.createElement("div");d.className="kv";d.innerHTML="<span>"+k+"</span><b>"+v+"</b>";el.append(d);}}
+function tog(kind,key,checked,dis){return "<span class='switch'><input type='checkbox' data-tog='"+kind+"' data-ti='"+key+"' "+(checked?"checked":"")+(dis?" disabled":"")+"><span class='sw'></span></span>";}
+function hex32(v){return"0x"+((v>>>0)&0xFFFFFFFF).toString(16).toUpperCase().padStart(8,"0");}
+function setDot(id,ok,warn){const d=$(id);if(d)d.className="dot "+(ok?"ok":warn?"warn":"err");}
+function confirmBox(title,msg,cb){$("#cf-title").textContent=title;$("#cf-msg").textContent=msg;$("#m-confirm").classList.add("on");
+ $("#cf-yes").onclick=()=>{$("#m-confirm").classList.remove("on");cb();};}
+$("#cf-no").onclick=()=>$("#m-confirm").classList.remove("on");
+
+/* ---------- tabs ---------- */
+function showTab(hash){const id=(hash||"#home").replace("#","");
+ if(id==="rf"&&$("#nav-rf").hidden)location.hash="#home";
+ else if(id==="ir"&&$("#nav-ir").hidden)location.hash="#home";
+ $$("#menu a").forEach(a=>a.classList.toggle("on",a.getAttribute("href")==="#"+id));
+ $$(".tab").forEach(s=>s.classList.toggle("on",s.id==="tab-"+id));
+ pollFast=(id==="monitor");schedulePoll(200);}
+$$("#menu a").forEach(a=>a.onclick=e=>{e.preventDefault();location.hash=a.getAttribute("href");showTab(a.getAttribute("href"));});
+window.addEventListener("hashchange",()=>showTab(location.hash));
+
+/* ---------- login / session ---------- */
+function showLogin(){$("#hdr").hidden=true;$("#app").hidden=true;$("#login").hidden=false;setTimeout(()=>$("#l-pass").focus(),50);}
+$("#l-go").onclick=login;
+$("#l-pass").addEventListener("keydown",e=>{if(e.key==="Enter")login()});
+async function login(){try{
+ const r=await api("/she/login",{method:"POST",body:JSON.stringify({user:$("#l-user").value.trim(),pass:$("#l-pass").value})});
+ if(!r.ok){const j=await r.json().catch(()=>({}));
+  toast(j.error==="FW-AU-02"?"Locked — retry in "+(j.retry_after||"?")+" s (FW-07)":"Wrong username or password (FW-AU-01)","err");return;}
+ $("#l-pass").value="";
+ $("#login").hidden=true;
+ if(j.must_change){pendingPw=true;$("#m-pw").classList.add("on");setTimeout(()=>$("#fpw-cur").focus(),50);}
+ else await boot();
+}catch(e){}}
+$("#b-out").onclick=async()=>{try{await api("/she/logout",{method:"POST"})}catch(e){}showLogin();};
+$("#fpw-go").onclick=async()=>{const r=await api("/she/auth/password",{method:"POST",body:JSON.stringify({current:$("#fpw-cur").value,new:$("#fpw-new").value})});
+ const j=await r.json().catch(()=>({}));
+ if(r.ok){$("#m-pw").classList.remove("on");toast("Password updated","ok");if(pendingPw){pendingPw=false;await boot();}}
+ else toast((j.error||"error")+": "+(j.reason||""),"err");};
+
+/* ---------- boot ---------- */
+async function boot(){
+ $("#hdr").hidden=false;$("#app").hidden=false;
+ const jgetSafe=async(p,d)=>{try{const r=await api(p);return r.ok?await r.json():d;}catch(e){return d;}};
+ BOARD=await jget("/she/board");SET=await jget("/she/settings");
+ IO=await jgetSafe("/she/io",{relays:[],inputs:[],sensors:{}});
+ INFO=await jgetSafe("/she/system/info",{uptime_s:0,heap_free:0,time:"—"});
+ PSTAT=await jgetSafe("/she/monitor/protocols",null);
+ fromBoard();renderAll();showTab(location.hash);
+}
+function renderAll(){
+ const p=BOARD.profile,c=BOARD.config,caps=BOARD.caps||{};
+ $("#p-key").textContent=p.key;$("#p-sku").textContent=" · "+p.sku;
+ setDot("#p-dot",!BOARD.boot_refusal,false);
+ $("#p-mode").textContent=BOARD.net.mode;$("#p-ip").textContent=" · "+BOARD.net.ip;
+ setDot("#n-dot",BOARD.net.link,true);
+ const en=PSTAT?Object.values(PSTAT).filter(x=>x&&x.enabled).length:0;
+ $("#p-proto-t").textContent=en+" enabled";setDot("#pr-dot",en>0,false);
+ $("#p-uname").textContent=INFO?INFO.user:"admin";
+ $("#nav-rf").hidden=!caps.rf;$("#nav-ir").hidden=!caps.ir;
+ if(BOARD.boot_refusal){$("#refused").hidden=false;$("#refused").innerHTML="Board refused at boot — <span class='code'>"+esc(BOARD.boot_refusal)+"</span>";}
+ const cs=$("#cfgstatus");
+ if(c.error_code){cs.hidden=false;cs.innerHTML="<span class='code'>"+esc(c.error_code)+"</span> — "+esc(c.reason)+(c.used_last_known_good?" · <b>last-known-good applied</b>":"")+(c.used_defaults?" · <b>defaults applied</b>":"")+". The board keeps running; fix or re-import under IMPORT / EXPORT.";}
+ else cs.hidden=true;
+ renderHome();renderMonitor();renderInputs();renderOutputs();renderSensors();renderNetwork();renderProtocol();renderRules();renderRf();renderIr();renderSystem();
+}
+function renderHome(){const p=BOARD.profile;
+ kv($("#kv-dev"),[["Model",esc(p.model)],["Firmware",esc(BOARD.fw)],["Uptime",Math.floor((INFO?INFO.uptime_s:0)/60)+" min"],["Free heap",(INFO?INFO.heap_free:0)+" KB"],["Board time",esc(INFO?INFO.time:"—")],["Provenance",esc(p.provenance)]]);
+ kv($("#kv-net"),[["Mode",BOARD.net.mode],["Address",BOARD.net.ip],["Hotspot",esc(BOARD.net.ap_ssid)],["Ethernet",p.eth?(BOARD.net.eth_linked?"linked":"cable out"):"no PHY"]]);
+ const en=PSTAT?Object.entries(PSTAT).filter(([k,v])=>v&&v.enabled):[];
+ kv($("#kv-proto"),en.length?en.map(([k,v])=>[k,v.state]):[["none enabled","—"]]);
+ renderRelayStrip($("#h-relays"),true);
+ $("#h-on").textContent=(IO.relays||[]).filter(Boolean).length+" on";
+ renderSensorStrip($("#h-sensors"));
+ const io=$("#io-strip");io.innerHTML="";
+ [["Relays",p.relays],["Switch inputs",p.switch_inputs],["Feedback lines",p.feedback_lines],["Sensors",Object.values(p.sensors||{}).filter(Boolean).length],["RF",BOARD.caps&&BOARD.caps.rf?"yes":"—"],["IR",BOARD.caps&&BOARD.caps.ir?"yes":"—"],["RS485",BOARD.caps&&BOARD.caps.rs485?"yes":"—"]].forEach(([k,v])=>{const b=document.createElement("span");b.className="badge";b.innerHTML=k+" <b>"+v+"</b>";io.append(b);});
+}
+function renderRelayStrip(el,compact){el.innerHTML="";const n=BOARD.profile.relays;
+ const outs=(SET.outputs&&SET.outputs.channels)||[];
+ for(let i=0;i<n;i++){const t=document.createElement("div");t.className="tile"+((IO.relays&&IO.relays[i])?" on":"");t.dataset.ch=i;
+  const o=outs[i]||{};let tag="";if(o.delay_s>0)tag="D";if(o.interlock>0)tag=(tag?tag+" ":"")+"L"+o.interlock;
+  t.innerHTML="<b>"+i+"</b>"+(compact?"":"<small>"+esc(BOARD.config.channels[i]?BOARD.config.channels[i].role:"")+"</small>")+(tag?"<span class='tag'>"+tag+"</span>":"");
+  t.onclick=()=>toggleRelay(i);el.append(t);}}
+async function toggleRelay(ch){try{const j=await api("/she/relay/"+ch,{method:"POST",body:JSON.stringify({on:"toggle"})}).then(r=>r.json());if(j.ok){IO.relays=j.relays;renderRelayStrip($("#h-relays"),true);renderRelayStrip($("#m-relays"),false);updateCounts();}else toast((j.error||"error")+": "+(j.reason||""),"err");}catch(e){}}
+function renderInputsMonitor(){const el=$("#m-inputs");el.innerHTML="";const n=BOARD.profile.switch_inputs;
+ for(let i=0;i<n;i++){const t=document.createElement("div");t.className="tile"+((IO.inputs&&IO.inputs[i])?" act":"");t.dataset.in=i;
+  t.innerHTML="<b>"+i+"</b><small>input</small>";el.append(t);}}
+function updateCounts(){$("#h-on").textContent=(IO.relays||[]).filter(Boolean).length+" on";$("#m-on").textContent=IO.relays.filter(Boolean).length+" on";
+ $("#m-act").textContent=IO.inputs.filter(Boolean).length+" active";}
+function renderSensorStrip(el){el.innerHTML="";const s=IO.sensors||{},p=BOARD.profile.sensors||{};
+ const rows=[["dht22","DHT22","°C",s.dht22?s.dht22.t:null,"°C"],["dht22-h","DHT22 humidity","%",s.dht22?s.dht22.h:null,"%"],["mq135","MQ-135","ppm",s.mq135,"ppm"],["soil","Soil","raw",s.soil,"raw"]];
+ rows.forEach(([k,nm,u,v])=>{const on=k==="dht22-h"?p.dht22:p[k];if(!on)return;const d=document.createElement("div");d.className="sc";
+  d.innerHTML="<b>"+(v==null?"—":v)+"</b><span>"+nm+" "+u+"</span>";el.append(d);});
+ if(!el.children.length)el.innerHTML="<p class='note'>This profile carries no environmental sensors.</p>";}
+function renderMonitor(){renderRelayStrip($("#m-relays"),false);renderInputsMonitor();renderSensorStrip($("#m-sensors"));updateCounts();
+ const tb=$("#t-proto tbody");tb.innerHTML="";
+ if(PSTAT){Object.entries(PSTAT).forEach(([k,v])=>{const tr=document.createElement("tr");tr.innerHTML="<td>"+esc(k)+"</td><td><span class='dot "+(v.state==="online"||v.state==="listening"?"ok":v.enabled?"warn":"")+"'></span> "+esc(v.enabled?v.state:"disabled")+"</td>";tb.append(tr);});}
+ const sc=$("#m-scenes");sc.innerHTML="";const scenes=(SET.rules||[]).filter(r=>r.scene&&r.enabled);
+ if(scenes.length)scenes.forEach(r=>{const b=document.createElement("button");b.className="btn edit";b.textContent=r.name;b.onclick=()=>runRule(r.id);sc.append(b);});
+ else sc.innerHTML="<span class='note'>No scene rules yet — add one in AUTOMATION with the scene switch on.</span>";
+ $("#m-rf-box").hidden=!(BOARD.caps&&BOARD.caps.rf);$("#m-ir-box").hidden=!(BOARD.caps&&BOARD.caps.ir);
+ if(BOARD.caps&&BOARD.caps.rf)$("#m-rf").innerHTML=IO.rf_last?"<span class='badge fb'>last code "+esc(IO.rf_last.code)+" ("+esc(IO.rf_last.protocol)+")</span>":"<span class='note'>No RF code received yet.</span>";
+ if(BOARD.caps&&BOARD.caps.ir)$("#m-ir").innerHTML=IO.ir_last?"<span class='badge fb'>last code "+esc(IO.ir_last.code)+" ("+esc(IO.ir_last.protocol)+")</span>":"<span class='note'>No IR code received yet.</span>";
+}
+async function poll(){try{IO=await jget("/she/io");renderRelayStrip($("#h-relays"),true);renderRelayStrip($("#m-relays"),false);renderInputsMonitor();renderSensorStrip($("#h-sensors"));renderSensorStrip($("#m-sensors"));updateCounts();}catch(e){}}
+function schedulePoll(ms){clearTimeout(pollTimer);pollTimer=setTimeout(async()=>{await poll();schedulePoll(pollFast?1000:5000);},ms);}
+
+/* ---------- functions (func_cfg_v1, Apply bar) ---------- */
+function fromBoard(){const c=BOARD.config;
+ work={roles:c.channels.map(ch=>ch.role),sw:c.switches.map(s=>({mode:s.mode,pol:s.polarity,target:s.target,deb:s.debounce})),
+  groups:c.groups.custom.map(g=>g.mask),sensors:{dht22:c.sensors.dht22,mq135:c.sensors.mq135,soil:c.sensors.soil,thermo:c.sensors.thermo.slice()},
+  restore:c.restore.policy,force:new Set(c.channels.filter(ch=>ch.force_off_on_restore).map(ch=>ch.i)),net:c.net.eth_primary};
+ document.body.classList.remove("dirty");$("#chg").textContent="0 changes";}
+function dirty(){document.body.classList.add("dirty");const n=diffList().length;$("#chg").textContent=n+(n===1?" change":" changes");}
+function buildFile(){const p=BOARD.profile;return {schema:"func_cfg_v1",board:{key:p.key,sku:p.sku,relays:p.relays,inputs:p.switch_inputs,feedback:p.feedback_lines},
+ channels:work.roles.map((r,i)=>({i,role:r})),groups:work.groups.map((m,id)=>({id:id+1,mask:m})),
+ sensors:{dht22:work.sensors.dht22,mq135:work.sensors.mq135,soil:work.sensors.soil,thermo:work.sensors.thermo},
+ restore:{policy:work.restore,force_off:work.force.size?[...work.force].sort((a,b)=>a-b):[]},net:{eth_primary:!!work.net},
+ switches:work.sw.map((s,input)=>({input,mode:s.mode,polarity:s.pol,target:s.target,debounce:s.deb}))};}
+function diffList(){const c=BOARD.config,d=[];
+ c.channels.forEach((ch,i)=>{if(work.roles[i]!==ch.role)d.push("ch "+i+" role: "+ch.role+" → "+work.roles[i]);});
+ c.switches.forEach((sw,i)=>{const w=work.sw[i];if(w.mode!==sw.mode)d.push("input "+i+" mode: "+sw.mode+" → "+w.mode);
+  if(w.pol!==sw.polarity)d.push("input "+i+" reverse level: "+sw.polarity+" → "+w.pol);
+  if((w.target==null?"-":w.target)!==(sw.target==null?"-":sw.target))d.push("input "+i+" target: "+fmt(sw.target)+" → "+fmt(w.target));
+  if(w.deb!==sw.debounce)d.push("input "+i+" debounce: "+sw.debounce+" → "+w.deb);});
+ c.groups.custom.forEach((g,i)=>{if(work.groups[i]!==g.mask)d.push("group "+(i+1)+" mask: "+g.mask+" → "+work.groups[i]);});
+ [["dht22","DHT22"],["mq135","MQ-135"],["soil","soil"]].forEach(([k,nm])=>{if(work.sensors[k]!==c.sensors[k])d.push(nm+": "+c.sensors[k]+" → "+work.sensors[k]);});
+ if(BOARD.profile.thermo>0)c.sensors.thermo.forEach((on,i)=>{if(work.sensors.thermo[i]!==on)d.push("thermo "+(i+1)+": "+on+" → "+work.sensors.thermo[i]);});
+ if(work.restore!==c.restore.policy)d.push("restore: "+c.restore.policy+" → "+work.restore);
+ const f0=c.channels.filter(ch=>ch.force_off_on_restore).map(ch=>ch.i),f1=[...work.force].sort((a,b)=>a-b);
+ if(f0.join()!==f1.join())d.push("force_off: ["+f0+"] → ["+f1+"]");
+ if(!!work.net!==!!c.net.eth_primary)d.push("eth_primary: "+c.net.eth_primary+" → "+!!work.net);return d;}
+async function applyFunc(){try{const r=await api("/she/config/import",{method:"POST",body:JSON.stringify(buildFile())});const j=await r.json().catch(()=>({}));
+ if(j.ok){toast("Functions applied — "+j.version,"ok");BOARD=await jget("/she/board");fromBoard();renderAll();}
+ else toast((j.error||"error")+": "+(j.reason||"import rejected")+(j.file_board?" — belongs to "+j.file_board:""),"err");}catch(e){}}
+$("#b-apply").onclick=applyFunc;$("#b-clear").onclick=()=>{fromBoard();renderAll();};$("#b-revert").onclick=()=>{fromBoard();renderAll();};
+$("#b-diff").onclick=()=>{const d=diffList();$("#diff-list").innerHTML=d.length?d.map(x=>"<div class='diffrow'>"+esc(x)+"</div>").join(""):"<p class='note'>No changes.</p>";$("#m-diff").classList.add("on");};
+$("#diff-x").onclick=()=>$("#m-diff").classList.remove("on");$("#diff-go").onclick=()=>{$("#m-diff").classList.remove("on");applyFunc();};
+
+document.addEventListener("change",e=>{const t=e.target;
+ if(t.matches("select[data-role]")){work.roles[+t.dataset.role]=t.value;dirty();}
+ else if(t.matches("select[data-mode]")){work.sw[+t.dataset.mode].mode=t.value;dirty();}
+ else if(t.matches("select[data-pol]")){work.sw[+t.dataset.pol].pol=t.value;dirty();}
+ else if(t.matches("select[data-tgt]")){work.sw[+t.dataset.tgt].target=t.value===""?null:+t.value;dirty();}
+ else if(t.matches("input[data-deb]")){const v=Math.max(1,Math.min(10,+t.value||3));work.sw[+t.dataset.deb].deb=v;t.value=v;dirty();}
+ else if(t.matches("input[data-grp]")){const i=+t.dataset.grp,v=t.value.trim();if(/^0x[0-9a-fA-F]{8}$/.test(v)){work.groups[i]=hex32(parseInt(v,16));drawBits(i);dirty();}else{toast("Mask must look like 0x00000000","err");t.value=work.groups[i];}}
+ else if(t.matches("input[data-tog=force]")){const i=+t.dataset.ti;if(t.checked)work.force.add(i);else work.force.delete(i);dirty();}
+ else if(t.matches("input[data-tog=sen]")){work.sensors[t.dataset.ti]=t.checked;dirty();}
+ else if(t.matches("input[data-tog=th]")){work.sensors.thermo[+t.dataset.ti]=t.checked;dirty();}
+ else if(t.matches("input[name=rp]")){work.restore=t.value;dirty();}
+});
+document.addEventListener("click",e=>{const c=e.target.closest(".bit");if(!c)return;
+ const box=c.closest("[data-gbits]"),i=+box.dataset.gbits,b=+c.dataset.b;const v=(parseInt(work.groups[i],16)||0)^(1<<b);
+ work.groups[i]=hex32(v);const inp=$("input[data-grp='"+i+"']");if(inp)inp.value=work.groups[i];c.classList.toggle("on",!!((v>>b)&1));dirty();});
+
+function renderInputs(){const sb=$("#t-sw tbody");sb.innerHTML="";
+ BOARD.config.switches.forEach(sw=>{const tr=document.createElement("tr");const w=work.sw[sw.input];
+  tr.innerHTML="<td>"+sw.input+"</td><td><select data-mode='"+sw.input+"'>"+["disabled","momentary","latching","2way_mains","bypass_feedback"].map(k=>"<option "+(w.mode===k?"selected":"")+">"+k+"</option>").join("")+"</select></td>"+
+   "<td><select data-pol='"+sw.input+"'><option value='normal' "+(w.pol==="normal"?"selected":"")+">normal</option><option value='inverted' "+(w.pol==="inverted"?"selected":"")+">inverted</option></select></td>"+
+   "<td><select data-tgt='"+sw.input+"'><option value='' "+(w.target==null?"selected":"")+">— none —</option>"+BOARD.config.channels.map(c=>"<option value='"+c.i+"' "+(w.target===c.i?"selected":"")+">ch "+c.i+"</option>").join("")+"</select></td>"+
+   "<td><input type='number' min='1' max='10' value='"+w.deb+"' data-deb='"+sw.input+"'></td>";sb.append(tr);});}
+function renderOutputs(){const tb=$("#t-ch tbody");tb.innerHTML="";
+ BOARD.config.channels.forEach(ch=>{const tr=document.createElement("tr");
+  tr.innerHTML="<td>"+ch.i+"</td><td><select data-role='"+ch.i+"' style='width:auto'>"+["light","socket","custom"].map(k=>"<option "+(work.roles[ch.i]===k?"selected":"")+">"+k+"</option>").join("")+"</select></td>"+
+   "<td>"+(ch.feedback?"<span class='badge fb'>feedback</span>":"<span class='badge'>—</span>")+"</td><td>"+tog("force",ch.i,work.force.has(ch.i))+"</td>";tb.append(tr);});
+ const ob=$("#t-out tbody");ob.innerHTML="";const outs=SET.outputs.channels;
+ outs.forEach(o=>{const tr=document.createElement("tr");
+  tr.innerHTML="<td>"+o.i+"</td><td><input type='number' min='0' max='3600' value='"+o.delay_s+"' data-od='"+o.i+"'></td><td><input type='number' min='0' max='32' value='"+o.interlock+"' data-oi='"+o.i+"'></td><td><span class='dot "+(IO.relays[o.i]?"ok":"")+"'></span></td>";ob.append(tr);});
+ const g=BOARD.config.groups;$("#gr-derived").innerHTML="";kv($("#gr-derived"),[["Lights mask",g.lights],["Sockets mask",g.sockets]]);
+ const gc=$("#gr-custom");gc.innerHTML="";work.groups.forEach((m,i)=>{const d=document.createElement("div");d.className="card";d.innerHTML="<h3>Custom group "+(i+1)+"</h3><div class='grrow'><input type='text' value='"+m+"' data-grp='"+i+"' placeholder='0x00000000'></div><div class='bits' data-gbits='"+i+"'></div>";gc.append(d);drawBits(i);});}
+function drawBits(i){const box=$("[data-gbits='"+i+"']");if(!box)return;const v=parseInt(work.groups[i],16)||0,n=BOARD.profile.relays;box.innerHTML="";
+ for(let b=0;b<n;b++){const c=document.createElement("span");c.className="bit"+((v>>b)&1?" on":"");c.textContent=b;c.dataset.b=b;box.append(c);}}
+document.addEventListener("change",e=>{const t=e.target;
+ if(t.matches("input[data-od]")||t.matches("input[data-oi]")){const outs=SET.outputs.channels;
+  outs.forEach(o=>{const d=$("input[data-od='"+o.i+"']"),k=$("input[data-oi='"+o.i+"']");
+   o.delay_s=Math.max(0,Math.min(3600,+d.value||0));o.interlock=Math.max(0,Math.min(32,+k.value||0));d.value=o.delay_s;k.value=o.interlock;});
+  jput("/she/settings/outputs",SET.outputs).then(j=>{if(j.ok)toast("Output behaviours saved","ok");else toast((j.error||"error")+": "+(j.reason||""),"err");});}});
+function renderSensors(){const s=BOARD.config.sensors,ps=BOARD.profile.sensors||{},box=$("#sen-box");box.innerHTML="";
+ const have=[["DHT22","dht22"],["MQ-135","mq135"],["Soil","soil"]].filter(([nm,k])=>ps[k]);
+ if(have.length){const g2=document.createElement("div");g2.className="grid";
+  have.forEach(([nm,k])=>{const d=document.createElement("div");d.className="card";d.style="display:flex;justify-content:space-between;align-items:center";
+   d.innerHTML="<span class='chip'><span class='dot "+(work.sensors[k]?"ok":"")+"'></span><b>"+nm+"</b></span>"+tog("sen",k,!!work.sensors[k]);g2.append(d);});box.append(g2);}
+ else box.innerHTML="<p class='note'>This profile carries no environmental sensors.</p>";
+ if(BOARD.profile.thermo>0){const d=document.createElement("div");d.innerHTML="<h3>Thermocouple channels</h3>";box.append(d);const g3=document.createElement("div");g3.className="grid";
+  BOARD.config.sensors.thermo.forEach((on,i)=>{const t=document.createElement("div");t.className="card";t.style="display:flex;justify-content:space-between;align-items:center";
+   t.innerHTML="<span class='chip'><span class='dot "+(on?"ok":"")+"'></span><b>MAX31855 #"+(i+1)+"</b></span>"+tog("th",i,on);g3.append(t);});box.append(g3);}
+ const th=SET.sensors,box2=$("#sen-th");box2.innerHTML="";
+ const rows=[["DHT22 temperature (°C)","dht22","t"],["DHT22 humidity (%)","dht22","h"],["MQ-135 (ppm)","mq135","v"],["Soil (raw)","soil","v"]];
+ rows.forEach(([nm,k,f])=>{const on=k==="dht22"?ps.dht22:ps[k];if(!on)return;const v=th[k]?th[k][f]:0;
+  const d=document.createElement("div");d.className="frow";d.innerHTML="<label>"+nm+"</label><input type='number' step='0.1' min='0' value='"+v+"' data-thk='"+k+"' data-thf='"+f+"' style='max-width:120px'>";box2.append(d);});}
+document.addEventListener("change",e=>{const t=e.target;if(!t.matches("input[data-thk]"))return;
+ const k=t.dataset.thk,f=t.dataset.thf;SET.sensors[k]=SET.sensors[k]||{};SET.sensors[k][f]=Math.max(0,+t.value||0);
+ jput("/she/settings/sensors",SET.sensors).then(j=>toast(j.ok?"Thresholds saved":"Save failed",j.ok?"ok":"err"));});
+
+/* ---------- network ---------- */
+function renderNetwork(){const n=SET.net;$("#n-mode").value=n.mode;$("#n-ssid").value=n.ssid||"";$("#n-pass").value="";$("#n-pass").placeholder=n.has_pass?"set — leave empty to keep":"password";
+ $("#n-ap").value=n.ap_ssid;$("#n-host").value=n.hostname;
+ $("#n-apass").value="";$("#n-apass").placeholder=n.ap_pass?"set — leave empty to keep":"derived from the device label — leave empty to keep";$("#n-static").checked=!!n.static.enabled;$("#n-static-rows").hidden=!n.static.enabled;
+ $("#n-ip").value=n.static.ip;$("#n-mask").value=n.static.mask;$("#n-gw").value=n.static.gw;
+ kv($("#kv-nstat"),[["Active mode",BOARD.net.mode],["Address",BOARD.net.ip],["Hotspot",BOARD.net.ap_ssid],["Ethernet",BOARD.profile.eth?(BOARD.net.eth_linked?"linked":"cable out"):"no PHY on this profile"],["Station",BOARD.net.mode==="sta"||BOARD.net.mode==="eth_first"?"associated":"—"]]);}
+$("#n-static").onchange=e=>$("#n-static-rows").hidden=!e.target.checked;
+$("#n-save").onclick=async()=>{const n=SET.net;n.mode=$("#n-mode").value;n.ssid=$("#n-ssid").value.trim();n.ap_ssid=$("#n-ap").value.trim();n.hostname=$("#n-host").value.trim();
+ const pw=$("#n-pass").value;if(pw)n.pass=pw;
+ const apw=$("#n-apass").value;if(apw)n.ap_pass=apw;   /* empty = keep derived / current override */
+ n.static={enabled:$("#n-static").checked,ip:$("#n-ip").value.trim(),mask:$("#n-mask").value.trim(),gw:$("#n-gw").value.trim()};
+ const j=await jput("/she/settings/net",n);
+ if(j.ok){toast("Network settings applied — "+j.mode,"ok");BOARD=await jget("/she/board");SET=await jget("/she/settings");renderNetwork();renderAll();}
+ else toast((j.error||"error")+": "+(j.reason||""),"err");};
+
+/* ---------- protocols ---------- */
+function renderProtocol(){const p=SET.proto,caps=BOARD.caps||{};
+ $("#ph-en").checked=p.kc_http.enabled;$("#ph-port").value=p.kc_http.port;$("#ph-secret").value=p.kc_http.secret||"";
+ $("#pt-en").checked=p.kc_tcp.enabled;$("#pt-port").value=p.kc_tcp.port;
+ const mbOk=!!caps.rs485;$("#pm-cap").hidden=mbOk;["pm-en","pm-addr","pm-baud","pm-par","pm-save"].forEach(id=>$("#"+id).disabled=!mbOk);
+ $("#pm-en").checked=p.modbus.enabled;$("#pm-addr").value=p.modbus.addr;$("#pm-baud").value=String(p.modbus.baud);$("#pm-par").value=p.modbus.parity;
+ $("#ty-en").checked=p.tuya.enabled;$("#ty-lic").value=p.tuya.license||"";$("#ty-uuid").value=p.tuya.uuid||"";$("#ty-pid").value=p.tuya.pid||"";$("#ty-key").value=p.tuya.key||"";
+ const st=$("#proto-status");st.innerHTML="";
+ if(PSTAT)Object.entries(PSTAT).forEach(([k,v])=>{const b=document.createElement("span");b.className="badge "+(v.state==="online"||v.state==="listening"?"on":v.enabled?"warn":"");b.innerHTML=k+" <b>"+esc(v.enabled?v.state:"off")+"</b>";st.append(b);});}
+async function saveProto(){const j=await jput("/she/settings/proto",SET.proto);if(j.ok){toast("Protocol settings applied","ok");PSTAT=await jget("/she/monitor/protocols");renderProtocol();renderHome();}else toast((j.error||"error")+": "+(j.reason||""),"err");}
+$("#ph-save").onclick=()=>{SET.proto.kc_http={enabled:$("#ph-en").checked,port:+$("#ph-port").value||80,secret:$("#ph-secret").value};saveProto();};
+$("#pt-save").onclick=()=>{SET.proto.kc_tcp={enabled:$("#pt-en").checked,port:+$("#pt-port").value||4196};saveProto();};
+$("#pm-save").onclick=()=>{SET.proto.modbus={enabled:$("#pm-en").checked,addr:+$("#pm-addr").value||1,baud:+$("#pm-baud").value,parity:$("#pm-par").value};saveProto();};
+$("#ty-save").onclick=()=>{SET.proto.tuya={enabled:$("#ty-en").checked,license:$("#ty-lic").value.trim(),uuid:$("#ty-uuid").value.trim(),pid:$("#ty-pid").value.trim(),key:$("#ty-key").value.trim()};saveProto();};
+$("#ph-test").onclick=()=>{$("#m-kc").classList.add("on");$("#kc-out").hidden=true;};
+$("#kc-close").onclick=()=>$("#m-kc").classList.remove("on");
+$("#kc-go").onclick=async()=>{const q="/sw_ctl.cgi?Relay"+String($("#kc-n").value).padStart(2,"0")+"="+$("#kc-s").value+"&postpwd="+encodeURIComponent(SET.proto.kc_http.secret||"");
+ const r=await fetch(q);const txt=await r.text();$("#kc-out").hidden=false;$("#kc-out").textContent="GET "+q+"\n\n"+txt;IO=await jget("/she/io");renderRelayStrip($("#h-relays"),true);renderRelayStrip($("#m-relays"),false);updateCounts();};
+
+/* ---------- rules ---------- */
+const IF_TYPES=[["input","Input"],["relay","Output"],["sensor","Sensor"],["timer","Timer"],["rf","RF code"],["ir","IR code"],["network","Network"]];
+const THEN_TYPES=[["relay","Output"],["delay","Delay"],["rf","Send RF"],["ir","Send IR"]];
+function condText(c){switch(c.type){case"input":return "input "+c.ch+" is "+(c.state?"active":"idle");case"relay":return "output "+c.ch+" is "+(c.state?"on":"off");
+ case"sensor":return c.kind+" "+c.op+" "+c.value;case"timer":return c.every_s?("every "+c.every_s+" s"):("at "+c.at);case"rf":return "RF code #"+c.code_id;case"ir":return "IR code #"+c.code_id;case"network":return "network "+(c.up?"up":"down");default:return c.type;}}
+function actText(a){switch(a.type){case"relay":return "output "+a.ch+" → "+a.on;case"delay":return "wait "+a.s+" s";case"rf":return "send RF #"+a.code_id;case"ir":return "send IR #"+a.code_id;default:return a.type;}}
+function renderRules(){const el=$("#rules");el.innerHTML="";const rules=SET.rules||[];
+ if(!rules.length){el.innerHTML="<p class='note'>No rules yet. Add one: for example IF input 2 is active THEN output 5 on — it runs on the board even with no cloud.</p>";return;}
+ rules.forEach(r=>{const d=document.createElement("div");d.className="rule";
+  d.innerHTML="<div class='rh'><span class='switch'><input type='checkbox' data-ren='"+r.id+"' "+(r.enabled?"checked":"")+"><span class='sw'></span></span><b>"+esc(r.name)+"</b>"+
+   (r.scene?"<span class='badge on'>scene</span>":"")+"<span class='badge'>"+r.logic+"</span><span class='sp'></span>"+
+   "<button class='btn sm primary' data-rrun='"+r.id+"'>Run</button><button class='btn sm edit' data-redit='"+r.id+"'>Edit</button><button class='btn sm danger' data-rdel='"+r.id+"'>Delete</button></div>"+
+   "<div class='rl'>IF "+r.ifs.map(condText).join(" "+r.logic+" ")+"<br>THEN "+r.thens.map(actText).join(", ")+"</div>";el.append(d);});}
+document.addEventListener("change",e=>{const t=e.target;if(!t.matches("input[data-ren]"))return;const r=(SET.rules||[]).find(x=>x.id===+t.dataset.ren);if(r){r.enabled=t.checked;jput("/she/settings/rules",SET.rules).then(j=>toast(j.ok?"Rule "+(r.enabled?"enabled":"disabled"):"Save failed",j.ok?"ok":"err"));}});
+document.addEventListener("click",e=>{const r=e.target.closest("[data-rrun]"),d=e.target.closest("[data-rdel]"),ed=e.target.closest("[data-redit]");
+ if(r)runRule(+r.dataset.rrun);if(d)confirmBox("Delete rule","The rule is removed from the board. This cannot be undone.",()=>{SET.rules=SET.rules.filter(x=>x.id!==+d.dataset.rdel);jput("/she/settings/rules",SET.rules).then(()=>{renderRules();renderMonitor();toast("Rule deleted","ok");});});
+ if(ed)openRule(+ed.dataset.redit);});
+async function runRule(id){try{const j=await api("/she/rules/"+id+"/run",{method:"POST"}).then(r=>r.json());toast(j.ok?"Rule executed":"Rule failed: "+(j.reason||""),j.ok?"ok":"err");
+ IO=await jget("/she/io");renderRelayStrip($("#h-relays"),true);renderRelayStrip($("#m-relays"),false);updateCounts();}catch(e){}}
+let editing=null;
+function ifRow(c){c=c||{type:"input",ch:0,state:true};const d=document.createElement("div");d.className="crow";
+ d.innerHTML="<select data-if='type'>"+IF_TYPES.map(([v,n])=>"<option value='"+v+"' "+(c.type===v?"selected":"")+">"+n+"</option>").join("")+"</select><input data-if='a' placeholder='channel'><input data-if='b' placeholder='state / value'><input data-if='c' placeholder='extra'><button class='btn sm danger' data-ifdel>×</button>";
+ const types={input:["channel","active (1/0)",""],relay:["channel","on (1/0)",""],sensor:["dht22_t / dht22_h / mq135 / soil","op (>, <, =)","value"],timer:["every s","or HH:MM",""],rf:["code id","",""],ir:["code id","",""],network:["up (1/0)","",""]};
+ const sync=()=>{const t=d.querySelector("[data-if=type]").value;const ph=types[t]||["","",""];["a","b","c"].forEach((k,i)=>d.querySelector("[data-if="+k+"]").placeholder=ph[i]);};
+ sync();d.querySelector("[data-if=type]").onchange=sync;
+ if(c.type==="input"||c.type==="relay"){d.querySelector("[data-if=a]").value=c.ch;d.querySelector("[data-if=b]").value=c.state?1:0;}
+ else if(c.type==="sensor"){d.querySelector("[data-if=a]").value=c.kind;d.querySelector("[data-if=b]").value=c.op;d.querySelector("[data-if=c]").value=c.value;}
+ else if(c.type==="timer"){d.querySelector("[data-if=a]").value=c.every_s||"";d.querySelector("[data-if=b]").value=c.at||"";}
+ else if(c.type==="rf"||c.type==="ir"){d.querySelector("[data-if=a]").value=c.code_id;}
+ else if(c.type==="network"){d.querySelector("[data-if=a]").value=c.up?1:0;}
+ d.querySelector("[data-ifdel]").onclick=()=>d.remove();return d;}
+function thenRow(a){a=a||{type:"relay",ch:0,on:"on"};const d=document.createElement("div");d.className="crow";
+ d.innerHTML="<select data-then='type'>"+THEN_TYPES.map(([v,n])=>"<option value='"+v+"' "+(a.type===v?"selected":"")+">"+n+"</option>").join("")+"</select><input data-then='a' placeholder='channel'><select data-then='b'><option>on</option><option>off</option><option>toggle</option></select><input data-then='c' placeholder=''><button class='btn sm danger' data-thendel>×</button>";
+ const sync=()=>{const t=d.querySelector("[data-then=type]").value;const a=d.querySelector("[data-then=a]"),b=d.querySelector("[data-then=b]"),c=d.querySelector("[data-then=c]");
+  if(t==="relay"){a.placeholder="channel";b.hidden=false;b.style.display="";a.hidden=false;c.hidden=true;}
+  else if(t==="delay"){a.placeholder="seconds";b.hidden=true;c.hidden=true;}
+  else{a.placeholder="code id";b.hidden=true;c.hidden=true;}};
+ sync();d.querySelector("[data-then=type]").onchange=sync;
+ if(a.type==="relay"){d.querySelector("[data-then=a]").value=a.ch;d.querySelector("[data-then=b]").value=a.on;}
+ else if(a.type==="delay"){d.querySelector("[data-then=a]").value=a.s;}
+ else{d.querySelector("[data-then=a]").value=a.code_id;}
+ d.querySelector("[data-thendel]").onclick=()=>d.remove();return d;}
+function openRule(id){editing=id;const r=id!=null?(SET.rules||[]).find(x=>x.id===id):null;
+ $("#rule-title").textContent=r?"Edit rule":"New rule";$("#ru-name").value=r?r.name:"";$("#ru-logic").value=r?r.logic:"AND";$("#ru-en").checked=r?r.enabled:true;$("#ru-scene").checked=r?!!r.scene:false;
+ const ifs=$("#ru-ifs");ifs.innerHTML="";(r?r.ifs:[]).forEach(c=>ifs.append(ifRow(c)));if(!r)ifs.append(ifRow());
+ const th=$("#ru-thens");th.innerHTML="";(r?r.thens:[]).forEach(a=>th.append(thenRow(a)));if(!r)th.append(thenRow());
+ $("#m-rule").classList.add("on");}
+$("#r-add").onclick=()=>openRule(null);$("#ru-addif").onclick=()=>$("#ru-ifs").append(ifRow());$("#ru-addthen").onclick=()=>$("#ru-thens").append(thenRow());
+$("#ru-cancel").onclick=()=>$("#m-rule").classList.remove("on");
+function readCond(d){const t=d.querySelector("[data-if=type]").value,a=d.querySelector("[data-if=a]").value.trim(),b=d.querySelector("[data-if=b]").value.trim(),c=d.querySelector("[data-if=c]").value.trim();
+ if(t==="input"||t==="relay")return {type:t,ch:+a,state:b==="1"||b.toLowerCase()==="true"};
+ if(t==="sensor")return {type:t,kind:a||"dht22",op:b||">",value:+c||0};
+ if(t==="timer")return a?{type:t,every_s:+a}:{type:t,at:b};
+ if(t==="rf"||t==="ir")return {type:t,code_id:+a||0};
+ return {type:t,up:a==="1"};}
+function readAct(d){const t=d.querySelector("[data-then=type]").value,a=d.querySelector("[data-then=a]").value.trim(),b=d.querySelector("[data-then=b]").value;
+ if(t==="relay")return {type:t,ch:+a,on:b};if(t==="delay")return {type:t,s:+a||1};return {type:t,code_id:+a||0};}
+$("#ru-save").onclick=async()=>{const name=$("#ru-name").value.trim();if(!name){toast("Give the rule a name","err");return;}
+ const ifs=[...$("#ru-ifs").children].map(readCond),thens=[...$("#ru-thens").children].map(readAct);
+ if(!ifs.length||!thens.length){toast("A rule needs at least one condition and one action","err");return;}
+ const r={id:editing!=null?editing:Date.now(),name,enabled:$("#ru-en").checked,scene:$("#ru-scene").checked,logic:$("#ru-logic").value,ifs,thens};
+ SET.rules=SET.rules||[];const i=SET.rules.findIndex(x=>x.id===r.id);if(i>=0)SET.rules[i]=r;else SET.rules.push(r);
+ const j=await jput("/she/settings/rules",SET.rules);
+ if(j.ok){$("#m-rule").classList.remove("on");renderRules();renderMonitor();toast("Rule saved","ok");}else toast((j.error||"error")+": "+(j.reason||""),"err");};
+
+/* ---------- RF / IR ---------- */
+let learnT=null;
+function renderCodes(tbl,codes,kind){const tb=$(tbl+" tbody");tb.innerHTML="";
+ if(!codes.length){tb.innerHTML="<tr><td colspan='"+(kind==="ir"?6:5)+"' class='note'>No learned codes yet.</td></tr>";return;}
+ codes.forEach(c=>{const tr=document.createElement("tr");const act=c.action&&c.action.type==="relay"?("output "+c.action.ch+" → "+c.action.on):"—";
+  tr.innerHTML="<td>"+c.id+"</td><td>"+esc(c.protocol)+"</td><td>"+esc(c.code)+"</td>"+(kind==="ir"?"<td>"+c.tx_ch+"</td>":"")+"<td>"+esc(act)+"</td>"+
+   "<td><button class='btn sm primary' data-tx='"+c.id+"'>Transmit</button> <button class='btn sm danger' data-dl='"+c.id+"'>Delete</button></td>";tb.append(tr);});
+ tb.querySelectorAll("[data-tx]").forEach(b=>b.onclick=async()=>{await api("/she/"+kind+"/"+b.dataset.tx+"/transmit",{method:"POST"});toast("Transmitted "+kind.toUpperCase()+" code "+b.dataset.tx,"ok");});
+ tb.querySelectorAll("[data-dl]").forEach(b=>b.onclick=()=>{SET[kind].codes=SET[kind].codes.filter(x=>x.id!==+b.dataset.dl);jput("/she/settings/"+kind,SET[kind]).then(()=>{renderRf();renderIr();toast("Code deleted","ok");});});}
+function renderRf(){renderCodes("#t-rf",SET.rf.codes,"rf");}
+function renderIr(){renderCodes("#t-ir",SET.ir.codes,"ir");}
+async function learn(kind){try{const j=await api("/she/"+kind+"/learn",{method:"POST",body:JSON.stringify({seconds:10})}).then(r=>r.json());
+ if(!j.ok){toast("Learn window refused: "+(j.reason||""),"err");return;}
+ toast("Learn window open for "+j.window_s+" s — press a remote button","warn");
+ const t=$("#"+kind+"-learn-t");let left=j.window_s;t.textContent="learning… "+left+" s";clearInterval(learnT);
+ learnT=setInterval(()=>{left--;t.textContent=left>0?("learning… "+left+" s"):"";if(left<=0)clearInterval(learnT);},1000);}catch(e){}}
+$("#rf-learn").onclick=()=>learn("rf");$("#ir-learn").onclick=()=>learn("ir");
+
+/* ---------- system ---------- */
+function renderSystem(){$("#s-autoadc").checked=!!SET.sys.auto_adc;$("#s-adcperiod").value=SET.sys.adc_period_s;$("#s-deb").value=SET.sys.debounce_ms;
+ const rp=$("input[name=rp][value='"+work.restore+"']");if(rp)rp.checked=true;
+ kv($("#kv-sys"),[["Firmware",esc(BOARD.fw)],["Uptime",Math.floor(INFO.uptime_s/60)+" min"],["Free heap",INFO.heap_free+" KB"],["Board time",esc(INFO.time)],["Time source",INFO.time_src||"not synced"]]);}
+$("#s-save").onclick=async()=>{SET.sys={auto_adc:$("#s-autoadc").checked,adc_period_s:Math.max(1,+$("#s-adcperiod").value||5),debounce_ms:Math.max(1,+$("#s-deb").value||30)};
+ const j=await jput("/she/settings/sys",SET.sys);toast(j.ok?"System settings saved":"Save failed: "+(j.reason||""),j.ok?"ok":"err");};
+$("#s-sync").onclick=async()=>{const j=await api("/she/system/sync-time",{method:"POST",body:JSON.stringify({epoch:Math.floor(Date.now()/1000)})}).then(r=>r.json());
+ if(j.ok){INFO=await jget("/she/system/info");renderSystem();renderHome();toast("Board time set to "+j.time,"ok");}else toast(j.reason||"Sync failed","err");};
+$("#pw-save").onclick=async()=>{const r=await api("/she/auth/password",{method:"POST",body:JSON.stringify({current:$("#pw-cur").value,new:$("#pw-new").value})});const j=await r.json().catch(()=>({}));
+ if(r.ok){$("#pw-cur").value="";$("#pw-new").value="";toast("Password updated","ok");}else toast((j.error||"error")+": "+(j.reason||""),"err");};
+$("#s-restart").onclick=()=>confirmBox("Restart board","Relays keep their commanded state according to the restore policy. You will be signed out.",async()=>{
+ await api("/she/system/restart",{method:"POST"}).catch(()=>{});$("#overlay").textContent="Restarting…";$("#overlay").classList.add("on");
+ setTimeout(()=>{$("#overlay").classList.remove("on");showLogin();},1500);});
+$("#s-factory").onclick=()=>confirmBox("Restore factory settings","All functions, settings, codes and rules are cleared, the network returns to AP mode and the default sign-in is restored.",async()=>{
+ await api("/she/system/factory",{method:"POST"}).catch(()=>{});$("#overlay").textContent="Restoring factory settings…";$("#overlay").classList.add("on");
+ setTimeout(()=>{$("#overlay").classList.remove("on");showLogin();toast("Factory settings restored — sign in with admin / admin","warn");},1500);});
+
+/* ---------- import / export ---------- */
+async function download(name,text){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:"application/json"}));a.download=name;a.click();URL.revokeObjectURL(a.href);}
+$("#b-exp").onclick=async()=>{const r=await api("/she/config/export");const t=await r.text();$("#file-out").hidden=false;$("#file-pre").textContent=t;download("she-config.json",t);toast("Exported she-config.json","ok");};
+$("#b-sexp").onclick=async()=>{const r=await api("/she/settings/export");const t=await r.text();$("#file-out").hidden=false;$("#file-pre").textContent=t;download("she-settings.json",t);toast("Exported she-settings.json","ok");};
+$("#f-imp").onchange=async()=>{const f=$("#f-imp").files[0];if(!f)return;const txt=await f.text();$("#f-imp").value="";
+ try{const r=await api("/she/config/import",{method:"POST",body:txt});const j=await r.json().catch(()=>({}));$("#file-out").hidden=false;
+  if(j.ok){$("#file-pre").textContent="Imported "+j.version+" — functions applied without reflash.";toast("Functions imported","ok");BOARD=await jget("/she/board");fromBoard();renderAll();}
+  else{$("#file-pre").textContent="Import failed\n"+(j.error||"")+"\n"+(j.reason||"")+(j.file_board?"\nThis file belongs to: "+j.file_board:"");toast((j.error||"error")+": "+(j.reason||"rejected"),"err");}}catch(e){}};
+$("#f-simp").onchange=async()=>{const f=$("#f-simp").files[0];if(!f)return;const txt=await f.text();$("#f-simp").value="";
+ try{const r=await api("/she/settings/import",{method:"POST",body:txt});const j=await r.json().catch(()=>({}));$("#file-out").hidden=false;
+  if(j.ok){$("#file-pre").textContent="Imported settings: "+(j.applied||[]).join(", ");toast("Settings imported","ok");SET=await jget("/she/settings");PSTAT=await jget("/she/monitor/protocols");renderAll();}
+  else{$("#file-pre").textContent="Import failed\n"+(j.error||"")+"\n"+(j.reason||"");toast((j.error||"error")+": "+(j.reason||"rejected"),"err");}}catch(e){}};
+
+/* ---------- start ---------- */
+setTimeout(async()=>{try{const r=await api("/she/session");if(r.ok){const j=await r.json();if(j.logged_in){await boot();return;}}}catch(e){}
+ showLogin();},0);
+
+</script></body></html>
