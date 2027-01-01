@@ -36,6 +36,7 @@
 #include "board/she_board.h"    /* board profile table + resolver + exact-set probe */
 #include "config/she_config.h" /* §5.7 function config: Step 5h load + probe note */
 #include "parity/she_parity.h" /* KinCony-parity M4: Step 5i boot glue + HTTP routes */
+#include "io/she_out_target.h" /* Step 5g / M5: single write path + 10 ms input scan */
 #include "feedback_monitor.h"
 #include "input_monitor.h"
 #include "sensors.h"        /* DHT22/AM2302 + MQ-135 + soil moisture (SHE-R24) */
@@ -695,9 +696,15 @@ void app_main(void) {
         }
     }
 
-    /* 4. Restore last relay state from NVS (persist property) */
+    /* 4. Restore last relay state from NVS (persist property).
+     * On the universal image the restore replay is relocated to Step 5j so it
+     * runs through the single config-aware write path she_out_apply() AFTER
+     * the function-config and settings loads (§4.10); the cold-boot all-off
+     * write still happened first at Step 3a. The legacy SKU path is unchanged. */
+#if !CONFIG_SHE_UNIVERSAL_IMAGE
     relay_restore_state();
     ESP_LOGI(TAG, "Step 4: Relay state restored from NVS");
+#endif
 
     /* 4b. Load device-local schedules from NVS (does not need Wi-Fi or SNTP —
      * the watcher simply no-ops until the clock is set). */
@@ -898,6 +905,18 @@ void app_main(void) {
         time_keeper_status_t tk_par;
         time_keeper_get_status(&tk_par);
         she_parity_boot(s_board, tk_par.rtc_present);
+    }
+#endif
+
+#if CONFIG_SHE_UNIVERSAL_IMAGE
+    /* Step 5j (Step 5g / M5): boot the single relay write path and start the
+     * 10 ms she_input_scan task. Runs after Step 5h (restore policy, force-off
+     * mask, per-input switch modes) and Step 5i (output delay / interlock), so
+     * the saved relay mask is replayed in descending order through
+     * she_out_apply() with interlock, delay and bypass_feedback truth enforced
+     * by construction (design §4.10). A refused board never reaches here. */
+    if (!s_board_refused && s_board != NULL) {
+        she_out_target_boot(s_board);
     }
 #endif
 

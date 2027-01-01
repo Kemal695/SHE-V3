@@ -26,6 +26,9 @@
 #include "local_ctrl.h"
 #include "time_keeper.h"
 #include "nvs_keys.h"
+#include "io/she_out_target.h"
+#include "relay_driver.h"
+#include "sensors.h"
 
 #include "esp_log.h"
 #include "esp_system.h"
@@ -460,6 +463,7 @@ static esp_err_t handler_settings_put(httpd_req_t *req)
                                           store, body, &rep);
     free(body);
     if (st == SHE_ST_OK) {
+        she_out_target_refresh();   /* M5: delay_s / interlock apply live */
         cJSON *r = cJSON_CreateObject();
         cJSON_AddBoolToObject(r, "ok", true);
         return send_json(req, "200 OK", r);
@@ -484,6 +488,7 @@ static esp_err_t handler_settings_import(httpd_req_t *req)
                                              body, &rep);
     free(body);
     if (st == SHE_ST_OK) {
+        she_out_target_refresh();   /* M5: delay_s / interlock apply live */
         cJSON *r = cJSON_CreateObject();
         cJSON_AddBoolToObject(r, "ok", true);
         cJSON *ap = cJSON_CreateArray();
@@ -496,6 +501,101 @@ static esp_err_t handler_settings_import(httpd_req_t *req)
         return send_error(req, "500 Internal Server Error", "FW-ST-03",
                           rep.reason[0] ? rep.reason : "store write failed", 0, false);
     return send_error(req, "422 Unprocessable Entity", "FW-ST-01", rep.reason, 0, false);
+}
+
+/* ---- GET /she/io (M5: live I/O, §4.4 / §5) ---------------------------------*/
+static esp_err_t handler_io(httpd_req_t *req)
+{
+    parity_ctx_t c;
+    if (!parity_gate(req, SHE_ROUTE_SESSION_API, &c)) return ESP_OK;
+    /* FW-AU-07: 2 req/s per session; PoP machine requests are exempt. */
+    if (c.has_session && !she_auth_io_allow(c.session_idx, c.t_ms))
+        return send_error(req, "429 Too Many Requests", "FW-AU-07",
+                          "poll rate exceeded", 0, false);
+
+    she_out_t *o = she_out_target_get();
+    uint8_t rn = o ? o->relay_count : S_PROFILE.relay_count;
+    uint8_t inn = o ? o->input_count : S_PROFILE.input_count;
+
+    cJSON *r = cJSON_CreateObject();
+    cJSON_AddNumberToObject(r, "ts", (double)(c.t_ms / 1000));
+    cJSON *rels = cJSON_CreateArray();
+    cJSON *ins = cJSON_CreateArray();
+    for (uint8_t i = 0; i < rn; i++)
+        cJSON_AddItemToArray(rels, cJSON_CreateBool(o ? she_out_relay(o, i)
+                                                    : relay_get(i)));
+    for (uint8_t i = 0; i < inn; i++)
+        cJSON_AddItemToArray(ins, cJSON_CreateBool(o ? she_out_input(o, i) : false));
+    cJSON_AddItemToObject(r, "relays", rels);
+    cJSON_AddItemToObject(r, "inputs", ins);
+
+    cJSON *sens = cJSON_CreateObject();
+    sensor_sample_t sm;
+    if (sensors_get_latest(&sm)) {
+        if (S_PROFILE.sensors & SHE_ST_SENS_DHT22) {
+            cJSON *d = cJSON_CreateObject();
+            cJSON_AddNumberToObject(d, "t", sm.temperature_c);
+            cJSON_AddNumberToObject(d, "h", sm.humidity_pct);
+            cJSON_AddItemToObject(sens, "dht22", d);
+        }
+        if (S_PROFILE.sensors & SHE_ST_SENS_MQ135)
+            cJSON_AddNumberToObject(sens, "mq135", sm.co2_ppm);
+        if (S_PROFILE.sensors & SHE_ST_SENS_SOIL)
+            cJSON_AddNumberToObject(sens, "soil", sm.soil_pct);
+    }
+    cJSON_AddItemToObject(r, "sensors", sens);
+    return send_json(req, "200 OK", r);
+}
+
+/* ---- POST /she/relay/{ch} (M5: the LAN relay writer, §4.4 / §4.10) ---------*/
+static esp_err_t handler_relay(httpd_req_t *req)
+{
+    parity_ctx_t c;
+    if (!parity_gate(req, SHE_ROUTE_SESSION_API, &c)) return ESP_OK;
+    const char *p = strstr(req->uri, "/she/relay/");
+    p = p ? p + strlen("/she/relay/") : "";
+    size_t plen = strlen(p);
+    if (plen == 0 || plen > 3) return send_error(req, "404 Not Found", "FW-SW-03",
+                                                 "no such channel", 0, false);
+    for (size_t i = 0; i < plen; i++)
+        if (p[i] < '0' || p[i] > '9')
+            return send_error(req, "404 Not Found", "FW-SW-03",
+                              "no such channel", 0, false);
+    int ch = atoi(p);
+    she_out_t *o = she_out_target_get();
+    if (!o || ch >= o->relay_count)
+        return send_error(req, "404 Not Found", "FW-SW-03",
+                          "no such channel", 0, false);
+
+    char *body = read_body(req);
+    cJSON *j = body ? cJSON_Parse(body) : NULL;
+    free(body);
+    cJSON *jon = j ? cJSON_GetObjectItem(j, "on") : NULL;
+    bool want = false, toggle = false;
+    if (cJSON_IsString(jon) && !strcmp(jon->valuestring, "toggle")) toggle = true;
+    else if (cJSON_IsBool(jon)) want = cJSON_IsTrue(jon);
+    else {
+        if (j) cJSON_Delete(j);
+        return send_error(req, "422 Unprocessable Entity", "FW-SW-03",
+                          "on must be true, false or toggle", 0, false);
+    }
+    if (toggle) want = !she_out_relay(o, (uint8_t)ch);
+    she_out_status_t st = she_out_apply(o, (uint8_t)ch, want, SHE_OUT_SRC_APP);
+    cJSON_Delete(j);
+    if (st == SHE_OUT_BYPASS)
+        return send_error(req, "403 Forbidden", "FW-SW-02",
+                          "bypass_feedback channel cannot be driven", 0, false);
+    if (st == SHE_OUT_IO_ERR)
+        return send_error(req, "500 Internal Server Error", "FW-SW-06",
+                          "relay write failed", 0, false);
+
+    cJSON *r = cJSON_CreateObject();
+    cJSON_AddBoolToObject(r, "ok", true);
+    cJSON *arr = cJSON_CreateArray();
+    for (uint8_t i = 0; i < o->relay_count; i++)
+        cJSON_AddItemToArray(arr, cJSON_CreateBool(she_out_relay(o, i)));
+    cJSON_AddItemToObject(r, "relays", arr);
+    return send_json(req, "200 OK", r);
 }
 
 /* ---- GET /she/system/info --------------------------------------------------*/
@@ -642,6 +742,8 @@ esp_err_t she_parity_register_uris(httpd_handle_t server)
         { "/she/settings/export",    HTTP_GET,  handler_settings_view },
         { "/she/settings/*",         HTTP_PUT,  handler_settings_put },
         { "/she/settings/import",    HTTP_POST, handler_settings_import },
+        { "/she/io",                 HTTP_GET,  handler_io },
+        { "/she/relay/*",            HTTP_POST, handler_relay },
         { "/she/system/info",        HTTP_GET,  handler_system_info },
         { "/she/system/sync-time",   HTTP_POST, handler_system_sync_time },
         { "/she/system/restart",     HTTP_POST, handler_system_restart },

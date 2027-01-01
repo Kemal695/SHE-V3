@@ -142,9 +142,10 @@ void she_ch_set_cmd(she_ch_state_t *ch, bool on)
     if (!ch) return;
     ch->cmd = on;
     if (!ch->has_obs) ch->reported = on;
-    /* A new command restarts the settle window; the caller samples the
-     * feedback after 300 ms and the mismatch timer runs from there. */
-    ch->mismatch    = ch->has_obs && (ch->cmd != ch->obs);
+    /* A new command restarts the settle/mismatch window; FW-SW-04 is only
+     * raised after 2 s of persistent cmd != obs (she_ch_tick), never on the
+     * command itself (she_ch_init's comment states the same contract). */
+    ch->mismatch    = false;
     ch->mismatch_ms = 0u;
 }
 

@@ -406,3 +406,24 @@ for m in auth/she_auth.c settings/she_settings.c; do
          END { printf "  %s: max frame %d B (ceiling 1500)\n", s, max; exit bad }' \
         "${stem}.su" || exit 1
 done
+
+echo "== 10. Step 5g / M5: single relay write path + 10 ms input scan battery =="
+# io/she_out.c is pure C behind an I/O vtable — the same source compiled into
+# the ESP-IDF image — so the battery drives the REAL she_out_apply(), the
+# interlock/delay/restore replay, the bypass_feedback truth and the 10 ms
+# switch-mode resolution. §10f asserts one test per writer (all 11 sources)
+# with identical outcomes. Two ABI passes, then the §8c stack-frame ceiling.
+gcc -O1 -std=gnu17 -Wall -Wextra -Werror -I"$FW" -I"$HERE" \
+    -o test_switch_runtime "$HERE/test_switch_runtime.c" \
+    "$FW"/io/she_out.c "$FW"/switch_state.c
+./test_switch_runtime
+gcc -O2 -std=gnu17 -Wall -Wextra -Werror -funsigned-char -I"$FW" -I"$HERE" \
+    -o test_switch_runtime_u8 "$HERE/test_switch_runtime.c" \
+    "$FW"/io/she_out.c "$FW"/switch_state.c
+./test_switch_runtime_u8
+gcc -O2 -std=gnu17 -I"$FW" -fstack-usage \
+    -c "$FW"/io/she_out.c -o she_out_frames.o
+awk '$2+0 > 1500 { print "FAIL: " $1 " frame " $2 " B exceeds the 1500 B ceiling"; bad=1 }
+     $2+0 > max { max = $2+0 }
+     END { printf "  io/she_out.c: max frame %d B (ceiling 1500)\n", max; exit bad }' \
+    she_out_frames.su || exit 1
