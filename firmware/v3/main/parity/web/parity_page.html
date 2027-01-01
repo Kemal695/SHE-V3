@@ -477,15 +477,23 @@ function renderHome(){const p=BOARD.profile;
  const io=$("#io-strip");io.innerHTML="";
  [["Relays",p.relays],["Switch inputs",p.switch_inputs],["Feedback lines",p.feedback_lines],["Sensors",Object.values(p.sensors||{}).filter(Boolean).length],["RF",BOARD.caps&&BOARD.caps.rf?"yes":"—"],["IR",BOARD.caps&&BOARD.caps.ir?"yes":"—"],["RS485",BOARD.caps&&BOARD.caps.rs485?"yes":"—"]].forEach(([k,v])=>{const b=document.createElement("span");b.className="badge";b.innerHTML=k+" <b>"+v+"</b>";io.append(b);});
 }
+/* Optimistic press acknowledgment: AC-feedback light channels report the
+ * LAMP's truth, so with no lamp wired (or a dead ACIN line) the tile would
+ * never visibly move even though the command was accepted. Flip the tile
+ * immediately and let the next poll (after the ACK window) correct it. */
+const ACK={};
+function ackVal(i){const a=ACK[i];return a&&a.until>Date.now()?a.v:null;}
 function renderRelayStrip(el,compact){el.innerHTML="";const n=BOARD.profile.relays;
  const outs=(SET.outputs&&SET.outputs.channels)||[];
- for(let i=0;i<n;i++){const on=IO.relays&&IO.relays[i];const pend=on!==undefined&&IO.cmds&&IO.cmds[i]!==undefined&&IO.cmds[i]!==on;
+ for(let i=0;i<n;i++){let on=IO.relays&&IO.relays[i];const av=ackVal(i);if(av!==null)on=av;
+  const pend=on!==undefined&&IO.cmds&&IO.cmds[i]!==undefined&&IO.cmds[i]!==on;
   const t=document.createElement("div");t.className="tile"+(on?" on":"")+(pend?" pend":"");t.dataset.ch=i;
   t.title=pend?"command and feedback disagree — check the lamp / ACIN wiring":"";
   const o=outs[i]||{};let tag="";if(o.delay_s>0)tag="D";if(o.interlock>0)tag=(tag?tag+" ":"")+"L"+o.interlock;
   t.innerHTML="<b>"+i+"</b>"+(compact?"":"<small>"+esc(BOARD.config.channels[i]?BOARD.config.channels[i].role:"")+"</small>")+(tag?"<span class='tag'>"+tag+"</span>":"");
   t.onclick=()=>toggleRelay(i);el.append(t);}}
-async function toggleRelay(ch){try{const j=await api("/she/relay/"+ch,{method:"POST",body:JSON.stringify({on:"toggle"})}).then(r=>r.json());if(j.ok){IO.relays=j.relays;if(j.cmd)IO.cmds=j.cmd;renderRelayStrip($("#h-relays"),true);renderRelayStrip($("#m-relays"),false);updateCounts();}else toast((j.error||"error")+": "+(j.reason||""),"err");}catch(e){}}
+async function toggleRelay(ch){try{ACK[ch]={v:!(IO.relays&&IO.relays[ch]),until:Date.now()+1500};renderRelayStrip($("#h-relays"),true);renderRelayStrip($("#m-relays"),false);updateCounts();
+ const j=await api("/she/relay/"+ch,{method:"POST",body:JSON.stringify({on:"toggle"})}).then(r=>r.json());if(j.ok){IO.relays=j.relays;if(j.cmd)IO.cmds=j.cmd;renderRelayStrip($("#h-relays"),true);renderRelayStrip($("#m-relays"),false);updateCounts();}else{delete ACK[ch];toast((j.error||"error")+": "+(j.reason||""),"err");}}catch(e){delete ACK[ch];}}
 function renderInputsMonitor(){const el=$("#m-inputs");el.innerHTML="";const n=BOARD.profile.switch_inputs;
  for(let i=0;i<n;i++){const t=document.createElement("div");t.className="tile"+((IO.inputs&&IO.inputs[i])?" act":"");t.dataset.in=i;
   t.innerHTML="<b>"+i+"</b><small>input</small>";el.append(t);}}
@@ -506,7 +514,7 @@ function renderMonitor(){renderRelayStrip($("#m-relays"),false);renderInputsMoni
  if(BOARD.caps&&BOARD.caps.rf)$("#m-rf").innerHTML=IO.rf_last?"<span class='badge fb'>last code "+esc(IO.rf_last.code)+" ("+esc(IO.rf_last.protocol)+")</span>":"<span class='note'>No RF code received yet.</span>";
  if(BOARD.caps&&BOARD.caps.ir)$("#m-ir").innerHTML=IO.ir_last?"<span class='badge fb'>last code "+esc(IO.ir_last.code)+" ("+esc(IO.ir_last.protocol)+")</span>":"<span class='note'>No IR code received yet.</span>";
 }
-async function poll(){try{IO=await jget("/she/io");renderRelayStrip($("#h-relays"),true);renderRelayStrip($("#m-relays"),false);renderInputsMonitor();renderSensorStrip($("#h-sensors"));renderSensorStrip($("#m-sensors"));updateCounts();}catch(e){}}
+async function poll(){try{for(const k in ACK)if(ACK[k].until<Date.now())delete ACK[k];IO=await jget("/she/io");renderRelayStrip($("#h-relays"),true);renderRelayStrip($("#m-relays"),false);renderInputsMonitor();renderSensorStrip($("#h-sensors"));renderSensorStrip($("#m-sensors"));updateCounts();}catch(e){}}
 function schedulePoll(ms){clearTimeout(pollTimer);pollTimer=setTimeout(async()=>{await poll();schedulePoll(pollFast?1000:5000);},ms);}
 
 /* ---------- functions (func_cfg_v1, Apply bar) ---------- */
