@@ -74,6 +74,15 @@ void relay_profile_sync(uint8_t channel, bool on);
  * per-chip lock as relay writes. M2 (thermocouple driver) is the consumer. */
 esp_err_t relay_profile_write_bits(uint8_t chip, uint16_t mask, bool on);
 
+/* Step 5g: read every present input expander declared by the profile's
+ * in_chips[] (one I2C transaction per chip) and flatten its line_mask bits
+ * into `lines[]` in chip/bit order, up to max_lines. PCF8574 inputs are
+ * active-low, so true means ASSERTED (cleared bit). A missing chip leaves its
+ * lines false and returns the first error — a degraded input bus never stops
+ * the scan task or the outputs. */
+esp_err_t relay_profile_poll_inputs(const she_board_desc_t *b,
+                                    bool *lines, uint8_t max_lines);
+
 #ifdef __cplusplus
 }
 #endif

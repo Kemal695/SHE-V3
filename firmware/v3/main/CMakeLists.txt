@@ -116,7 +116,13 @@ if(CONFIG_SHE_UNIVERSAL_IMAGE)
         # crypto; the target backends switch in via the defines below.
         "auth/she_auth.c"
         "settings/she_settings.c"
-        "parity/she_parity.c")
+        "parity/she_parity.c"
+        # Step 5g / M5 (design §4.4/§4.10): the single relay write path and the
+        # 10 ms she_input_scan task. she_out.c is pure C behind an I/O vtable
+        # (run.sh §10 compiles the same source); she_out_target.c binds it to
+        # the profile relay/input layer and starts the scan task at Step 5j.
+        "io/she_out.c"
+        "io/she_out_target.c")
     target_compile_definitions(${COMPONENT_LIB} PRIVATE
         SHE_CFG_TARGET_NVS SHE_AUTH_TARGET_NVS SHE_SETTINGS_TARGET_NVS)
     # The embedded configuration page (§5.7: "one embedded configuration page,

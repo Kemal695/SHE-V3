@@ -477,3 +477,36 @@ esp_err_t relay_profile_write_bits(uint8_t chip, uint16_t mask, bool on)
     xSemaphoreGive(rc->lock);
     return err;
 }
+
+esp_err_t relay_profile_poll_inputs(const she_board_desc_t *b,
+                                    bool *lines, uint8_t max_lines)
+{
+    if (!b || !lines || !b->in_chips) return ESP_ERR_INVALID_ARG;
+    uint8_t line = 0;
+    esp_err_t first_err = ESP_OK;
+    for (uint8_t c = 0; c < b->in_chip_n && c < SHE_MAX_IN_CHIPS; c++) {
+        const she_in_chip_t *ic = &b->in_chips[c];
+        uint8_t bits = ic->bits ? ic->bits : 8u;
+        uint8_t buf[2] = { 0, 0 };
+        size_t n = (bits == 16) ? 2 : 1;
+        esp_err_t err = i2c_master_read_from_device((i2c_port_t)ic->bus, ic->addr,
+                                                    buf, n,
+                                                    pdMS_TO_TICKS(RP_I2C_TIMEOUT_MS));
+        if (err != ESP_OK) {
+            if (first_err == ESP_OK) first_err = err;
+            for (uint8_t p = 0; p < bits && line < max_lines; p++)
+                if (ic->line_mask & (1u << p)) lines[line++] = false;
+            continue;
+        }
+        uint16_t raw = (bits == 16) ? (uint16_t)(buf[0] | ((uint16_t)buf[1] << 8))
+                                    : (uint16_t)buf[0];
+        for (uint8_t p = 0; p < bits && line < max_lines; p++) {
+            if (!(ic->line_mask & (1u << p))) continue;
+            /* PCF8574 / PCF8575 inputs are active-low: a cleared bit means
+             * the contact is asserted. Polarity inversion beyond this
+             * electrical normalization belongs to cfg.inverted in the core. */
+            lines[line++] = (raw & (1u << p)) == 0;
+        }
+    }
+    return first_err;
+}
