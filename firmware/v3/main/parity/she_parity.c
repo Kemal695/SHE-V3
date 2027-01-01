@@ -612,6 +612,9 @@ static esp_err_t handler_system_info(httpd_req_t *req)
     cJSON_AddStringToObject(r, "fw", CONFIG_SHE_FIRMWARE_VERSION);
     cJSON_AddNumberToObject(r, "uptime_s", (double)(esp_timer_get_time() / 1000000ULL));
     cJSON_AddNumberToObject(r, "heap_free", (double)heap_caps_get_free_size(MALLOC_CAP_8BIT));
+    cJSON_AddNumberToObject(r, "heap_min", (double)esp_get_minimum_free_heap_size());
+    cJSON_AddNumberToObject(r, "heap_largest",
+                            (double)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
     cJSON_AddNumberToObject(r, "time", (double)time_keeper_epoch_ms() / 1000.0);
     cJSON_AddStringToObject(r, "time_src", src);
     /* The address the client actually reached us on (no netif guesswork). */
