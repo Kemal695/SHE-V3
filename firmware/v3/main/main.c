@@ -35,6 +35,7 @@
 #include "relay_profile.h"   /* ADR-018 v1.4: profile-driven relay layer */
 #include "board/she_board.h"    /* board profile table + resolver + exact-set probe */
 #include "config/she_config.h" /* §5.7 function config: Step 5h load + probe note */
+#include "parity/she_parity.h" /* KinCony-parity M4: Step 5i boot glue + HTTP routes */
 #include "feedback_monitor.h"
 #include "input_monitor.h"
 #include "sensors.h"        /* DHT22/AM2302 + MQ-135 + soil moisture (SHE-R24) */
@@ -884,6 +885,19 @@ void app_main(void) {
         if (cr->used_defaults) {
             ESP_LOGW(TAG, "Step 5h: no valid snapshot — profile defaults applied");
         }
+    }
+#endif
+
+#if CONFIG_SHE_UNIVERSAL_IMAGE
+    /* Step 5i (KinCony-parity M4): load the credential store and the eight
+     * settings stores BEFORE provisioning or the HTTPS server exists, so no
+     * route can race an unloaded store. The capability handoff is built from
+     * the resolved descriptor and the Step 3a probe (rtc = profile ∧ probe);
+     * degradations are logged loudly, never silently. */
+    {
+        time_keeper_status_t tk_par;
+        time_keeper_get_status(&tk_par);
+        she_parity_boot(s_board, tk_par.rtc_present);
     }
 #endif
 

@@ -10,10 +10,12 @@
 #include "relay_driver.h"     /* relay_set() / relay_save_state() for the offline control path */
 #include "input_monitor.h"    /* V3.4 H10: absolute light set over the 2-way wall switch (SHE-R24) */
 #include "nvs_keys.h"
+#include "parity/she_parity.h"   /* M4 login/session + settings stores HTTP routes */
 #if CONFIG_SHE_UNIVERSAL_IMAGE
 #include "board/she_board.h"
 #include "relay_profile.h"
 #include "config/she_config.h"
+#include "settings/she_settings.h"  /* /she/board top-level net from she_net store */
 /* Defined in main.c: the boot refusal reason shown on /she/info. */
 extern const char *she_boot_refusal_reason(void);
 /* The embedded §5.7 configuration page (main/config/web/
@@ -141,6 +143,12 @@ static uint32_t req_src_ip(httpd_req_t *req) {
     return sockaddr_key(&saddr);
 }
 
+/* Shared by the M4 parity handlers (local_ctrl.h). */
+uint32_t local_ctrl_req_src_ip(httpd_req_t *req) { return req_src_ip(req); }
+bool local_ctrl_verify_pop(const char *provided, size_t provided_len) {
+    return verify_pop(provided, provided_len);
+}
+
 static bool auth_gate(httpd_req_t *req) {
     uint32_t ip = req_src_ip(req);
     uint32_t now = (uint32_t)(esp_timer_get_time() / 1000000ULL);
@@ -162,6 +170,10 @@ static bool auth_gate(httpd_req_t *req) {
         httpd_req_get_hdr_value_str(req, "X-SHE-PoP", pop_header, sizeof(pop_header));
     }
     if (!verify_pop(pop_header, strlen(pop_header))) {
+        /* §4.10: auth_gate accepts either a valid PoP machine credential or a
+         * valid she_session cookie. No PoP backoff penalty when a session
+         * cookie is present (the PoP header simply was not sent). */
+        if (she_parity_auth_ok(req)) return true;
         auth_backoff_fail(ip, now);
         httpd_resp_set_status(req, "401 Unauthorized");
         httpd_resp_set_type(req, "application/json");
@@ -914,6 +926,10 @@ static esp_err_t handler_board(httpd_req_t *req)
     cJSON_AddItemToObject(prof, "sensors", scaps);
     cJSON_AddItemToObject(root, "profile", prof);
 
+    /* KinCony-parity caps (design §4.1): capability-driven page tabs;
+     * rtc = profile bit ∧ boot probe, so a missing DS3231 is never advertised. */
+    she_parity_add_caps(root, b);
+
     /* Boot probe outcome (main.c Step 3a note) */
     cJSON *probe = cJSON_CreateObject();
     cJSON_AddBoolToObject(probe, "exact", she_config_probe_was_exact());
@@ -1022,6 +1038,41 @@ static esp_err_t handler_board(httpd_req_t *req)
         cJSON_AddItemToObject(root, "feedback_lines", fbs);
     }
     cJSON_AddItemToObject(root, "config", jc);
+
+    /* KinCony-parity §5 /she/board additions (fw, uptime_s, net) used by the
+     * parity page's HOME/NETWORK cards; the existing keys above stay intact
+     * so the M3 config page is unaffected. */
+    cJSON_AddStringToObject(root, "fw", CONFIG_SHE_FIRMWARE_VERSION);
+    cJSON_AddNumberToObject(root, "uptime_s",
+                            (double)(esp_timer_get_time() / 1000000ULL));
+    cJSON *bnet = cJSON_CreateObject();
+    const she_settings_t *parity_set = she_settings_get();
+    const char *mode = "ap", *ssid = "", *ap_ssid = "";
+    bool eth_linked = false;
+    if (parity_set) {
+        mode = parity_set->net_mode == SHE_NET_ETH_FIRST ? "eth_first"
+             : parity_set->net_mode == SHE_NET_STA ? "sta" : "ap";
+        ssid = parity_set->net_ssid;
+        ap_ssid = parity_set->net_ap_ssid;
+        eth_linked = parity_set->net_static_en;
+    }
+    cJSON_AddStringToObject(bnet, "mode", mode);
+    cJSON_AddStringToObject(bnet, "ssid", ssid);
+    cJSON_AddStringToObject(bnet, "ap_ssid", ap_ssid);
+    cJSON_AddBoolToObject(bnet, "link", true);
+    cJSON_AddBoolToObject(bnet, "eth_linked", eth_linked);
+    char bnet_ip[40] = "";
+    int bfd = httpd_req_to_sockfd(req);
+    if (bfd >= 0) {
+        struct sockaddr_storage bs;
+        socklen_t bl = sizeof(bs);
+        if (getsockname(bfd, (struct sockaddr *)&bs, &bl) == 0 &&
+            bs.ss_family == AF_INET)
+            inet_ntop(AF_INET, &((const struct sockaddr_in *)&bs)->sin_addr,
+                      bnet_ip, sizeof(bnet_ip));
+    }
+    cJSON_AddStringToObject(bnet, "ip", bnet_ip);
+    cJSON_AddItemToObject(root, "net", bnet);
     return diag_send_json(req, "200 OK", root);
 }
 
@@ -1204,6 +1255,15 @@ static esp_err_t register_uris(httpd_handle_t server) {
     /* Kit: schedules / scenes / rules / clock over the same PoP-protected
      * server. The mobile app already calls /she/schedule* — see
      * LocalControlService.listSchedules(). */
+    /* KinCony-parity M4 routes (§4.2/§4.3/§4.9/§4.10): login/session,
+     * settings stores + bundle export/import, system actions. Loud if any
+     * route fails to register — the parity page's controls would 404. */
+    esp_err_t par_err = she_parity_register_uris(server);
+    if (par_err != ESP_OK) {
+        ESP_LOGE(TAG, "M4 parity route registration failed: %s — login and "
+                      "settings endpoints will 404", esp_err_to_name(par_err));
+    }
+
     esp_err_t ext_err = local_ext_register(server);
     if (ext_err != ESP_OK) {
         /* V3.4 review H8 — loud, not quiet: a missing kit route means the

@@ -115,7 +115,8 @@ if(CONFIG_SHE_UNIVERSAL_IMAGE)
         # section 9 compiles the same sources with a fake store + reference
         # crypto; the target backends switch in via the defines below.
         "auth/she_auth.c"
-        "settings/she_settings.c")
+        "settings/she_settings.c"
+        "parity/she_parity.c")
     target_compile_definitions(${COMPONENT_LIB} PRIVATE
         SHE_CFG_TARGET_NVS SHE_AUTH_TARGET_NVS SHE_SETTINGS_TARGET_NVS)
     # The embedded configuration page (§5.7: "one embedded configuration page,
@@ -135,6 +136,19 @@ if(CONFIG_SHE_UNIVERSAL_IMAGE)
     add_dependencies(${COMPONENT_LIB} she_config_page_gz)
     target_add_binary_data(${COMPONENT_LIB}
         "${CMAKE_CURRENT_BINARY_DIR}/she_config_page.html.gz" BINARY)
+    # KinCony-parity M4 page (approved SHE-ui-v3-kincony-full-preview.html with
+    # the simulator harness stripped and cookie auth): same gzip pipeline,
+    # ~20 KB of flash. Served by GET / and /she/ui (public login screen).
+    add_custom_command(
+        OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/parity_page.html.gz
+        COMMAND gzip -9 -n -c
+                ${CMAKE_CURRENT_SOURCE_DIR}/parity/web/parity_page.html
+                > ${CMAKE_CURRENT_BINARY_DIR}/parity_page.html.gz)
+    add_custom_target(parity_page_gz
+        DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/parity_page.html.gz)
+    add_dependencies(${COMPONENT_LIB} parity_page_gz)
+    target_add_binary_data(${COMPONENT_LIB}
+        "${CMAKE_CURRENT_BINARY_DIR}/parity_page.html.gz" BINARY)
 endif()
 #
 # When it is absent, local_ctrl.c falls back to its `__has_include("mdns.h")`
