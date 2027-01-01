@@ -84,6 +84,25 @@ extern "C" {
 #define SHE_NVS_KEY_FUNC_LKG       "she_func_lkg"
 #define SHE_NVS_KEY_SW_LKG         "she_sw_lkg"
 
+/* KinCony-parity M4 stores (SHE-V3-KINCONY-PARITY-DESIGN §4.3): eight
+ * versioned JSON blobs in the she_nvs namespace beside she_func/she_sw,
+ * validated against the resolved profile before anything is applied.
+ * Credentials live in their OWN namespace, she_auth (§4.2), and are never
+ * part of any settings bundle or export. Wiped by factory reset like
+ * every other she_nvs key. */
+#define SHE_NVS_NS_AUTH            "she_auth"
+#define SHE_NVS_KEY_SYS            "she_sys"
+#define SHE_NVS_KEY_NET            "she_net"
+#define SHE_NVS_KEY_PROTO          "she_proto"
+#define SHE_NVS_KEY_OUT            "she_outputs"
+#define SHE_NVS_KEY_SENS           "she_sensors"
+#define SHE_NVS_KEY_RF             "she_rf"
+#define SHE_NVS_KEY_IR             "she_ir"
+/* Distinct name: SHE_NVS_KEY_RULES above is the legacy binary she_rule_t[]
+ * blob ("rules") used by local_rules.c; the parity rules store is a JSON
+ * string under "she_rules" and must never alias that macro. */
+#define SHE_NVS_KEY_ST_RULES       "she_rules"
+
 /* ---- NVS encryption keys partition (nvs.keys) ---- */
 #define SHE_NVS_KEYS_PARTITION      "nvs.keys"
 
