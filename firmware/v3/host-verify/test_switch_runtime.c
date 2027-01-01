@@ -36,6 +36,9 @@ typedef struct {
     uint8_t  last_ch;
     bool     last_on;
     bool     fail_write;
+    uint32_t change_calls;
+    uint8_t  last_change_ch;
+    bool     last_change_on;
 } fake_hw_t;
 
 static fake_hw_t HW;
@@ -80,7 +83,11 @@ static void fake_save(void *ctx, uint32_t mask)
 
 static void fake_on_change(void *ctx, uint8_t ch, she_out_source_t src)
 {
-    (void)ctx; (void)ch; (void)src;
+    fake_hw_t *h = (fake_hw_t *)ctx;
+    (void)src;
+    h->change_calls++;
+    h->last_change_ch = ch;
+    h->last_change_on = h->relays & (1u << ch) ? true : false;
 }
 
 static she_out_io_t fake_io(void)
@@ -306,6 +313,65 @@ int main(void)
     SHE_TEST_ASSERT_INT_EQ(she_out_apply(&O, 0, true, SHE_OUT_SRC_APP), SHE_OUT_IO_ERR);
     HW.fail_write = false;
     SHE_TEST_ASSERT_INT_EQ(she_out_apply(&O, 0, true, SHE_OUT_SRC_APP), SHE_OUT_OK);
+
+    /* §10j — M6 writer convergence helpers: she_out_cmd, she_out_adopt_cmd,
+     * she_out_poll_channel. adopt_cmd = external writer (AC-feedback absolute
+     * lamp write) adopting its state WITHOUT a hardware write but WITH the
+     * on_change param-mirror hook and a persisted mask. */
+    printf("== 10j. adopt_cmd / poll_channel / cmd ==\n");
+    reset_all();
+    SHE_TEST_ASSERT(!she_out_cmd(&O, 0));
+
+    /* adopt_cmd on a plain channel: cmd + audit + hook + save, NO hw write.
+     * Model the real adopt flow first: the external writer (absolute lamp
+     * primitive) pulsed the relay itself, so the fake shadow already holds
+     * the new state before she_out adopts it. */
+    uint32_t w0 = HW.writes;
+    uint32_t cc0 = HW.change_calls;
+    HW.relays |= 0x01u;                    /* external pulse */
+    she_out_adopt_cmd(&O, 0, true, SHE_OUT_SRC_MQTT);
+    SHE_TEST_ASSERT(she_out_cmd(&O, 0));
+    SHE_TEST_ASSERT_INT_EQ(O.last_source[0], SHE_OUT_SRC_MQTT);
+    SHE_TEST_ASSERT_INT_EQ(HW.relays, 0x01u);         /* only the external pulse */
+    SHE_TEST_ASSERT_INT_EQ(HW.writes, w0);
+    SHE_TEST_ASSERT_INT_EQ(HW.change_calls, cc0 + 1); /* param mirror fired */
+    SHE_TEST_ASSERT_INT_EQ(HW.last_change_ch, 0u);
+    SHE_TEST_ASSERT(HW.last_change_on);
+    SHE_TEST_ASSERT_INT_EQ(HW.saved_mask, 0x01u);     /* persisted */
+
+    /* reported for a no-feedback channel follows cmd after adoption. */
+    SHE_TEST_ASSERT(she_out_relay(&O, 0));
+
+    /* adopt_cmd refuses bypass channels silently. */
+    F_CFG.in[3].mode = SHE_SW_BYPASS;
+    F_CFG.in[3].target = 3;
+    she_out_io_t io2 = fake_io();
+    she_out_init(&O, &F_BOARD, &F_CFG, &F_ST, &io2);
+    w0 = HW.writes;
+    cc0 = HW.change_calls;
+    she_out_adopt_cmd(&O, 3, true, SHE_OUT_SRC_MQTT);
+    SHE_TEST_ASSERT(!she_out_cmd(&O, 3));
+    SHE_TEST_ASSERT_INT_EQ(HW.writes, w0);
+    SHE_TEST_ASSERT_INT_EQ(HW.change_calls, cc0);
+
+    /* poll_channel: fresh observation of ch3's feedback line (line 3). */
+    reset_all();
+    SHE_TEST_ASSERT(O.ch[3].has_obs);
+    HW.lines[3] = true;
+    she_out_poll_channel(&O, 3);
+    SHE_TEST_ASSERT(she_out_relay(&O, 3));   /* obs true immediately */
+    she_out_poll_channel(&O, 3);
+    SHE_TEST_ASSERT(she_out_relay(&O, 3));
+    HW.lines[3] = false;
+    she_out_poll_channel(&O, 3);
+    SHE_TEST_ASSERT(!she_out_relay(&O, 3));
+    /* channels without feedback: poll is a no-op (cmd unchanged). */
+    she_out_adopt_cmd(&O, 1, true, SHE_OUT_SRC_APP);
+    she_out_poll_channel(&O, 1);
+    SHE_TEST_ASSERT(she_out_relay(&O, 1));   /* no obs line -> stays at cmd */
+    /* out-of-range: harmless */
+    she_out_poll_channel(&O, 99);
+    she_out_adopt_cmd(&O, 99, true, SHE_OUT_SRC_APP);
 
     return she_test_report();
 }

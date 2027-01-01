@@ -46,6 +46,13 @@ esp_err_t local_ctrl_start(she_node_t *node);
 bool local_ctrl_verify_pop(const char *provided, size_t provided_len);
 uint32_t local_ctrl_req_src_ip(httpd_req_t *req);
 
+/* M6 writer convergence: mirror a relay-channel change into the device param
+ * store (last_value + dirty) so /she/info, /she/ctrl reads and the cloud
+ * shadow reflect the relays no matter WHO wrote them — web page, mobile app,
+ * wall switch, auto-off delay, interlock or MQTT. Registered as the
+ * she_out_target change callback by local_ctrl_start(). */
+void local_ctrl_param_notify(uint8_t ch, bool on, uint8_t src);
+
 #ifdef __cplusplus
 }
 #endif

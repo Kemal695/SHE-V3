@@ -119,6 +119,7 @@ border-radius:6px;color:var(--mut);cursor:pointer;background:var(--panel2);paddi
 .tile.on b{color:var(--ok)}
 .tile.act{background:#0e1a26;border-color:var(--acc2)}
 .tile.act b{color:var(--acc)}
+.tile.pend{outline:2px dashed #c99700;outline-offset:-2px}
 .tile .tag{position:absolute;top:4px;right:5px;font-size:9px;color:var(--warn)}
 .sens{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .sens .sc{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
@@ -427,7 +428,7 @@ $("#l-pass").addEventListener("keydown",e=>{if(e.key==="Enter")login()});
 async function login(){try{
  const r=await api("/she/login",{method:"POST",body:JSON.stringify({user:$("#l-user").value.trim(),pass:$("#l-pass").value})});
  if(!r.ok){const j=await r.json().catch(()=>({}));
-  toast(j.error==="FW-AU-02"?"Locked — retry in "+(j.retry_after||"?")+" s (FW-07)":"Wrong username or password (FW-AU-01)","err");return;}
+  toast(j.error==="FW-AU-02"?"Locked — retry in "+(j.retry_after||"?")+" s (FW-07)":j.error==="FW-AU-06"?"Session limit reached — wait ~30 min for old sessions to expire, or power-cycle the board (FW-AU-06)":"Wrong username or password (FW-AU-01)","err");return;}
  $("#l-pass").value="";
  $("#login").hidden=true;
  if(j.must_change){pendingPw=true;$("#m-pw").classList.add("on");setTimeout(()=>$("#fpw-cur").focus(),50);}
@@ -478,11 +479,13 @@ function renderHome(){const p=BOARD.profile;
 }
 function renderRelayStrip(el,compact){el.innerHTML="";const n=BOARD.profile.relays;
  const outs=(SET.outputs&&SET.outputs.channels)||[];
- for(let i=0;i<n;i++){const t=document.createElement("div");t.className="tile"+((IO.relays&&IO.relays[i])?" on":"");t.dataset.ch=i;
+ for(let i=0;i<n;i++){const on=IO.relays&&IO.relays[i];const pend=on!==undefined&&IO.cmds&&IO.cmds[i]!==undefined&&IO.cmds[i]!==on;
+  const t=document.createElement("div");t.className="tile"+(on?" on":"")+(pend?" pend":"");t.dataset.ch=i;
+  t.title=pend?"command and feedback disagree — check the lamp / ACIN wiring":"";
   const o=outs[i]||{};let tag="";if(o.delay_s>0)tag="D";if(o.interlock>0)tag=(tag?tag+" ":"")+"L"+o.interlock;
   t.innerHTML="<b>"+i+"</b>"+(compact?"":"<small>"+esc(BOARD.config.channels[i]?BOARD.config.channels[i].role:"")+"</small>")+(tag?"<span class='tag'>"+tag+"</span>":"");
   t.onclick=()=>toggleRelay(i);el.append(t);}}
-async function toggleRelay(ch){try{const j=await api("/she/relay/"+ch,{method:"POST",body:JSON.stringify({on:"toggle"})}).then(r=>r.json());if(j.ok){IO.relays=j.relays;renderRelayStrip($("#h-relays"),true);renderRelayStrip($("#m-relays"),false);updateCounts();}else toast((j.error||"error")+": "+(j.reason||""),"err");}catch(e){}}
+async function toggleRelay(ch){try{const j=await api("/she/relay/"+ch,{method:"POST",body:JSON.stringify({on:"toggle"})}).then(r=>r.json());if(j.ok){IO.relays=j.relays;if(j.cmd)IO.cmds=j.cmd;renderRelayStrip($("#h-relays"),true);renderRelayStrip($("#m-relays"),false);updateCounts();}else toast((j.error||"error")+": "+(j.reason||""),"err");}catch(e){}}
 function renderInputsMonitor(){const el=$("#m-inputs");el.innerHTML="";const n=BOARD.profile.switch_inputs;
  for(let i=0;i<n;i++){const t=document.createElement("div");t.className="tile"+((IO.inputs&&IO.inputs[i])?" act":"");t.dataset.in=i;
   t.innerHTML="<b>"+i+"</b><small>input</small>";el.append(t);}}

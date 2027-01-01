@@ -35,6 +35,17 @@ static bool      S_RUNNING;
 static bool      S_LINES[SHE_OUT_IN_MAX];
 static const she_board_desc_t *S_BOARD;
 
+/* Writer-convergence hook (M6): every she_out_apply/adopt_cmd fires this so
+ * the device param store (local_ctrl's g_node) mirrors the change — web page,
+ * mobile app, wall switches, delays and interlock all stay in step. */
+static void (*S_CHANGE_CB)(uint8_t ch, bool on, she_out_source_t src);
+
+void she_out_target_set_change_cb(void (*cb)(uint8_t ch, bool on,
+                                             she_out_source_t src))
+{
+    S_CHANGE_CB = cb;
+}
+
 static int64_t target_now_ms(void *ctx)
 {
     (void)ctx;
@@ -75,6 +86,15 @@ static void target_save_state(void *ctx, uint32_t mask)
     relay_save_state();
 }
 
+static void target_on_change(void *ctx, uint8_t ch, she_out_source_t src)
+{
+    (void)ctx;
+    /* The profile shadow is already aligned with cmd at this point (write_one
+     * ran io.write_relay first; adopt_cmd callers pass the post-write shadow),
+     * so relay_get() is the state to mirror into the param store. */
+    if (S_CHANGE_CB) S_CHANGE_CB(ch, relay_get(ch), src);
+}
+
 static uint32_t read_saved_mask(void)
 {
     nvs_handle_t h;
@@ -110,6 +130,7 @@ void she_out_target_boot(const she_board_desc_t *board)
         .read_input  = target_read_input,
         .now_ms      = target_now_ms,
         .sync_obs    = target_sync_obs,
+        .on_change   = target_on_change,
         .save_state  = target_save_state,
         .ctx         = NULL,
     };
