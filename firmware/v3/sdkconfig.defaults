@@ -145,13 +145,24 @@ CONFIG_LWIP_MAX_SOCKETS=12
 # HTTPS server accept path: with CONFIG_MBEDTLS_DYNAMIC_BUFFER=y each TLS session
 # allocates ~IN_CONTENT_LEN+332 RX and ~OUT_CONTENT_LEN+332 TX dynamically, and
 # 4 KB x2 per handshake fragmented the ~37 KB heap shared with MQTT mTLS.
-# 2048 halves those per-session allocations (~2.4 KB each) and still fits the
-# largest real record: the MQTT broker's 3-cert chain is 2284 B PEM ~ 1.7 KB DER.
-# mbedtls still splits outbound records (e.g. the 7.6 KB config publish) across
-# multiple TLS records at OUT_CONTENT_LEN. Combined with 2 s httpd recv/send
-# timeouts and max_open_sockets=2 in local_ctrl.c, this removes both the
-# handshake stall and the contiguous-block cliff.
-CONFIG_MBEDTLS_SSL_IN_CONTENT_LEN=2048
+# 2048 halves those per-session allocations (~2.4 KB each) and fits the MQTT
+# broker's 3-cert chain (2284 B PEM ~ 1.7 KB DER). mbedtls still splits outbound
+# records (e.g. the 7.6 KB config publish) across multiple TLS records at
+# OUT_CONTENT_LEN.
+#
+# BUT 2048 IN is too small for the LOCAL HTTPS server's inbound POST body:
+# mbedtls_ssl_read_record() rejects a TLS record whose plaintext exceeds
+# MBEDTLS_SSL_IN_CONTENT_LEN with MBEDTLS_ERR_SSL_INVALID_RECORD, which closes
+# the connection before httpd ever sees the body. On 2027-01-02 the bench proved
+# a hard cliff at ~2048 B: POST /she/config/import bodies up to 2042 B returned
+# a clean 422, while 2092 B (and the real 2524 B config export, bound 4800 B)
+# died with RemoteDisconnected — "cannot change and save the config". A single
+# TLS record can carry the whole HTTP body, so IN must cover SHE_CFG_FILE_JSON_MAX
+# (4800 B) plus headroom. 5120 does, keeps the per-session dynamic RX allocation
+# at ~5.5 KB (well under the ~22 KB largest free block), and the actual stall
+# fix remains the 2 s httpd recv/send timeouts + max_open_sockets=2/backlog=2
+# in local_ctrl.c (bounding queued stalled handshakes), NOT shrinking IN to 2048.
+CONFIG_MBEDTLS_SSL_IN_CONTENT_LEN=5120
 CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN=2048
 
 # OTA opens a third TLS session (MQTT mTLS + local HTTPS already hold two) on
