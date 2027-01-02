@@ -262,13 +262,27 @@ static esp_err_t handler_info(httpd_req_t *req) {
 }
 
 /* ---- HTTP POST /she/ctrl ---- */
+/* M6 two-way sync: a wall-switch flip (SHE_OUT_SRC_SWITCH) calls on_change
+ * from the 10 ms she_input_scan task. It must reach the phone app within the
+ * §5.5.2 ≤500 ms budget, not wait for the 60 s main-loop publish — but the
+ * scan task must NOT do a TLS publish itself. Record the changed channel(s)
+ * in a bitmask; the main loop picks it up on its 200 ms tick and publishes a
+ * delta params/local for just those channels.
+ *
+ * ⚠ Do NOT reintroduce a dedicated publish task here. The first version ran
+ * mqtt_publish_params_local() on a 2048-byte "params_pub" task; the first
+ * wall-switch flip overflowed that stack and panicked the board
+ * ("***ERROR*** A stack overflow in task params_pub", reboot → MQTT LWT
+ * "offline" → the app could no longer switch the light off). The main task
+ * already runs the 60 s full params/local publish and has the stack for it. */
+static volatile uint32_t s_params_publish_mask = 0;
+
 /* M6 writer convergence: called from she_out's on_change hook (httpd context
  * for web/app/MQTT writes, the she_input_scan task for switch/delay writes).
  * Mirrors the channel's new state into every writable bool param of the bound
  * device so /she/info params, /she/ctrl reads and the cloud shadow match the
  * relays regardless of who wrote them. Simple struct writes — no locking. */
-void local_ctrl_param_notify(uint8_t ch, bool on, uint8_t src) {
-    (void)src;
+void local_ctrl_param_notify(uint8_t ch, bool on, she_out_source_t src) {
     if (!g_node) return;
     for (int i = 0; i < g_node->device_count; i++) {
         node_device_t *dev = &g_node->devices[i];
@@ -283,6 +297,18 @@ void local_ctrl_param_notify(uint8_t ch, bool on, uint8_t src) {
         ESP_LOGD(TAG, "param notify: %s (ch %u) -> %s",
                  dev->name, (unsigned)ch, on ? "ON" : "OFF");
     }
+    /* Only switch/schedule/rule/delay writes need a deferred publish: the
+     * HTTP/MQTT handlers already publish their own response. Skip restore so
+     * the 24-channel boot replay does not queue a publish storm. */
+    if (ch < 32 && src != SHE_OUT_SRC_RESTORE && src != SHE_OUT_SRC_APP &&
+        src != SHE_OUT_SRC_MQTT)
+        s_params_publish_mask |= (1u << ch);
+}
+
+uint32_t local_ctrl_take_params_publish_mask(void) {
+    uint32_t m = s_params_publish_mask;
+    if (m) s_params_publish_mask &= ~m;   /* a bit set meanwhile survives */
+    return m;
 }
 
 static esp_err_t handler_ctrl(httpd_req_t *req) {
@@ -377,7 +403,14 @@ static esp_err_t handler_ctrl(httpd_req_t *req) {
              * now. Profile-driven: input_monitor_ac_feedback_enabled() is true
              * only when the active board has feedback lines. */
             if (input_monitor_ac_feedback_enabled() &&
-                input_monitor_is_light_channel(dev->channel)) {
+                input_monitor_is_light_channel(dev->channel)
+#if CONFIG_SHE_UNIVERSAL_IMAGE
+                /* Channel-level gate: a latching/momentary DI switch makes
+                 * this a Family A direct-relay channel, so the AC absolute
+                 * path must not swallow its OFF command. */
+                && she_out_channel_has_feedback(out, dev->channel)
+#endif
+                ) {
                 err = input_monitor_set_light_absolute(dev->channel, on) ? ESP_OK : ESP_FAIL;
 #if CONFIG_SHE_UNIVERSAL_IMAGE
                 /* M6 writer convergence: the absolute write pulsed the relay

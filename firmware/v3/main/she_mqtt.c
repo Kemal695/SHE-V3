@@ -353,13 +353,21 @@ static void handle_params_remote(const char *data, size_t len) {
                  * below echoes the true state to the cloud. */
                 she_out_t *out = she_out_target_get();
 #if SHE_AC_FEEDBACK
-                /* 2-way wall switch: the relay is a TOGGLE (lamp = wall XOR
-                 * relay), so a blind relay_set() flips the lamp RELATIVE to the
-                 * wall switch — make the write absolute by consulting the
-                 * lamp-side AC feedback, then ADOPT the resulting shadow into
-                 * she_out (mirrors handler_ctrl). */
+                /* 2-way wall switch / Family B: the relay is a TOGGLE (lamp =
+                 * wall XOR relay), so a blind relay_set() flips the lamp
+                 * RELATIVE to the wall switch — make the write absolute by
+                 * consulting the lamp-side AC feedback, then ADOPT the
+                 * resulting shadow into she_out (mirrors handler_ctrl).
+                 *
+                 * Gate on the CHANNEL's feedback wiring, not just the board's:
+                 * bench24 has AC sense lines, but a channel driven by a
+                 * latching/momentary DI switch is Family A direct-relay
+                 * (she_out_channel_has_feedback() false) — for those the AC
+                 * absolute path saw "lamp already OFF" and silently refused
+                 * the app's OFF command. Send them through she_out_apply(). */
                 if (input_monitor_ac_feedback_enabled() &&
-                    input_monitor_is_light_channel(d->channel)) {
+                    input_monitor_is_light_channel(d->channel) &&
+                    she_out_channel_has_feedback(out, d->channel)) {
                     if (input_monitor_set_light_absolute(d->channel, on)) {
                         if (out) she_out_adopt_cmd(out, d->channel,
                                                    relay_get(d->channel),
@@ -1716,12 +1724,17 @@ esp_err_t mqtt_publish_local_status(void) {
     cJSON_Delete(root);
     return err;
 }
-esp_err_t mqtt_publish_params_local(she_node_t *node) {
+/* Shared serialiser for params/local. `all` publishes the full node snapshot
+ * (periodic 60 s refresh + post-command convergence); otherwise only the
+ * esp.device.switch devices whose channel bit is set in `ch_mask` are included.
+ * Services (OTA / Diagnostics / Sensors / Local Control) all carry channel 0,
+ * so the switch filter MUST check the device type as well as the channel. */
+static esp_err_t params_local_publish(she_node_t *node, uint32_t ch_mask, bool all) {
     char *topic = mqtt_build_topic("params/local");
 
     /* Build payload: {"Relay 1":{"Power":true},"Relay 2":{"Power":false},...,"Diagnostics":{...}} */
     cJSON *root = cJSON_CreateObject();
-    for (int i = 0; i < node->device_count; i++) {
+    for (int i = 0; node && i < node->device_count; i++) {
         const node_device_t *d = &node->devices[i];
 
         /* ⚠ The Local Control service is deliberately NOT echoed here.
@@ -1735,6 +1748,11 @@ esp_err_t mqtt_publish_params_local(she_node_t *node) {
          * broadcast of a device credential. `Type` is static too, so the whole
          * device is skipped rather than filtered param by param. */
         if (strcmp(d->type, "esp.service.local_control") == 0) continue;
+
+        if (!all) {
+            if (strcmp(d->type, "esp.device.switch") != 0) continue;
+            if (d->channel >= 32 || (ch_mask & (1u << d->channel)) == 0) continue;
+        }
 
         cJSON *device_obj = cJSON_CreateObject();
         for (int j = 0; j < d->param_count; j++) {
@@ -1765,6 +1783,15 @@ esp_err_t mqtt_publish_params_local(she_node_t *node) {
     esp_err_t err = mqtt_publish(topic, payload, 0, false);   /* QoS 0, not retained */
     free(topic);
     return err;
+}
+
+esp_err_t mqtt_publish_params_local(she_node_t *node) {
+    return params_local_publish(node, 0, true);
+}
+
+esp_err_t mqtt_publish_params_local_channels(she_node_t *node, uint32_t ch_mask) {
+    if (node == NULL || ch_mask == 0) return ESP_FAIL;
+    return params_local_publish(node, ch_mask, false);
 }
 
 esp_err_t mqtt_publish_telemetry(int uptime_s, int rssi_dbm, uint32_t free_heap,

@@ -588,8 +588,13 @@ static esp_err_t handler_relay(httpd_req_t *req)
     }
     cJSON_Delete(j);   /* nothing below reads j — free it before any exit */
 #if SHE_AC_FEEDBACK
+    /* Gate on the channel's feedback wiring, not just the board's AC sense
+     * lines: a latching/momentary DI switch makes the channel Family A
+     * direct-relay (she_out_channel_has_feedback false), so app writes must
+     * go through she_out_apply() instead of the lamp-XOR absolute path. */
     bool is_ac_light = input_monitor_ac_feedback_enabled() &&
-                       input_monitor_is_light_channel((uint8_t)ch);
+                       input_monitor_is_light_channel((uint8_t)ch) &&
+                       she_out_channel_has_feedback(o, (uint8_t)ch);
 #else
     bool is_ac_light = false;
 #endif

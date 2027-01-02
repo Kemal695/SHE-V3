@@ -84,6 +84,17 @@ esp_err_t mqtt_publish_local_status(void);
 esp_err_t mqtt_publish_params_local(she_node_t *node);
 
 /**
+ * Delta params/local for a wall-switch / schedule / rule write (M6 two-way
+ * sync). `ch_mask` has bit N set for every relay channel N whose state changed;
+ * only the `esp.device.switch` devices on those channels are included (never
+ * services, which all carry channel 0). The backend merges a partial payload
+ * per device/param (MqttCatalogIngestService.handleParamsLocal), so a single
+ * flip costs a ~200 B cJSON tree instead of the full ~8 KB node snapshot —
+ * this is what keeps the deferred publish from churning a tight heap.
+ */
+esp_err_t mqtt_publish_params_local_channels(she_node_t *node, uint32_t ch_mask);
+
+/**
  * Publish energy reading to she/.../{mac}/energy (QoS 0, every 5s).
  * V3-MQTT-STANDARDS §3.7 — short-form keys (v, i, p, wh, pf, freq).
  */

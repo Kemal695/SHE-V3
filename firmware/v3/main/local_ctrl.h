@@ -14,6 +14,7 @@
 #include "esp_err.h"
 #include "esp_http_server.h"
 #include "device_profiles.h"
+#include "io/she_out.h"       /* she_out_source_t — change-callback signature */
 
 #ifdef __cplusplus
 extern "C" {
@@ -51,7 +52,14 @@ uint32_t local_ctrl_req_src_ip(httpd_req_t *req);
  * shadow reflect the relays no matter WHO wrote them — web page, mobile app,
  * wall switch, auto-off delay, interlock or MQTT. Registered as the
  * she_out_target change callback by local_ctrl_start(). */
-void local_ctrl_param_notify(uint8_t ch, bool on, uint8_t src);
+void local_ctrl_param_notify(uint8_t ch, bool on, she_out_source_t src);
+
+/* M6 two-way sync: take (and clear) the bitmask of relay channels changed by a
+ * non-cloud writer (wall switch, schedule, rule, auto-off delay) since the
+ * last call. Bit N = channel N. The main loop polls this on its 200 ms tick
+ * and publishes a delta params/local for those channels — see
+ * mqtt_publish_params_local_channels(). */
+uint32_t local_ctrl_take_params_publish_mask(void);
 
 #ifdef __cplusplus
 }
