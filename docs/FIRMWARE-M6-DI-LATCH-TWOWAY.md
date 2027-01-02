@@ -66,6 +66,37 @@ dead AC sense line can swallow a command or desync the reported state.
 `bypass_feedback` / `2way_mains` channels keep the AC feedback absolute-write
 path and `reported = obs`.
 
+## Latching semantics: toggle on EVERY flip (owner decision 2027-01-02)
+
+Bench report after the crash fix: "close the latch switch → light ON, turn OFF
+in the app, press the latch switch again (it opens) → the light must turn ON".
+The v1.4 `latching` mode was **level-follow** (`SET(level)`), so the open edge
+sent `SET(off)` and the wall plate could not bring the light back after an app
+command while the rocker stayed closed.
+
+Change (`switch_state.c` / `switch_state.h`):
+- `event_for(SHE_SW_LATCHING, level)` now emits `SHE_SW_EVT_TOGGLE` on both
+  accepted edges. `she_out_scan()` already turns TOGGLE into
+  `she_out_apply(target, !relay, SRC_SWITCH)`, so every rocker flip toggles
+  the light:
+  `close → ON · app OFF · open → ON · app OFF · close → ON · open → OFF`.
+- `she_sw_boot()` keeps a one-time power-up alignment: a closed rocker at boot
+  sets the channel ON (physical position wins over a stale command once); every
+  flip after that toggles.
+- `momentary` (toggle on press), `2way_mains` (wall XOR relay) and
+  `bypass_feedback` (observe only) are unchanged.
+- The v1.4 "toggle desyncs the app" argument no longer applies: every relay
+  write, including `SHE_OUT_SRC_SWITCH`, now converges the param store
+  (`local_ctrl_param_notify`) and publishes a `params/local` delta (M6).
+
+Tests: `test_switch_modes.c` latching block rewritten to TOGGLE/TOGGLE (and the
+momentary-on-latching blip now expects TOGGLE/TOGGLE); `test_switch_runtime.c`
+§10g updated and **§10l** added for the exact sequence above (close → app OFF →
+open → ON, then app OFF → close → ON → open → OFF, app ON → close → OFF).
+Bench verification (image 1,860,272 B / 0x1c60b0, flashed over COM3 2027-01-02):
+host §10 runtime 303/303, switch_modes 52/52; app ON/OFF 4/4 in ~0.8 s per
+command; board online (`is_online=t`), heap_free ~25 KB at boot.
+
 ## Verification (2027-01-02, bench 192.168.1.18, image 1,859,616 B / 0x1c5fe0)
 Host battery §10: 286/286 checks (was 276, +10 for §10k); §10 switch_modes
 57/57. uni32 build 1279/1279, 5% free.

@@ -75,36 +75,31 @@ int main(void)
         she_sw_input_t in;
         she_sw_config_t c = cfg(SHE_SW_LATCHING, false); she_sw_input_init(&in, &c);
         (void)she_sw_feed(&in, false);                 /* baseline off */
-        she_sw_event_t press = feed_n(&in, true, 3);   /* press -> SET(on) */
-        SHE_TEST_ASSERT_INT_EQ(press.kind, SHE_SW_EVT_SET);
-        SHE_TEST_ASSERT(press.level);
-        she_sw_event_t release = feed_n(&in, false, 3); /* release -> SET(off) */
-        SHE_TEST_ASSERT_INT_EQ(release.kind, SHE_SW_EVT_SET);
-        SHE_TEST_ASSERT(!release.level);
-        /* That on-then-off within the press duration is what FW-SW-03 flags. */
+        she_sw_event_t press = feed_n(&in, true, 3);   /* press -> TOGGLE */
+        SHE_TEST_ASSERT_INT_EQ(press.kind, SHE_SW_EVT_TOGGLE);
+        she_sw_event_t release = feed_n(&in, false, 3); /* release -> TOGGLE */
+        SHE_TEST_ASSERT_INT_EQ(release.kind, SHE_SW_EVT_TOGGLE);
+        /* That on-then-off pair within one press is the blip signature a
+         * momentary button produces on a latching config (FW-SW-03). */
     }
 
-    /* ---- latching is LEVEL-FOLLOW, not toggle (v1.4 correction) ---------*/
+    /* ---- latching toggles on EVERY accepted flip (owner 2027-01-02) -----*/
     {
         she_sw_input_t in;
         she_sw_config_t c = cfg(SHE_SW_LATCHING, false); she_sw_input_init(&in, &c);
-        /* Boot with the channel ON and the rocker OFF: the switch wins. */
+        /* Boot alignment: channel ON and rocker OFF -> the rocker wins once. */
         she_sw_event_t boot = she_sw_boot(&in, false, true);
         SHE_TEST_ASSERT_INT_EQ(boot.kind, SHE_SW_EVT_SET);
         SHE_TEST_ASSERT(!boot.level);
-        /* Flip the rocker ON: SET(on). */
+        /* Every later flip is a TOGGLE, both directions. */
         she_sw_event_t on = feed_n(&in, true, 3);
-        SHE_TEST_ASSERT_INT_EQ(on.kind, SHE_SW_EVT_SET);
-        SHE_TEST_ASSERT(on.level);
-        /* The app turned the light OFF while the rocker is ON. Flipping the
-         * rocker OFF must SET(off) — NOT toggle it back on. */
+        SHE_TEST_ASSERT_INT_EQ(on.kind, SHE_SW_EVT_TOGGLE);
+        /* App OFF while the rocker stays closed, then the rocker opens:
+         * this must TOGGLE (the light comes back ON) — not SET(off). */
         she_sw_event_t off = feed_n(&in, false, 3);
-        SHE_TEST_ASSERT_INT_EQ(off.kind, SHE_SW_EVT_SET);
-        SHE_TEST_ASSERT(!off.level);
-        /* A flip toward the current state is a re-sync: SET(on), no toggle. */
-        she_sw_event_t resync = feed_n(&in, true, 3);
-        SHE_TEST_ASSERT_INT_EQ(resync.kind, SHE_SW_EVT_SET);
-        SHE_TEST_ASSERT(resync.level);
+        SHE_TEST_ASSERT_INT_EQ(off.kind, SHE_SW_EVT_TOGGLE);
+        she_sw_event_t again = feed_n(&in, true, 3);
+        SHE_TEST_ASSERT_INT_EQ(again.kind, SHE_SW_EVT_TOGGLE);
     }
 
     /* ---- 2-way: every accepted change is a SET; the caller applies XOR --*/
