@@ -9,6 +9,10 @@
 #include "nvs_keys.h"
 #include "relay_driver.h"    /* relay_set()/relay_save_state() for params/remote commands */
 #include "input_monitor.h"   /* absolute light set over a 2-way wall switch (SHE-R24) */
+#if CONFIG_SHE_UNIVERSAL_IMAGE
+#include "io/she_out_target.h" /* M6: converge cloud writes into the single write path */
+#include "io/she_out.h"
+#endif
 #include "sensors.h"         /* environmental readings folded into the telemetry payload */
 #include "schedule_store.h"  /* device-local schedules (schedule_add/clear via cmd topic) */
 #include "local_rules.h"
@@ -45,6 +49,10 @@ extern const char ca_pem_end[]   asm("_binary_ca_pem_end");
 static esp_mqtt_client_handle_t mqtt_client = NULL;
 static bool g_mqtt_connected = false;
 static she_node_t *g_node = NULL;
+/* True once a full config catalog has been published successfully. If the
+ * CONNECT-time publish fails on a tight-heap boot, the heartbeat republishes
+ * it as soon as the heap recovers (see status_heartbeat_task). */
+static bool g_config_published_ok = false;
 
 /* Cumulative broker disconnects since boot — reported as `mqtt_reconnects`. */
 static uint32_t g_mqtt_reconnects = 0;
@@ -335,32 +343,70 @@ static void handle_params_remote(const char *data, size_t len) {
             if (p->data_type == DATA_BOOL && cJSON_IsBool(v)) {
                 const bool on = cJSON_IsTrue(v);
 
+#if CONFIG_SHE_UNIVERSAL_IMAGE
+                /* M6 writer convergence: the cloud command path is the phone
+                 * app's NORMAL write path. Calling relay_set() directly here
+                 * bypassed she_out entirely, so the web page (/she/io) never
+                 * saw app toggles. Route through the single write path just
+                 * like /she/ctrl and /she/relay; on_change mirrors the result
+                 * back into the param store and mqtt_publish_params_local()
+                 * below echoes the true state to the cloud. */
+                she_out_t *out = she_out_target_get();
 #if SHE_AC_FEEDBACK
                 /* 2-way wall switch: the relay is a TOGGLE (lamp = wall XOR
                  * relay), so a blind relay_set() flips the lamp RELATIVE to the
-                 * wall switch — that is why the app's "ON" could turn a lamp OFF
-                 * after someone had used the wall switch. Make the write
-                 * absolute by consulting the lamp-side AC feedback. */
+                 * wall switch — make the write absolute by consulting the
+                 * lamp-side AC feedback, then ADOPT the resulting shadow into
+                 * she_out (mirrors handler_ctrl). */
                 if (input_monitor_ac_feedback_enabled() &&
                     input_monitor_is_light_channel(d->channel)) {
-                    input_monitor_set_light_absolute(d->channel, on);
-                    changed = true;
+                    if (input_monitor_set_light_absolute(d->channel, on)) {
+                        if (out) she_out_adopt_cmd(out, d->channel,
+                                                   relay_get(d->channel),
+                                                   SHE_OUT_SRC_MQTT);
+                        changed = true;
+                    }
+                } else
+#endif
+                if (out) {
+                    she_out_status_t st = she_out_apply(out, d->channel, on,
+                                                        SHE_OUT_SRC_MQTT);
+                    if (st == SHE_OUT_OK) {
+                        ESP_LOGI(TAG, "%s (ch %d) -> %s (she_out/MQTT)",
+                                 d->name, d->channel, on ? "ON" : "OFF");
+                        changed = true;
+                    } else if (st == SHE_OUT_BYPASS) {
+                        ESP_LOGW(TAG, "params/remote: %s (ch %d) bypass_feedback",
+                                 d->name, d->channel);
+                    } else {
+                        ESP_LOGW(TAG, "params/remote: %s (ch %d) write failed (%d)",
+                                 d->name, d->channel, (int)st);
+                    }
                 } else
 #endif
                 {
-                    /* Sockets (no AC sense line): Power follows the relay command. */
-                    p->last_value.type = DATA_BOOL;
-                    p->last_value.val.b = on;
-                    p->dirty = true;
-                    esp_err_t err = relay_set(d->channel, on);
-                    if (err != ESP_OK) {
-                        ESP_LOGW(TAG, "relay_set(ch=%d, %s) failed: %s",
-                                 d->channel, on ? "ON" : "OFF", esp_err_to_name(err));
-                    } else {
-                        ESP_LOGI(TAG, "%s (ch %d) -> %s",
-                                 d->name, d->channel, on ? "ON" : "OFF");
+#if SHE_AC_FEEDBACK
+                    if (input_monitor_ac_feedback_enabled() &&
+                        input_monitor_is_light_channel(d->channel)) {
+                        input_monitor_set_light_absolute(d->channel, on);
+                        changed = true;
+                    } else
+#endif
+                    {
+                        /* Sockets (no AC sense line): Power follows the relay command. */
+                        p->last_value.type = DATA_BOOL;
+                        p->last_value.val.b = on;
+                        p->dirty = true;
+                        esp_err_t err = relay_set(d->channel, on);
+                        if (err != ESP_OK) {
+                            ESP_LOGW(TAG, "relay_set(ch=%d, %s) failed: %s",
+                                     d->channel, on ? "ON" : "OFF", esp_err_to_name(err));
+                        } else {
+                            ESP_LOGI(TAG, "%s (ch %d) -> %s",
+                                     d->name, d->channel, on ? "ON" : "OFF");
+                        }
+                        changed = true;
                     }
-                    changed = true;
                 }
             }
         }
@@ -590,6 +636,20 @@ static void handle_command(const char *data, size_t len) {
                  * sockets (no feedback to correct them) would stay stale in the
                  * cloud and in the app. */
                 sync_group_params(g_node, mask, on);
+#if CONFIG_SHE_UNIVERSAL_IMAGE
+                /* M6: the group wrote hardware directly (atomic mask), so ADOPT
+                 * the resulting relay shadow into she_out for every channel in
+                 * the mask. Without this, /she/io (she_out's cmd) stayed stale
+                 * after a master-control press, i.e. web vs app desync. */
+                she_out_t *out = she_out_target_get();
+                if (out) {
+                    for (uint8_t ch = 0; ch < 24; ch++) {
+                        if (mask & (1u << ch)) {
+                            she_out_adopt_cmd(out, ch, relay_get(ch), SHE_OUT_SRC_MQTT);
+                        }
+                    }
+                }
+#endif
                 /* Report the resulting mask so the client can confirm the whole
                  * group moved and not just its first channel. */
                 mqtt_publish_status(true);
@@ -872,7 +932,9 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base,
         rx_reassembly_reset();   /* a new session cannot continue an old message */
         ESP_LOGI(TAG, "MQTT connected — publishing status=online + config");
         mqtt_publish_status(true);
-        if (g_node) mqtt_publish_config(g_node);
+        if (g_node && mqtt_publish_config(g_node) == ESP_OK) {
+            g_config_published_ok = true;
+        }
         /* The full-state sync below covers params/clock/store data. Publishing
          * status+config a second time here duplicated an ~8 KB cJSON payload
          * on every reconnect; on the R24 profile that pushed free heap from
@@ -1409,6 +1471,20 @@ static void status_heartbeat_task(void *arg)
         }
         if (mqtt_publish_status(true) != ESP_OK) {
             ESP_LOGW(TAG, "status heartbeat publish failed");
+        }
+        /* Self-heal a config publish that failed on a tight-heap CONNECT.
+         * MQTT_EVENT_CONNECTED publishes config once, but on a boot where the
+         * broker TLS retry spiral left ~24 B min free the ~7.6 KB cJSON tree
+         * could not be built and the backend's catalog converge deleted the
+         * Sensors device (phone lost temperature/humidity). Republishing on the
+         * first healthy beat (free heap >= 24 KB and largest block >= 16 KB)
+         * converges the cloud catalog without hammering a low-heap boot. */
+        if (!g_config_published_ok &&
+            esp_get_free_heap_size() >= 24000 &&
+            heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) >= 16000 &&
+            g_node && mqtt_publish_config(g_node) == ESP_OK) {
+            g_config_published_ok = true;
+            ESP_LOGI(TAG, "config republished on heartbeat (catalog self-healed)");
         }
         /* LOCAL STATUS (kit P9): every 10th beat = 10 min. Not a heartbeat —
          * the backend ages the report by its own received time; this is the

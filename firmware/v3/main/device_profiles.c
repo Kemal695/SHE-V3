@@ -508,6 +508,46 @@ cJSON* profile_to_config_json(const she_node_t *node) {
         }
     }
 
+    /* Never publish a TRUNCATED catalog.
+     *
+     * On a tight-heap boot (observed 2027-01-02: MQTT TLS retry spiral left
+     * ~24 B min free), cJSON_CreateObject/CreateArray inside the loop can
+     * return NULL, and cJSON_AddItemToArray/AddItemToObject silently ignore a
+     * NULL child. The result is a syntactically valid but INCOMPLETE config —
+     * in that boot the last two devices (Sensors, Local Control) were dropped,
+     * so the backend's catalog-converge pass deleted the Sensors device and
+     * the phone lost temperature/humidity until the next config publish.
+     *
+     * Verify every device and every param actually made it into the tree; if
+     * not, discard the whole thing and let mqtt_publish_config() skip the
+     * publish. A retained last-good catalog (or none) is strictly safer than
+     * overwriting the cloud's device list with a partial one. */
+    if (cJSON_GetArraySize(devices_arr) + cJSON_GetArraySize(services_arr) !=
+        node->device_count) {
+        cJSON_Delete(root);
+        return NULL;
+    }
+    for (int i = 0; i < node->device_count; i++) {
+        const node_device_t *d = &node->devices[i];
+        cJSON *arr = (strncmp(d->type, "esp.service.", 12) == 0) ? services_arr : devices_arr;
+        cJSON *dev_obj = NULL, *cand = NULL;
+        cJSON_ArrayForEach(cand, arr) {
+            cJSON *nm = cJSON_GetObjectItemCaseSensitive(cand, "name");
+            if (cJSON_IsString(nm) && strcmp(nm->valuestring, d->name) == 0) {
+                dev_obj = cand;
+                break;
+            }
+        }
+        if (!dev_obj ||
+            cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(dev_obj, "params")) !=
+                d->param_count ||
+            (d->attributes &&
+             !cJSON_GetObjectItemCaseSensitive(dev_obj, "attributes"))) {
+            cJSON_Delete(root);
+            return NULL;
+        }
+    }
+
     cJSON_AddItemToObject(root, "devices", devices_arr);
     cJSON_AddItemToObject(root, "services", services_arr);
 
