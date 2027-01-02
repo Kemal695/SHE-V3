@@ -40,36 +40,21 @@ static uint8_t line_for(const she_board_desc_t *b, uint8_t bus, uint8_t addr,
     return SHE_OUT_OBS_NONE;
 }
 
-void she_out_init(she_out_t *o,
-                  const she_board_desc_t *board,
-                  const she_cfg_t *cfg,
-                  const she_settings_t *settings,
-                  const she_out_io_t *io)
+/* Derive the per-line switch configuration and the per-channel feedback /
+ * bypass mapping from the applied config + board profile. Shared by
+ * she_out_init() (boot) and she_out_apply_config() (live re-apply after a
+ * config import), so both paths agree on di_direct / obs_line / bypass /
+ * has_obs. Every input state machine is re-initialised: the next scan
+ * captures the current level as the new baseline and emits no event. */
+static void derive_line_config(she_out_t *o,
+                               const she_board_desc_t *board,
+                               const she_cfg_t *cfg)
 {
-    if (!o) return;
-    memset(o, 0, sizeof(*o));
-    o->cfg = cfg;
-    o->settings = settings;
-    if (io) o->io = *io;
     for (uint8_t j = 0; j < SHE_OUT_IN_MAX; j++) o->obs_line[j] = SHE_OUT_OBS_NONE;
+    memset(o->bypass, 0, sizeof(o->bypass));
+    for (uint8_t ch = 0; ch < SHE_OUT_CH_MAX; ch++) o->ch[ch].has_obs = false;
 
     if (board) {
-        o->relay_count = board->relay_count > SHE_OUT_CH_MAX
-                       ? SHE_OUT_CH_MAX : board->relay_count;
-        o->input_count = (cfg && cfg->input_n) ? cfg->input_n : board->switch_count;
-        if (o->input_count > SHE_OUT_IN_MAX) o->input_count = SHE_OUT_IN_MAX;
-
-        /* Flatten the profile's in_chips[] bit positions into line indices. */
-        if (board->in_chips) {
-            for (uint8_t c = 0; c < board->in_chip_n; c++) {
-                const she_in_chip_t *ic = &board->in_chips[c];
-                uint8_t bits = ic->bits ? ic->bits : 8u;
-                for (uint8_t p = 0; p < bits && o->line_n < SHE_OUT_IN_MAX; p++) {
-                    if (ic->line_mask & (1u << p)) o->line_n++;
-                }
-            }
-        }
-
         /* Board feedback lines (Family B / AC sense) establish obs_line[] and
          * has_obs for the channels they report — BUT only for channels whose
          * wiring family actually uses feedback as truth.
@@ -108,10 +93,6 @@ void she_out_init(she_out_t *o,
             }
         }
     }
-    if (cfg) {
-        o->restore_policy = cfg->restore_policy;
-        o->force_off_mask = cfg->force_off_mask;
-    }
 
     /* Seed the debounce state machine for every scanned line. Lines beyond
      * input_count that carry a feedback line get a bypass_feedback config so
@@ -137,6 +118,44 @@ void she_out_init(she_out_t *o,
             she_sw_input_init(&o->in[j], c);
         }
     }
+}
+
+void she_out_init(she_out_t *o,
+                  const she_board_desc_t *board,
+                  const she_cfg_t *cfg,
+                  const she_settings_t *settings,
+                  const she_out_io_t *io)
+{
+    if (!o) return;
+    memset(o, 0, sizeof(*o));
+    o->cfg = cfg;
+    o->settings = settings;
+    if (io) o->io = *io;
+    for (uint8_t j = 0; j < SHE_OUT_IN_MAX; j++) o->obs_line[j] = SHE_OUT_OBS_NONE;
+
+    if (board) {
+        o->relay_count = board->relay_count > SHE_OUT_CH_MAX
+                       ? SHE_OUT_CH_MAX : board->relay_count;
+        o->input_count = (cfg && cfg->input_n) ? cfg->input_n : board->switch_count;
+        if (o->input_count > SHE_OUT_IN_MAX) o->input_count = SHE_OUT_IN_MAX;
+
+        /* Flatten the profile's in_chips[] bit positions into line indices. */
+        if (board->in_chips) {
+            for (uint8_t c = 0; c < board->in_chip_n; c++) {
+                const she_in_chip_t *ic = &board->in_chips[c];
+                uint8_t bits = ic->bits ? ic->bits : 8u;
+                for (uint8_t p = 0; p < bits && o->line_n < SHE_OUT_IN_MAX; p++) {
+                    if (ic->line_mask & (1u << p)) o->line_n++;
+                }
+            }
+        }
+    }
+    if (cfg) {
+        o->restore_policy = cfg->restore_policy;
+        o->force_off_mask = cfg->force_off_mask;
+    }
+
+    derive_line_config(o, board, cfg);
 
     /* Seed cmd from the relay shadow and obs from the feedback lines. No
      * hardware write happens here — she_out_boot() does the restore replay. */
@@ -156,6 +175,46 @@ void she_out_init(she_out_t *o,
     }
 
     she_out_reload(o, settings);
+}
+
+void she_out_apply_config(she_out_t *o, const she_board_desc_t *board,
+                          const she_cfg_t *cfg)
+{
+    if (!o || !board || !cfg) return;
+
+    /* Rebuild the derived switch/feedback mapping from the new config. The
+     * relays are NOT touched: cmd, last_source and a running auto-off timer
+     * are preserved; only the derived per-line / per-channel metadata moves.
+     * This is what makes a mode change on the config page take effect at once
+     * (latching -> momentary etc.) instead of at the next reboot. */
+    o->cfg = cfg;
+    o->relay_count = board->relay_count > SHE_OUT_CH_MAX
+                   ? SHE_OUT_CH_MAX : board->relay_count;
+    o->input_count = cfg->input_n ? cfg->input_n : board->switch_count;
+    if (o->input_count > SHE_OUT_IN_MAX) o->input_count = SHE_OUT_IN_MAX;
+    o->restore_policy = cfg->restore_policy;
+    o->force_off_mask = cfg->force_off_mask;
+
+    derive_line_config(o, board, cfg);
+
+    /* Re-seed each channel: keep cmd (and the audit source / auto-off timer,
+     * which live outside she_ch_state_t), take has_obs + obs from the newly
+     * derived feedback mapping, reading the line now like she_out_init(). */
+    for (uint8_t ch = 0; ch < o->relay_count; ch++) {
+        const bool cmd = o->ch[ch].cmd;
+        const bool has_obs = o->ch[ch].has_obs;
+        bool obs = false;
+        if (has_obs) {
+            for (uint8_t j = 0; j < o->line_n; j++) {
+                if (o->obs_line[j] != ch) continue;
+                obs = o->io.read_input ? o->io.read_input(o->io.ctx, j) : false;
+                if (o->in[j].cfg.inverted) obs = !obs;
+                break;
+            }
+        }
+        she_ch_init(&o->ch[ch], cmd, has_obs, obs);
+    }
+    o->mismatch_count = count_mismatch(o);
 }
 
 void she_out_reload(she_out_t *o, const she_settings_t *settings)

@@ -32,6 +32,7 @@ static const char *TAG = "she_out";
 static she_out_t S_OUT;
 static bool      S_BOOTED;
 static bool      S_RUNNING;
+static volatile bool S_CFG_PENDING;   /* live switch-config re-apply requested */
 static bool      S_LINES[SHE_OUT_IN_MAX];
 static const she_board_desc_t *S_BOARD;
 
@@ -111,6 +112,14 @@ static void input_scan_task(void *arg)
     const TickType_t period = pdMS_TO_TICKS(SHE_INPUT_SCAN_MS);
     while (true) {
         vTaskDelay(period);
+        /* Live switch-config re-apply (config import): runs here, in the scan
+         * task's own context, so she_out_apply_config() never races
+         * she_out_scan() over the per-line state machines. */
+        if (S_CFG_PENDING) {
+            S_CFG_PENDING = false;
+            const she_cfg_t *cfg = she_config_get();
+            if (cfg) she_out_apply_config(&S_OUT, S_BOARD, cfg);
+        }
         relay_profile_poll_inputs(S_BOARD, S_LINES, SHE_OUT_IN_MAX);
         she_out_scan(&S_OUT);
         she_out_tick(&S_OUT, SHE_INPUT_SCAN_MS);
@@ -175,4 +184,9 @@ bool she_out_target_running(void)
 void she_out_target_refresh(void)
 {
     if (S_BOOTED) she_out_reload(&S_OUT, she_settings_get());
+}
+
+void she_out_target_config_changed(void)
+{
+    if (S_BOOTED) S_CFG_PENDING = true;
 }
