@@ -1166,11 +1166,39 @@ void app_main(void) {
     ESP_LOGI(TAG, "  Boot complete — entering main loop");
     ESP_LOGI(TAG, "========================================");
 
+    int64_t next_publish_ms = 0;   /* publish immediately on first pass */
     while (true) {
+        /* M6 two-way sync: a wall-switch flip must reach the app within the
+         * §5.5.2 ≤500 ms budget. The switch ISR/task only sets a channel
+         * bitmask (local_ctrl_take_params_publish_mask); we publish the delta
+         * here on the main task. A dedicated 2 KB "params_pub" task was tried
+         * first and stack-overflowed on the very first flip, panicking the
+         * board — see the note in local_ctrl.c. The delta payload is ~200 B
+         * (only the flipped relay), so it fits the heap even when the full
+         * ~8 KB node snapshot would not.
+         *
+         * The heap guard keeps a publish from running while a TLS handshake
+         * has eaten the heap: the delta stays pending (the take is skipped)
+         * and goes out on a later tick once the heap recovers. */
+        const bool heap_ok = esp_get_free_heap_size() > 10000 &&
+                             heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) > 2800;
+        if (heap_ok) {
+            uint32_t mask = local_ctrl_take_params_publish_mask();
+            if (mask != 0) mqtt_publish_params_local_channels(node, mask);
+        }
+
         /* Sample diagnostics first, then publish params/local (V3-FIRMWARE §4 step 13).
          * Order matters — publishing first would ship the previous sample. */
-        sample_diagnostics(node);
-        mqtt_publish_params_local(node);
+        const int64_t now_ms = esp_timer_get_time() / 1000;
+        if (now_ms >= next_publish_ms) {
+            if (heap_ok) {
+                sample_diagnostics(node);
+                mqtt_publish_params_local(node);
+                next_publish_ms = now_ms + 60000;
+            } else {
+                next_publish_ms = now_ms + 2000;   /* heap busy — retry soon */
+            }
+        }
 
         /* Drain a queued OTA success report once the link is back (M14). */
         if (ota_success_report_pending && link_is_up()) {
@@ -1178,6 +1206,6 @@ void app_main(void) {
             ota_success_report_pending = false;
         }
 
-        vTaskDelay(pdMS_TO_TICKS(60000));
+        vTaskDelay(pdMS_TO_TICKS(200));
     }
 }

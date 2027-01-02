@@ -29,8 +29,6 @@ extern const char she_config_page_start[] asm("_binary_she_config_page_html_gz_s
 extern const char she_config_page_end[]   asm("_binary_she_config_page_html_gz_end");
 #endif
 #include "auth_backoff.h"     /* FW-07: per-source 401 backoff (ADR-015 companion) */
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"    /* params_publish_task: deferred cloud publish */
 #include "esp_timer.h"        /* monotonic seconds for the backoff clock */
 #include "lwip/sockets.h"     /* getpeername — peer address for the backoff key */
 #include <inttypes.h>         /* PRIu32 — xtensa uint32_t is long unsigned */
@@ -267,16 +265,24 @@ static esp_err_t handler_info(httpd_req_t *req) {
 /* M6 two-way sync: a wall-switch flip (SHE_OUT_SRC_SWITCH) calls on_change
  * from the 10 ms she_input_scan task. It must reach the phone app within the
  * §5.5.2 ≤500 ms budget, not wait for the 60 s main-loop publish — but the
- * scan task must NOT do a TLS publish itself. Set a flag; the low-priority
- * params_publish_task below coalesces rapid flips and publishes once. */
-static volatile bool s_params_publish_pending = false;
+ * scan task must NOT do a TLS publish itself. Record the changed channel(s)
+ * in a bitmask; the main loop picks it up on its 200 ms tick and publishes a
+ * delta params/local for just those channels.
+ *
+ * ⚠ Do NOT reintroduce a dedicated publish task here. The first version ran
+ * mqtt_publish_params_local() on a 2048-byte "params_pub" task; the first
+ * wall-switch flip overflowed that stack and panicked the board
+ * ("***ERROR*** A stack overflow in task params_pub", reboot → MQTT LWT
+ * "offline" → the app could no longer switch the light off). The main task
+ * already runs the 60 s full params/local publish and has the stack for it. */
+static volatile uint32_t s_params_publish_mask = 0;
 
 /* M6 writer convergence: called from she_out's on_change hook (httpd context
  * for web/app/MQTT writes, the she_input_scan task for switch/delay writes).
  * Mirrors the channel's new state into every writable bool param of the bound
  * device so /she/info params, /she/ctrl reads and the cloud shadow match the
  * relays regardless of who wrote them. Simple struct writes — no locking. */
-void local_ctrl_param_notify(uint8_t ch, bool on, uint8_t src) {
+void local_ctrl_param_notify(uint8_t ch, bool on, she_out_source_t src) {
     if (!g_node) return;
     for (int i = 0; i < g_node->device_count; i++) {
         node_device_t *dev = &g_node->devices[i];
@@ -294,26 +300,16 @@ void local_ctrl_param_notify(uint8_t ch, bool on, uint8_t src) {
     /* Only switch/schedule/rule/delay writes need a deferred publish: the
      * HTTP/MQTT handlers already publish their own response. Skip restore so
      * the 24-channel boot replay does not queue a publish storm. */
-    if (src != SHE_OUT_SRC_RESTORE && src != SHE_OUT_SRC_APP &&
+    if (ch < 32 && src != SHE_OUT_SRC_RESTORE && src != SHE_OUT_SRC_APP &&
         src != SHE_OUT_SRC_MQTT)
-        s_params_publish_pending = true;
+        s_params_publish_mask |= (1u << ch);
 }
 
-#if CONFIG_SHE_UNIVERSAL_IMAGE
-static void params_publish_task(void *arg) {
-    (void)arg;
-    while (true) {
-        vTaskDelay(pdMS_TO_TICKS(100));
-        if (!s_params_publish_pending) continue;
-        s_params_publish_pending = false;
-        /* Don't build the ~8 KB cJSON tree while MQTT is offline — that would
-         * churn the heap during exactly the TLS-retry stalls we are trying to
-         * survive. The 60 s main loop republishes on reconnect. */
-        if (g_node && mqtt_client_is_connected())
-            mqtt_publish_params_local(g_node);
-    }
+uint32_t local_ctrl_take_params_publish_mask(void) {
+    uint32_t m = s_params_publish_mask;
+    if (m) s_params_publish_mask &= ~m;   /* a bit set meanwhile survives */
+    return m;
 }
-#endif
 
 static esp_err_t handler_ctrl(httpd_req_t *req) {
     /* PoP gate: per-source backoff + constant-time compare (FW-07 + P1-1) */
@@ -1493,7 +1489,6 @@ esp_err_t local_ctrl_start(she_node_t *node) {
      * param store. Registered before the server starts so the very first
      * write is already converged. */
     she_out_target_set_change_cb(local_ctrl_param_notify);
-    xTaskCreate(params_publish_task, "params_pub", 2048, NULL, 1, NULL);
 #endif
     /* Server first, THEN advertise. The old order advertised a service before
      * anything was listening, so a board that failed to start the HTTPS server
