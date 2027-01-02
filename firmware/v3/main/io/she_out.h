@@ -164,6 +164,13 @@ bool she_out_relay(const she_out_t *o, uint8_t ch);
 bool she_out_input(const she_out_t *o, uint8_t line);
 uint32_t she_out_mask(const she_out_t *o);
 
+/* True when channel ch is wired to the AC-feedback / 2-way-mains absolute
+ * model (lamp = wall XOR relay), i.e. it has an active feedback line after
+ * switch-mode reconciliation in she_out_init(). A channel driven by a
+ * latching/momentary DI switch is Family A direct-relay and returns false:
+ * app writes must go through she_out_apply(), NOT the AC sense absolute path. */
+bool she_out_channel_has_feedback(const she_out_t *o, uint8_t ch);
+
 #ifdef __cplusplus
 }
 #endif

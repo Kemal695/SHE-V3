@@ -373,5 +373,28 @@ int main(void)
     she_out_poll_channel(&O, 99);
     she_out_adopt_cmd(&O, 99, true, SHE_OUT_SRC_APP);
 
+    /* §10k — Family A DI switch suppresses a board feedback line on its
+     * channel (bench24 latch switches + AC sense lines). The channel must
+     * report cmd and accept app writes through she_out_apply, not the AC
+     * absolute path that reads a dead sense line. */
+    printf("== 10k. latching DI suppresses board feedback line ==\n");
+    reset_all();
+    F_CFG.in[3].mode = SHE_SW_LATCHING;   /* ch 3 also has F_FEEDBACK line */
+    F_CFG.in[3].target = 3;
+    she_out_io_t io3 = fake_io();
+    she_out_init(&O, &F_BOARD, &F_CFG, &F_ST, &io3);
+    SHE_TEST_ASSERT(!O.ch[3].has_obs);
+    SHE_TEST_ASSERT(!she_out_channel_has_feedback(&O, 3));
+    SHE_TEST_ASSERT_INT_EQ(she_out_apply(&O, 3, true, SHE_OUT_SRC_APP), SHE_OUT_OK);
+    SHE_TEST_ASSERT(HW.relays & 0x08u);            /* relay driven */
+    SHE_TEST_ASSERT(she_out_relay(&O, 3));         /* reported = cmd */
+    SHE_TEST_ASSERT_INT_EQ(she_out_apply(&O, 3, false, SHE_OUT_SRC_APP), SHE_OUT_OK);
+    SHE_TEST_ASSERT(!(HW.relays & 0x08u));
+    SHE_TEST_ASSERT(!she_out_relay(&O, 3));        /* OFF accepted */
+    /* A channel with NO DI switch keeps its board feedback line. */
+    reset_all();                                   /* in[3] = DISABLED */
+    SHE_TEST_ASSERT(O.ch[3].has_obs);
+    SHE_TEST_ASSERT(she_out_channel_has_feedback(&O, 3));
+
     return she_test_report();
 }

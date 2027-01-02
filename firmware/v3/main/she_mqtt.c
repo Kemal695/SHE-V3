@@ -353,13 +353,21 @@ static void handle_params_remote(const char *data, size_t len) {
                  * below echoes the true state to the cloud. */
                 she_out_t *out = she_out_target_get();
 #if SHE_AC_FEEDBACK
-                /* 2-way wall switch: the relay is a TOGGLE (lamp = wall XOR
-                 * relay), so a blind relay_set() flips the lamp RELATIVE to the
-                 * wall switch — make the write absolute by consulting the
-                 * lamp-side AC feedback, then ADOPT the resulting shadow into
-                 * she_out (mirrors handler_ctrl). */
+                /* 2-way wall switch / Family B: the relay is a TOGGLE (lamp =
+                 * wall XOR relay), so a blind relay_set() flips the lamp
+                 * RELATIVE to the wall switch — make the write absolute by
+                 * consulting the lamp-side AC feedback, then ADOPT the
+                 * resulting shadow into she_out (mirrors handler_ctrl).
+                 *
+                 * Gate on the CHANNEL's feedback wiring, not just the board's:
+                 * bench24 has AC sense lines, but a channel driven by a
+                 * latching/momentary DI switch is Family A direct-relay
+                 * (she_out_channel_has_feedback() false) — for those the AC
+                 * absolute path saw "lamp already OFF" and silently refused
+                 * the app's OFF command. Send them through she_out_apply(). */
                 if (input_monitor_ac_feedback_enabled() &&
-                    input_monitor_is_light_channel(d->channel)) {
+                    input_monitor_is_light_channel(d->channel) &&
+                    she_out_channel_has_feedback(out, d->channel)) {
                     if (input_monitor_set_light_absolute(d->channel, on)) {
                         if (out) she_out_adopt_cmd(out, d->channel,
                                                    relay_get(d->channel),

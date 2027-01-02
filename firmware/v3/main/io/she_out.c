@@ -71,12 +71,38 @@ void she_out_init(she_out_t *o,
         }
 
         /* Board feedback lines (Family B / AC sense) establish obs_line[] and
-         * has_obs for the channels they report. */
+         * has_obs for the channels they report — BUT only for channels whose
+         * wiring family actually uses feedback as truth.
+         *
+         * A channel driven by a latching or momentary DI switch is Family A
+         * (Kincony DI): the relay is the ONLY actuator, and the switch is a
+         * command/position source (§5.5.1). bench24 declares 16 AC-sense lines
+         * on ACIN1/ACIN2 for its Family B wiring, so a board-level check alone
+         * wrongly marks those channels has_obs=true even when the operator
+         * wired DI latch switches to them. That broke two-way app control:
+         *   - reported = obs (a dead AC sense line) disagreed with cmd, and
+         *   - app writes took input_monitor_set_light_absolute() (lamp = wall
+         *     XOR relay), which refuses OFF when the sense reads "lamp OFF".
+         * Suppress has_obs on any channel with a latching/momentary DI switch;
+         * such channels take the direct she_out_apply() path and report cmd.
+         * bypass_feedback / 2way_mains inputs (and channels with no DI switch)
+         * keep their feedback lines authoritative. */
+        bool di_direct[SHE_OUT_CH_MAX] = {0};
+        if (cfg) {
+            for (uint8_t j = 0; j < o->input_count && j < cfg->input_n &&
+                              j < SHE_OUT_IN_MAX; j++) {
+                const she_sw_config_t *c = &cfg->in[j];
+                if (c->target >= o->relay_count) continue;
+                if (c->mode == SHE_SW_LATCHING || c->mode == SHE_SW_MOMENTARY)
+                    di_direct[c->target] = true;
+            }
+        }
         if (board->feedback_lines) {
             for (uint8_t f = 0; f < board->feedback_line_n; f++) {
                 const she_feedback_line_t *fl = &board->feedback_lines[f];
                 uint8_t ln = line_for(board, fl->bus, fl->addr, fl->bit);
                 if (ln == SHE_OUT_OBS_NONE || fl->channel >= o->relay_count) continue;
+                if (di_direct[fl->channel]) continue;
                 o->obs_line[ln] = fl->channel;
                 o->ch[fl->channel].has_obs = true;
             }
@@ -155,6 +181,11 @@ uint32_t she_out_mask(const she_out_t *o)
     for (uint8_t ch = 0; ch < o->relay_count; ch++)
         if (o->ch[ch].cmd) m |= (1u << ch);
     return m;
+}
+
+bool she_out_channel_has_feedback(const she_out_t *o, uint8_t ch)
+{
+    return (o && ch < o->relay_count) ? o->ch[ch].has_obs : false;
 }
 
 bool she_out_relay(const she_out_t *o, uint8_t ch)
