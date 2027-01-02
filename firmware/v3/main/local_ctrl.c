@@ -1246,6 +1246,12 @@ static esp_err_t handler_config_import(httpd_req_t *req)
                                            body, NULL, &rep);
     free(body);
 
+    /* Live apply: the config import updated the stored + in-RAM config, so ask
+     * the scan task to re-derive the wall-switch state machines from it now.
+     * Without this a mode change (latching -> momentary etc.) on the config
+     * page kept running the boot-time mode until the next reboot. */
+    if (st == SHE_CFG_OK) she_out_target_config_changed();
+
     cJSON *root = cJSON_CreateObject();
     if (!root) { httpd_resp_send_500(req); return ESP_FAIL; }
     cJSON_AddBoolToObject(root, "ok", st == SHE_CFG_OK);

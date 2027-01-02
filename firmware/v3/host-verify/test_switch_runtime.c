@@ -15,7 +15,12 @@
  *   §10f per-mode boot reconciliation (§5.5.2 rule 4);
  *   §10g 10 ms scan, 3-read debounce, momentary / latching / 2way_mains;
  *   §10h FW-SW-04 mismatch timer, observe reconciliation, obs_lost;
- *   §10i settings reload, bounds and I/O error propagation.
+ *   §10i settings reload, bounds and I/O error propagation;
+ *   §10k latching/momentary DI suppresses a board feedback line on its channel;
+ *   §10l latching rocker toggles on every flip (app OFF then flip -> ON);
+ *   §10m live switch-config re-apply (config import without reboot: latching
+ *         -> momentary takes effect at once, no relay write, no spurious event,
+ *         cmd / auto-off timer preserved, feedback mapping flips both ways).
  * ==========================================================================*/
 
 #include <stdio.h>
@@ -432,6 +437,85 @@ int main(void)
     SHE_TEST_ASSERT(she_out_relay(&O, 1));
     scan_line(1, true);             /* rocker closes -> TOGGLE OFF */
     SHE_TEST_ASSERT(!she_out_relay(&O, 1));
+
+    /* §10m — live switch-config re-apply (config import without reboot):
+     * changing an input from latching to momentary must take effect at once.
+     * The re-config writes no relay, keeps cmd / audit source / a running
+     * auto-off timer, and re-baselines every input so no spurious event fires. */
+    printf("== 10m. live switch-config re-apply (latching -> momentary) ==\n");
+    reset_all();
+    F_ST.out[0].interlock = 0;      /* isolate ch 1 so it toggles alone */
+    F_ST.out[1].interlock = 0;
+    {
+        she_out_io_t io5 = fake_io();
+        she_out_init(&O, &F_BOARD, &F_CFG, &F_ST, &io5);
+    }
+    scan_line(1, false);            /* baseline: rocker open */
+    scan_line(1, true);             /* latching: close -> ON */
+    SHE_TEST_ASSERT(she_out_relay(&O, 1));
+    scan_line(1, false);            /* latching: open -> OFF */
+    SHE_TEST_ASSERT(!she_out_relay(&O, 1));
+
+    /* arm an auto-off timer on ch 2 (delay_s = 5) to prove re-config keeps it */
+    SHE_TEST_ASSERT_INT_EQ(she_out_apply(&O, 2, true, SHE_OUT_SRC_APP), SHE_OUT_OK);
+    SHE_TEST_ASSERT_INT_EQ(O.auto_off_at[2], 6000);
+
+    /* the operator edits input 1 to momentary on the config page */
+    F_CFG.in[1].mode = SHE_SW_MOMENTARY;
+    {
+        uint32_t w = HW.writes;
+        she_out_apply_config(&O, &F_BOARD, &F_CFG);
+        SHE_TEST_ASSERT_INT_EQ(HW.writes, w);       /* no relay write on re-config */
+    }
+    SHE_TEST_ASSERT_INT_EQ(O.auto_off_at[2], 6000); /* auto-off timer preserved */
+    SHE_TEST_ASSERT(she_out_relay(&O, 2));          /* ch 2 still ON */
+    SHE_TEST_ASSERT(!she_out_relay(&O, 1));         /* ch 1 cmd preserved (OFF) */
+
+    /* the first scan after the change is a baseline: no event */
+    HW.lines[1] = false;
+    she_out_scan(&O);
+    she_out_scan(&O);
+    she_out_scan(&O);
+    SHE_TEST_ASSERT(!she_out_relay(&O, 1));
+
+    /* momentary: press -> ON, release ignored */
+    scan_line(1, true);
+    SHE_TEST_ASSERT(she_out_relay(&O, 1));
+    SHE_TEST_ASSERT_INT_EQ(O.last_source[1], SHE_OUT_SRC_SWITCH);
+    scan_line(1, false);            /* release ignored */
+    SHE_TEST_ASSERT(she_out_relay(&O, 1));
+    /* app OFF works, and the next press toggles back ON, release ignored */
+    SHE_TEST_ASSERT_INT_EQ(she_out_apply(&O, 1, false, SHE_OUT_SRC_APP), SHE_OUT_OK);
+    SHE_TEST_ASSERT(!she_out_relay(&O, 1));
+    scan_line(1, true);             /* press -> ON */
+    SHE_TEST_ASSERT(she_out_relay(&O, 1));
+    scan_line(1, false);            /* release ignored */
+    SHE_TEST_ASSERT(she_out_relay(&O, 1));
+    scan_line(1, true);             /* next press -> OFF */
+    SHE_TEST_ASSERT(!she_out_relay(&O, 1));
+
+    /* di_direct flips both ways: a feedback channel (ch 3, line 3 is its AC
+     * sense) switched to momentary becomes Family A (has_obs=false, app OFF
+     * accepted via she_out_apply); switching it back to disabled restores the
+     * feedback line and the observed truth. */
+    reset_all();
+    SHE_TEST_ASSERT(O.ch[3].has_obs);          /* in[3] = DISABLED */
+    F_CFG.in[3].mode = SHE_SW_MOMENTARY;
+    F_CFG.in[3].target = 3;
+    she_out_apply_config(&O, &F_BOARD, &F_CFG);
+    SHE_TEST_ASSERT(!O.ch[3].has_obs);
+    SHE_TEST_ASSERT(!she_out_channel_has_feedback(&O, 3));
+    SHE_TEST_ASSERT_INT_EQ(she_out_apply(&O, 3, true, SHE_OUT_SRC_APP), SHE_OUT_OK);
+    SHE_TEST_ASSERT(she_out_relay(&O, 3));
+    SHE_TEST_ASSERT_INT_EQ(she_out_apply(&O, 3, false, SHE_OUT_SRC_APP), SHE_OUT_OK);
+    SHE_TEST_ASSERT(!she_out_relay(&O, 3));
+    F_CFG.in[3].mode = SHE_SW_DISABLED;
+    HW.lines[3] = true;                        /* feedback sense asserts */
+    she_out_apply_config(&O, &F_BOARD, &F_CFG);
+    SHE_TEST_ASSERT(O.ch[3].has_obs);
+    SHE_TEST_ASSERT(she_out_channel_has_feedback(&O, 3));
+    SHE_TEST_ASSERT(she_out_relay(&O, 3));     /* obs re-seeded from the line */
+    SHE_TEST_ASSERT(!she_out_cmd(&O, 3));      /* cmd preserved (OFF); reported = obs */
 
     return she_test_report();
 }

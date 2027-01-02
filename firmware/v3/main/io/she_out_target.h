@@ -37,6 +37,12 @@ bool she_out_target_running(void);
  * or import. */
 void she_out_target_refresh(void);
 
+/* Request a live re-apply of the wall-switch configuration after a config
+ * import (mode / polarity / target / debounce changed on the config page):
+ * the 10 ms scan task runs she_out_apply_config() on its next tick, so the new
+ * mode takes effect without a reboot. Safe to call from the httpd task. */
+void she_out_target_config_changed(void);
+
 /* Register the writer-convergence callback: invoked from she_out's on_change
  * hook for EVERY relay change (web, app, MQTT, switch, delay, interlock,
  * boot restore) with the channel, the new state and the audit source.

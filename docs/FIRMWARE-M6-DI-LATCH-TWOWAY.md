@@ -160,3 +160,56 @@ failed`, `largest_block` ~2000 B). Power-cycle clears it; closing the Chrome
 tab stops the storm. The main-loop publish is heap-guarded so it never adds
 churn during a stall (the delta stays pending and goes out once the heap
 recovers).
+
+## Live switch-config re-apply — momentary mode had no effect until reboot (2027-01-02)
+
+Symptom: after changing an input from `latching` to `momentary` on the web
+config page and pressing Apply, the input kept toggling on both edges — it
+still behaved like a latching rocker. The page itself showed `momentary`
+because `she_config_import()` updates the in-RAM `s_cfg` immediately, but the
+switch state machines in `she_out` were only built at boot:
+
+- `she_out_init()` (called once from `she_out_target_boot()` → `main.c` Step 5j)
+  derives the per-line `she_sw_config_t`, the `di_direct` feedback suppression,
+  `obs_line[]`, `bypass[]` and `has_obs` from the config that was loaded at
+  boot.
+- `handler_config_import()` (`POST /she/config/import`) validated, committed
+  and returned `ok: true` without asking `she_out` to re-derive anything, so
+  the new mode only took effect after a power cycle — and the toast ("Functions
+  applied") gave no hint that a reboot was needed.
+
+Fix:
+
+- `io/she_out.c`: the config-derivation block of `she_out_init()` is extracted
+  into `derive_line_config()` and shared with the new
+  `she_out_apply_config(o, board, cfg)`. The new entry point rebuilds every
+  per-line state machine, the `di_direct` / feedback mapping, `bypass[]`,
+  `has_obs` and the restore policy from the new config **without touching the
+  relays**: `cmd`, `last_source` and a running `auto_off_at` timer are kept, and
+  every input re-baselines on the next scan (`she_sw_input_init` clears
+  `baseline`, so the first `she_sw_feed()` after the change is never an event).
+  For channels that regain a feedback line (`momentary` → `disabled`), `obs`
+  is re-seeded from the line level the same way `she_out_init()` does.
+- `io/she_out_target.c`: `she_out_target_config_changed()` sets a pending flag;
+  the 10 ms `she_input_scan` task runs `she_out_apply_config()` on its next
+  tick (before `she_out_scan()`), so the re-config never races the scan over
+  the per-line state machines and never adds stack to the httpd task.
+- `local_ctrl.c` `handler_config_import()`: calls
+  `she_out_target_config_changed()` when `she_config_import()` returns
+  `SHE_CFG_OK`.
+
+Result: changing an input's mode (latching ↔ momentary ↔ 2way_mains ↔
+bypass_feedback ↔ disabled), polarity, target or debounce on the config page
+takes effect at the next 10 ms scan with no reboot and no relay glitch. A
+`momentary` input toggles on the accepted press only, release ignored, held
+button = one toggle, and keeps the two-way app sync (the delta publish path is
+unchanged).
+
+Host tests: `test_switch_runtime.c` new **§10m** — latching → momentary
+re-config writes no relay, keeps `cmd` and an armed auto-off timer, the first
+scan is a baseline, press toggles / release is ignored / app OFF then press
+toggles ON; a feedback channel switched to momentary becomes Family A
+(`has_obs=false`, app OFF via `she_out_apply`) and switching it back to
+`disabled` restores `has_obs` and re-seeds `obs` from the line. 331/331 checks
+(both char-signedness passes), `test_switch_modes` 52/52, `test_func_config`
+108/108.

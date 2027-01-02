@@ -119,6 +119,17 @@ void she_out_init(she_out_t *o,
  * PUT or import; active auto-off timers are left untouched. */
 void she_out_reload(she_out_t *o, const she_settings_t *settings);
 
+/* Re-apply the wall-switch configuration after a live config import: rebuilds
+ * every per-line switch state machine, the di_direct / feedback mapping, the
+ * bypass flags and the restore policy from the new cfg — WITHOUT touching the
+ * relays (cmd, audit source and running auto-off timers are kept). Each input
+ * re-baselines on the next scan (no spurious event), so a mode change on the
+ * config page (e.g. latching -> momentary) takes effect at once instead of at
+ * the next reboot. Call from the scan-task context (see
+ * she_out_target_config_changed()), never concurrently with she_out_scan(). */
+void she_out_apply_config(she_out_t *o, const she_board_desc_t *board,
+                          const she_cfg_t *cfg);
+
 /* THE single relay write path (§4.10). */
 she_out_status_t she_out_apply(she_out_t *o, uint8_t ch, bool on,
                                she_out_source_t src);
