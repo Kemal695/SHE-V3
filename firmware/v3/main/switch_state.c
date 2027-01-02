@@ -33,10 +33,19 @@ static she_sw_event_t event_for(she_sw_mode_t mode, bool level)
         if (level) e.kind = SHE_SW_EVT_TOGGLE;
         break;
     case SHE_SW_LATCHING:
+        /* Toggle on every accepted flip (both edges). Owner decision
+         * 2027-01-02: close the rocker → ON, app OFF, press the rocker again
+         * (it opens) → the light must come back ON. The v1.4 level-follow
+         * instead SET(off) on the open edge, so the wall plate could not turn
+         * the light back on after an app command while the rocker stayed
+         * closed. The app stays in sync because every relay write (including
+         * SHE_OUT_SRC_SWITCH) now converges the param store and publishes a
+         * params/local delta — the v1.4 desync argument no longer applies. */
+        e.kind = SHE_SW_EVT_TOGGLE;
+        break;
     case SHE_SW_2WAY:
-        /* Level-follow: every accepted change sets the target to the new
-         * switch level. This is the v1.4 correction of v1.3's toggle-on-edge,
-         * which desynced the app after a remote command. */
+        /* Level-follow for the 2-way mains circuit: the caller inverts the
+         * relay (lamp = wall XOR relay, §5.5.1). */
         e.kind = SHE_SW_EVT_SET;
         break;
     case SHE_SW_BYPASS:
@@ -101,9 +110,12 @@ she_sw_event_t she_sw_boot(she_sw_input_t *in, bool raw_level, bool channel_on)
 
     switch (in->cfg.mode) {
     case SHE_SW_LATCHING:
-        /* The physical position is the user's last explicit intent: after a
-         * power cut the light must match the wall plate. Emit only when the
-         * restored state disagrees, so the caller applies one absolute set. */
+        /* One-time power-up alignment: the physical position is the wall's
+         * stated intent, so a closed rocker means the light is ON after a
+         * power cut. From then on every accepted flip TOGGLES the channel
+         * (see event_for) — the rocker is an event source, not an absolute
+         * state, so the app can turn the light off and the next flip brings
+         * it back on. */
         if (level != channel_on) {
             she_sw_event_t e = { .kind = SHE_SW_EVT_SET, .level = level };
             return e;

@@ -81,7 +81,8 @@ The same harness also runs the pure-C batteries for the universal image:
   optional devices absent → degrade without disabling outputs, unexpected
   devices → refusal, the subset case in both directions.
 - `test_switch_modes` — debounce, boot baseline, held momentary, the
-  momentary-as-latching blip, latching level-follow, 2-way, bypass observation,
-  polarity, and the per-channel `cmd`/`obs`/`reported` contract.
+  momentary-as-latching blip, latching toggle-on-every-flip (with one-time boot
+  alignment), 2-way, bypass observation, polarity, and the per-channel
+  `cmd`/`obs`/`reported` contract.
 
 - `test_max31855_decode` — MAX31855 frame vectors (+25, -10.25, 0, +1372 K-type ITS-90 max, -200 / +1350 module limits), cold-junction decode, fault bits D0 open / D1 short_gnd / D2 short_vcc (v1.1 B4b), three-strike persistence (FW-TH-03), open-circuit latching and self-clear on repair (§5.3, §9.1).

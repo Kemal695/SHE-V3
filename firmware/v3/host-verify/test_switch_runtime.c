@@ -268,9 +268,9 @@ int main(void)
     scan_line(0, false);      /* release is ignored for momentary */
     SHE_TEST_ASSERT(she_out_relay(&O, 0));
 
-    scan_line(1, true);       /* latching level-follow ON */
+    scan_line(1, true);       /* latching flip 1: closed -> TOGGLE ON */
     SHE_TEST_ASSERT(she_out_relay(&O, 1));
-    scan_line(1, false);      /* latching level-follow OFF (not a toggle) */
+    scan_line(1, false);      /* latching flip 2: open -> TOGGLE OFF */
     SHE_TEST_ASSERT(!she_out_relay(&O, 1));
 
     scan_line(2, true);       /* 2way_mains: wall flip toggles relay ON */
@@ -395,6 +395,43 @@ int main(void)
     reset_all();                                   /* in[3] = DISABLED */
     SHE_TEST_ASSERT(O.ch[3].has_obs);
     SHE_TEST_ASSERT(she_out_channel_has_feedback(&O, 3));
+
+    /* §10l — latching rocker toggles on every flip (owner requirement
+     * 2027-01-02): close rocker -> ON; app OFF -> OFF; press the rocker again
+     * (it OPENS) -> the light must come back ON. The v1.4 level-follow set
+     * OFF on that open edge, so the wall could not restore the light after an
+     * app command while the rocker stayed closed. */
+    printf("== 10l. latching flip after app OFF turns light ON ==\n");
+    reset_all();
+    F_ST.out[0].interlock = 0;      /* isolate ch 1 so it toggles alone */
+    F_ST.out[1].interlock = 0;
+    {
+        she_out_io_t io4 = fake_io();
+        she_out_init(&O, &F_BOARD, &F_CFG, &F_ST, &io4);
+    }
+    scan_line(1, false);            /* baseline: rocker open */
+    SHE_TEST_ASSERT(!she_out_relay(&O, 1));
+    scan_line(1, true);             /* close the rocker -> ON */
+    SHE_TEST_ASSERT(she_out_relay(&O, 1));
+    SHE_TEST_ASSERT(HW.relays & 0x02u);
+    SHE_TEST_ASSERT_INT_EQ(O.last_source[1], SHE_OUT_SRC_SWITCH);
+    SHE_TEST_ASSERT_INT_EQ(she_out_apply(&O, 1, false, SHE_OUT_SRC_MQTT), SHE_OUT_OK); /* app OFF */
+    SHE_TEST_ASSERT(!she_out_relay(&O, 1));
+    SHE_TEST_ASSERT(!(HW.relays & 0x02u));
+    scan_line(1, false);            /* rocker opens: must TOGGLE back ON */
+    SHE_TEST_ASSERT(she_out_relay(&O, 1));
+    SHE_TEST_ASSERT(HW.relays & 0x02u);
+    SHE_TEST_ASSERT_INT_EQ(O.last_source[1], SHE_OUT_SRC_SWITCH);
+    SHE_TEST_ASSERT_INT_EQ(she_out_apply(&O, 1, false, SHE_OUT_SRC_APP), SHE_OUT_OK); /* app OFF again */
+    SHE_TEST_ASSERT(!she_out_relay(&O, 1));
+    scan_line(1, true);             /* close again -> TOGGLE ON */
+    SHE_TEST_ASSERT(she_out_relay(&O, 1));
+    scan_line(1, false);            /* open again -> TOGGLE OFF */
+    SHE_TEST_ASSERT(!she_out_relay(&O, 1));
+    SHE_TEST_ASSERT_INT_EQ(she_out_apply(&O, 1, true, SHE_OUT_SRC_MQTT), SHE_OUT_OK); /* app ON */
+    SHE_TEST_ASSERT(she_out_relay(&O, 1));
+    scan_line(1, true);             /* rocker closes -> TOGGLE OFF */
+    SHE_TEST_ASSERT(!she_out_relay(&O, 1));
 
     return she_test_report();
 }

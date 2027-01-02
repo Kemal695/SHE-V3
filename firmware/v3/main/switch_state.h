@@ -6,8 +6,9 @@
  * Two wiring families, one contract:
  *   Family A — Kincony DI wall switches: the switch is a dry contact on a
  *     digital input and the firmware drives the relay. Modes: momentary
- *     (toggle on press), latching (LEVEL-FOLLOW, not toggle — v1.4 correction),
- *     2way_mains (physical XOR), disabled.
+ *     (toggle on press), latching (toggle on EVERY accepted flip, both edges —
+ *     owner decision 2027-01-02; one-time boot alignment to the rocker
+ *     position), 2way_mains (physical XOR), disabled.
  *   Family B — custom-PCB wall switches: the switch is wired directly to the
  *     relay and a per-channel feedback circuit observes the result. Mode:
  *     bypass_feedback. The firmware never drives the channel from the switch;
@@ -35,7 +36,7 @@ extern "C" {
 typedef enum {
     SHE_SW_DISABLED = 0,
     SHE_SW_MOMENTARY = 1,     /* push button on a DI: toggle on press */
-    SHE_SW_LATCHING = 2,      /* rocker on a DI: level-follow */
+    SHE_SW_LATCHING = 2,      /* rocker on a DI: toggle on every flip */
     SHE_SW_2WAY = 3,          /* wall position in a 2-way mains circuit */
     SHE_SW_BYPASS = 4         /* feedback line of a hardware-bypass channel */
 } she_sw_mode_t;
@@ -43,8 +44,8 @@ typedef enum {
 /* ---- Events --------------------------------------------------------------*/
 typedef enum {
     SHE_SW_EVT_NONE = 0,
-    SHE_SW_EVT_TOGGLE = 1,    /* momentary press: toggle the target channel */
-    SHE_SW_EVT_SET = 2,       /* latching/2way: set the target to evt.level */
+    SHE_SW_EVT_TOGGLE = 1,    /* momentary press / latching flip: toggle the target channel */
+    SHE_SW_EVT_SET = 2,       /* 2way: set the target to evt.level */
     SHE_SW_EVT_OBSERVE = 3    /* bypass: the observed state changed */
 } she_sw_event_kind_t;
 
@@ -81,7 +82,8 @@ she_sw_event_t she_sw_feed(she_sw_input_t *in, bool raw_level);
 
 /* Boot reconciliation (§5.5.2 rule 4). Captures the baseline, then:
  *   latching  -> SET(switch level) when it differs from the restored channel
- *                state (the physical position is the user's last intent);
+ *                state (one-time power-up alignment to the wall plate; every
+ *                later flip toggles);
  *   bypass    -> OBSERVE(switch level) so the reported state is the physical
  *                truth from the first scan;
  *   momentary -> NONE (no position truth; the restore policy applies);
